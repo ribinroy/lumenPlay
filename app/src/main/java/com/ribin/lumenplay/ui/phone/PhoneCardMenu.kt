@@ -37,6 +37,7 @@ import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.ui.theme.Motion
 
 /*
@@ -119,8 +120,7 @@ fun BoxScope.PhoneCardMenu(
         t?.let { title ->
             // the TV menu's heading: source mark · second line (the sheet's title is the card title)
             Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                SourceBadge(title.primary.server.kind, size = 18.dp)
-                Spacer(Modifier.width(9.dp))
+                if (!title.primary.fromRequests) { SourceBadge(title.primary.server.kind, size = 18.dp); Spacer(Modifier.width(9.dp)) }
                 Format.cardSub(title.primary, long = true)?.let { Txt(it, PT.HeroMeta, maxLines = 1) }
             }
             entries.forEach { e ->

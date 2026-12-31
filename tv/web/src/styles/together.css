@@ -1,0 +1,19 @@
+/* Watch together (src/watchTogether): Home's "a group is open" banner, the player's sheet. */
+.signout-banner.wt { border-color: rgba(255, 255, 255, .14); }
+.signout-banner.wt .signout-icon { background: rgba(255, 255, 255, .12); color: var(--accent); }
+.signout-banner.wt .signout-text { max-width: 560px; }
+.signout-banner.wt .signout-text span { overflow: hidden; text-overflow: ellipsis; }
+.wt-banner-glyph { width: 24px; height: 24px; }
+html.m .home .signout-banner.wt .signout-icon { width: 26px; height: 26px; }
+html.m .home .wt-banner-glyph { width: 16px; height: 16px; }
+html.m .home .signout-banner.wt .signout-text span { white-space: nowrap; }
+.wt-hint { padding: 16px 16px 4px; max-width: 520px; font-size: 22px; line-height: 1.4; font-weight: 500; color: var(--muted2); }
+.sheet-row.wt-person { height: 52px; color: rgba(var(--c-text-rgb), .78); }
+html.m .wt-hint { padding: 12px 12px 2px; font-size: 13px; }
+.wt-notice { z-index: 40; }
+.osd-left > .pchip + .pchip { margin-left: 16px; }
+/* touch has no focus to reveal the label on, and the icon alone says too little (Android PhoneDetails) */
+html.m .lumen-btn.reveal[data-role="together"] { padding: 0 22px 0 18px; }
+html.m .lumen-btn.reveal[data-role="together"] .btn-label, html.m .lumen-btn.reveal[data-role="together"].focused .btn-label { max-width: none; margin-left: 10px; opacity: 1; }
+/* in a group everyone plays at 1×: the speed chip says so when pressed */
+.pchip.blocked { opacity: .45; }

@@ -53,4 +53,13 @@ class KidsEntryPointsTest {
         assertTrue("Identify / Refresh", "!graph.kids.active && MatchPlanner" in src("data/MatchFixes.kt"))
         assertTrue("Delete", "!graph.kids.active && DeletePlanner" in src("data/MediaDeletes.kt"))
     }
+
+    /** Someone else picks a group's titles: no Watch together in Kids (the behaviour: :core WatchTogetherTest, TogetherRulesTest). */
+    @Test fun watchTogetherAsksInItsHubOnly() {
+        assertEquals("one hub, one place that talks to SyncPlay", listOf("together/AppTogether.kt"), filesWith("SyncPlayClient("))
+        assertEquals(listOf("together/AppTogether.kt"), filesWith(" WatchTogether("))
+        val app = src("together/AppTogether.kt")
+        assertTrue("override fun blocked(): Boolean = graph.kids.activeOrUnknown" in app)
+        assertTrue("graph.kids.state.map { blocked() }" in app && "hub.blockChanged()" in app)
+    }
 }

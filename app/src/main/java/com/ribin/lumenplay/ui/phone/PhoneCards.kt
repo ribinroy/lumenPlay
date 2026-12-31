@@ -54,6 +54,7 @@ import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -86,12 +87,13 @@ fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = 
         if (req != null) AsyncImage(
             model = req,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            // a channel's logo stays whole, above the text (the TV card's place for it)
+            contentScale = if (item.type == MediaType.CHANNEL) ContentScale.Fit else ContentScale.Crop,
             onSuccess = { s ->
                 loaded = true
                 if (onBitmap != null) (s.result.image as? BitmapImage)?.bitmap?.let(onBitmap)
             },
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
+            modifier = Modifier.fillMaxSize().then(if (item.type == MediaType.CHANNEL) Modifier.padding(start = w * 0.18f, end = w * 0.18f, top = h * 0.12f, bottom = h * 0.37f) else Modifier).graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
         )
     }
 }
@@ -152,7 +154,7 @@ fun PhoneCard(
                 )
                 if (favorite) FavoriteBadge(size = 15.dp * scale)
             }
-            if (showBadge) SourceBadges(
+            if (showBadge && !item.fromRequests) SourceBadges(
                 item.server.kind, t.alsoOnKinds,
                 Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,
             )

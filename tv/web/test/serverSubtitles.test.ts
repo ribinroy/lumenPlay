@@ -170,7 +170,9 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
     const fetched: string[] = [];
-    vi.stubGlobal("fetch", async (u: string) => { fetched.push(String(u)); return new Response(srt, { status: 200 }); });
+    vi.stubGlobal("fetch", async (u: string) => {
+      if (/\/Users\/Me$/.test(String(u))) return new Response("{}", { status: 200 }); // may this user watch together? (no subtitle)
+      fetched.push(String(u)); return new Response(srt, { status: 200 }); });
     const root = document.createElement("div");
     document.body.appendChild(root);
     const app = new App(root, "?nodemo");

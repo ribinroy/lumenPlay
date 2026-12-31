@@ -31,6 +31,12 @@ class CardMenuRulesTest {
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.UNWATCHED), ids(item(jf, MediaType.MOVIE, played = true), MenuPlace.HOME))
     }
 
+    @Test fun aRequestTitleOnlyOpensEverywhere() {
+        val i = item(com.ribin.lumenplay.core.requests.Requests.SERVER, MediaType.MOVIE)
+        MenuPlace.entries.forEach { assertEquals(listOf(MenuId.OPEN), ids(i, it)) }
+        assertEquals(false, CardMenuRules.onAServer(i))
+    }
+
     @Test fun plexHasTheWatchedEntriesToo() {
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED), ids(item(plex, MediaType.MOVIE), MenuPlace.HOME))
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.UNWATCHED), ids(item(plex, MediaType.EPISODE, played = true), MenuPlace.GRID))

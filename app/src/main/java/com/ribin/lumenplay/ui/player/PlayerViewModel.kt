@@ -73,6 +73,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.Locale
+import com.ribin.lumenplay.core.watch.PlayerPort
+import com.ribin.lumenplay.core.watch.PlayerView
+import com.ribin.lumenplay.core.watch.SyncProtocol
+import com.ribin.lumenplay.core.watch.TogetherState
+import com.ribin.lumenplay.core.watch.WatchTogether
+import com.ribin.lumenplay.ui.together.TogetherRow
+import com.ribin.lumenplay.ui.together.TogetherRules
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
@@ -100,6 +110,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
      * server, never writes local resume memory and never falls back to another server's copy.
      */
     private val trailer: Boolean = handle.get<Boolean>(Routes.ARG_TRAILER) ?: false
+
+    /** Start a Watch together group with this title once it is loaded (Details → Watch together). */
+    private var startTogether: Boolean = handle.get<Boolean>(Routes.ARG_TOGETHER) ?: false
 
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
@@ -183,8 +196,60 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var ticker: Job? = null
     private var noticeSeq = 0
 
+    // ── Watch together (Jellyfin SyncPlay): the group drives this player, and what the user does
+    // here (play / pause, seeks, the next title) goes to the group — [WatchTogether]
+    val together get() = graph.together.hub
+    /** Where the title in flight opens (a group starts from there while nothing plays yet). */
+    private var openAtMs = 0L
+    /** The next episode as this player found it (in a group the group's queue says what's next). */
+    private var ownNext: MediaItem? = null
+
+    private val port = object : PlayerPort {
+        override val item: MediaItem? get() = this@PlayerViewModel.item?.item
+        override fun view(): PlayerView {
+            val p = player
+            return PlayerView(
+                posMs = mediaPositionMs().toDouble(), durationMs = durationMs().toDouble(), playing = p?.playWhenReady ?: true,
+                ready = p != null && !playback.opening && _ui.value.phase == PlayerPhase.PLAYING && p.standsReady(),
+                canRate = speed.canTrim && speedCanChange(p?.audioFormat?.sampleMimeType, PlayerEngine.passthroughFor(settings, caps.passthrough)),
+            )
+        }
+        override fun play() { player?.play() }
+        override fun pause() { player?.pause() }
+        override fun seek(ms: Long) = seekHere(ms)
+        override fun rate(r: Float) = speed.trim(r)
+        override fun notice(text: String) = this@PlayerViewModel.notice(text)
+        override fun open(item: MediaItem, startMs: Long) { switchTo(item, startMs) }
+        override fun close() { _ui.update { it.copy(phase = PlayerPhase.ENDED) } }
+    }
+
+    private fun startPosition(): Long = if (player == null || playback.opening) openAtMs else mediaPositionMs()
+
+    fun togetherRows(s: TogetherState): List<TogetherRow> = if (trailer) emptyList() else TogetherRules.rows(s, item?.item, together, ::startPosition)
+
+    private suspend fun followGroup() {
+        together.state.map { s -> if (s.active) s.nextId.orEmpty() else null }.distinctUntilChanged().collectLatest { id ->
+            speed.inGroup(id != null)
+            if (id != null) cancelPrepared()
+            groupNext(id)
+        }
+    }
+
+    /** What comes next: this player's own find, or the title [id] of the group's queue ("" = none). */
+    private suspend fun groupNext(id: String?) {
+        val own = ownNext
+        upNext.next = when {
+            id == null || (own != null && SyncProtocol.guid(own.id) == id) -> own
+            id.isEmpty() -> null
+            else -> { upNext.next = null; session?.let { runSuspendCatching { graph.together.item(it.server.id, id) }.getOrNull() } }
+        }
+    }
+
     init {
+        if (!trailer) together.attach(port)
         viewModelScope.launch { start() }
+        viewModelScope.launch { together.primeWhenOpen() }
+        if (!trailer) viewModelScope.launch { followGroup() }
     }
 
     // ── setup ─────────────────────────────────────────────────────────────────────────
@@ -212,6 +277,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         loadingId = id
         loadingPos = routePos
         loadingMode = resumeMode
+        ownNext = null
         playback.clearPendingSeek() // a seek on the previous title never carries over
         playback.cancelOpen() // (an open of the previous title must not finish after this one)
         cancelPrepared()
@@ -255,7 +321,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         previews.load(s, r, client, loaded, src, duration, { item?.item?.key == m.key }, { engine?.player?.currentPosition ?: 0L })
         if (m.type == MediaType.EPISODE) viewModelScope.launch {
             val n = r.nextEpisode(s, m).getOrNull()
-            if (item?.item?.key == m.key) upNext.next = n // (not if another title started meanwhile)
+            if (item?.item?.key == m.key) { // (not if another title started meanwhile)
+                ownNext = n
+                val g = together.state.value
+                groupNext(if (g.active) g.nextId.orEmpty() else null)
+            }
         }
         shelfLoader.reset(m) { r.episodes(s, m).getOrNull() }
         return duration
@@ -272,6 +342,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** During the Up Next countdown: queue the next episode's stream behind this one ([UpNextPrebuffer]). */
     private fun prepareNext(n: MediaItem) {
+        if (together.active) return // (the group opens the next title, everyone at once)
         val s = session ?: return
         val r = repo ?: return
         prebuffer.prepare({ UpNextPrebuffer.plan(s, r, resolver::resolve, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
@@ -328,7 +399,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         // first scrub shows a picture at once
         previews.prefetch(startMs)
         _ui.update { it.copy(phase = PlayerPhase.PLAYING) }
+        openAtMs = startMs
         opener.play(startMs)
+        if (startTogether) {
+            startTogether = false
+            item?.item?.let { together.create(it, ::startPosition) }
+        }
     }
 
     /** [PlaybackSession] creates the engine (never in the background); the video layer binds to [player]. */
@@ -398,12 +474,14 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             sleepExpire()
             return
         }
+        if (together.active && settings.playback.autoPlayNext && !upNext.dismissed && together.state.value.nextId != null && together.next()) return
         val n = next
         if (n != null && settings.playback.autoPlayNext && !upNext.dismissed) playNext() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
     }
 
     fun playNext() {
         val n = next ?: return
+        if (together.next()) return // the group opens it, here too
         prebuffer.prepared?.takeIf { it.id == n.id && engine != null && (player?.mediaItemCount ?: 0) > (player?.currentMediaItemIndex ?: 0) + 1 }?.let { p ->
             if (player?.playbackState != Player.STATE_ENDED) recordResume()
             switchToPrepared(p, auto = false)
@@ -415,11 +493,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     /** The episode shelf's OK: [e] plays next — the current one is reported and saved first, as Up Next. */
     fun playEpisode(e: MediaItem) {
         if (e.key == item?.item?.key) return
+        if (together.playItem(e, TogetherRules.startAt(e))) return
         if (e.id == next?.id) playNext() else switchTo(e)
     }
 
     /** Stop this title (report, save the resume point) and load [n] in its place. */
-    private fun switchTo(n: MediaItem) {
+    private fun switchTo(n: MediaItem, startMs: Long? = null) {
         playback.cancelOpen()
         cancelPrepared()
         progress.stop(reportState())
@@ -428,7 +507,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         progress.newSession()
         engine?.player?.stop()
         _ui.update { it.copy(upNext = null, firstFrame = false) }
-        viewModelScope.launch { loadItem(n.id, ResumePolicy.AUTO, UpNextPrebuffer.nextMode(settings)) }
+        viewModelScope.launch {
+            if (startMs != null) { // the group's title: on its server, from its point
+                val s2 = graph.serverStore.read().sessions.firstOrNull { it.server == n.server }
+                if (s2 != null && s2.server != session?.server) useServer(s2)
+                loadItem(n.id, startMs, ResumeMode.RESUME)
+            } else loadItem(n.id, ResumePolicy.AUTO, UpNextPrebuffer.nextMode(settings))
+        }
     }
 
     fun dismissUpNext() {
@@ -459,12 +544,19 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     fun togglePlay() {
+        if (together.toggle()) return // everyone's
         val p = player ?: return
         if (p.playbackState == Player.STATE_ENDED) { seekTo(0L); p.play(); return }
         if (p.playWhenReady) p.pause() else p.play()
     }
 
     fun seekTo(targetMs: Long) {
+        val d = durationMs()
+        if (!together.seek(if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L))) seekHere(targetMs)
+    }
+
+    /** This player alone (the group says so, or there is none). */
+    private fun seekHere(targetMs: Long) {
         val d = durationMs()
         val t = if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L)
         val p = player
@@ -622,6 +714,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     fun holdFast(on: Boolean): Boolean = speed.hold(on)
 
     private fun sleepExpire() {
+        together.leave() // asleep: the others watch on
         player?.pause()
         recordResume()
         graph.resume.flush()
@@ -630,6 +723,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private inner class TimelineHost : PlaybackTimeline.Host {
         override val player: Player? get() = this@PlayerViewModel.player
+        override val together: Boolean get() = this@PlayerViewModel.together.active
         override fun durationMs() = this@PlayerViewModel.durationMs()
         override fun seekTo(targetMs: Long) = this@PlayerViewModel.seekTo(targetMs)
         override fun notice(text: String) = this@PlayerViewModel.notice(text)
@@ -654,7 +748,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     // ── lifecycle ─────────────────────────────────────────────────────────────────────
 
     fun onPause() {
-        player?.pause()
+        // (in a group a pause is everyone's: a dialog over the player isn't one; leaving the app is
+        // onStop, which leaves the group)
+        if (!together.active) player?.pause()
     }
 
     /** App in background: remember where we are and free the decoders. */
@@ -696,7 +792,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val s = session
         // a signed-out server (it refuses our sign-in): the same words as Home / Details, whatever failed
         val message = if (s != null && graph.serverHealth.auth.isSignedOut(s.server)) SignedOutText.play(s.server.name) else failure
-        if (s == null || repo == null || trailer || fallbackJob?.isActive == true) return showError(message)
+        // in a group: that server's copy or none (the others play it there)
+        if (s == null || repo == null || trailer || together.active || startTogether || fallbackJob?.isActive == true) return showError(message)
         triedServers += Routes.serverKey(s.server)
         val pos = ServerFallback.startAt(mediaPositionMs(), resume.everPlayed, loadingPos)
         val wasPlaying = resume.everPlayed
@@ -713,24 +810,32 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             opener.stopPlexTranscode()
             prebuffer.forget()
             playback.cancelOpen()
-            playback.releaseEngine()
-            opener.switchedServer()
-            session = s2
-            client = StreamHttp.client(s2, graph.identity(), plexSessionId = { opener.plexStreamSession })
-            progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.reportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)))
-            progress.newSession()
+            useServer(s2)
             notice(ServerFallback.message(s.server.kind, s2.server.kind))
             loadItem(alt.id, pos, if (pos > 0) ResumeMode.RESUME else loadingMode)
         }
     }
 
+    /** Play from [s2] from here on (the previous stream is torn down already). */
+    private suspend fun useServer(s2: ServerSession) {
+        val canWrite = graph.serverStore.read().config(s2.server.kind)?.capabilities?.canWrite == true
+        playback.releaseEngine()
+        opener.switchedServer()
+        session = s2
+        client = StreamHttp.client(s2, graph.identity(), plexSessionId = { opener.plexStreamSession })
+        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.reportProgress && canWrite)))
+        progress.newSession()
+    }
+
     private fun showError(message: String) {
+        together.leave()
         PlayerLog.w { "fail: $message" }
         engine?.player?.stop()
         _ui.update { it.copy(phase = PlayerPhase.ERROR, error = message, buffering = false) }
     }
 
     override fun onCleared() {
+        together.detach(port)
         timing.flush()
         progress.stop(reportState())
         progress.close() // (the queue still delivers that last report)

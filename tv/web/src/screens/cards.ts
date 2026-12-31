@@ -11,6 +11,7 @@ import { cardLook, spoilerArt } from "../prefs";
 import { serverMarks } from "../serverMarks";
 import { revealArt, h, serverGlyph } from "../ui/dom";
 import { favoriteBadge } from "../ui/favoriteUi";
+import { fromRequests } from "../requests/rules";
 import { cardTitle, sub } from "./titleText";
 
 // Card heights (px = dp × 2) and Display → Card size factors
@@ -22,6 +23,7 @@ const NEW_WINDOW_MS = 10 * 24 * 3_600_000;
 
 /** A card's art: landscape rows prefer the episode still / backdrop, portrait ones the poster. */
 export function cardArt(item: MediaItem, land: boolean): string | undefined {
+  if (item.type === "channel") return item.thumb;
   if (land) return item.type === "episode" ? item.still ?? item.thumb ?? item.backdrop ?? item.poster : item.backdrop ?? item.thumb ?? item.poster;
   return item.poster ?? item.thumb ?? item.backdrop;
 }
@@ -32,6 +34,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
     art, h("div", { class: "pc-scrim" }));
   // ask for the zoomed on-screen size, so the 1.1× card stays sharp
   const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
+  if (item.type === "channel") c.classList.add("pc-channel"); // a logo: shown whole (styles/live.css)
   if (spoilerArt(item, land)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
   // loading: a shimmer on the card's base; no art / failed: a gradient (Android PosterCard
   // SkeletonBlock / FallbackArt); a row card adopts its art's real shape (see adoptAspect)
@@ -42,7 +45,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
   if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
   else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
-  c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
+  if (!fromRequests(item)) c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
   favoriteBadge(c, item); // ♡ top-left, after the NEW tag / watched badge
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
@@ -100,7 +103,7 @@ export function hydrateArt(c: HTMLElement): void {
 function artSettled(c: HTMLElement, img: HTMLImageElement | null, land: boolean): void {
   c.classList.remove("pc-loading");
   if (!img) { c.classList.add("pc-fallback"); return; }
-  if (!c.hasAttribute("data-adopt") || c.classList.contains("pc-spoiler") || !img.naturalWidth || !img.naturalHeight) return;
+  if (!c.hasAttribute("data-adopt") || c.classList.contains("pc-channel") || c.classList.contains("pc-spoiler") || !img.naturalWidth || !img.naturalHeight) return;
   const base = land ? 16 / 9 : 2 / 3;
   const a = img.naturalWidth / img.naturalHeight;
   if (Math.abs(a - base) / base <= 0.15) return;

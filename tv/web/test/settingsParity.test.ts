@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUILT_IN, DEFAULT_ROWS, genreKey, libraryKey, OPTIONAL } from "../src/homeRows";
+import { BUILT_IN, DEFAULT_ROWS, genreKey, libraryKey, OPTIONAL, REQUEST_ROWS } from "../src/homeRows";
 import { CATALOG, get, P, type Item, type Pref } from "../src/prefs";
 import { SECTIONS } from "../src/screens/settings";
 import { ABOUT_LICENCES_TITLE, ABOUT_ROWS } from "../src/screens/settingsAbout";
@@ -21,7 +21,7 @@ interface SpecSetting {
 interface Spec {
   sections: Array<{ id: string; title: string; subtitle: string }>;
   settings: SpecSetting[];
-  homeRows: { builtIn: string[]; optional: string[]; default: Array<{ key: string; enabled: boolean }>; libraryPrefix: string; genrePrefix: string };
+  homeRows: { builtIn: string[]; optional: string[]; requests: string[]; default: Array<{ key: string; enabled: boolean }>; libraryPrefix: string; genrePrefix: string };
 }
 
 const spec: Spec = JSON.parse(readFileSync(join(process.cwd(), "..", "..", "spec", "settings.json"), "utf8"));
@@ -149,6 +149,7 @@ describe("settings parity with Android (spec/settings.json)", () => {
   it("Home rows: same keys, defaults and order", () => {
     expect(BUILT_IN).toEqual(spec.homeRows.builtIn);
     expect(OPTIONAL).toEqual(spec.homeRows.optional);
+    expect(REQUEST_ROWS).toEqual(spec.homeRows.requests);
     expect(DEFAULT_ROWS).toEqual(spec.homeRows.default);
     expect(libraryKey({ kind: "plex", serverId: "s", id: "1" })).toBe(`${spec.homeRows.libraryPrefix}plex:s:1`);
     expect(genreKey("Drama")).toBe(`${spec.homeRows.genrePrefix}Drama`);

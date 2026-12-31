@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
@@ -69,11 +70,11 @@ data class MenuOption(val label: String, val hint: String? = null, val enabled: 
  */
 @Composable
 fun BoxScope.CardMenu(title: MergedTitle, options: List<MenuOption>, onDismiss: () -> Unit) =
-    CardMenu(title.primary.server.kind, Format.cardTitle(title.primary), Format.cardSub(title.primary, long = true), null, options, onDismiss)
+    CardMenu(title.primary.server.kind.takeIf { !title.primary.fromRequests }, Format.cardTitle(title.primary), Format.cardSub(title.primary, long = true), null, options, onDismiss)
 
-/** The sheet itself: a source mark, [title] and [sub], then (an episode's info) [body], then the options. */
+/** The sheet itself: a source mark ([kind] null = none), [title] and [sub], then (an episode's info) [body], then the options. */
 @Composable
-fun BoxScope.CardMenu(kind: ServerKind, title: String, sub: String?, body: String?, options: List<MenuOption>, onDismiss: () -> Unit) {
+fun BoxScope.CardMenu(kind: ServerKind?, title: String, sub: String?, body: String?, options: List<MenuOption>, onDismiss: () -> Unit) {
     val enabledIdx = options.indices.filter { options[it].enabled }
     val requesters = remember(options.size) { List(options.size) { FocusRequester() } }
     LaunchedEffect(Unit) { enabledIdx.firstOrNull()?.let { runCatching { requesters[it].requestFocus() } } }
@@ -95,8 +96,7 @@ fun BoxScope.CardMenu(kind: ServerKind, title: String, sub: String?, body: Strin
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Row(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SourceBadge(kind, size = 18.dp)
-            Spacer(Modifier.width(9.dp))
+            kind?.let { SourceBadge(it, size = 18.dp); Spacer(Modifier.width(9.dp)) }
             Column {
                 Txt(title, LumenType.style(15.sp, FontWeight.ExtraBold, Color.White))
                 sub?.let { Txt(it, LumenType.style(11.sp, FontWeight.Medium, Color(0xFF9AA3B2))) }

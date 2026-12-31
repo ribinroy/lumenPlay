@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.requests.Requests
 import java.io.Serializable
 
 /**
@@ -47,7 +48,7 @@ data class MergedTitle(
 enum class CardStyle { LANDSCAPE, PORTRAIT }
 
 /** The kinds of Home row. Library rows carry the library they show. */
-enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY, GENRE, COLLECTIONS, WATCHLIST, FAVOURITES }
+enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY, GENRE, COLLECTIONS, WATCHLIST, FAVOURITES, ON_NOW, REQUESTS }
 
 /** A built Home row, ready to render. */
 data class HomeRow(
@@ -88,7 +89,8 @@ data class HomeSnapshot(
      */
     fun onlyFrom(servers: Collection<Server>): HomeSnapshot {
         val keep = servers.mapTo(HashSet()) { it.kind to it.id }
-        fun ok(s: Server) = (s.kind to s.id) in keep
+        // the request server's titles are on none of them: they stay
+        fun ok(s: Server) = (s.kind to s.id) in keep || s.id == Requests.SERVER.id
         if (libraries.all { ok(it.server) } && rows.all { r -> r.items.all { t -> t.versions.all { ok(it.server) } } }) return this
         val kept = rows.map { r ->
             r.copy(items = r.items.mapNotNull { t ->
@@ -117,13 +119,24 @@ object HomeRowKeys {
     const val WATCHLIST = "watchlist"
     /** Favorites of every server with "Use favorites" on (Plex: its Watchlist titles in the library; opt-in). */
     const val FAVOURITES = "favourites"
+    /** Live TV: what the channels show right now (opt-in; only with a server that has Live TV). */
+    const val ON_NOW = "on_now"
+    /** What's trending on the connected request server (core/requests; opt-in). */
+    const val REQUESTS_TRENDING = "requests_trending"
+    /** The user's own requests there, with their state (opt-in). */
+    const val REQUESTS_MINE = "requests_mine"
     private const val LIBRARY_PREFIX = "lib:"
     private const val GENRE_PREFIX = "genre:"
 
     val BUILT_IN = listOf(CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS)
 
     /** Off until the user adds them (Settings → Home screen). */
-    val OPTIONAL = listOf(COLLECTIONS, WATCHLIST, FAVOURITES)
+    val OPTIONAL = listOf(COLLECTIONS, WATCHLIST, FAVOURITES, ON_NOW)
+
+    /** Rows of a connected request server: offered only while one is (see [HomeRowsConfig.resolve]). */
+    val REQUESTS = listOf(REQUESTS_TRENDING, REQUESTS_MINE)
+
+    fun isRequests(key: String) = key in REQUESTS
 
     /** The optional rows that make sense for the servers [libraries] come from. */
     fun optionalFor(libraries: List<Library>): List<String> {
@@ -132,6 +145,8 @@ object HomeRowKeys {
             if (libraries.isNotEmpty()) add(COLLECTIONS)
             if (ServerKind.PLEX in kinds) add(WATCHLIST)
             if (libraries.isNotEmpty()) add(FAVOURITES)
+            // (Settings leaves it out until a server turns out to have channels)
+            if (kinds.any { it.jellyfinApi }) add(ON_NOW)
         }
     }
 
@@ -156,6 +171,8 @@ object HomeRowKeys {
         COLLECTIONS -> HomeRowKind.COLLECTIONS
         WATCHLIST -> HomeRowKind.WATCHLIST
         FAVOURITES -> HomeRowKind.FAVOURITES
+        ON_NOW -> HomeRowKind.ON_NOW
+        REQUESTS_TRENDING, REQUESTS_MINE -> HomeRowKind.REQUESTS
         else -> when {
             isLibrary(key) -> HomeRowKind.LIBRARY
             isGenre(key) -> HomeRowKind.GENRE
@@ -174,19 +191,27 @@ data class RowSetting(val key: String, val enabled: Boolean)
  */
 data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
 
-    /** The full ordered list for [libraries]: stored entries first, then new ones with defaults. */
-    fun resolve(libraries: List<Library>): List<RowSetting> {
-        val available = HomeRowKeys.BUILT_IN + HomeRowKeys.optionalFor(libraries) + libraries.map(HomeRowKeys::library)
+    /**
+     * The full ordered list for [libraries]: stored entries first, then new ones with defaults.
+     * [requests] = a request server is connected: its rows are offered too (else stored ones are
+     * kept, so they come back with it, but callers that show rows leave them out).
+     */
+    fun resolve(libraries: List<Library>, requests: Boolean = false): List<RowSetting> {
+        val available = HomeRowKeys.BUILT_IN + HomeRowKeys.optionalFor(libraries) + libraries.map(HomeRowKeys::library) +
+            (if (requests) HomeRowKeys.REQUESTS else emptyList())
         // genre rows exist only once the user added them (Settings → Home screen → Add row);
         // with no libraries known yet, stored library / optional rows are kept as they are
         val known = rows.filter {
-            it.key in available || HomeRowKeys.isGenre(it.key) ||
+            it.key in available || HomeRowKeys.isGenre(it.key) || HomeRowKeys.isRequests(it.key) ||
                 libraries.isEmpty() && (HomeRowKeys.isLibrary(it.key) || it.key in HomeRowKeys.OPTIONAL)
         }
         val seen = known.mapTo(HashSet()) { it.key }
         val added = available.filter { it !in seen }.map { RowSetting(it, defaultEnabled(it)) }
         return known.distinctBy { it.key } + added
     }
+
+    /** As stored, but [key] is off (Live TV's row in Kids: not even its skeleton shows). */
+    fun without(key: String) = HomeRowsConfig(rows.filter { it.key != key })
 
     /** Ordered keys of the rows to show. */
     fun enabledKeys(libraries: List<Library>): List<String> = resolve(libraries).filter { it.enabled }.map { it.key }
@@ -197,7 +222,7 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
     companion object {
         val DEFAULT = HomeRowKeys.BUILT_IN.map { RowSetting(it, true) }
 
-        fun defaultEnabled(key: String) = !HomeRowKeys.isLibrary(key) && !HomeRowKeys.isGenre(key) && key !in HomeRowKeys.OPTIONAL
+        fun defaultEnabled(key: String) = !HomeRowKeys.isLibrary(key) && !HomeRowKeys.isGenre(key) && key !in HomeRowKeys.OPTIONAL && !HomeRowKeys.isRequests(key)
 
         fun decode(raw: String?): HomeRowsConfig {
             if (raw.isNullOrBlank()) return HomeRowsConfig()

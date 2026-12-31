@@ -16,6 +16,7 @@ import com.ribin.lumenplay.core.model.ImageRequest
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.requests.Requests
 import com.ribin.lumenplay.core.model.ServerSession
 import coil3.request.CachePolicy
 import coil3.size.Scale
@@ -34,7 +35,8 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
     fun coil(ctx: Context, server: Server, art: Artwork?, widthPx: Int, heightPx: Int): CoilRequest? {
         art ?: return null
         // Watchlist titles that aren't on any server carry plex.tv's public https art (no token)
-        if (art.path.startsWith("https://") && server.id == Watchlist.SERVER.id) {
+        // (request titles: TMDb's)
+        if (art.path.startsWith("https://") && (server.id == Watchlist.SERVER.id || server.id == Requests.SERVER.id)) {
             return CoilRequest.Builder(ctx).data(art.path).size(widthPx, heightPx).allowHardware(true).crossfade(false).build()
         }
         val s = session(server) ?: return null
@@ -61,7 +63,7 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
         val widthPx = (TitleLogo.REQUEST_W_DP * d).roundToInt()
         val heightPx = (TitleLogo.REQUEST_H_DP * d).roundToInt()
         // Watchlist titles in no library: plex.tv's public https art only (no token), as [coil]
-        val req = if (server.id == Watchlist.SERVER.id) {
+        val req = if (server.id == Watchlist.SERVER.id || server.id == Requests.SERVER.id) {
             if (!art.path.startsWith("https://")) return null
             ImageRequest(art.path, emptyMap())
         } else {
@@ -98,7 +100,7 @@ val LocalArtwork = staticCompositionLocalOf { ArtworkResolver(emptyMap()) }
 /** Which artwork a card of [style] shows for [item]. */
 fun cardArt(item: MediaItem, style: CardStyle): Artwork? = when (style) {
     CardStyle.LANDSCAPE -> when (item.type) {
-        MediaType.EPISODE -> item.still ?: item.backdrop ?: item.poster
+        MediaType.EPISODE, MediaType.CHANNEL -> item.still ?: item.backdrop ?: item.poster
         else -> item.backdrop ?: item.poster
     }
     CardStyle.PORTRAIT -> item.poster ?: item.backdrop

@@ -4,6 +4,7 @@
  */
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { episodeCode, type MediaItem } from "../model";
+import { fromRequests, NOT_IN_YOUR_LIBRARY, requestCardLine, stateLabel } from "../requests/rules";
 import { scoreText, timeLeftText } from "../titleMeta";
 
 /** "2h 46m", "52m", "2h". */
@@ -24,8 +25,10 @@ export function cardTitle(item: MediaItem): string { return item.type === "episo
 
 /** Card second line ("Movie · 2h 46m", "S2 · E4 · Woe's Hollow", "13 unwatched"). */
 export function sub(item: MediaItem, long: boolean): string | null {
+  if (fromRequests(item)) return requestCardLine(item.type === "show", item.year, item.request);
   if (!inLibrary(item)) return NOT_IN_LIBRARY;
   if (item.type === "collection") return collectionSize(item);
+  if (item.type === "channel") return item.seriesTitle ?? null;
   if (item.type === "episode") return [episodeCode(item), long && item.title ? item.title : null].filter(Boolean).join(" · ") || null;
   if (item.type === "movie") return ["Movie", long ? runtime(item.durationMs) : null].filter(Boolean).join(" · ");
   if (item.type === "show") return item.unwatched && item.unwatched > 0 ? `${item.unwatched} unwatched` : "Series";
@@ -45,6 +48,7 @@ export interface MetaPart { text: string; soft?: boolean }
 export function metaParts(item: MediaItem): MetaPart[] {
   const out: MetaPart[] = [];
   if (item.type === "collection") return [{ text: collectionSize(item) }];
+  if (item.type === "channel") return [{ text: item.seriesTitle ?? item.title }];
   if (item.type === "episode") {
     const code = episodeCode(item);
     if (code) out.push({ text: code });
@@ -56,6 +60,7 @@ export function metaParts(item: MediaItem): MetaPart[] {
   if (item.rating) out.push({ text: item.rating });
   const score = scoreText(item.score);
   if (score) out.push({ text: score });
-  if (!inLibrary(item)) out.push({ text: NOT_IN_LIBRARY });
+  if (fromRequests(item)) out.push({ text: (item.request && stateLabel(item.request)) || NOT_IN_YOUR_LIBRARY });
+  else if (!inLibrary(item)) out.push({ text: NOT_IN_LIBRARY });
   return out;
 }

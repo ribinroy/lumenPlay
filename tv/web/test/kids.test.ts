@@ -30,6 +30,7 @@ import { playerScreen } from "../src/screens/player";
 import { settingsScreen } from "../src/screens/settings";
 import { openTab } from "../src/screens/tabs";
 import { youtubeTrailerScreen } from "../src/screens/youtubeTrailer";
+import { togetherOf } from "../src/watchTogether/appHub";
 import { ThemeMusic, type ThemeDeps } from "../src/themeMusic";
 import type { Library } from "../src/browse";
 
@@ -331,6 +332,67 @@ describe("every way in (demo: Kids up to 12)", () => {
     const d = detailsScreen(app, ok);
     expect(text(d)).not.toContain(KIDS_COPY.BLOCKED);
     d.destroy?.();
+  });
+  it("Watch together: no banner, button, chip, list or link in Kids; in a group, Kids leaves it", async () => {
+    window.history.replaceState(null, "", "?demo&together=1");
+    try {
+      const own = new App(document.getElementById("app") as HTMLElement, "?demo");
+      const hub = togetherOf(own);
+      const movie = demoLibrary("jellyfin").movies.filter((m) => (minAge(m.rating) ?? 99) <= 12)[0];
+      const see = async (): Promise<Record<string, boolean>> => {
+        await hub.refresh();
+        own.reset(homeScreen(own));
+        await flush();
+        await hub.refresh();
+        await vi.waitFor(() => { expect(document.querySelector(".home")).toBeTruthy(); });
+        const out: Record<string, boolean> = { banner: !!document.querySelector(".signout-banner.wt.on"), list: hub.groups.length > 0 };
+        const d = detailsScreen(own, movie);
+        await flush();
+        out.details = !!d.el.querySelector('[data-role="together"]');
+        d.destroy?.();
+        own.push(playerScreen(own, movie, 0, 1, { together: true })); // what Details' button and any link open
+        await flush();
+        out.chip = (own.top!.el.querySelector('[data-slot="together"]') as HTMLElement).style.display !== "none";
+        out.group = hub.active;
+        return out;
+      };
+      expect(await see()).toEqual({ banner: false, list: false, details: false, chip: false, group: false });
+      setKidsActive(false);
+      expect(await see()).toEqual({ banner: true, list: true, details: true, chip: true, group: true });
+      setKidsActive(true);
+      expect(hub.active).toBe(false);
+      expect((own.top!.el.querySelector('[data-slot="together"]') as HTMLElement).style.display).toBe("none");
+      setKidsActive(false);
+      await flush();
+      expect(hub.active).toBe(false);
+      own.reset({ el: document.createElement("div"), action: () => true });
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+  it("Watch together: a real server isn't asked and no WebSocket is opened in Kids", async () => {
+    const sockets: string[] = [], asked: string[] = [];
+    vi.stubGlobal("WebSocket", class { constructor(u: string) { sockets.push(u); } close(): void { /* fake */ } });
+    vi.stubGlobal("fetch", async (u: string) => { asked.push(String(u)); return new Response(/Users\/Me$/.test(String(u)) ? '{"Policy":{"SyncPlayAccess":"CreateAndJoinGroups"}}' : "[]", { status: 200 }); });
+    const real = new App(document.createElement("div"), "");
+    const LAN = { ...JF, baseUrl: "http://192.168.0.20" };
+    real.store.save(LAN);
+    try {
+      const hub = togetherOf(real);
+      const movie = it0("m", "G", { kind: "jellyfin", key: "jellyfin:s:m" });
+      hub.watch(true);
+      await hub.refresh();
+      await hub.create(movie, () => 0);
+      await hub.join({ cfg: LAN, info: { id: "g", name: "n", state: "Playing", people: [], updatedAt: 0 } });
+      await flush();
+      expect([asked, sockets]).toEqual([[], []]);
+      setKidsActive(false); // (and it all works without Kids)
+      await hub.refresh();
+      void hub.create(movie, () => 0);
+      await flush();
+      expect(asked.some((u) => /SyncPlay\/List/.test(u))).toBe(true);
+      expect(sockets.length).toBe(1);
+      hub.watch(false);
+      hub.leave();
+    } finally { real.store.remove("jellyfin"); vi.unstubAllGlobals(); }
   });
   it("a link by id", () => {
     const m = hidden("movie");

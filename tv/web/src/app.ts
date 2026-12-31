@@ -78,6 +78,10 @@ export interface Screen {
   themeDelayMs?: number;
   /** [themeItem]'s theme volume (Home's focused card: quieter); unset = Details' volume. */
   themeVolume?: number;
+  /** Home / Details: an open Watch together group may be offered here (src/watchTogether). */
+  offersGroups?: boolean;
+  /** Live TV's screens: CH + / CH − / last channel (and Page Up / Down) reach [action]. */
+  channelKeys?: boolean;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
   /**
@@ -256,7 +260,10 @@ export class App {
    * (the player's stop report), then [backgrounded]. A page kept in the back/forward cache only
    * backgrounds.
    */
-  closing(): void { this.top?.closing?.(); this.backgrounded(); }
+  closing(): void { this.top?.closing?.(); for (const f of this.closers) f(); this.backgrounded(); }
+  private closers: Array<() => void> = [];
+  /** Hear the page going for good (a last request). */
+  onClosing(fn: () => void): void { this.closers.push(fn); }
 
   /** Back in front: the top screen takes its resources back, then refreshes (enter). */
   foregrounded(): void {

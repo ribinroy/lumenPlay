@@ -46,6 +46,8 @@ const KEY_SETTINGS = "lumenplay.settings.v1";
 const KEY_DEVICE = "lumenplay.deviceId";
 /** The last Jellyfin / Emby servers connected to (recentServers.ts): addresses and names only. */
 const KEY_RECENT = "lumenplay.recentServers.v1";
+/** The connected request server with its sign-in (src/requests/hub.ts), JSON. */
+const KEY_REQUESTS = "lumenplay.requestServer.v1";
 /** Browser build: the plex.tv account token, in sessionStorage ([Store] `session`). */
 const KEY_PLEX_ACCOUNT = "lumenplay.plexAccountToken";
 
@@ -165,6 +167,9 @@ export class Store {
   forgetServer(kind: string, url: string): void {
     this.kv.setItem(KEY_RECENT, JSON.stringify(removeRecent(this.recentServers(), kind, url)));
   }
+
+  requestServer(): string | null { return this.kv.getItem(KEY_REQUESTS); }
+  setRequestServer(raw: string | null): void { if (raw === null) this.kv.removeItem(KEY_REQUESTS); else this.kv.setItem(KEY_REQUESTS, raw); }
 
   /** A stable random id for this TV (servers list it under their devices). */
   deviceId(): string {

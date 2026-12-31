@@ -255,10 +255,12 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
  * log's report pages).
  */
 @Composable
-internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
+internal fun PhoneRequestSheet(req: SheetRequest?, onClose: (SheetRequest?) -> Unit) {
+    val closeOne = onClose
     var last by remember { mutableStateOf(req) }
     if (req != null) last = req
     val r = last
+    @Suppress("NAME_SHADOWING") val onClose: () -> Unit = { closeOne(r) }
     val latest by rememberUpdatedState(req)
     val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
     val title = when (r) {
@@ -392,5 +394,5 @@ private fun FieldsBody(r: SheetRequest.Fields, onClose: () -> Unit) {
         )
     }
     SheetError(error)
-    SheetActions(r.submitLabel, busy, busyLabel = "Saving…", onCancel = onClose, onPrimary = submit)
+    SheetActions(r.submitLabel, busy, busyLabel = "Checking…", onCancel = onClose, onPrimary = submit)
 }

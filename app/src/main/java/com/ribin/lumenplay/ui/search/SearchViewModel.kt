@@ -10,11 +10,13 @@ import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.SearchRepository
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.requests.RequestRules
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.nav.Routes
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,9 +41,19 @@ data class SearchUiState(
     val searching: Boolean = false,
     val recent: List<String> = emptyList(),
     val users: List<HeaderUser> = emptyList(),
+    /** Titles the request server knows for [requestsQuery] (empty without one), see [notOwned]. */
+    val requests: List<MediaItem> = emptyList(),
+    val requestsQuery: String = "",
+    val requestsSearching: Boolean = false,
     /** Which servers can take writes (card menu "Mark as watched"), by server key. */
     val writable: Set<String> = emptySet(),
-)
+) {
+    /** "Not in your library": what the request server found minus the titles the results already show. */
+    val notOwned: List<MergedTitle> by lazy {
+        if (requests.isEmpty() || !requestsQuery.equals(results.query, ignoreCase = true)) emptyList()
+        else RequestRules.notOwned(requests, (results.movies + results.shows).flatMap { it.versions }).map { MergedTitle(it) }
+    }
+}
 
 /**
  * Unified search: debounced (300 ms) queries against every configured server concurrently
@@ -62,6 +76,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private var sources: List<LibrarySource>? = null
     private var job: Job? = null
     private val cache = LruCache<String, SearchGroups>(24)
+    private var requestsJob: Job? = null
+    private val requestsCache = LruCache<String, List<MediaItem>>(24)
 
     init {
         // The servers to search, kept current: this ViewModel outlives a visit to Settings and is
@@ -86,6 +102,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     if (q.length >= MIN_LEN) schedule(q, 0L)
                     else if (changed) _state.update { it.copy(results = SearchGroups(query = q), searching = false) }
                 }
+        }
+        // the request server connected / replaced / gone, or a request made or cancelled: its row again
+        viewModelScope.launch {
+            merge(graph.requests.connection.map { }, graph.requests.changes).collect {
+                requestsCache.evictAll()
+                searchRequests(_state.value.query.trim(), 0L)
+            }
         }
         // a watched state written from a card menu: the result cards (and cached answers) change in place
         viewModelScope.launch {
@@ -127,6 +150,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         if (q == _state.value.query) return
         _state.update { it.copy(query = q) }
         val norm = q.trim()
+        searchRequests(norm, DEBOUNCE_MS)
         if (norm.length < MIN_LEN) {
             job?.cancel()
             _state.update { it.copy(results = SearchGroups(query = norm), searching = false) }
@@ -139,6 +163,22 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         schedule(norm, DEBOUNCE_MS)
+    }
+
+    /** The request server's titles for [q], beside the libraries' search: neither waits for the other. */
+    private fun searchRequests(q: String, delayMs: Long) {
+        requestsJob?.cancel()
+        val none = q.length < MIN_LEN || !graph.requests.connected
+        val known = if (none) emptyList() else requestsCache[q.lowercase()]
+        _state.update { it.copy(requests = known.orEmpty(), requestsQuery = q, requestsSearching = known == null) }
+        if (known != null) return
+        requestsJob = viewModelScope.launch {
+            delay(delayMs)
+            // failing = no row: the libraries' results are what search is about
+            val found = graph.requests.search(q).getOrNull()
+            if (found != null) requestsCache.put(q.lowercase(), found)
+            if (_state.value.query.trim() == q) _state.update { it.copy(requests = found.orEmpty(), requestsQuery = q, requestsSearching = false) }
+        }
     }
 
     private fun schedule(q: String, delayMs: Long) {

@@ -52,6 +52,8 @@ plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
 `?demo&rows=continue,collections,watchlist,favourites,lib:jellyfin:demo-jellyfin:jm,genre:Mystery` (a Home row
 set, the built-in rows not listed off; nothing is stored).
+Live TV: `?demo&screen=live` (channels), `?demo&screen=live&view=guide`, `?demo&screen=liveplayer&channel=2`
+(made-up channels and guide; nothing streams), `?demo&rows=on_now` (Home's "On now" row).
 Theme music (Settings → Display, on by default; demo titles have none, as on Android):
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
@@ -114,6 +116,13 @@ generated artwork, so web and Android screenshots compare one to one.
   from every server that has the title, merged across servers, loaded after the page, hidden when
   empty; `src/similar.ts`). OK on a card opens it (Back returns to that card); the
   remote's Play key plays at once.
+- Requests (`src/requests/`, `screens/requestTitle.ts`, `screens/requests.ts`; Android `core/requests`): a Seerr /
+  Jellyseerr / Overseerr server, connected in Settings → Servers. Its titles are media items of a pseudo server
+  (`REQUEST_SERVER`), so cards and rows are the usual ones; `detailsScreen` sends them to the request page. The rules
+  and texts are shared with Android (spec/cases/requests.json). LG / Samsung sign in with the API key + a user (a
+  `file://` app can't keep the SameSite session cookie); browsers with an account, on LumenPlay's own address only (no
+  CORS), see the main README → Requests. Demo: `?demo&screen=requests`, `&title=tv:995002` for a title,
+  `&requests=0` for none connected. By hand: `python3 mock/video/demo-server/fake_seerr.py --port 5516`.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
   HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
@@ -178,7 +187,11 @@ generated artwork, so web and Android screenshots compare one to one.
   wrapped in one place (`App.apiOf` → `src/kidsGate.ts`), an API method without a rule answers with
   a failure, and Details, collections, the player and casting check once more. The PIN is kept as a
   salted PBKDF2 hash; over plain http (no Web Crypto) it is computed in JS with fewer rounds.
-  Clearing the browser's or TV app's storage removes Kids (and the sign-ins).
+  Requests are off in Kids at one place too (`RequestsHub`; Android `data/RequestsHub.kt`): it answers
+  as if no server were connected and refuses every call; only Settings reads the saved connection.
+  Clearing the browser's or TV app's storage removes Kids (and the sign-ins). Live TV doesn't exist in Kids
+  (`liveTvBlocked` in `src/live/store.ts`): no tab, page, row or URL, and a channel that is on stops and gives
+  its tuner back.
 - Screensaver after the chosen idle time on Home: backdrops from the shown servers' Home rows,
   cross-fading every 12 s (no Ken Burns drift on TVs), title + year · genre, clock, weather from
   the network's location (ipapi.co + Open-Meteo, keyless, as on Android). Any key (swallowed),
@@ -203,6 +216,32 @@ generated artwork, so web and Android screenshots compare one to one.
   listing every server's copy (none ticked, non-deletable ones greyed with the reason), a confirm
   whose Delete must be held 2 s (remote OK, touch or mouse), per-server results. Deleted copies
   leave Home / grids / Search / Details at once. `?demo` fakes it (nothing is sent).
+- Watch together (src/watchTogether — Android's core `watch/`, the same `spec/cases/watch-together.json`):
+  Jellyfin SyncPlay, in one group with Jellyfin's own clients. Pure parts: messages (`protocol.ts`), server
+  clock (`timeSync.ts`), drift (`drift.ts`: up to 50 ms is left alone, up to 600 ms by an 8 % speed change, more
+  by a seek; Android with audio passthrough, Samsung and LG can't change speed that way and seek from 400 ms; the TVs' seeks land on the keyframe
+  before the asked position, so they jump ahead of the group and hold the picture until it gets there) and the group's state
+  (`session.ts`). `hub.ts` owns the group: connection, rejoining after a drop, leaving with the player / app.
+  Offered only where the user's `SyncPlayAccess` allows (join-only: only with a group open). Plex has no public
+  API for its Watch Together and Emby has nothing compatible, so neither is offered.
+  - In a group the user's speed is 1× and its chip dimmed (`screens/playerSpeed.ts` `inGroup`); the group's own
+    corrections go through `trim` and never show there. Auto-skip becomes the button. Subtitle timing stays local.
+  - A speed change that itself throws the position back (some Android devices) is learnt and made up for; one
+    that doesn't help twice rests for five minutes.
+  - Kids: the hub asks `blocked()` before every step, so while Kids is on nothing is offered, asked for, joined or
+    kept; switching to Kids leaves the group, leaving Kids doesn't go back in.
+  - A browser WebSocket can't send headers, so web, LG and Samsung pass the token as `/socket?ApiKey=…`, as
+    Jellyfin's own web client does: **a reverse proxy that logs full addresses logs it**. The app never logs it.
+    Android sends it in the `Authorization` header.
+  - `?demo` shows a made-up group; `?demo&together=1` has it open at start (Android: `--ez demo_together true`).
+- Live TV (`src/live/*`, `src/screens/live.ts`, `livePlayer.ts` — Android's core `livetv/`, the same
+  `spec/cases/live-guide.json` and `live-tuner.json`): only when a Jellyfin / Emby server gives this user Live TV
+  and has channels. The guide is read in windows of a few channels × hours, only the rows and cells near the
+  screen are in the DOM. A channel always plays as the server's HLS (opened by `PlaybackInfo` with
+  `AutoOpenLiveStream`); `LiveTuner` holds at most one stream and closes each exactly once — Back, Home, channel
+  change, error, sleep timer, background, page closed (`LiveStreams/Close` with keepalive). Session reports
+  always say "paused": then the server itself ends the stream about a minute after an app was killed. CH keys:
+  Samsung ChannelUp / ChannelDown / PreviousChannel, LG Page Up / Page Down.
 - Identify / Fix Match (src/api/match.ts, plexMatch.ts, jellyfinMatch.ts, src/matchPlan.ts,
   src/identify.ts, src/ui/identifySheet.ts — Android's MatchPlanner, the same
   `spec/cases/identify.json`): a sheet with the search field ("Title (Year)", or a pasted IMDb /
@@ -264,7 +303,7 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   screens still show their TV layout inside the mobile frame (next steps).
 - **Real URLs and the browser's Back** (src/router.ts, src/routes.ts): every screen has a hash
   route — Home is the bare page, `#/movies`, `#/shows`, `#/search`, `#/settings/<section>`,
-  Details `#/movie|show|episode|season/<plex|jellyfin|emby>/<itemId>`, `#/collection/<kind>/<id>`,
+  Details `#/movie|show|episode|season/<plex|jellyfin|emby>/<itemId>`, `#/collection/<kind>/<id>`, `#/request/<movie|tv>/<tmdbId>`, `#/requests`,
   the player `#/play/<kind>/<id>` (opening that URL shows Details, it never plays). One history
   entry per screen on the stack, plus one while a sheet / menu / player panel is open, so browser
   and phone Back do exactly what the in-app Back does (close the sheet, then the screen); Back on
@@ -296,6 +335,9 @@ Mobile screenshots (real phone / tablet emulation via the DevTools protocol; hea
   open. Track switching works only where the TV's pipeline exposes tracks.
 - Tokens are in the app's web storage (no Keystore on TV web runtimes); the packaged app's
   origin is private to it.
+- Live TV: not yet run on a real TV, nor against Emby. A Jellyfin M3U source doesn't list its audio and
+  subtitle tracks, so nothing can be picked there. A channel opened in the very seconds the app is killed
+  can stay tuned on the server.
 - Image and stream URLs carry the token in the query (`<img>` / `<video>` can't send headers).
 - CORS: Jellyfin / Emby / Plex servers and plex.tv answer cross-origin requests from the
   packaged app (file:// origin); a reverse proxy in front of a server must pass CORS headers.

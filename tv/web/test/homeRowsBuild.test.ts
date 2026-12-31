@@ -30,13 +30,13 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
     const r = resolveRows(undefined, { kinds: ["plex", "jellyfin"], libraries: libs });
     expect(r.map((x) => `${x.key}=${x.enabled ? 1 : 0}`)).toEqual([
       "continue_watching=1", "up_next=1", "recently_added=1", "movies=1", "shows=1",
-      "collections=0", "watchlist=0", "favourites=0", "lib:plex:p:1=0", "lib:jellyfin:j:jm=0",
+      "collections=0", "watchlist=0", "favourites=0", "on_now=0", "lib:plex:p:1=0", "lib:jellyfin:j:jm=0",
     ]);
     // Favorites on every server (Plex: its Watchlist titles in the library); Jellyfin only: no Watchlist
     expect(resolveRows(undefined, { kinds: ["plex"] }).map((x) => x.key)).toContain("watchlist");
     expect(resolveRows(undefined, { kinds: ["plex"] }).map((x) => x.key)).toContain("favourites");
     expect(resolveRows(undefined, { kinds: [] }).map((x) => x.key)).not.toContain("favourites");
-    expect(resolveRows(undefined, { kinds: ["emby"] }).map((x) => x.key)).toEqual(["continue_watching", "up_next", "recently_added", "movies", "shows", "collections", "favourites"]);
+    expect(resolveRows(undefined, { kinds: ["emby"] }).map((x) => x.key)).toEqual(["continue_watching", "up_next", "recently_added", "movies", "shows", "collections", "favourites", "on_now"]);
   });
 
   it("keeps saved genre rows, and library rows while the libraries aren't known; drops a library that's gone", () => {
@@ -190,6 +190,7 @@ function fake(kind: ServerKind, data: Partial<{ watching: Watching; recent: Medi
     collections: () => ans("collections", () => data.cols ?? []),
     collectionItems: () => ans("collectionItems", () => []),
     favourites: () => ans("favourites", () => data.favs ?? []),
+    onNow: () => ans("onNow", () => []),
     watchlist: () => ans("watchlist", () => []),
     matchWatchlist: () => ans("match", () => []),
   };

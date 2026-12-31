@@ -45,4 +45,7 @@ object PlaybackSpeed {
 
     /** Why the speed can't change: [codec] ("TrueHD") only passes through to the TV / receiver as it is. */
     fun blockedReason(codec: String): String = "This device can't change the speed of $codec audio"
+
+    /** Why the speed can't change in a Watch together group (web playerSpeed.ts GROUP_SPEED). */
+    const val GROUP = "Everyone watches at 1× while you watch together"
 }

@@ -20,6 +20,7 @@ import { Focus } from "../ui/focus";
 import { favoritesChanged } from "../favoritesStore";
 import { ICONS, svg } from "./settingsIcons";
 import { homeScreen } from "./home";
+import { requestsHub } from "../requests/hub";
 import { welcomeScreen } from "./onboarding";
 
 const LOCK = '<path d="M6.5 9V7a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4" y="9" width="12" height="9" rx="2" fill="currentColor"/>';
@@ -168,6 +169,7 @@ export function kidsPinScreen(app: App, o: PinOpts): Screen {
 /** "Forgot PIN?": Kids goes, and every server's sign-in with it. */
 function signOutKids(app: App): void {
   if (!app.demo) for (const c of app.store.servers()) app.store.remove(c.kind);
+  requestsHub(app).disconnect();
   clearHomeCache();
   removeKids();
   app.reset(welcomeScreen(app));

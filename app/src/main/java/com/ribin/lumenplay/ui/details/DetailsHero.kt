@@ -58,6 +58,7 @@ import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.core.watch.WatchTogether
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
@@ -221,6 +222,9 @@ internal fun Actions(
     /** The title's ♡ (null = no button: favorites off / not a movie or show). */
     favorite: Boolean? = null,
     onFavorite: () -> Unit = {},
+    /** Watch together (Jellyfin); null = no button: not a title / user / server that can. */
+    together: (() -> Unit)? = null,
+    togetherFocus: FocusRequester = FocusRequester.Default,
 ) {
     val item = ui.item ?: return
     // a Watchlist title none of the user's servers has: nothing to play
@@ -260,6 +264,10 @@ internal fun Actions(
             ?: youtube?.let { intent -> { YoutubeTrailer.open(ctx, intent); Unit } }
         if (playTrailer != null) {
             LumenButton("Trailer", ButtonIcon.TRAILER, reveal = true, onClick = playTrailer)
+            Spacer(Modifier.width(ActionGap))
+        }
+        if (together != null) {
+            LumenButton(WatchTogether.TITLE, ButtonIcon.PEOPLE, Modifier.focusRequester(togetherFocus), reveal = true, onClick = together)
             Spacer(Modifier.width(ActionGap))
         }
         if (favorite != null) {

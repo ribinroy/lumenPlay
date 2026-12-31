@@ -10,7 +10,9 @@ import kotlinx.coroutines.flow.update
  * The playing title's speed (OSD → Speed): what was chosen, whether the audio allows it, and
  * the phone's hold for 2×. Outlives engines and streams, so an audio switch, a quality change, a
  * reconnect or another server's copy plays on at it; the next episode of the show keeps it, any
- * other title starts at 1× ([PlaybackSpeed.carry]). Trailers have no speed control.
+ * other title starts at 1× ([PlaybackSpeed.carry]). Trailers have no speed control. In a Watch
+ * together group everyone plays at 1×: the control is dimmed, and only the group's own small
+ * corrections ([trim]) reach the engine — never the chip, nor what is remembered.
  */
 class SpeedControl(
     private val ui: MutableStateFlow<PlayerUi>,
@@ -25,6 +27,8 @@ class SpeedControl(
     private var item: MediaItem? = null
     private var blocked: String? = null
     private var held = false
+    private var group = false
+    private var trim = PlaybackSpeed.NORMAL
 
     init {
         if (trailer) ui.update { it.copy(speedOffered = false) }
@@ -33,6 +37,7 @@ class SpeedControl(
     /** What the engine should play at now. */
     val effective: Float get() = when {
         blocked != null || trailer -> PlaybackSpeed.NORMAL
+        group -> trim
         held -> HOLD
         else -> chosen
     }
@@ -57,9 +62,31 @@ class SpeedControl(
         notice("Speed ${PlaybackSpeed.label(chosen)}")
     }
 
+    /** In a group (or not any more): the user's speed goes back to 1× and stays there. */
+    fun inGroup(on: Boolean) {
+        if (on == group || trailer) return
+        group = on
+        chosen = PlaybackSpeed.NORMAL
+        trim = PlaybackSpeed.NORMAL
+        held = false
+        publish()
+    }
+
+    /** The group catches up / slows down by a few percent. */
+    fun trim(rate: Float) {
+        if (!group) return
+        trim = rate
+        apply(effective)
+    }
+
+    /** The audio takes a few percent more or less (not [blocked]). */
+    val canTrim: Boolean get() = !trailer && blocked == null
+
+    private val reason: String? get() = if (group) PlaybackSpeed.GROUP else blocked
+
     /** The control is dimmed: say why. True = the speed can't change now. */
     fun refused(): Boolean {
-        notice(blocked ?: return false)
+        notice(reason ?: return false)
         return true
     }
 
@@ -72,7 +99,7 @@ class SpeedControl(
 
     /** Phone: a finger held on the picture plays at 2× until it lifts. False = it can't now. */
     fun hold(on: Boolean): Boolean {
-        if (on && (trailer || blocked != null)) return false
+        if (on && (trailer || group || blocked != null)) return false
         held = on
         apply(effective)
         return true
@@ -80,7 +107,7 @@ class SpeedControl(
 
     /** The player reports the speed it really runs at (the audio path may have fallen back). */
     fun onActual(speed: Float) {
-        if (held || speed == ui.value.speed) return
+        if (held || group || speed == ui.value.speed) return
         ui.update { it.copy(speed = speed) }
         changed()
     }
@@ -88,7 +115,7 @@ class SpeedControl(
     private fun publish() {
         val speed = if (blocked != null) PlaybackSpeed.NORMAL else chosen
         val moved = ui.value.speed != speed
-        if (moved || ui.value.speedBlocked != blocked) ui.update { it.copy(speed = speed, speedBlocked = blocked) }
+        if (moved || ui.value.speedBlocked != reason) ui.update { it.copy(speed = speed, speedBlocked = reason) }
         apply(effective)
         if (moved) changed()
     }

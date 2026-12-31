@@ -10,7 +10,7 @@ describe("playerSpeed on LG", () => {
   let seeks: number[];
   let said: string[];
   const make = (media?: MediaInfo, start = 1) => {
-    const engine = { name: "html5", el, setSpeed(r: number) { el.playbackRate = r; return true; }, seek: (ms: number) => seeks.push(ms), positionMs: () => 11_620 } as unknown as Engine;
+    const engine = { name: "html5", el, setSpeed(r: number) { el.playbackRate = r; return true; }, setRate(r: number) { el.playbackRate = r; }, seek: (ms: number) => seeks.push(ms), positionMs: () => 11_620 } as unknown as Engine;
     const chip = { el: document.createElement("div"), set() {} };
     return playerSpeed({ item: { type: "movie", media } as unknown as MediaItem, demo: false, engine, chip: chip as never, start, notice: (t) => said.push(t), changed() {} });
   };
@@ -33,6 +33,20 @@ describe("playerSpeed on LG", () => {
     el.videoHeight = 2160;
     big.playing();
     expect(big.offered()).toBe(false);
+  });
+  it("watching together: the group never nudges the speed here (each change makes the TV load again)", () => {
+    const s = make({ resolution: "1080p" });
+    s.set(1.5);
+    s.inGroup(true);
+    s.trim(1.05);
+    expect(s.canTrim).toBe(false);
+    expect([s.now(), el.playbackRate]).toEqual([1, 1]);
+    // a size known only later doesn't bring a carried-over speed into the group
+    const late = make(undefined, 1.5);
+    late.inGroup(true);
+    el.videoHeight = 1080;
+    late.playing();
+    expect([late.now(), el.playbackRate]).toEqual([1, 1]);
   });
   it("frozen for 6 s: back to 1x at the same place, and says so; leaving cancels it", () => {
     vi.useFakeTimers();

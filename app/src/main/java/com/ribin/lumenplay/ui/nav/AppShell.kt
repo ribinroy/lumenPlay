@@ -19,13 +19,17 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.ServerMarks
+import com.ribin.lumenplay.core.livetv.LiveChannel
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.data.DevSeed
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalOfflineServers
@@ -140,11 +144,24 @@ fun AppRootHost(
 class AppNavActions(private val nav: NavHostController, private val activity: Activity?, private val settingsTab: Boolean) {
     /** A card: its Details page (a collection's own page). */
     val openDetails: (MediaItem) -> Unit = {
-        val route = if (it.type == MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
+        val route = when {
+            it.fromRequests -> { TitleIndex.put(MergedTitle(it)); Routes.requestTitle(it) }
+            it.type == MediaType.COLLECTION -> Routes.collection(it)
+            // a channel (Home's "On now") has no page: it is watched
+            it.type == MediaType.CHANNEL -> Routes.livePlayer(it.server, it.id)
+            else -> Routes.details(it)
+        }
         nav.navigate(route) { launchSingleTop = true }
     }
 
-    val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
+    /** "My requests" (Settings → Servers → Requests, a request title's page). */
+    val openRequests: () -> Unit = { nav.navigate(Routes.REQUESTS) { launchSingleTop = true } }
+
+    val play: (MediaItem, Long) -> Unit = { item, pos ->
+        nav.navigate(if (item.type == MediaType.CHANNEL) Routes.livePlayer(item.server, item.id) else Routes.player(item, pos)) { launchSingleTop = true }
+    }
+
+    val watchLive: (LiveChannel) -> Unit = { nav.navigate(Routes.livePlayer(it.server, it.id)) { launchSingleTop = true } }
 
     /**
      * Movies / Shows / Favorites / Search sit one level above Home (Back returns Home);
@@ -160,6 +177,7 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
             NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.LIVE -> tabRoute(Routes.LIVE)
             NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
             NavTab.SEARCH -> tabRoute(Routes.SEARCH)
             NavTab.SETTINGS -> if (settingsTab) tabRoute(Routes.SETTINGS) else nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
@@ -218,6 +236,22 @@ fun AppNavEffects(nav: NavHostController, configured: Boolean, serverKeys: Set<S
     ConsumeDeepLinks(nav, serverKeys)
 }
 
+/**
+ * A Live TV page only exists while there is Live TV ([com.ribin.lumenplay.data.LiveTv.allowed]):
+ * in Kids whatever led here — a restored back stack, a stale card — ends on Home, and [content]
+ * (its ViewModel, the tuner) is never made.
+ */
+@Composable
+fun LiveTvOnly(graph: AppGraph, nav: NavHostController, content: @Composable () -> Unit) {
+    val kids by graph.kids.state.collectAsState()
+    val allowed by graph.liveTv.allowed.collectAsState()
+    if (allowed) content()
+    else LaunchedEffect(kids != null) {
+        // (not read from disk yet: nothing shows, and nobody is sent away)
+        if (kids != null && !nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+    }
+}
+
 /** The Kids PIN given for Settings counts until Settings is left ([inSettings]). */
 @Composable
 fun LockKidsSettings(graph: AppGraph, inSettings: Boolean) {
@@ -231,6 +265,7 @@ object NavArgs {
         navArgument(Routes.ARG_ID) { type = NavType.StringType },
     )
     val collection: List<NamedNavArgument> = details
+    val requestTitle: List<NamedNavArgument> = listOf(navArgument(Routes.ARG_ID) { type = NavType.StringType })
     val person: List<NamedNavArgument> = listOf(
         navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
         navArgument(Routes.ARG_ID) { type = NavType.StringType },
@@ -242,6 +277,7 @@ object NavArgs {
         navArgument(Routes.ARG_ID) { type = NavType.StringType },
         navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
         navArgument(Routes.ARG_TRAILER) { type = NavType.BoolType; defaultValue = false },
+        navArgument(Routes.ARG_TOGETHER) { type = NavType.BoolType; defaultValue = false },
     )
 
     /** A browse tab's kind (Movies / Shows / Favorites) from its own route. */

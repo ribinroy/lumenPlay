@@ -72,7 +72,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 /** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
-enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, SPEED, BACK, PLAY, FWD }
+enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, SPEED, TOGETHER, BACK, PLAY, FWD }
 
 /**
  * Bottom control panel (960 × 540 dp canvas): a dark-glass sheet attached to the bottom edge —
@@ -149,6 +149,9 @@ class OsdFrame(
     /** Speed chip (highlighted when not 1×); null = none (trailers). [speedBlocked]: dimmed, the audio can't change speed. */
     val speed: Float? = PlaybackSpeed.NORMAL,
     val speedBlocked: Boolean = false,
+    /** Watch together chip ("Together", "3 watching"); null = none. Highlighted in a group. */
+    val together: String? = null,
+    val togetherOn: Boolean = false,
 )
 
 /**
@@ -198,7 +201,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Times(f, bottom)
 
 
-    // controls row: sleep + speed | transport (always centred) | audio + subtitles — equal side
+    // controls row: sleep + speed + watch together | transport (always centred) | audio + subtitles — equal side
     // zones, so long chip labels shorten instead of running into the transport. The remote's
     // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
@@ -212,6 +215,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
                     Chip(PlayerGlyph.SPEED, PlaybackSpeed.label(it), null, slot == Slot.SPEED, pressed == Slot.SPEED, accent = it != PlaybackSpeed.NORMAL)
                 }
             }
+            f.together?.let { Chip(PlayerGlyph.PEOPLE, it, null, slot == Slot.TOGETHER, pressed == Slot.TOGETHER, accent = f.togetherOn) }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
@@ -374,7 +378,7 @@ private fun chapterLabel(chapters: List<Chapter>, pos: Long): String? {
 
 /** Audio / subtitle chip (`.pc`): focus → 1.06 (springPress), fill → white, text → near-black (110 ms). */
 @Composable
-private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean, accent: Boolean = false) {
+internal fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean, accent: Boolean = false) {
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "chipF")
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "chipS")
     val fg = lerp(if (accent) LumenColors.Accent else TextMain, LumenColors.OnLight, fill)
@@ -396,7 +400,7 @@ private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boole
 
 /** Transport button (`.ib` / `.ib.big`). */
 @Composable
-private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused: Boolean, pressed: Boolean) {
+internal fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused: Boolean, pressed: Boolean) {
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "ibF")
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "ibS")
     val size = if (big) 44.dp else 36.dp

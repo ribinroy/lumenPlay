@@ -20,6 +20,9 @@ import { plexTypeFilter, type PlexApi } from "./api/plex";
 import type { App } from "./app";
 import type { Library } from "./browse";
 import { demoSources } from "./demoHome";
+import { LiveTvApi } from "./live/api";
+import { channelItem } from "./live/guide";
+import { onNowChannels } from "./live/store";
 import { genreName, isGenreKey, isLibraryKey, K, libraryKey } from "./homeRows";
 import {
   collectionTitles, interleave, mergeByRelease, mergeCollections, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext,
@@ -49,6 +52,8 @@ export interface HomeSource {
   favourites(): Promise<MediaItem[]>;
   /** plex.tv Watchlist (Plex only; a failure never counts against the server). */
   watchlist(): Promise<WatchlistEntry[]>;
+  /** The channels with what they show now, favourites first (none without Live TV). */
+  onNow(): Promise<MediaItem[]>;
   /** This server's titles matching the Watchlist entries. */
   matchWatchlist(entries: WatchlistEntry[]): Promise<MediaItem[]>;
 }
@@ -67,6 +72,9 @@ export interface LoadGate {
   cancelled?(): boolean;
 }
 
+/** Android RequestRowSource. */
+export interface RequestRows { name: string; trending(): Promise<MediaItem[]>; mineRow(): Promise<MediaItem[]> }
+
 export interface LoadOptions {
   nextUp: NextUpOptions; watchedAnywhere: boolean;
   /** rows in flight at once (without a [gate]) */
@@ -77,6 +85,8 @@ export interface LoadOptions {
   previous?: Row[];
   /** Rows still skeletons when the last load stopped (skeletons again). */
   unknown?: string[];
+  /** The connected request server (src/requests/hub.ts): its two rows. */
+  requests?: RequestRows;
 }
 
 /** A step of a lazy load: rows still skeletons, and whether the screen's rows are in. */
@@ -146,6 +156,14 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         // the servers the favorites come from
         return row(key, "Favorites", rowSubtitle(kindsOf(items), (await naming).named), items);
       }
+      case K.ON_NOW: {
+        // each server's channels stay together, in their own order
+        const lists = await Promise.all(sources.map((s) => s.onNow().catch(() => [])));
+        return row(key, "On now", "Live TV", ([] as MediaItem[]).concat(...lists).slice(0, ROW_LIMIT), true);
+      }
+      // (the request server being down marks no media server as failed)
+      case K.REQUESTS_TRENDING: return opts.requests ? row(key, "Trending", `From ${opts.requests.name}`, (await opts.requests.trending()).slice(0, ROW_LIMIT)) : null;
+      case K.REQUESTS_MINE: return opts.requests ? row(key, "My requests", opts.requests.name, (await opts.requests.mineRow()).slice(0, ROW_LIMIT)) : null;
       case K.WATCHLIST: {
         const entries: WatchlistEntry[] = [];
         for (const list of await Promise.all(sources.map((s) => s.watchlist().catch(() => [])))) {
@@ -437,6 +455,7 @@ function plexSource(api: PlexApi): HomeSource {
     /** Plex has no server-side favorite: the Watchlist titles in this server's libraries. */
     favourites: () => api.favorites(),
     watchlist: () => api.watchlist(),
+    onNow: () => Promise.resolve([]), // Plex Live TV: not supported
     async matchWatchlist(entries) {
       const guids = entries.map((e) => e.guid).filter((g, i, a): g is string => !!g && a.indexOf(g) === i);
       return ([] as MediaItem[]).concat(...await Promise.all(chunks(guids, 20).map((c) => api.byGuids(c))));
@@ -472,6 +491,7 @@ function jellyfinSource(api: JellyfinApi): HomeSource {
       return direct.length ? direct : api.boxSetItems(c.id, true).catch(() => [] as MediaItem[]);
     },
     favourites: () => api.favourites(200),
+    onNow: () => onNowChannels(() => new LiveTvApi(api.cfg, api.id).onNow()).then((l) => l.map((c) => channelItem(c, Date.now()))),
     watchlist: () => Promise.resolve([]),
     async matchWatchlist(entries) {
       const ids = entries.map((e) => e.item.providerIds).filter((p) => !!(p.imdb || p.tmdb || p.tvdb));

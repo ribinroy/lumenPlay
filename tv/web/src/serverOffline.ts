@@ -10,7 +10,7 @@
  * one server per kind on the web, so the listings filter by kind ([offlineKinds]).
  */
 import { HttpError, NetworkError } from "./http";
-import { serverKind, type MediaItem, type ServerKind } from "./model";
+import { REQUEST_SERVER, serverKind, type MediaItem, type ServerKind } from "./model";
 import { serversChanged } from "./libraryEvents";
 
 /** Slow network failures in a row that make a server offline (Android ServerHealth.STRIKES). */
@@ -112,7 +112,7 @@ export function onOfflineChange(fn: (now: readonly ServerKind[], back: boolean) 
 
 /** [item] without its copies on [off]; null when every copy is there (the title leaves). */
 export function onlineItem(item: MediaItem, off: readonly ServerKind[]): MediaItem | null {
-  if (!off.length) return item;
+  if (!off.length || item.serverId === REQUEST_SERVER) return item; // (not on any of the servers)
   const all = item.versions && item.versions.length ? item.versions : [item];
   const left = all.filter((v) => off.indexOf(v.kind) < 0);
   if (!left.length) return null;

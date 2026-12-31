@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,23 +81,45 @@ fun SignedOutBanner(
 ) {
     if (servers.isEmpty()) return
     val title = SignedOutText.title(servers.map { it.name.ifBlank { it.kind.label() } })
+    HomeBanner(title, SignedOutText.BODY, SignedOutText.BUTTON, mark = "!", modifier, buttonModifier, touch, onUp, onDown) { onSignIn(servers.first()) }
+}
+
+/**
+ * A notice at Home's top right with one button: the signed-out one (amber rim + "!" [mark]), and
+ * Watch together's (no [mark]: a neutral rim and the two-people glyph, ui/together).
+ */
+@Composable
+fun HomeBanner(
+    title: String,
+    body: String,
+    button: String,
+    mark: String?,
+    modifier: Modifier = Modifier,
+    buttonModifier: Modifier = Modifier,
+    touch: Boolean = false,
+    onUp: (() -> Boolean)? = null,
+    onDown: (() -> Boolean)? = null,
+    onClick: () -> Unit,
+) {
     Row(
         modifier
             .widthIn(max = if (touch) Dp.Unspecified else 460.dp)
             .background(BannerBg, RoundedCornerShape(14.dp))
-            .border(1.dp, LumenColors.Wait.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .border(1.dp, if (mark != null) LumenColors.Wait.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .semantics(mergeDescendants = false) { contentDescription = title },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(18.dp).background(LumenColors.Wait, CircleShape), contentAlignment = Alignment.Center) {
-            Txt("!", LumenType.style(11.sp, FontWeight.ExtraBold, LumenColors.OnLight))
+        if (mark != null) Box(Modifier.size(18.dp).background(LumenColors.Wait, CircleShape), contentAlignment = Alignment.Center) {
+            Txt(mark, LumenType.style(11.sp, FontWeight.ExtraBold, LumenColors.OnLight))
+        } else Box(Modifier.size(22.dp).background(Color.White.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(13.dp)) { drawIcon(ButtonIcon.PEOPLE, LumenColors.Accent) }
         }
-        Column((if (touch) Modifier.weight(1f) else Modifier).padding(start = 11.dp, end = 12.dp)) {
+        Column((if (touch) Modifier.weight(1f) else Modifier.weight(1f, fill = false)).padding(start = 11.dp, end = 12.dp)) {
             Txt(title, LumenType.style(13.sp, FontWeight.SemiBold, Color.White))
-            Txt(SignedOutText.BODY, LumenType.style(11.sp, FontWeight.Medium, LumenColors.Muted2), Modifier.padding(top = 1.dp))
+            Txt(body, LumenType.style(11.sp, FontWeight.Medium, LumenColors.Muted2), Modifier.padding(top = 1.dp))
         }
-        BannerButton(SignedOutText.BUTTON, buttonModifier, touch, onUp, onDown) { onSignIn(servers.first()) }
+        BannerButton(button, buttonModifier, touch, onUp, onDown, onClick)
     }
 }
 

@@ -286,4 +286,22 @@ class KidsManagerTest {
         // a merged title keeps only its allowed copies
         assertEquals(listOf("good"), gate.title(t(item("bad", "R"), item("good", "G")))!!.versions.map { it.id })
     }
+
+    /** Titles and rows of the request server: gone whatever their rating, also from a saved Home and while they load. */
+    @Test fun requestsAreNotForKids() {
+        val gate = KidsGate(KidsFilter(12, showUnrated = true))
+        fun wanted(rating: String?) = MediaItem(com.ribin.lumenplay.core.requests.Requests.SERVER, "movie:603", MediaType.MOVIE, "Night Signal", contentRating = rating)
+        assertFalse(gate.allows(wanted("G")))
+        assertFalse(gate.allows(wanted(null)))
+        assertNull(gate.title(com.ribin.lumenplay.core.library.MergedTitle(wanted("G"))))
+        fun row(key: String, vararg i: MediaItem) = com.ribin.lumenplay.core.library.HomeRow(
+            key, com.ribin.lumenplay.core.library.HomeRowKind.REQUESTS, key, null, com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, i.map { com.ribin.lumenplay.core.library.MergedTitle(it) },
+        )
+        val trending = com.ribin.lumenplay.core.library.HomeRowKeys.REQUESTS_TRENDING
+        val mine = com.ribin.lumenplay.core.library.HomeRowKeys.REQUESTS_MINE
+        val snap = com.ribin.lumenplay.core.library.HomeSnapshot(listOf(row(trending, wanted("G")), row("movies", item("good", "G"), wanted("G")), row(mine)))
+        val out = gate.home(snap, pending = setOf(trending, mine))
+        assertEquals(listOf("movies"), out.rows.map { it.key })
+        assertEquals(listOf("good"), out.rows[0].items.map { it.primary.id })
+    }
 }

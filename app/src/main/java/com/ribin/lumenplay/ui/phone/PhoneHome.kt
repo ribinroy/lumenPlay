@@ -64,9 +64,16 @@ import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.SignedOutBanner
+import com.ribin.lumenplay.ui.together.TogetherBanner
+import com.ribin.lumenplay.ui.together.TogetherSheet
+import com.ribin.lumenplay.ui.together.bannerAction
+import com.ribin.lumenplay.ui.together.joinRows
+import com.ribin.lumenplay.ui.together.rememberTogether
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavTab
@@ -109,6 +116,9 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val menu = rememberPhoneCardMenu()
     val follow: (String, String) -> Unit = { r, k -> selRow = r; selKey = k }
     val pull = rememberPullRefresh(ui.loading, vm::refresh)
+    val together = rememberTogether()
+    val group by together.hub.state.collectAsState()
+    var groupsOpen by remember { mutableStateOf(false) }
 
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
@@ -124,6 +134,12 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     SignedOutBanner(
                         LocalSignedOutServers.current,
                         onSignIn = { vm.requestSignIn(it.kind); onOpenServers() },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter).padding(top = 4.dp, bottom = 8.dp),
+                        touch = true,
+                    )
+                    // a Watch together group is open on a Jellyfin server
+                    if (LocalSignedOutServers.current.isEmpty()) TogetherBanner(
+                        group, { bannerAction(together, group) { groupsOpen = true } },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter).padding(top = 4.dp, bottom = 8.dp),
                         touch = true,
                     )
@@ -171,7 +187,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                         }
                         items(rows, key = { it.key }) { row ->
                             if (row.key in ui.pending) SkeletonRail(row, dims)
-                            else Rail(row, dims, onFollow = { k -> follow(row.key, k) }, onLongPress = { t -> follow(row.key, t.key); menu.open(t) }) { t ->
+                            else Rail(row, dims, onFollow = { k -> follow(row.key, k) }, onLongPress = { t -> follow(row.key, t.key); if (t.primary.type != MediaType.CHANNEL) menu.open(t) }) { t ->
                                 follow(row.key, t.key)
                                 onOpen(t.primary)
                             }
@@ -182,6 +198,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                 }
             }
             TopBar(ui.users)
+            TogetherSheet(groupsOpen, joinRows(together, group), touch = true) { groupsOpen = false }
             PhoneCardMenu(menu, MenuPlace.HOME, onPlay = onPlay, onOpen = { onOpen(it.primary) })
         }
     }
@@ -216,11 +233,12 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             versions = t.versions, name = Format.cardTitle(i),
             maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),
             lineHeight = headH, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
-            badge = if (LocalServerMarks.current) ({ LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) }) else null,
+            badge = if (LocalServerMarks.current && !i.fromRequests) ({ LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) }) else null,
         ) {
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (LocalServerMarks.current) Txt(i.server.kind.label().uppercase(), PT.Source)
+                    if (i.fromRequests) Txt(if (i.type == MediaType.SERIES) "SHOW" else "MOVIE", PT.Source)
+                    else if (LocalServerMarks.current) Txt(i.server.kind.label().uppercase(), PT.Source)
                     Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
                     t.alsoOnKinds.firstOrNull()?.let { other ->
                         // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole

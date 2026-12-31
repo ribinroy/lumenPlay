@@ -43,11 +43,13 @@ import { carrySpeed, wallMs } from "../playbackSpeed";
 import { episodeShelf } from "./playerShelf";
 import { episodeGrid, episodeGridWanted } from "./playerEpisodeGrid";
 import { playerSubtitles } from "./playerSubtitles";
+import { playerTogether } from "./playerTogether";
+import { setPlayerFactory } from "../watchTogether/appHub";
 import { PlayerSeek, PREVIEW_HOLD_MS } from "./playerSeek";
 import { demoShowEpisodes } from "../demo";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
-function screenRect(): [number, number, number, number] {
+export function screenRect(): [number, number, number, number] {
   const stage = document.getElementById("stage");
   const r = stage ? stage.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
@@ -55,13 +57,15 @@ function screenRect(): [number, number, number, number] {
 
 const OSD_MS = 4000;
 
+setPlayerFactory((app, item, startMs) => playerScreen(app, item, startMs));
+
 /** playerScreen's start: apply Settings → Resume to the saved position (ResumePolicy.AUTO). */
 export const START_AUTO = -1;
 
-type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "speed" | "back" | "play" | "fwd" | "fs";
-/** Left / Right order on the TV controls row (playerOsd: Sleep · Speed · ⏪ ▶ ⏩ · Audio · Subtitles, Android PlayerScreen);
+type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "speed" | "together" | "back" | "play" | "fwd" | "fs";
+/** Left / Right order on the TV controls row (playerOsd: Sleep · Speed · Watch together · ⏪ ▶ ⏩ · Audio · Subtitles, Android PlayerScreen);
  *  the browser build's TV / desktop layout adds Fullscreen at the end ([row]). */
-const ROW: Slot[] = ["sleep", "speed", "back", "play", "fwd", "audio", "subs"];
+const ROW: Slot[] = ["sleep", "speed", "together", "back", "play", "fwd", "audio", "subs"];
 
 /** Sleep timer ran out: the OSD fades, then Home (Android PlayerScreen: 400 ms). */
 const SLEEP_HOME_MS = 400;
@@ -72,7 +76,7 @@ const SLEEP_HOME_MS = 400;
  * "Start from the beginning" first, as Android's ResumePrompt). [startSpeed]: the playback speed
  * carried over from the episode before.
  */
-export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1): Screen {
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean } = {}): Screen {
   const kids = kidsGate();
   if (kids && !kids.allows(item)) return kidsBlockedScreen(app);
   // ── OSD ───────────────────────────────────────────────────────────────────────────────
@@ -81,7 +85,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const SEEK_BACK_S = getNum(prefs, P.SEEK_BACK);
   const SEEK_FWD_S = getNum(prefs, P.SEEK_FORWARD);
   const view = playerOsd(item, SEEK_BACK_S, SEEK_FWD_S);
-  const { osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, back, playBtn, fwd } = view;
+  const { osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, togetherChip, back, playBtn, fwd } = view;
   /** Spinner, pulse glyph, "Reconnecting…", the error card (Android PlayerOverlays). */
   const status = playerStatus();
   const msg = status.el;
@@ -90,7 +94,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const skipBtn = skipButton();
   const card = upNextCard();
   const el = h("div", { class: "screen player" }, cues.el, osd, skipBtn.el, card.el, msg, notice.el, overlay);
-  const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, speed: speedChip.el, back, play: playBtn, fwd, fs: view.fsBtn ?? h("div") };
+  const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, speed: speedChip.el, together: togetherChip.el, back, play: playBtn, fwd, fs: view.fsBtn ?? h("div") };
   let slot: Slot = "play";
   /** A computer keyboard (browser): ↑ / ↓ moved into the controls since the OSD came up, so
    *  ← / → walk them again (as on a TV) instead of seeking. */
@@ -106,7 +110,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     fwdMs: () => SEEK_FWD_S * 1000,
     durationMs: () => durationMs(),
     realPos: () => realPos(),
-    seekVideo: (ms) => { if (app.demo) demoPos = ms; else engine.seek(ms); },
+    seekVideo: (ms) => { if (wt.seek(ms)) return; if (app.demo) demoPos = ms; else engine.seek(ms); },
     afterSeek: (ms) => afterSeek(ms),
     report: () => session.report("progress"),
     focusScrub: () => setSlot("scrub"),
@@ -199,9 +203,24 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     position: () => positionMs(),
     paused: () => paused(),
     subtitleIndex: () => subs.subtitleIndex(),
-    say: (text) => { status.error(text || null); if (text) { status.spinner(false); status.reconnecting(false); el.classList.remove("osd-on"); } },
+    say: (text) => { status.error(text || null); if (text) { wt.leave(); status.spinner(false); status.reconnecting(false); el.classList.remove("osd-on"); } },
   });
   // subtitles: the server's streams, the pipeline's, downloaded ones; picks remembered (playerSubtitles.ts)
+  // Watch together: the group drives this player, and what the user does here goes to the group
+  const wt = playerTogether({
+    app, item, startAt: () => (session.started ? realPos() : Math.max(0, openAt)), changed: () => togetherChanged(),
+    port: {
+      item,
+      view: () => ({ posMs: realPos(), durationMs: durationMs(), playing: !paused(), ready: session.started && !leaving && (app.demo || engine.ready()), canRate: app.demo || speed.canTrim, snaps: !app.demo && !speed.canTrim }),
+      play: () => { if (app.demo) { demoPlaying = true; paint(); } else engine.play(); },
+      pause: () => { if (app.demo) { demoPlaying = false; paint(); } else engine.pause(); },
+      seek: (ms) => { if (app.demo) demoPos = ms; else engine.seek(ms); afterSeek(ms); if (osdShown()) paint(); },
+      rate: (r) => speed.trim(r),
+      notice: (t) => notice.show(t),
+      open: (i, ms) => replaceWith(i, ms),
+      close: () => { if (destroyed) return; leaving = true; session.stop(); app.pop(); },
+    },
+  });
   const audio = playerAudio({ item, api, engine, prefs, session, realPos: () => realPos(), notice: (t) => notice.show(t), paintChips: () => paintChips() });
   const subs = playerSubtitles({ app, item, api, engine, prefs, session, cues, notice, gotAudio: (s) => audio.setStreams(s), realPos: () => realPos(), paintChips: () => paintChips(), gone: () => destroyed });
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
@@ -346,7 +365,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
   /** The controls row, Left to Right (Audio only with tracks). */
   function row(): Slot[] {
-    const r = ROW.filter((x) => (x !== "audio" || hasAudio()) && (x !== "speed" || speed.offered()));
+    const r = ROW.filter((x) => (x !== "audio" || hasAudio()) && (x !== "speed" || speed.offered()) && (x !== "together" || wt.offered()));
     return BROWSER_BUILD && fsButton() ? r.concat("fs") : r;
   }
   /** The Fullscreen button is in the controls row (browser build, TV / desktop layout, a page that can go fullscreen). */
@@ -364,6 +383,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     subsChip.set(t ? t.label : "Off", keep || null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
+    const wtOn = wt.offered();
+    togetherChip.el.style.display = wtOn ? "" : "none";
+    if (!wtOn && slot === "together") setSlot("play", true);
+    togetherChip.set(wt.chip(), null);
+    togetherChip.el.classList.toggle("accent", wt.active());
     speed.paintChip();
     if (BROWSER_BUILD) view.syncLayout(); // a resize across the mobile threshold
     view.paintTech(session.method, techVideo(), stats());
@@ -463,8 +487,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     begin(d.at);
   }
 
+  let openAt = Math.max(0, startMs);
   function begin(at: number): void {
     if (destroyed) return;
+    openAt = at;
+    if (opts.together) wt.start();
     loadExtras();
     subs.restoreSaved();
     if (shelf) shelf.prefetch();
@@ -492,6 +519,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
    */
   function togglePlay(): void {
     const shown = osdShown();
+    if (wt.toggle()) { showOsd(paused()); return; } // everyone's
     if (app.demo) demoPlaying = !demoPlaying;
     else if (engine.paused()) engine.play();
     else engine.pause();
@@ -503,6 +531,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /** A jump (a click on the scrubber): at once. */
   function seekBy(deltaMs: number): void {
     const target = seeker.clamp(realPos() + deltaMs);
+    if (wt.seek(target)) { showOsd(); return; }
     if (app.demo) demoPos = target; else engine.seek(target);
     afterSeek(target);
     session.report("progress");
@@ -524,9 +553,12 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (!session.started || destroyed || leaving) return;
     const pos = realPos();
     const d = durationMs() || undefined;
+    if (wt.active()) nextEp = wt.upNext(nextEp); // the group's queue says what's next
     let prompt = activeSkip(markers, pos, sp, !!nextEp, d);
     // the marker OK just skipped: not again while the pipeline catches up with the seek
     if (prompt && justSkipped && justSkipped.m === prompt.marker && now - justSkipped.at < 3000) prompt = null;
+    // in a group nobody is skipped by a setting of one of them: the button, for everyone
+    if (prompt && prompt.auto && wt.active()) prompt = { ...prompt, auto: false };
     if (prompt && prompt.auto) {
       if (autoSkipped.indexOf(prompt.marker) < 0) {
         autoSkipped.push(prompt.marker);
@@ -574,6 +606,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   function seekTo(t: number): void {
     const d = durationMs();
     const target = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, t));
+    if (wt.seek(target)) return;
     if (app.demo) demoPos = target; else engine.seek(target);
     afterSeek(target);
     session.report("progress");
@@ -606,16 +639,29 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
    * Up Next: report the finished episode stopped where it is, release this player (AVPlay is
    * one per app), then open the next one at its resume point or the start.
    */
-  function playNext(): void { if (nextEp) playEpisode(nextEp); }
+  function playNext(): void { if (nextEp && !(wt.active() && wt.next())) playEpisode(nextEp); }
 
   /** Up Next and the episode shelf: [n] at its resume point (or the start), this one reported and saved first. */
   function playEpisode(n: MediaItem): void {
     if (destroyed) return;
+    const next = startOfNext(n);
+    if (wt.playItem(next)) return; // the group opens it
+    replaceWith(next, next.positionMs ?? 0);
+  }
+  function replaceWith(next: MediaItem, at: number): void {
+    if (destroyed) return;
     leaving = true;
     session.stop();
     screen.destroy!();
-    const next = startOfNext(n);
-    app.replaceTop(playerScreen(app, next, next.positionMs ?? 0, carrySpeed(speed.now(), item, next)));
+    app.replaceTop(playerScreen(app, next, at, wt.active() ? 1 : carrySpeed(speed.now(), item, next)));
+  }
+
+  /** Someone joined / left, the group waits: the chip and an open sheet follow. */
+  function togetherChanged(): void {
+    if (destroyed) return;
+    speed.inGroup(wt.active());
+    paintChips();
+    if (panels.isOpen()) panels.openTogether(wt.rows(), true);
   }
 
   // ── sleep timer (SleepTimer.kt) ─────────────────────────────────────────────────────────
@@ -644,6 +690,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
   function sleepEnd(): void {
     leaving = true;
+    wt.leave(); // asleep: the others watch on
     sleep = "off";
     if (app.demo) demoPlaying = false; else if (!engine.paused()) engine.pause();
     session.stop();
@@ -709,13 +756,16 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     else if (s === "audio") panels.openTracks(0);
     else if (s === "subs") panels.openTracks(1);
     else if (s === "sleep") panels.openSleep();
-    else if (s === "speed") panels.openSpeed();
+    else if (s === "together") { panels.openTogether(wt.rows()); void wt.refresh(); }
+    else if (s === "speed") { if (!speed.refused()) panels.openSpeed(); }
     else if (s === "fs") { if (BROWSER_BUILD && mp) mp.toggleFullscreen(); }
     else if (s === "skip") { doSkip(); setSlot("scrub", true); }
     else if (s === "upnext") playNext();
   }
 
   open();
+  wt.attach();
+  speed.inGroup(wt.active());
   paintChips();
 
   const screen: Screen = {
@@ -885,6 +935,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
       destroyed = true;
       setNavChimeQuiet(false);
+      wt.destroy();
       panels.destroy();
       subs.flushOffset();
       clearInterval(cueTimer);

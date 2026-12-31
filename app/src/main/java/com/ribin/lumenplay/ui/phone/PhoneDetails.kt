@@ -80,6 +80,7 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.core.library.PersonPageBuilder
@@ -106,6 +107,10 @@ import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.core.watch.WatchTogether
+import com.ribin.lumenplay.ui.together.TogetherRules
+import com.ribin.lumenplay.ui.together.TogetherSheet
+import com.ribin.lumenplay.ui.together.rememberTogether
 import java.util.Locale
 
 /**
@@ -152,6 +157,20 @@ fun PhoneDetails(
     val season = remember(ui.episodes, item) { DetailsDeletes.season(item, ui.episodes) }
     val moreEntries = DetailsDeletes.moreEntries(title != null && fix.canFix(title), item?.takeIf { title != null && del.canDelete(title) }, season?.takeIf(del::canDelete))
     val more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null
+    // Watch together (as the TV's DetailsScreen)
+    val together = rememberTogether()
+    val group by together.hub.state.collectAsState()
+    val togetherCopy = remember(ui, group) { TogetherRules.target(ui, group) }
+    var togetherOpen by remember { mutableStateOf(false) }
+    val onTogether: (() -> Unit)? = togetherCopy?.let { copy ->
+        {
+            when {
+                group.active -> together.hub.leave(WatchTogether.LEFT)
+                group.groupsOn(copy.server.id).isEmpty() -> together.start(copy, TogetherRules.startAt(copy))
+                else -> togetherOpen = true
+            }
+        }
+    }
     // every copy was deleted: once the result sheet is closed, leave the page
     LaunchedEffect(ui.gone, del.step == null) { if (ui.gone && del.step == null) onBack() }
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
@@ -178,7 +197,7 @@ fun PhoneDetails(
                                     Box(Modifier.padding(top = dims.backdropH * 0.62f)) { Head(ui, item, dims) }
                                 }
                             }
-                            item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title)) { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } } }
+                            item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } }, together = onTogether) }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
                             if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) item(key = "episodes") { Episodes(ui, item, dims, onPlay, vm::selectSeason, { missingInfo = it }) { e -> menu.open(MergedTitle(e)) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
@@ -204,6 +223,7 @@ fun PhoneDetails(
             }
             PhoneFixMatch(fix)
             PhoneDelete(del)
+            TogetherSheet(togetherOpen && togetherCopy != null, togetherCopy?.let { TogetherRules.detailsRows(together, group, it) }.orEmpty(), touch = true) { togetherOpen = false }
             PhoneNotice(notice)
             PhoneMissingInfo(missingInfo) { missingInfo = null }
             PhoneCardMenu(menu, MenuPlace.EPISODES, onPlay = onPlay, onOpen = {})
@@ -216,7 +236,7 @@ private val TitleShadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
 
 /** Source line · the TV title block (upper case, sized by length) · meta + chips · overview · progress. */
 @Composable
-private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
+internal fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
     val kinds = ui.versions.map { it.server.kind }.distinct()
     Column(Modifier.padding(horizontal = dims.gutter).widthIn(max = 560.dp)) {
         // no server line above the title (TV DetailsScreen): the servers are marks after the meta line
@@ -251,7 +271,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
         }
         val servers = (listOf(item.server.kind) + kinds).distinct()
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val marks = LocalServerMarks.current
+            val marks = LocalServerMarks.current && !item.fromRequests
             Txt(parts.joinToString("  ·  ") + if (parts.isNotEmpty() && marks) "  ·  " else "", PT.HeroMeta, Modifier.weight(1f, fill = false), maxLines = 2)
             if (marks) servers.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 12.dp) }
         }
@@ -278,6 +298,8 @@ private fun Actions(
     ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, more: (() -> Unit)?,
     /** The title's ♡ (null = no button), and its toggle. */
     favorite: Boolean? = null, onFavorite: () -> Unit = {},
+    /** Watch together (null = no button). */
+    together: (() -> Unit)? = null,
 ) {
     // wraps onto a second line on a narrow phone instead of running off the edge
     FlowRow(
@@ -309,6 +331,9 @@ private fun Actions(
             ?: youtube?.let { intent -> { YoutubeTrailer.open(ctx, intent); Unit } }
         if (playTrailer != null) {
             PillBtn("Trailer", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.TRAILER, LumenTokens.Colors.Button) } }, onClick = playTrailer)
+        }
+        if (together != null) {
+            PillBtn(WatchTogether.TITLE, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.PEOPLE, LumenTokens.Colors.Button) } }, onClick = together)
         }
         if (favorite != null) {
             PillBtn(if (favorite) "Remove from favorites" else "Add to favorites", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, LumenTokens.Colors.Button) } }, onClick = onFavorite)
@@ -407,7 +432,7 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
 
 /** TV cast row: 46 dp faces (×1.25 here), name + role. */
 @Composable
-private fun Cast(people: List<Person>, item: MediaItem, dims: Dims, onOpenPerson: (PersonRef) -> Unit) {
+internal fun Cast(people: List<Person>, item: MediaItem, dims: Dims, onOpenPerson: (PersonRef) -> Unit) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val px = with(LocalDensity.current) { 144.dp.roundToPx() }

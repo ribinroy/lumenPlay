@@ -58,7 +58,19 @@ import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 enum class ButtonIcon { PLAY, RESTART, TRAILER, CHECK, MORE,
     /** ♡ outline (not a favorite) / filled in the favorite colour. */
-    HEART, HEART_ON }
+    HEART, HEART_ON,
+    /** Watch together: two people. */
+    PEOPLE }
+
+/** Two people (web playerOsd.ts `G.people`), stroked. */
+fun DrawScope.drawPeople(c: Color) {
+    val s = size.width / 24f
+    val st = Stroke(2.2f * s, cap = StrokeCap.Round)
+    drawCircle(c, 3.5f * s, Offset(9f * s, 8.5f * s), style = st)
+    drawArc(c, 180f, 180f, false, Offset(2.8f * s, 13.3f * s), Size(12.4f * s, 12.4f * s), style = st)
+    drawArc(c, -68f, 136f, false, Offset(11.7f * s, 5f * s), Size(7f * s, 7f * s), style = st)
+    drawArc(c, -68f, 68f, false, Offset(8.8f * s, 13.3f * s), Size(12.4f * s, 12.4f * s), style = st)
+}
 
 /**
  * `.btn` (§8): 38 dp glass pill. Focus → scale 1.06 (springPress, pivot left like the
@@ -144,6 +156,7 @@ fun DrawScope.drawIcon(icon: ButtonIcon, c: Color) {
             drawPath(Path().apply { moveTo(10f * s, 9.2f * s); lineTo(10f * s, 14.8f * s); lineTo(14.6f * s, 12f * s); close() }, c)
         }
         ButtonIcon.MORE -> for (x in listOf(5f, 12f, 19f)) drawCircle(c, 2.1f * s, Offset(x * s, 12f * s))
+        ButtonIcon.PEOPLE -> drawPeople(c)
         ButtonIcon.HEART -> drawHeart(false, c)
         ButtonIcon.HEART_ON -> drawHeart(true, c)
         ButtonIcon.CHECK -> drawPath(

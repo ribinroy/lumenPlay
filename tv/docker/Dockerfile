@@ -31,7 +31,7 @@ RUN npm test && VITE_TARGET=browser npm run build
 FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 COPY tv/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/tv/web/dist /usr/share/nginx/html
-# site settings from the environment (LUMENPLAY_SERVERS, JELLYFIN_URL), written at start-up
+# site settings from the environment (LUMENPLAY_SERVERS, JELLYFIN_URL, SEERR_URL), written at start-up
 COPY tv/docker/40-lumenplay-config.sh /docker-entrypoint.d/40-lumenplay-config.sh
 RUN chmod 755 /docker-entrypoint.d/40-lumenplay-config.sh
 # help text: `docker run --rm <image> help` (the nginx entrypoint runs any command other than

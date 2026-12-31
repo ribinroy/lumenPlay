@@ -22,6 +22,8 @@ export const G = {
   audio: '<g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></g>',
   subs: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h4M13 11h4M7 15h7"/></g>',
   moon: '<path d="M12 4A8.5 8.5 0 1 0 20.4 13.6 7 7 0 0 1 12 4Z" fill="currentColor"/>',
+  // Watch together: two people
+  people: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0"/><path d="M15.6 5.4a3.5 3.5 0 0 1 0 6.2M18 14.2a6.2 6.2 0 0 1 3.2 5.3"/></g>',
   check: '<path d="M4.5 12.5L9 17L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
   // fullscreen enter / leave (browser build: the TV / desktop controls row, mobile/player.ts's button)
   fsIn: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -55,6 +57,8 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const subsChip = chip(G.subs, "subs");
   const sleepChip = chip(G.moon, "sleep");
   const speedChip = chip(G.speed, "speed");
+  const togetherChip = chip(G.people, "together");
+  togetherChip.el.style.display = "none";
   const back = roundIcon(G.back, String(seekBackS), false, "back");
   const playBtn = roundIcon(G.pause, null, true, "play");
   const fwd = roundIcon(G.fwd, String(seekFwdS), false, "fwd");
@@ -92,11 +96,11 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
     while (controls.firstChild) controls.removeChild(controls.firstChild);
     if (mobile) {
       controls.append(
-        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el, speedChip.el),
+        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el, speedChip.el, togetherChip.el),
         h("div", { class: "osd-transport" }, back, playBtn, fwd));
     } else {
       controls.append(
-        h("div", { class: "osd-left" }, sleepChip.el, speedChip.el),
+        h("div", { class: "osd-left" }, sleepChip.el, speedChip.el, togetherChip.el),
         h("div", { class: "osd-transport" }, back, playBtn, fwd),
         h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el, ...(fsBtn ? [fsBtn.el] : [])));
     }
@@ -107,7 +111,7 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   let techFor: string | null = null;
 
   return {
-    osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, back, playBtn, fwd,
+    osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, togetherChip, back, playBtn, fwd,
     /** The Fullscreen button (browser build, TV / desktop layout; else null). */
     fsBtn: fsBtn ? fsBtn.el : null,
     /** Browser build: the window crossed the mobile threshold (html.m flipped): re-arrange the controls. */

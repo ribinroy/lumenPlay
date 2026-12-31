@@ -12,6 +12,7 @@ import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TimingHold
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.isSelectKey
+import com.ribin.lumenplay.ui.together.TogetherRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,6 +45,7 @@ internal class KeyHandler(
     private val subList: LazyListState,
     private val searchList: LazyListState,
     private val languageList: LazyListState,
+    private val togetherRows: () -> List<TogetherRow>,
 ) {
     // (read at each key: the handler outlives recompositions)
     private val ui get() = uiNow()
@@ -118,6 +120,13 @@ internal class KeyHandler(
             }
             return true
         }
+        osd.togetherRow?.let { r ->
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.togetherRow = r - 1; chime() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (r < togetherActions().lastIndex) { osd.togetherRow = r + 1; chime() }
+            }
+            return true
+        }
         osd.speedRow?.let { r ->
             when (code) {
                 KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.speedRow = r - 1; chime() }
@@ -157,7 +166,7 @@ internal class KeyHandler(
                 KeyEvent.KEYCODE_DPAD_UP -> hide()
             }
             else -> {
-                val row = listOfNotNull(Slot.SLEEP, Slot.SPEED.takeIf { ui.speedOffered }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
+                val row = listOfNotNull(Slot.SLEEP, Slot.SPEED.takeIf { ui.speedOffered }, Slot.TOGETHER.takeIf { togetherRows().isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
                 val i = row.indexOf(osd.slot).coerceAtLeast(0)
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
@@ -169,6 +178,9 @@ internal class KeyHandler(
         }
         return true
     }
+
+    /** The Together sheet's focusable rows (people are none). */
+    private fun togetherActions() = togetherRows().filter { it.pick != null }
 
     // ── episode shelf (episodes only: a movie's Down does nothing, as before) ────────────
 
@@ -211,7 +223,7 @@ internal class KeyHandler(
 
     private fun pressedTarget(): Slot? = when {
         ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
-        osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.searchRow != null || osd.timingRow != null -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.togetherRow != null || osd.searchRow != null || osd.timingRow != null -> Slot.PLAY
         osd.visible -> osd.slot
         else -> null
     }
@@ -336,6 +348,13 @@ internal class KeyHandler(
             scope.launch { delay(320); osd.sleepRow = null; osd.touch() }
             return
         }
+        osd.togetherRow?.let { r ->
+            val pick = togetherActions().getOrNull(r)?.pick
+            osd.togetherRow = null
+            osd.touch()
+            pick?.invoke()
+            return
+        }
         osd.speedRow?.let { r ->
             vm.setSpeed(PlaybackSpeed.OPTIONS[r])
             scope.launch { delay(320); osd.speedRow = null; osd.touch() }
@@ -364,6 +383,7 @@ internal class KeyHandler(
             Slot.AUDIO -> openPanel(0)
             Slot.SUBS -> openPanel(1)
             Slot.SLEEP -> { osd.sleepRow = SLEEP_OPTIONS.indexOf(ui.sleep).coerceAtLeast(0); chime() }
+            Slot.TOGETHER -> { osd.togetherRow = 0; scope.launch { vm.together.refresh() }; chime() }
             Slot.SPEED -> if (!vm.speedRefused()) { osd.speedRow = PlaybackSpeed.OPTIONS.indexOf(ui.speed).coerceAtLeast(0); chime() }
             Slot.PLAY -> toggle()
             Slot.BACK, Slot.FWD -> {
@@ -409,6 +429,7 @@ internal class KeyHandler(
             osd.timingRow != null -> closeTiming()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
+            osd.togetherRow != null -> { osd.togetherRow = null; osd.touch() }
             osd.speedRow != null -> { osd.speedRow = null; osd.touch() }
             osd.shelf != null -> closeShelf()
             osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }

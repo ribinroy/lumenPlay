@@ -30,6 +30,9 @@ class PlaybackTimeline(
     /** The player around the timeline. */
     interface Host {
         val player: Player?
+
+        /** In a Watch together group: nobody is skipped by a setting of one of them (the button, for everyone). */
+        val together: Boolean get() = false
         fun durationMs(): Long
         fun seekTo(targetMs: Long)
         fun notice(text: String)
@@ -56,6 +59,7 @@ class PlaybackTimeline(
         val it0 = now.item ?: return
         val d = host.durationMs().takeIf { it > 0 }
         val prompt = SkipPlanner.active(it0.markers, pos, now.settings.playback, upNext.next != null, d)
+            ?.let { if (it.auto && host.together) it.copy(auto = false) else it }
         if (prompt != null && prompt.auto) {
             if (autoSkipped.add(prompt.marker)) {
                 host.seekTo(SkipPlanner.target(prompt.marker, d))

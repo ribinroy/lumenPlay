@@ -81,6 +81,7 @@ internal object DemoArt {
 
     /** Title shown on a poster, from the slug's catalogue entry (falls back to the slug). */
     private fun titleOf(slug: String): Pair<String, String?> {
+        DemoRequests.titleOf(slug)?.let { return it }
         val all = DemoCatalog.data.values.flatMap { it.all }
         val t = all.firstOrNull { it.poster?.path?.endsWith("/$slug") == true }
         return (t?.title ?: slug.replace('-', ' ')) to t?.year?.toString()
@@ -88,6 +89,7 @@ internal object DemoArt {
 
     fun render(ctx: Context, kind: String, slug: String, reqW: Int, reqH: Int): Bitmap {
         if (kind == "logo") return logo(ctx, slug, reqW, reqH)
+        if (kind == "channel") return DemoLive.logo(slug, reqW, reqH)
         val (aw, ah) = when (kind) {
             "poster" -> 2f to 3f
             "person" -> 1f to 1f

@@ -89,6 +89,10 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.Job
+import com.ribin.lumenplay.core.watch.WatchTogether
+import com.ribin.lumenplay.ui.together.TogetherRules
+import com.ribin.lumenplay.ui.together.TogetherSheet
+import com.ribin.lumenplay.ui.together.rememberTogether
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -156,6 +160,22 @@ fun DetailsScreen(
     val del = rememberDelete()
     val season = remember(ui.episodes, item) { DetailsDeletes.season(item, ui.episodes) }
     val moreEntries = DetailsDeletes.moreEntries(canFix, item?.takeIf { title != null && del.canDelete(title) }, season?.takeIf(del::canDelete))
+
+    // Watch together: the title's Jellyfin copy, whichever is shown
+    val together = rememberTogether()
+    val group by together.hub.state.collectAsState()
+    val togetherCopy = remember(ui, group) { TogetherRules.target(ui, group) }
+    var togetherOpen by remember { mutableStateOf(false) }
+    val togetherFocus = remember { FocusRequester() }
+    val onTogether: (() -> Unit)? = togetherCopy?.let { copy ->
+        {
+            when {
+                group.active -> together.hub.leave(WatchTogether.LEFT) // (a group without a title)
+                group.groupsOn(copy.server.id).isEmpty() -> { theme.stopForPlayback(block = false); together.start(copy, TogetherRules.startAt(copy)) }
+                else -> togetherOpen = true
+            }
+        }
+    }
 
     val backdropIn = remember { Animatable(0f) }
     val crossfading = remember { mutableStateOf(false) }
@@ -272,7 +292,8 @@ fun DetailsScreen(
                     if (!it.hasFocus) { topJob?.cancel(); topJob = null }
                     else if (scroll.value > 0 && topJob?.isActive != true) topJob = pageScope.launch { scrollToTop(scroll) }
                 }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
-                favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
+                favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } },
+                together = onTogether, togetherFocus = togetherFocus)
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, onMissing, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
@@ -339,6 +360,10 @@ fun DetailsScreen(
         }
         FixMatchSheets(fix)
         DeleteSheets(del)
+        if (togetherCopy != null) TogetherSheet(togetherOpen, TogetherRules.detailsRows(together, group, togetherCopy), touch = false) {
+            togetherOpen = false
+            pageScope.launch { togetherFocus.requestWhenAttached() }
+        }
     }
     BackHandler(enabled = menuFor != null) { menuFor = null }
     BackHandler(enabled = missingInfo != null) { missingInfo = null }
@@ -405,7 +430,7 @@ private suspend fun scrollToTop(scroll: ScrollState) {
  * last row's text (Cast's roles) sat on the edge and was cut (web details.ts: 152 / 48 px).
  */
 @OptIn(ExperimentalFoundationApi::class)
-private fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec {
+internal fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val end = offset + size
         val lo = top.coerceAtMost(containerSize / 3f)
@@ -418,7 +443,7 @@ private fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec
     }
 }
 
-private val ScrimLeft = Brush.horizontalGradient(
+internal val ScrimLeft = Brush.horizontalGradient(
     0f to Color(0xF705070D), 0.32f to Color(0xE005070D), 0.56f to Color(0x6605070D), 0.74f to Color(0x0005070D),
 )
 /** Rows veil (web `.det-scrim-rows`): fully in after 300 dp of scroll. */
@@ -426,6 +451,6 @@ private val VeilRamp = 300.dp
 private val RowsVeil = Brush.verticalGradient(
     0f to Color(0xB805070D), 0.35f to Color(0xD905070D), 1f to Color(0xF205070D),
 )
-private val ScrimBottom = Brush.verticalGradient(
+internal val ScrimBottom = Brush.verticalGradient(
     0f to Color(0x8C05070D), 0.22f to Color(0x0005070D), 0.5f to Color(0x0005070D), 0.82f to Color(0xEB05070D), 1f to LumenColors.Bg,
 )

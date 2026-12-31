@@ -31,6 +31,10 @@ import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.isSelectKey
 import com.ribin.lumenplay.ui.theme.Motion
 import java.util.Date
+import androidx.compose.runtime.mutableLongStateOf
+import com.ribin.lumenplay.ui.together.TogetherRules
+import com.ribin.lumenplay.ui.together.rememberTogether
+import kotlinx.coroutines.delay
 
 /**
  * Debug demo mode only (nothing plays there): the TV player's OSD over the title's backdrop, with
@@ -38,7 +42,7 @@ import java.util.Date
  * and a look at the shelf on an emulator without a server.
  */
 @Composable
-fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
+fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit, together: Boolean = false) {
     val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
     var item by remember { mutableStateOf<MediaItem?>(DemoCatalog.playable(serverKey, id)?.takeIf { graph.kids.gateNow()?.allows(it) != false }) }
     val m = item
@@ -57,30 +61,51 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
     var visible by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(true) }
     val sound = LocalNavSound.current
+    // Watch together: a fictional group drives a pretend player (chip, sheet, notices)
+    val hub = rememberTogether().hub
+    val group by hub.state.collectAsState()
+    var notice by remember { mutableStateOf<String?>(null) }
+    var noticeId by remember { mutableIntStateOf(0) }
+    val port = rememberDemoPort(m, together, { playing = it }, { notice = it; noticeId++ }, onExit)
+    LaunchedEffect(Unit) { hub.refresh() }
+    val groupRows = TogetherRules.rows(group, m, hub, port::positionMs)
+    var groupAt by remember { mutableStateOf<Int?>(null) }
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(group.active) { while (group.active) { tick = System.currentTimeMillis(); delay(250) } }
     val shelfA = remember { Animatable(0f) }
     LaunchedEffect(shelfAt != null) { shelfA.animateTo(if (shelfAt != null) 1f else 0f, Motion.springRow()) }
     val shelfDrawn by remember { derivedStateOf { shelfA.value > 0.001f } }
     val ctx = LocalContext.current
     val timeFmt = remember { DateFormat.getTimeFormat(ctx) }
-    val pos = m?.resumePositionMs ?: 0L
+    fun at(): Long { tick; return if (group.active) port.positionMs() else m?.resumePositionMs ?: 0L }
     val dur = m?.durationMs ?: 0L
-    val frame = remember(m?.key, playing) {
+    val frame = remember(m?.key, playing, group, groupRows.size) {
         OsdFrame(
             kind = m?.server?.kind,
             title = m?.let { PlayerText.title(it) } ?: "Demo",
             subtitle = m?.let { PlayerText.subtitle(it) },
             clock = { timeFmt.format(Date()) },
-            endsAt = { timeFmt.format(Date(System.currentTimeMillis() + (dur - pos).coerceAtLeast(0L))) },
-            positionMs = { pos }, bufferedMs = { (pos + dur / 25).coerceAtMost(dur) }, durationMs = { dur },
+            endsAt = { timeFmt.format(Date(System.currentTimeMillis() + (dur - at()).coerceAtLeast(0L))) },
+            positionMs = { at() }, bufferedMs = { (at() + dur / 25).coerceAtMost(dur) }, durationMs = { dur },
             scrubMs = { null }, previewMs = { null },
             chapters = emptyList(), playing = playing,
             audioLabel = "English 5.1" to "AC3", subtitleLabel = "Off" to null,
             tech = TechLine(m?.server?.kind?.label() ?: "Plex", PlayMethod.DIRECT_PLAY, "1080p H.264", null),
             stats = null, seekBackSec = 10, seekFwdSec = 10, sleepLabel = "Sleep", sleepOn = false,
+            together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active,
         )
     }
-    val row = listOf(Slot.SLEEP, Slot.SPEED, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
+    val row = listOfNotNull(Slot.SLEEP, Slot.SPEED, Slot.TOGETHER.takeIf { groupRows.isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
     fun key(code: Int) {
+        groupAt?.let { g ->
+            val acts = groupRows.filter { it.pick != null }
+            when {
+                isSelectKey(code) -> { groupAt = null; acts.getOrNull(g)?.pick?.invoke() }
+                code == KeyEvent.KEYCODE_DPAD_UP && g > 0 -> { groupAt = g - 1; sound.play() }
+                code == KeyEvent.KEYCODE_DPAD_DOWN && g < acts.lastIndex -> { groupAt = g + 1; sound.play() }
+            }
+            return
+        }
         val at = shelfAt
         if (at != null) {
             if (isSelectKey(code)) {
@@ -96,7 +121,11 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
             return
         }
         if (!visible) { visible = true; return }
-        if (isSelectKey(code)) { if (slot == Slot.PLAY) playing = !playing; return }
+        if (isSelectKey(code)) {
+            if (slot == Slot.TOGETHER) { groupAt = 0; sound.play() }
+            else if (slot == Slot.PLAY && !hub.toggle()) playing = !playing
+            return
+        }
         val i = row.indexOf(slot)
         when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) { slot = row[i - 1]; sound.play() }
@@ -109,6 +138,7 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
         }
     }
     fun back() = when {
+        groupAt != null -> groupAt = null
         shelfAt != null -> shelfAt = null
         visible -> visible = false
         else -> onExit()
@@ -130,11 +160,13 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
             val shown = remember { { 1f } }
             val shelfOf = remember { { shelfA.value } }
             val rise = remember { { -shelfA.value * ShelfDims.LIFT } }
-            Osd(frame, shown, rise, slot.takeIf { shelfAt == null }, null, null)
+            Osd(frame, shown, rise, slot.takeIf { shelfAt == null && groupAt == null }, null, null)
             shelf?.let { sh ->
                 EpisodesHint(shown, rise, shelfOf)
-                if (shelfDrawn) EpisodeShelfTv(sh, shelfAt != null, shelfAt ?: 0, { pos }, shown, shelfOf)
+                if (shelfDrawn) EpisodeShelfTv(sh, shelfAt != null, shelfAt ?: 0, { at() }, shown, shelfOf)
             }
         }
+        NoticeToast(notice, noticeId)
+        TogetherPanel(groupAt != null, groupRows, groupAt ?: 0, pressed = false)
     }
 }

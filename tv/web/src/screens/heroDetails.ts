@@ -2,6 +2,7 @@
  * The details block over Home / Browse / Collection rows (Android DetailsBlock.kt): source line,
  * title (or its logo), the meta line with progress bar + time left, and the overview.
  */
+import { fromRequests } from "../requests/rules";
 import { KIND_LABEL, progress, type MediaItem } from "../model";
 import { summaryHidden } from "../prefs";
 import { serverMarks } from "../serverMarks";
@@ -12,7 +13,8 @@ import { cardTitle, metaParts, timeLeft } from "./titleText";
 
 export function detailsContent(item: MediaItem): HTMLElement {
   // one server: no "JELLYFIN" source label (the line keeps its height: chips only)
-  const src = h("div", { class: "hero-source" }, serverMarks() ? h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }) : null);
+  const src = h("div", { class: "hero-source" }, fromRequests(item) ? h("span", { class: "src", text: item.type === "show" ? "SHOW" : "MOVIE" })
+    : serverMarks() ? h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }) : null);
   for (const chip of item.chips ?? []) src.appendChild(h("span", { class: "chip-t", text: chip }));
   const other = (item.alsoOn ?? [])[0];
   if (other) src.appendChild(h("span", { class: "also" }, "also on", serverGlyph(other, "also-mark"), KIND_LABEL[other]));
@@ -37,7 +39,7 @@ export function detailsContent(item: MediaItem): HTMLElement {
     // the title's logo replaces the name once loaded (ui/titleLogo.ts); the name's box keeps the layout
     homeLogo(titleOrLogo(item.versions || [item], cardTitle(item),
       h("div", { class: "hero-head" }, src, h("div", { class: "hero-title", text: cardTitle(item) })),
-      undefined, serverMarks() ? logoBadge(item) : undefined)), meta,
+      undefined, serverMarks() && !fromRequests(item) ? logoBadge(item) : undefined)), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 

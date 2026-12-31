@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.nav.LiveTvOnly
 import com.ribin.lumenplay.ui.nav.LockKidsSettings
 import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.metaParts
@@ -46,6 +47,7 @@ import androidx.navigation.navArgument
 import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.model.ServerKind
@@ -76,7 +78,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
 import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoSurface
+import com.ribin.lumenplay.ui.requests.RequestsGate
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.together.TogetherHostEffects
+import com.ribin.lumenplay.ui.together.TogetherRules
+import com.ribin.lumenplay.ui.together.rememberTogether
+import com.ribin.lumenplay.ui.player.rememberDemoPort
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -119,7 +126,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val cast by CastHub.state.collectAsState()
     val castingNow = cast.connected
     val play: (MediaItem, Long) -> Unit = remember(actions, castingNow) {
-        if (castingNow) { m, pos -> if (CastHub.castable(m)) CastHub.cast(m, pos) else actions.play(m, pos) } else actions.play
+        if (castingNow) { m, pos -> if (m.type == MediaType.CHANNEL) actions.play(m, pos) else if (CastHub.castable(m)) CastHub.cast(m, pos) else actions.play(m, pos) } else actions.play
     }
     val openTab = actions.openTab
     val openFromHeader = actions.openFromHeader
@@ -129,6 +136,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         Routes.HOME -> NavTab.HOME
         Routes.MOVIES -> NavTab.MOVIES
         Routes.SHOWS -> NavTab.SHOWS
+        Routes.LIVE -> NavTab.LIVE
         Routes.FAVORITES -> NavTab.FAVORITES
         Routes.SEARCH -> NavTab.SEARCH
         Routes.SETTINGS, SETTINGS_SECTION -> NavTab.SETTINGS
@@ -149,8 +157,9 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     Box(Modifier.fillMaxSize()) {
     val favoritesActive by graph.favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(graph.favorites)
+    val liveActive by graph.liveTv.active.collectAsState()
     CompositionLocalProvider(
-        LocalNavTabs provides navTabs(favoritesActive),
+        LocalNavTabs provides navTabs(favoritesActive, liveActive),
         LocalFavorites provides favoritesUi,
         LocalHeaderTabs provides openFromHeader,
         LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
@@ -178,6 +187,12 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) },
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
+        composable(Routes.LIVE, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+            LiveTvOnly(graph, nav) { PhoneLiveTv(viewModel(), onWatch = actions.watchLive) }
+        }
+        composable(Routes.LIVE_PLAYER, arguments = NavArgs.details, enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) }) {
+            LiveTvOnly(graph, nav) { PhoneLivePlayer(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome) }
+        }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.openPersonPage(it) })
         }
@@ -190,7 +205,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             val id = entry.arguments?.getString("section")
             val section = SettingsSection.entries.firstOrNull { it.id == id } ?: SettingsSection.SERVERS
             PhoneKidsGate(graph, onExit = { nav.popBackStack() }) {
-                PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } })
+                PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } }, onOpenRequests = actions.openRequests)
             }
         }
         composable(
@@ -216,6 +231,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         ) {
             PhoneCollection(viewModel(), onOpen = openDetails, onPlay = play)
         }
+        composable(Routes.REQUEST_TITLE, arguments = NavArgs.requestTitle) {
+            RequestsGate(graph) { PhoneRequestTitle(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests) }
+        }
+        composable(Routes.REQUESTS) { RequestsGate(graph) { PhoneRequests(viewModel(), onOpen = openDetails) } }
         composable(
             Routes.PLAYER,
             arguments = NavArgs.player,
@@ -229,20 +248,21 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                     graph.snapshot.value?.find(key)?.primary
                         ?: DemoCatalog.playable(entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty())
                 }?.takeIf { graph.kids.gateNow()?.allows(it) != false }
-                DemoPlayer(title, exit)
+                DemoPlayer(title, exit, together = entry.arguments?.getBoolean(Routes.ARG_TOGETHER) == true)
             } else PhonePlayer(viewModel(), onExit = exit)
         }
     }
     }
     }
+    TogetherHostEffects(nav, touch = true)
     // "Casting to …" above the tab bar (not over the player: it has its own Cast button)
-    if (route != Routes.PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + navInset)
-    if (route != Routes.PLAYER) CastSheet(cast)
+    if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + navInset)
+    if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastSheet(cast)
     AnimatedVisibility(
         tab != null, Modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
     ) {
-        CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive)) {
+        CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive)) {
             TabBar(
                 tab, root,
                 onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
@@ -258,7 +278,7 @@ private const val SETTINGS_SECTION = "psettings/{section}"
 
 /** Debug demo mode only: the player chrome over the title's backdrop (nothing plays). */
 @Composable
-private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
+private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit, together: Boolean = false) {
     val dims = rememberDims()
     // the episode shelf from the demo catalogue (a pick switches the shown title)
     var current by remember(start) { mutableStateOf(start) }
@@ -279,6 +299,15 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
         val overlay = LocalActivity.current?.intent?.getStringExtra("demo_overlay")
         var playing by remember { mutableStateOf(true) }
         var zoom by remember { mutableStateOf(false) }
+        // Watch together: a fictional group drives a pretend player (chip, sheet, notices)
+        val hub = rememberTogether().hub
+        val group by hub.state.collectAsState()
+        var notice by remember { mutableStateOf<String?>(null) }
+        var noticeId by remember { mutableIntStateOf(0) }
+        val port = rememberDemoPort(item, together, { playing = it }, { notice = it; noticeId++ }, onExit)
+        LaunchedEffect(Unit) { hub.refresh() }
+        val groupRows = TogetherRules.rows(group, item, hub, port::positionMs)
+        var groupOpen by remember { mutableStateOf(false) }
         // the Cast button as in the live player (demo devices: `--es demo_cast devices`)
         val cast by CastHub.state.collectAsState()
         PlayerChrome(
@@ -296,8 +325,9 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
                     PlayMethod.DIRECT_PLAY, "4K HEVC", "HDR10",
                 ),
                 zoom = zoom,
+                together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active,
             ),
-            onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {},
+            onBack = onExit, onToggle = { if (!hub.toggle()) playing = !playing }, onSeek = { hub.seek(it) }, onTogether = { groupOpen = true }, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,
             shelf = shelf, onShelfOpen = shelfLoader::ensure, onEpisode = { current = it },
             topEnd = if (cast.buttonVisible) { { CastRound(cast) } } else null,
@@ -308,6 +338,8 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
                 "next" -> if (item != null) PhoneUpNextCard(UpNextUi(item, 10_000L, 6_000L, true), lift, {}, {})
             }
         }
+        PhoneNotice(notice, noticeId)
+        PhoneTogetherSheet(groupOpen && groupRows.isNotEmpty(), groupRows) { groupOpen = false }
         CastSheet(cast) { item?.let { CastHub.cast(it, it.resumePositionMs) }; onExit() }
         if (dims.tablet) Unit
     }

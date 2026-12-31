@@ -86,7 +86,7 @@ import kotlinx.coroutines.delay
  * (pickers, address entry, diagnostics) trap focus and close with Back.
  */
 @Composable
-fun SettingsScreen(onExit: () -> Unit) {
+fun SettingsScreen(onExit: () -> Unit, onOpenRequests: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel()
     val sections = remember { SettingsSection.entries.toList() }
     var selected by remember { mutableStateOf(vm.section) }
@@ -138,6 +138,7 @@ fun SettingsScreen(onExit: () -> Unit) {
             navReq = navReq,
             onFocusChange = { contentFocused = it },
             openSheet = { sheet = it },
+            onOpenRequests = onOpenRequests,
         )
         // a pick may open the next sheet (server list → address / forget): only the sheet closing clears it
         sheet?.let { req -> key(req) { SheetHost(req, vm) { if (sheet === req) sheet = null } } }
@@ -318,6 +319,7 @@ private fun ContentPane(
     navReq: Map<SettingsSection, FocusRequester>,
     onFocusChange: (Boolean) -> Unit,
     openSheet: (SheetRequest) -> Unit,
+    onOpenRequests: () -> Unit,
 ) {
     val lightweight = LocalLightweight.current
     val order = remember { SettingsSection.entries.toList() }
@@ -367,7 +369,7 @@ private fun ContentPane(
                         Txt(section.subtitle, SK.Lead, Modifier.padding(top = 3.dp))
                         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) {
                             when (section) {
-                                SettingsSection.SERVERS -> ServersSection(vm, openSheet)
+                                SettingsSection.SERVERS -> ServersSection(vm, openSheet, onOpenRequests)
                                 SettingsSection.HOME -> HomeRowsSection(vm, openSheet)
                                 SettingsSection.KIDS -> KidsSection(vm, openSheet)
                                 SettingsSection.ABOUT -> AboutSection(vm, openSheet)

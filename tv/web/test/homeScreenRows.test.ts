@@ -70,9 +70,9 @@ describe("Settings → Home screen (demo)", () => {
     app.reset(settingsScreen(app, "home"));
     await tick(100);
     const titles = Array.prototype.map.call(root.querySelectorAll(".home-row .hr-title"), (t: HTMLElement) => t.textContent) as string[];
-    expect(titles).toEqual(["Continue Watching", "Up Next", "Recently Added", "Movies", "Shows", "Collections", "Watchlist", "Favorites", "Movies", "TV Shows", "Films", "Series"]);
+    expect(titles).toEqual(["Continue Watching", "Up Next", "Recently Added", "Movies", "Shows", "Collections", "Watchlist", "Favorites", "Trending", "My requests", "Movies", "TV Shows", "Films", "Series"]);
     const sources = Array.prototype.map.call(root.querySelectorAll(".home-row .hr-source"), (t: HTMLElement) => t.textContent) as string[];
-    expect(sources.slice(5)).toEqual(["Collections · box sets", "Plex Watchlist", "Plex + Jellyfin favorites", "Plex library", "Plex library", "Jellyfin library", "Jellyfin library"]);
+    expect(sources.slice(5)).toEqual(["Collections · box sets", "Plex Watchlist", "Plex + Jellyfin favorites", "From Movie Night", "Movie Night", "Plex library", "Plex library", "Jellyfin library", "Jellyfin library"]);
     expect(root.querySelector(".add-row .hr-add-sub")?.textContent).toBe("Library · Genre");
     // Up Next options under the editor
     expect(root.textContent).toContain("Up Next look-back");
@@ -80,7 +80,7 @@ describe("Settings → Home screen (demo)", () => {
     expect(root.textContent).toContain("Watched on any server counts as watched");
     // Add row: the switched-off rows, then the genres
     app.dispatch("right", false);
-    for (let i = 0; i < 12; i++) app.dispatch("down", false);
+    for (let i = 0; i < 14; i++) app.dispatch("down", false);
     expect(root.querySelector(".add-row.focused")).not.toBeNull();
     app.dispatch("ok", false);
     const opts = Array.prototype.map.call(root.querySelectorAll(".sheet-list .glass-row"), (r: HTMLElement) => (r.textContent ?? "").replace(/\s+/g, " ").trim()) as string[];

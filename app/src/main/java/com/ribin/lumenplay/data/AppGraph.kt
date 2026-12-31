@@ -72,19 +72,23 @@ class AppGraph(context: Context) {
      * selected and its sign-in flow started (consumed by SettingsViewModel).
      */
     val signInRequest = MutableStateFlow<ServerKind?>(null)
-    val homeRepository = HomeRepository(health = serverHealth)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** The Kids profile: its setup, PIN and the filter every source and the player ask (see [allSources], [playback]). */
+    val kids = KidsManager(AndroidStores.kids(app))
+
+    /** The connected request server (Seerr / Jellyseerr / Overseerr), if any; none while Kids is watching. */
+    val requests = RequestsHub(
+        AndroidStores.requests(app, profileId) { id -> if (id == Profile.KIDS) kids.config?.baseId ?: Profile.OWNER else id }, appScope, kids.state,
+    )
+    val homeRepository = HomeRepository(health = serverHealth, requests = requests)
     val homeCache = HomeCache(app)
 
     /** All user preferences (one DataStore, optimistic writes); Settings edits it. */
     val settingsStore = AndroidStores.settings(app)
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
     /** Local resume memory written by LumenPlay's player (the servers get progress reports only with sync on). */
     val resume = ResumeStore(app, appScope)
-
-    /** The Kids profile: its setup, PIN and the filter every source and the player ask (see [allSources], [playback]). */
-    val kids = KidsManager(AndroidStores.kids(app))
 
     /** Profiles across the servers + switching ("Who's watching?"). */
     val profiles = ProfileManager(app, this, appScope)
@@ -184,6 +188,9 @@ class AppGraph(context: Context) {
     /** Subtitle files earlier versions downloaded to this device (still offered for their titles). */
     val savedSubtitles: SavedSubtitles by lazy { SavedSubtitles(app) }
 
+    /** Watch together (Jellyfin SyncPlay): the group this app is in, the open ones it can offer. */
+    val together: com.ribin.lumenplay.together.AppTogether by lazy { com.ribin.lumenplay.together.AppTogether(this) }
+
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
     val settings: SettingsStore get() = settingsStore
 
@@ -209,6 +216,9 @@ class AppGraph(context: Context) {
 
     /** Favorites (♡) across the participating servers: the book every screen reads + the toggle. */
     val favorites: Favorites by lazy { Favorites(this) }
+
+    /** Live TV (Jellyfin / Emby): the channels, the guide and the one tuner. */
+    val liveTv: LiveTv by lazy { LiveTv(this) }
 
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)

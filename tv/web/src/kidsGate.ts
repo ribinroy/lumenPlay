@@ -10,7 +10,7 @@ import { BROWSER_OR_TEST } from "./buildTarget";
 import type { BrowseSort, Library, Page } from "./browse";
 import { filterAllows, inheritsRating, KIDS_COPY, minAge, type KidsFilter } from "./kids";
 import type { Api, WatchlistEntry } from "./library";
-import type { MediaItem } from "./model";
+import { REQUEST_SERVER, type MediaItem } from "./model";
 import type { SearchHits } from "./search";
 
 /** A title Kids doesn't show was asked for. */
@@ -68,6 +68,9 @@ export class KidsGate {
 
   /** The last-line check, without any lookup. */
   allows(i: MediaItem): boolean {
+    // a channel shows whatever comes next: no Live TV in Kids (live/store.ts liveTvBlocked)
+    if (i.type === "channel") return false;
+    if (i.serverId === REQUEST_SERVER) return false; // whatever its rating: Kids has no requests
     if (this.trailers.has(i.key)) return true;
     // a collection has no say of its own: [guardApi] looks inside; a known rating still counts
     if (i.type === "collection") return this.collections.get(i.key) === true && (minAge(i.rating) ?? 0) <= this.filter.maxAge;

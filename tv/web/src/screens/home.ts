@@ -28,7 +28,8 @@ import { onSignedOutChange, SIGNED_OUT_BODY, signedOutKinds, signedOutServers, s
 import { welcomeScreen } from "./onboarding";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS, HOME_VOLUME } from "../themeMusic";
-import { applyHomeRows, enabledKeys, K } from "../homeRows";
+import { applyHomeRows, enabledKeys, K, REQUEST_ROWS } from "../homeRows";
+import { requestsHub } from "../requests/hub";
 import { sameHome } from "../homeDiff";
 import { demoReady, demoRowsParam, demoUsers } from "../demoHome";
 import { cardLook, spoilerArt } from "../prefs";
@@ -37,7 +38,11 @@ import type { MediaItem, ServerKind } from "../model";
 import { configKey } from "../store";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
-import { clear, h } from "../ui/dom";
+import { clear, h, icon } from "../ui/dom";
+import { togetherOf } from "../watchTogether/appHub";
+import { TOGETHER } from "../watchTogether/hub";
+import { optionSheet, type OptionSheet } from "../ui/optionSheet";
+import { G } from "./playerOsd";
 import { prefetchLogos } from "../ui/titleLogo";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { hideDeleted } from "../mediaDelete";
@@ -54,6 +59,8 @@ import { TitleBackdrop } from "../ui/titleBackdrop";
 import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
+import { livePlayerScreen } from "./livePlayer";
+import { liveActive, liveTvBlocked } from "../live/store";
 import { primeMatchCaps } from "../identify";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
@@ -81,7 +88,7 @@ export function homeScreen(app: App): Screen {
   const ambient = new Ambient(DEFAULT_AMBIENT);
   // the focused title's fanart, top right behind the details block, sliding with the move (ui/titleBackdrop.ts)
   const backdrop = new TitleBackdrop();
-  const nav = topNav("home", favoritesActive(app));
+  const nav = topNav("home", favoritesActive(app), liveActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });
@@ -99,6 +106,16 @@ export function homeScreen(app: App): Screen {
     bannerBtn = null;
     bannerKind = out.length ? out[0].kind : null;
     banner.classList.toggle("on", out.length > 0);
+    banner.classList.toggle("wt", !out.length && !!groupBanner());
+    const g = out.length ? null : groupBanner();
+    if (g) {
+      banner.classList.add("on");
+      bannerBtn = h("div", { class: "signout-btn", "data-row": "signout", text: g.action });
+      banner.append(h("div", { class: "signout-icon" }, icon(G.people, "wt-banner-glyph")),
+        h("div", { class: "signout-text" }, h("b", { text: g.title }), h("span", { text: g.sub })), bannerBtn);
+      if (had && focus.element === had) focus.set(bannerBtn);
+      return;
+    }
     if (!out.length) {
       if (had && focus.element === had) { const v = views[active]; if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]); else focus.first("nav"); }
       return;
@@ -109,6 +126,26 @@ export function homeScreen(app: App): Screen {
       bannerBtn);
     if (had && focus.element === had) focus.set(bannerBtn);
   }
+  // ── Watch together: a group is open on a Jellyfin server (or: in one that has no title yet) ──
+  const together = togetherOf(app);
+  let sheet: OptionSheet | null = null;
+  function groupBanner(): { title: string; sub: string; action: string } | null {
+    if (together.active) return together.idle ? { title: together.name || TOGETHER.title, sub: TOGETHER.idle, action: "Leave" } : null;
+    const n = together.groups.length;
+    if (!n) return null;
+    const g = together.groups[0].info;
+    return n > 1 ? { title: TOGETHER.title, sub: `${n} groups are open`, action: "Show" }
+      : { title: g.name || TOGETHER.title, sub: `Watching together: ${g.people.join(", ")}`, action: "Join" };
+  }
+  function openGroup(): void {
+    if (together.active) { together.leave(TOGETHER.left); return; }
+    const open = together.groups.slice();
+    if (open.length === 1) { void together.join(open[0]); return; }
+    const done = () => { sheet = null; if (bannerBtn) focus.set(bannerBtn); };
+    sheet = optionSheet(el, TOGETHER.title, open.map((g) => g.info.name), -1, (i) => { done(); void together.join(open[i]); }, done);
+  }
+  const offTogether = together.onChange(() => { if (alive && !sheet) renderBanner(); });
+
   /** The banner's button: Settings → Servers on that server's card, its sign-in started. */
   function signInAgain(): void {
     if (!bannerKind) return;
@@ -564,7 +601,7 @@ export function homeScreen(app: App): Screen {
     if (!pending.length) return real;
     const out: Row[] = [];
     for (const k of keys) {
-      if (pending.indexOf(k) >= 0) out.push(skeletonRows[k] || (skeletonRows[k] = { id: k, title: "", items: [], style: k === K.CONTINUE || k === K.UP_NEXT ? "landscape" : "portrait" }));
+      if (pending.indexOf(k) >= 0) out.push(skeletonRows[k] || (skeletonRows[k] = { id: k, title: "", items: [], style: k === K.CONTINUE || k === K.UP_NEXT || k === K.ON_NOW ? "landscape" : "portrait" }));
       else { const r = real.filter((x) => x.id === k)[0]; if (r) out.push(r); }
     }
     for (const r of real) if (keys.indexOf(r.id) < 0) out.push(r);
@@ -638,7 +675,8 @@ export function homeScreen(app: App): Screen {
     const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
-    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
+    const requests = requestsHub(app);
+    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind), liveTv: !liveTvBlocked() }).filter((k) => requests.connected || REQUEST_ROWS.indexOf(k) < 0);
     const tag = cacheTag(sources);
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {
@@ -667,7 +705,7 @@ export function homeScreen(app: App): Screen {
     let next: Row[] = [];
     try {
       if (app.demo) await demoReady();
-      next = await loadHome(sources, keys, { ...loadOptions(s), gate, previous, unknown: pendingIds.slice() }, (step, done, info) => {
+      next = await loadHome(sources, keys, { ...loadOptions(s), requests: requests.connected ? requests : undefined, gate, previous, unknown: pendingIds.slice() }, (step, done, info) => {
         if (!alive || seq !== loadSeq) return;
         rawRows = step;
         if (info && info.settled) settled = true;
@@ -720,12 +758,13 @@ export function homeScreen(app: App): Screen {
   /** OK on a card: a collection opens the collection, anything else its Details. */
   function open(item: MediaItem): void {
     if (item.type === "collection") app.push(collectionScreen(app, item, scale));
+    else if (item.type === "channel") app.push(livePlayerScreen(app, item.key)); // it has no page: it is watched
     else app.push(detailsScreen(app, withVersions(item), scale));
   }
 
   async function play(item: MediaItem, startMs?: number): Promise<void> {
     // nothing to play on a collection or a Watchlist title in no library: open it instead
-    if (!onAServer(item)) { open(item); return; }
+    if (!onAServer(item) || item.type === "channel") { open(item); return; }
     await playItem(app, item, routed, undefined, startMs);
   }
 
@@ -741,7 +780,7 @@ export function homeScreen(app: App): Screen {
   let menu: CardMenu | null = null;
   function openMenu(c: HTMLElement): boolean {
     const it = items.get(c);
-    if (!it || menu) return false;
+    if (!it || menu || it.item.type === "channel") return false;
     menu = openCardMenu({
       app, host: el, item: it.item, place: "home", card: c,
       play: (target, startMs) => { void play(target, startMs); },
@@ -759,7 +798,8 @@ export function homeScreen(app: App): Screen {
 
   /** [rs] without what was deleted this session (Delete…), empty rows dropped. */
   function visibleRows(rs: Row[]): Row[] {
-    return rs.map((r) => { const it = hideDeleted(r.items); return it === r.items ? r : { ...r, items: it }; }).filter((r) => r.items.length > 0);
+    const requests = requestsHub(app).connected; // disconnected: its rows (the cache still has them) go
+    return rs.filter((r) => requests || REQUEST_ROWS.indexOf(r.id) < 0).map((r) => { const it = hideDeleted(r.items); return it === r.items ? r : { ...r, items: it }; }).filter((r) => r.items.length > 0);
   }
   /** Take deleted copies off the rows on screen now; focus stays in the same row. */
   function dropDeleted(): void {
@@ -777,7 +817,8 @@ export function homeScreen(app: App): Screen {
   const routed: Screen = {
     el,
     screensaver: true,
-    themeItem: () => themeFocused,
+    offersGroups: true,
+    themeItem: () => (themeFocused && themeFocused.type === "channel" ? null : themeFocused),
     themeDelayMs: HOME_DWELL_MS,
     themeVolume: HOME_VOLUME,
     enter() {
@@ -807,6 +848,7 @@ export function homeScreen(app: App): Screen {
     },
     action(a: Action, repeat: boolean) {
       noteInput(); // (the lazy load waits for input to rest; key events note it too)
+      if (sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
       const f = focus.element;
       const onNav = !!f && nav.pills.has(f);
@@ -823,7 +865,7 @@ export function homeScreen(app: App): Screen {
         if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]);
         return true;
       }
-      if (onBanner && a === "ok") { signInAgain(); return true; }
+      if (onBanner && a === "ok") { if (bannerKind) signInAgain(); else openGroup(); return true; }
       if (a === "up" && !onNav && active === 0 && bannerBtn && !onBanner) { focus.set(bannerBtn); return true; }
       if (a === "up" && !onNav && active === 0) {
         focus.set(Array.prototype.filter.call(nav.el.children, (p: HTMLElement) => p.classList.contains("active"))[0] as HTMLElement);
@@ -873,6 +915,7 @@ export function homeScreen(app: App): Screen {
       if (BROWSER_BUILD) unobserve.forEach((u) => u());
       unwatchOffline();
       unwatchAuth();
+      offTogether();
       holdOk.cancel();
       status.destroy();
       ambient.destroy();

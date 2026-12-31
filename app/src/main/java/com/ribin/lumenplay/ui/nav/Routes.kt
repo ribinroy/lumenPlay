@@ -18,7 +18,7 @@ object Routes {
     /** A Plex collection / Jellyfin box set: its titles (merged across servers). */
     const val COLLECTION = "collection/{server}/{id}"
     /** [ARG_TRAILER]: a title's trailer — nothing is reported to the server or remembered locally. */
-    const val PLAYER = "player/{server}/{id}?pos={pos}&trailer={trailer}"
+    const val PLAYER = "player/{server}/{id}?pos={pos}&trailer={trailer}&together={together}"
     /** A cast / crew member: who they are + their titles on every server ([person]). */
     const val PERSON = "person/{server}/{id}?name={name}&role={role}"
     /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
@@ -27,14 +27,25 @@ object Routes {
     /** Every participating server's favorites, merged (the Movies / Shows grid). */
     const val FAVORITES = "favorites"
     const val SEARCH = "search"
+    /** Live TV (Jellyfin / Emby): channels + guide, and the player for one channel. */
+    const val LIVE = "live"
+    const val LIVE_PLAYER = "live/{server}/{id}"
+    /** A title the user's servers don't have, from the request server ([ARG_ID] = "movie:603" / "tv:1399"). */
+    const val REQUEST_TITLE = "request/{id}"
+    /** The user's own requests. */
+    const val REQUESTS = "requests"
 
     const val ARG_SERVER = "server"
     const val ARG_ID = "id"
     const val ARG_POS = "pos"
     const val ARG_TRAILER = "trailer"
+    /** Start a Watch together group with this title. */
+    const val ARG_TOGETHER = "together"
     const val ARG_KIND = "kind"
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"
+
+    fun requestTitle(item: MediaItem) = "request/${Uri.encode(item.id)}"
 
     fun serverKey(server: Server) = server.key
 
@@ -49,6 +60,8 @@ object Routes {
     /** A person route from its parts (re-pushing a kept page, see ChainNav). */
     fun person(serverKey: String, id: String, name: String, role: String) =
         "person/${Uri.encode(serverKey)}/${Uri.encode(id)}?name=${Uri.encode(name)}&role=${Uri.encode(role)}"
+
+    fun livePlayer(server: Server, channelId: String) = "live/${Uri.encode(serverKey(server))}/${Uri.encode(channelId)}"
 
     fun collection(item: MediaItem) = "collection/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
 

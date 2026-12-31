@@ -105,6 +105,9 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import com.ribin.lumenplay.core.watch.WatchTogether
+import com.ribin.lumenplay.ui.together.TogetherRow
+import com.ribin.lumenplay.ui.together.TogetherRules
 import java.util.Date
 import kotlinx.coroutines.delay
 
@@ -132,6 +135,9 @@ data class ChromeState(
     val fwdSec: Int = 30,
     /** Settings → Playback info overlay: the TV's stats line under the title. */
     val stats: String? = null,
+    /** Watch together chip (null = none); highlighted in a group. */
+    val together: String? = null,
+    val togetherOn: Boolean = false,
 )
 
 /**
@@ -181,6 +187,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     KeepScreenOn(playing)
 
     var sheet by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     // Subtitles → Timing: the subtitles rise above its control; another title / subtitle closes it
     var timingLift by remember { mutableFloatStateOf(0f) }
     val lift = if (sheet == "timing") timingLift else 0f
@@ -191,6 +198,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     val shelf by vm.shelf.collectAsState()
     val item = ui.item
     val episode = item?.type == MediaType.EPISODE
+    val group by vm.together.state.collectAsState()
+    val togetherRows = remember(group, item) { vm.togetherRows(group) }
     val state = ChromeState(
         kind = item?.server?.kind ?: ServerKind.PLEX,
         title = ui.title,
@@ -210,6 +219,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         backSec = vm.settings.playback.seekBackSec,
         fwdSec = vm.settings.playback.seekForwardSec,
         stats = ui.stats,
+        together = TogetherRules.chip(group).takeIf { togetherRows.isNotEmpty() },
+        togetherOn = group.active,
     )
     // Google Cast: a device picked here takes the title over where it is (same tracks); the
     // phone's player then closes (its stop report goes first, the receiver starts a new session)
@@ -232,6 +243,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onSleep = { sheet = "sleep" },
             onSpeed = { if (!vm.speedRefused()) sheet = "speed" },
             onZoom = { z -> host?.zoom = z },
+            onTogether = { sheet = "together"; scope.launch { vm.together.refresh() } },
             hidden = sheet == "timing",
             pinned = ui.phase != PlayerPhase.PLAYING || sheet != null || ui.subSearch != null,
             thumbnails = vm.thumbnails,
@@ -292,9 +304,21 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {
             SleepOption.entries.forEach { o -> OptionRow(o.label(episode), null, o == ui.sleep) { vm.setSleep(o); sheet = null } }
         }
+        PhoneTogetherSheet(sheet == "together" && togetherRows.isNotEmpty(), togetherRows) { sheet = null }
         PhoneSheet(sheet == "speed", "Playback speed", { sheet = null }) {
             PlaybackSpeed.OPTIONS.forEach { o -> OptionRow(PlaybackSpeed.rowLabel(o), null, o == ui.speed) { vm.setSpeed(o); sheet = null } }
         }
+    }
+}
+
+/** Who's in the group + leave, or start / join (TV TogetherPanel). */
+@Composable
+internal fun PhoneTogetherSheet(open: Boolean, rows: List<TogetherRow>, onClose: () -> Unit) {
+    val people = rows.filter { it.pick == null }
+    PhoneSheet(open, WatchTogether.TITLE, onClose) {
+        people.forEach { Txt(it.label, PT.Button.copy(color = LumenColors.Text.copy(alpha = 0.78f)), Modifier.padding(horizontal = 16.dp, vertical = 7.dp)) }
+        rows.forEach { r -> r.pick?.let { pick -> OptionRow(r.label, r.tag, false) { onClose(); pick() } } }
+        if (people.isEmpty()) Txt(TogetherRules.HINT, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 4.dp, top = 14.dp), maxLines = 4)
     }
 }
 
@@ -331,6 +355,7 @@ fun PlayerChrome(
     onSleep: () -> Unit,
     onSpeed: () -> Unit = {},
     onZoom: (Boolean) -> Unit = {},
+    onTogether: () -> Unit = {},
     pinned: Boolean = false,
     /** The controls stay away (Subtitles → Timing has their place), whatever else is on. */
     hidden: Boolean = false,
@@ -535,6 +560,7 @@ fun PlayerChrome(
                                 OsdChip(Glyph.SPEED, PlaybackSpeed.label(it), null, accent = it != PlaybackSpeed.NORMAL, onClick = onSpeed)
                             }
                         }
+                        s.together?.let { OsdChip(Glyph.PEOPLE, it, null, accent = s.togetherOn, onClick = onTogether) }
                         OsdChip(Glyph.ZOOM, if (s.zoom) "Fill" else "Fit", null, accent = s.zoom) { onZoom(!s.zoom) }
                         // the episode shelf's handle (episodes only); swiping the panel up works too
                         if (shelf != null) OsdChip(Glyph.STACK, "Episodes", null, accent = shelfOpen) { if (shelfOpen) shelfOpen = false else openShelf() }
@@ -593,7 +619,7 @@ private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifi
 
 /** TV `.pc` chip: 30 dp glass pill, glyph + label (+ a muted tag), at phone scale. */
 @Composable
-private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean = false, onClick: () -> Unit) {
+internal fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean = false, onClick: () -> Unit) {
     val fg = if (accent) LumenColors.Accent else LumenColors.Text2
     val shape = RoundedCornerShape(TvScale.dp(15f))
     Row(
@@ -610,7 +636,7 @@ private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean =
 
 /** TV transport button (`.ib` / `.ib.big`: 36 / 44 dp) at phone scale; the big one is glass. */
 @Composable
-private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Unit) {
+internal fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Unit) {
     val size: Dp = TvScale.dp(if (big) 48f else 40f)
     // dark glass discs (55–62 % black) with the TV's fine light rim and a soft drop shadow, so
     // they read over a bright frame; play / pause is the bigger, brighter-rimmed one
@@ -684,7 +710,7 @@ fun clock(ms: Long): String = clockTime(ms)
 
 /** Landscape + hidden system bars while the player is open; restored on exit. */
 @Composable
-private fun ImmersivePlayer() {
+internal fun ImmersivePlayer() {
     val activity = LocalActivity.current ?: return
     DisposableEffect(activity) {
         PhoneWindow.player(activity, true)

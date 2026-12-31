@@ -13,6 +13,8 @@ import androidx.compose.ui.focus.FocusRequester
 import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.collection.CollectionScreen
+import com.ribin.lumenplay.ui.live.LivePlayerScreen
+import com.ribin.lumenplay.ui.live.LiveTvScreen
 import com.ribin.lumenplay.ui.person.PersonScreen
 import com.ribin.lumenplay.ui.person.PersonViewModel
 import com.ribin.lumenplay.ui.collection.CollectionViewModel
@@ -59,6 +61,9 @@ import com.ribin.lumenplay.ui.components.ProvideSkeletonClock
 import com.ribin.lumenplay.ui.profiles.WhoIsWatching
 import com.ribin.lumenplay.ui.search.SearchScreen
 import com.ribin.lumenplay.ui.search.SearchViewModel
+import com.ribin.lumenplay.ui.requests.RequestTitleScreen
+import com.ribin.lumenplay.ui.requests.RequestsGate
+import com.ribin.lumenplay.ui.requests.RequestsScreen
 import com.ribin.lumenplay.ui.search.VoiceSearch
 import com.ribin.lumenplay.ui.screensaver.ScreensaverHost
 import androidx.compose.ui.draw.drawWithContent
@@ -73,6 +78,7 @@ import com.ribin.lumenplay.ui.player.DemoTvPlayer
 import com.ribin.lumenplay.ui.player.PlayerScreen
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.together.TogetherHostEffects
 import androidx.compose.ui.graphics.Color
 import com.ribin.lumenplay.ui.settings.SettingsScreen
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -169,7 +175,7 @@ private fun AppNav(
     // remote mic / search key: allowed everywhere but playback and onboarding; a recognised
     // query (or a device without a recogniser) opens the Search tab
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    LaunchedEffect(route) { VoiceSearch.keyEnabled = route != null && route != Routes.PLAYER && route != Routes.ONBOARDING }
+    LaunchedEffect(route) { VoiceSearch.keyEnabled = route != null && route != Routes.PLAYER && route != Routes.LIVE_PLAYER && route != Routes.ONBOARDING }
     LaunchedEffect(Unit) { VoiceSearch.openRequests.collect { openTab(NavTab.SEARCH) } }
 
     // ambient screensaver: only on the browsing screens, never with video up
@@ -180,9 +186,11 @@ private fun AppNav(
     LockKidsSettings(graph, inSettings = route == null || route == Routes.SETTINGS)
     val favoritesActive by favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(favorites)
+    // the Live TV item while a server offers it
+    val liveActive by graph.liveTv.active.collectAsState()
     var covered by remember { mutableStateOf(false) }
 
-    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive), LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
+    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive), LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
     Box(Modifier.fillMaxSize()) {
         // fully hidden under the screensaver: skip drawing the screens underneath
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
@@ -224,6 +232,21 @@ private fun AppNav(
                 ) {
                     val vm: BrowseViewModel = viewModel()
                     BrowseScreen(vm, onOpenDetails = { openDetails(it.primary) }, onPlay = play, onOpenTab = openTab)
+                }
+            }
+            composable(
+                Routes.LIVE,
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) { LiveTvOnly(graph, nav) { LiveTvScreen(viewModel(), onWatch = actions.watchLive, onOpenTab = openTab) } }
+            composable(
+                Routes.LIVE_PLAYER,
+                arguments = NavArgs.details,
+                enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
+            ) {
+                CompositionLocalProvider(LocalNavSound provides SilentNavSound) {
+                    LiveTvOnly(graph, nav) { LivePlayerScreen(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome) }
                 }
             }
             composable(
@@ -274,11 +297,24 @@ private fun AppNav(
                 CollectionScreen(vm, onOpenDetails = { openDetails(it.primary) })
             }
             composable(
+                Routes.REQUEST_TITLE,
+                arguments = NavArgs.requestTitle,
+                enterTransition = { fadeIn(tween(1)) },
+                exitTransition = { fadeOut(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
+                popExitTransition = { fadeOut(tween(184)) },
+            ) { RequestsGate(graph) { RequestTitleScreen(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests) } }
+            composable(
+                Routes.REQUESTS,
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) { RequestsGate(graph) { RequestsScreen(viewModel(), onOpen = openDetails) } }
+            composable(
                 Routes.SETTINGS,
                 // Settings enters from the right: cross-fade 200 ms + 24 dp slide
                 enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(Motion.T_UI)) { slidePx } },
                 popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { slidePx } },
-            ) { KidsSettingsGate(graph, onExit = { nav.popBackStack() }) { SettingsScreen(onExit = { nav.popBackStack() }) } }
+            ) { KidsSettingsGate(graph, onExit = { nav.popBackStack() }) { SettingsScreen(onExit = { nav.popBackStack() }, onOpenRequests = actions.openRequests) } }
             composable(
                 Routes.PLAYER,
                 arguments = NavArgs.player,
@@ -292,6 +328,7 @@ private fun AppNav(
                     DemoTvPlayer(
                         entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty(),
                         onExit = actions.exitPlayer,
+                        together = entry.arguments?.getBoolean(Routes.ARG_TOGETHER) == true,
                     )
                 } else {
                 // a deep-linked player is the only entry: leaving it returns to LumenTV
@@ -315,6 +352,7 @@ private fun AppNav(
         if (headerA > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = headerA }.drawWithContent { if (!covered) drawContent() }) {
             HeaderStatus(headerUsers)
         }
+        TogetherHostEffects(nav, touch = false)
         ScreensaverHost(enabled = screensaverOk, onCovered = { covered = it })
     }
     }
@@ -322,5 +360,6 @@ private fun AppNav(
 
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(
-    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
+    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.LIVE, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
+    Routes.REQUEST_TITLE, Routes.REQUESTS,
 )

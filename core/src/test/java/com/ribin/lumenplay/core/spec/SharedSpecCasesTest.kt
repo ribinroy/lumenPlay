@@ -1017,7 +1017,7 @@ class SharedSpecCasesTest {
 
     private fun typeName(t: MediaType) = when (t) {
         MediaType.MOVIE -> "movie"; MediaType.SERIES -> "show"; MediaType.SEASON -> "season"
-        MediaType.EPISODE -> "episode"; MediaType.COLLECTION -> "collection"; MediaType.OTHER -> "other"
+        MediaType.EPISODE -> "episode"; MediaType.COLLECTION -> "collection"; MediaType.OTHER -> "other"; MediaType.CHANNEL -> "channel"
     }
 
     /** A candidate as the cases write it: null fields left out; [withRef] = compare the ref (Plex guid). */
@@ -1105,7 +1105,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "subtitle-timing", "kids")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

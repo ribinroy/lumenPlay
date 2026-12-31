@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.player.PlayerUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -95,5 +96,54 @@ class SpeedControlTest {
         c.onActual(1f)
         assertEquals(1f, ui.value.speed)
         assertEquals(2, changes)
+    }
+
+    @Test fun `in a group everyone plays at 1x, and only the group's corrections reach the engine`() {
+        val c = control()
+        c.newTitle(episode("1", "A"))
+        c.set(1.5f)
+        assertTrue(c.hold(true)) // joining while a finger holds 2x
+        c.inGroup(true)
+        assertEquals(1f, engine)
+        assertEquals(1f, ui.value.speed)
+        assertEquals(PlaybackSpeed.GROUP, ui.value.speedBlocked)
+        c.set(2f)
+        c.step(1)
+        assertEquals(listOf(PlaybackSpeed.GROUP, PlaybackSpeed.GROUP), notices)
+        assertTrue(c.refused())
+        assertFalse(c.hold(true))
+        assertEquals(1f, engine)
+
+        c.trim(1.04f)
+        assertEquals(1.04f, engine)
+        c.onActual(1.04f)
+        assertEquals("never on the chip", 1f, ui.value.speed)
+        assertEquals("a new engine goes on with it", 1.04f, c.effective)
+        c.newTitle(episode("2", "A")) // the group's next episode: neither 1.5x nor the correction is remembered
+        c.trim(1f)
+        c.onActual(1f)
+
+        c.inGroup(false)
+        assertEquals(1f, engine)
+        assertEquals(1f, ui.value.speed)
+        assertNull(ui.value.speedBlocked)
+        c.trim(1.04f) // a late one
+        assertEquals(1f, engine)
+        c.set(1.25f)
+        assertEquals(1.25f, engine)
+    }
+
+    @Test fun `audio that only passes through is never corrected by speed`() {
+        val c = control()
+        c.newTitle(film)
+        assertTrue(c.canTrim)
+        c.inGroup(true)
+        c.onTracks("no TrueHD")
+        assertFalse(c.canTrim)
+        c.trim(1.04f)
+        assertEquals(1f, engine)
+        c.inGroup(false)
+        assertEquals("no TrueHD", ui.value.speedBlocked)
+        assertFalse(control(trailer = true).canTrim)
     }
 }

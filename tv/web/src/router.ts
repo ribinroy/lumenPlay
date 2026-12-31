@@ -30,6 +30,10 @@ import { cardScale } from "./screens/cards";
 import { collectionScreen } from "./screens/collection";
 import { personScreen } from "./screens/person";
 import { detailsScreen } from "./screens/details";
+import { requestPlaceholder } from "./screens/requestTitle";
+import { requestsScreen } from "./screens/requests";
+import { requestsHub } from "./requests/hub";
+import { parseRef } from "./requests/rules";
 import { settingsScreen } from "./screens/settings";
 import { openTab } from "./screens/tabs";
 import type { MediaItem } from "./model";
@@ -171,8 +175,15 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     if (!r) return;
     switch (r.name) {
       case "home": if (app.depth > 1) openTab(app, "home"); return;
-      case "movies": case "shows": case "favorites": case "search": openTab(app, r.name); return;
+      case "movies": case "shows": case "live": case "favorites": case "search": openTab(app, r.name); return;
       case "settings": app.push(settingsScreen(app, r.section)); return;
+      // only with a request server connected (else Home stays); in Kids the page says it isn't there
+      case "requests": if (kidsActive() || requestsHub(app).connected) app.push(requestsScreen(app)); return;
+      case "request": {
+        const ref = parseRef(r.id);
+        if (ref && (kidsActive() || requestsHub(app).connected)) app.push(detailsScreen(app, requestPlaceholder(ref), cardScale(app)));
+        return;
+      }
       case "person": {
         // the server's person id + the name; the page finds the rest (and the face) itself
         const s = app.demo ? null : app.store.servers().filter((c) => c.kind === r.kind)[0];
