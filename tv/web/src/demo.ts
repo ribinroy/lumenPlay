@@ -6,6 +6,7 @@
  * Android's demo is the reference: its key facts are exported to spec/demo.json
  * (app DemoSpecExportTest) and test/demoParity.test.ts holds this copy to them.
  */
+import { kidsGate } from "./kidsState";
 import { dedupe, type Row } from "./library";
 import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
 import { demoArt, demoTitles } from "./demoArt";
@@ -138,11 +139,12 @@ export function demoFavorites(kind: ServerKind): MediaItem[] {
   if (kind !== "plex" && kind !== "jellyfin") return [];
   let list = FAV[kind];
   if (!list) {
-    const d = build(kind, DEMO_NOW);
+    const d = build(kind, DEMO_NOW, false);
     const all = d.movies.concat(d.shows);
     list = FAV[kind] = FAV_SEED[kind].map((slug) => all.filter((t) => t.poster === `demo:poster/${slug}`)[0]).filter((x): x is MediaItem => !!x);
   }
-  return list.slice().sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).map(demoWatched);
+  const g = kidsGate();
+  return list.filter((x) => !g || g.allows(x)).sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).map(demoWatched);
 }
 
 /** `?demo&nofav`: no demo favorites (the empty Favorites grid). */
@@ -181,7 +183,7 @@ function base(kind: "plex" | "jellyfin", t: Title, id: string): MediaItem {
   };
 }
 
-function build(kind: "plex" | "jellyfin", now: number) {
+function build(kind: "plex" | "jellyfin", now: number, gated = true) {
   const c = kind === "plex" ? "p" : "j";
   const movies: MediaItem[] = [];
   MOVIES.forEach((t, i) => {
@@ -236,7 +238,13 @@ function build(kind: "plex" | "jellyfin", now: number) {
   const next = kind === "plex"
     ? some([ep("ridgeline", 1, 3), ep("starfall-academy", 1, 2), ep("night-bakery", 1, 5), ep("fable-and-fern", 1, 6)])
     : some([ep("ninth-signal", 1, 2), ep("driftwood-county", 2, 1), ep("northern-static", 2, 5)]);
-  return { movies, shows, cw, next, episodes };
+  // Kids: only allowed titles leave this server, as with a real one (kidsGate.ts)
+  const g = gated ? kidsGate() : null;
+  if (!g) return { movies, shows, cw, next, episodes };
+  const ok = (l: MediaItem[]) => l.filter((x) => g.allows(x));
+  for (const k of Object.keys(EPISODES)) if (k.indexOf(`${kind}:`) === 0) EPISODES[k] = ok(EPISODES[k]);
+  for (const k of Object.keys(episodes)) episodes[k] = ok(episodes[k]);
+  return { movies: ok(movies), shows: ok(shows), cw: ok(cw), next: ok(next), episodes };
 }
 
 /**
@@ -358,7 +366,7 @@ export function artUrl(url: string | undefined, w: number, h: number): string | 
  * (they don't play); a promo first, as real servers list them. Called behind BROWSER_BUILD only.
  */
 export function demoRemoteTrailers(item: MediaItem): Array<{ url: string; name: string }> {
-  if (item.backdrop !== "demo:backdrop/kite-season") return [];
+  if (item.backdrop !== "demo:backdrop/kite-season" || kidsGate()) return [];
   return [
     { url: "https://www.youtube.com/watch?v=LumenDemo01", name: "Tickets on sale now!" },
     { url: "https://www.youtube.com/watch?v=LumenDemo02", name: "Teaser Trailer" },

@@ -5,6 +5,9 @@
  * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
+import { isKidsBlocked } from "../kidsGate";
+import { kidsGate } from "../kidsState";
+import { kidsBlockedScreen } from "./kids";
 import { scoreText } from "../titleMeta";
 import { stageW, stageH } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
@@ -54,7 +57,11 @@ const SEASON_SWITCH_MS = 200;
 const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
 const LAND_H = 228;    // … or its landscape card (114 dp) with Display → Card artwork
 
-export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Screen {
+export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen {
+  const kids = kidsGate();
+  const shown = kids ? kids.title(asked) : asked;
+  if (!shown) return kidsBlockedScreen(app);
+  const opened: MediaItem = shown;
   // copies on a server found offline aren't offered (serverOffline.ts; the opened one stays if it's the only)
   const title = onlineItem(opened, offlineKinds()) ?? opened;
   const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
@@ -570,7 +577,10 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       versions[selected] = item;
       if (item.type !== "show") playTarget = { ...item };
       render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
-    } catch { /* the row's data is enough */ }
+    } catch (e) {
+      // (the row's data is enough, unless Kids doesn't show the title after all)
+      if (isKidsBlocked(e) && alive && app.top === routed) app.replaceTop(kidsBlockedScreen(app));
+    }
   }
 
   /** The selected copy's trailer from its server (GETs; none / a failure = no button). */

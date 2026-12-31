@@ -9,7 +9,9 @@ import type { Identity } from "./api/jellyfin";
 import { BROWSER_OR_TEST } from "./buildTarget";
 import { apiFor, type Api } from "./library";
 import { deviceName, exitApp, type Action } from "./platform";
-import { configKey, Store } from "./store";
+import { configKey, Store, type ServerConfig } from "./store";
+import { guardApi } from "./kidsGate";
+import { kidsGate } from "./kidsState";
 import { clear } from "./ui/dom";
 import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
@@ -83,6 +85,8 @@ export interface Screen {
    * page again pops back to it, and a run of them is capped (src/pageChain.ts).
    */
   pageKeys?: string[];
+  /** Settings, the sign-in and the PIN page in front of them: behind the Kids PIN (screens/kids.ts installKids). */
+  kidsGuarded?: boolean;
 }
 
 /** What [App.watch] hears: the stack / the top screen changed, the app went to / came back from the background. */
@@ -174,7 +178,10 @@ export class App {
    * Shown servers, offline ones too: Home's load, which is how one is found offline / back. Not
    * signed-out ones (serverAuth.ts): nothing polls them but the re-check / Settings' check.
    */
-  allApis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0 && !isSignedOut(configKey(c))).map((c) => apiFor(c, this.identity)); }
+  allApis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0 && !isSignedOut(configKey(c))).map((c) => this.apiOf(c)); }
+
+  /** Kids is watching: the API answers with allowed titles only (kidsGate.ts, the one place this is decided). */
+  private apiOf(c: ServerConfig): Api { const g = kidsGate(), a = apiFor(c, this.identity); return g ? guardApi(a, g) : a; }
 
   get configured(): boolean { return this.demo || this.store.servers().length > 0; }
 

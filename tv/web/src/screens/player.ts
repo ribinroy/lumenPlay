@@ -10,6 +10,8 @@
  * credits / recap and the Up Next card with its countdown follow PlayerViewModel (tickSkip /
  * tickUpNext) and PlayerScreen's focus rules (skip.ts, playerSkip.ts).
  */
+import { kidsGate } from "../kidsState";
+import { kidsBlockedScreen } from "./kids";
 import type { App, PointerAt, Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
@@ -68,6 +70,8 @@ const SLEEP_HOME_MS = 400;
  * "Start from the beginning" first, as Android's ResumePrompt).
  */
 export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO): Screen {
+  const kids = kidsGate();
+  if (kids && !kids.allows(item)) return kidsBlockedScreen(app);
   // ── OSD ───────────────────────────────────────────────────────────────────────────────
   // Settings → Playback (skip lengths, direct play / conversion, quality caps) and subtitle look
   const prefs = app.store.settings();

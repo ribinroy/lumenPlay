@@ -1,0 +1,44 @@
+/* Kids on phones / tablets (Android PhoneWhoIsWatching, KidsPhone): px = dp */
+html.m .kpin, html.m .who { overflow-x: hidden; overflow-y: auto; }
+html.m .kpin-panel { width: 316px; margin-left: -158px; padding: 24px 20px; border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+html.m .kpin-title { font-size: 17px; line-height: 22px; }
+html.m .kpin-sub { margin-top: 4px; font-size: 13px; line-height: 18px; min-height: 18px; }
+html.m .kpin-text { margin-top: 8px; font-size: 14px; line-height: 20px; }
+html.m .kpin-dots { margin-top: 16px; }
+html.m .kpin-dots i { width: 13px; height: 13px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .4); }
+html.m .kpin-dots i.on { box-shadow: none; }
+html.m .kpin-dots i + i { margin-left: 14px; }
+html.m .kpin-pad { margin-top: 18px; }
+html.m .kpin-row + .kpin-row { margin-top: 10px; }
+html.m .kpin-key { width: 84px; height: 52px; border-radius: 14px; font-size: 20px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+html.m .kpin-key + .kpin-key { margin-left: 10px; }
+html.m .kpin-key.small, html.m .kpin-key.act { font-size: 14px; }
+html.m .kpin-key.act { width: auto; height: 44px; padding: 0 16px; }
+html.m .kpin-key.forgot { width: 272px; margin-top: 16px; }
+html.m .wide .kpin-row { flex-direction: column-reverse; align-self: stretch; margin-top: 20px; }
+html.m .wide .kpin-key + .kpin-key { margin: 0 0 10px; }
+html.m:not(.m-kbd) .kpin-key.focused { background: rgba(255, 255, 255, .08); color: #e6eaf2; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); transform: none; }
+html.m .kpin-key:active { background: #fff !important; color: var(--on-light) !important; }
+html.m-landscape.m-phone .kpin-panel { top: 8px; transform: none; margin-bottom: 12px; }
+html.m .who-title { top: 120px; font-size: 28px; line-height: 36px; letter-spacing: -.4px; }
+html.m .who-sub { top: 160px; font-size: 14px; }
+html.m .who-row { top: 214px; }
+html.m .who-tile { width: 120px; }
+html.m .who-tile + .who-tile { margin-left: 20px; }
+html.m .who-face { width: 92px; height: 92px; font-size: 37px; }
+html.m .who-kids { width: 48px; height: 48px; }
+html.m .who-name { margin-top: 14px; font-size: 16px; }
+html.m .who-marks { height: 16px; margin-top: 5px; font-size: 12.5px; }
+html.m .who-marks > * + * { margin-left: 5px; }
+html.m .who-mark { width: 12px; height: 12px; }
+html.m .who-lock { width: 13px; height: 13px; }
+html.m .who-dot { width: 5px; height: 5px; margin-top: 8px; }
+html.m:not(.m-kbd) .who-tile.focused .who-face { transform: none; box-shadow: none; }
+html.m:not(.m-kbd) .who-tile .who-name { color: #fff; }
+html.m .who-tile:active { opacity: .65; }
+html.m-landscape.m-phone .who-title { top: 56px; }
+html.m-landscape.m-phone .who-sub { top: 92px; }
+html.m-landscape.m-phone .who-row { top: 128px; }
+html.m .kids-honest { margin: 14px 6px 0; font-size: 13px; line-height: 18px; }
+html.m .nav-pill.kids-on .nav-kids { display: none; }
+html.m .nav-pill.kids-on { color: var(--accent); }

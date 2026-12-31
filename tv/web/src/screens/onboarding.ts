@@ -12,6 +12,7 @@
  * The flows themselves (codes, polling, server checks, saving the sign-in) are signIn.ts's: this
  * screen renders their state and turns keys into their actions.
  */
+import { kidsGateFor } from "./kids";
 import { RECENT_COPY } from "../recentServers";
 import type { App, Screen } from "../app";
 import * as plex from "../api/plex";
@@ -33,6 +34,8 @@ import { SignIn, type CodeState, type SignInError } from "../signIn";
  * to that server again (it was signed out, serverAuth.ts): its code / form starts at once.
  */
 export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKind): Screen {
+  const gate = app.configured ? kidsGateFor(app, () => welcomeScreen(app, fromSettings, signIn)) : null;
+  if (gate) return gate;
   const ambient = new Ambient("#c9891e");
   const pageHost = h("div", { class: "onb-page-host" });
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
@@ -333,6 +336,7 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   if (signIn === "emby") setTimeout(() => { if (alive) openEmby(); }, 0);
 
   return {
+    kidsGuarded: true,
     el,
     enter() { if (!focus.element) focus.first(page === "welcome" ? "cards" : undefined); },
     action(a: Action) {

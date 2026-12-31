@@ -5,6 +5,8 @@
  * rail of the collection's titles, in release order and merged across servers (every server's
  * version of the collection is asked; GETs only). OK opens a title's Details; Play plays it.
  */
+import { kidsGate } from "../kidsState";
+import { kidsBlockedScreen } from "./kids";
 import { stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
@@ -32,7 +34,11 @@ const EDGE = 96;
 const GAP = 24;
 const PORT_H = 250;
 
-export function collectionScreen(app: App, collection: MediaItem, scale = 1): Screen {
+export function collectionScreen(app: App, asked: MediaItem, scale = 1): Screen {
+  const kids = kidsGate();
+  const shown = kids ? kids.title(asked) : asked;
+  if (!shown) return kidsBlockedScreen(app);
+  const collection: MediaItem = shown;
   const ambient = new Ambient(DEFAULT_AMBIENT);
   const details = h("div", { class: "details" });
   const versions = collection.versions ?? [collection];

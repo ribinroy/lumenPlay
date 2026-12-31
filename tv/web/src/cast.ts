@@ -9,6 +9,8 @@
  * Tokens: the receiver can't send headers, so its URLs carry the server token in the query — to
  * the Cast device on the network, and from it only to the title's own server (castPlan.ownServer).
  */
+import { KIDS_COPY } from "./kids";
+import { kidsGate } from "./kidsState";
 import type { MediaServerApi } from "./api/server";
 import { castDecision, castInputOf, castMedia, castPlayMethod, CastReporter, type CastMedia, type RemoteIdle, type RemoteState } from "./castPlan";
 import { isPrivateHost } from "./http";
@@ -143,6 +145,8 @@ export function castDisconnect(): void {
  * to show). Progress goes to [api]'s server while [sync] is on, as from the player.
  */
 export async function castTitle(item: MediaItem, startMs: number, api: MediaServerApi | undefined, sync: boolean, sub?: ServerSubtitle | null): Promise<void> {
+  const g = kidsGate();
+  if (g && !g.allows(item)) { set({ error: KIDS_COPY.BLOCKED }); return; }
   if (demo) { set({ now: { title: item.type === "episode" ? item.seriesTitle ?? item.title : item.title, sub: item.type === "episode" ? item.title : undefined, positionMs: startMs, durationMs: item.durationMs ?? 0, playing: true, buffering: false } }); return; }
   const session = fw && fw.CastContext.getInstance().getCurrentSession();
   const chrome = (window as unknown as CastWindow).chrome;
@@ -196,6 +200,12 @@ export function castSeekBy(deltaMs: number): void {
   if (!player || !controller) return;
   player.currentTime = Math.max(0, player.currentTime + deltaMs / 1000);
   controller.seek();
+}
+
+/** Kids starts: a title it doesn't show leaves the "Casting to …" bar (the TV it plays on goes on). */
+export function castKidsStarted(): void {
+  const g = kidsGate();
+  if (g && state.now && !(current && g.allows(current.item))) set({ now: null });
 }
 
 export function clearCastError(): void { set({ error: null }); }

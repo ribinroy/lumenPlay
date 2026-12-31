@@ -3,6 +3,7 @@
  * (data/demo/DemoCatalog.kt + DemoSource.kt) — Plex "Movies" + "TV Shows", Jellyfin "Films" +
  * "Series" — browsed, sorted and searched the way DemoSource answers them.
  */
+import { onServersChanged } from "./libraryEvents";
 import { comparator, filterGenre, stableSort, type BrowseSort, type Library, type Page } from "./browse";
 import { demoLibrary, demoWatched } from "./demo";
 import type { MediaItem } from "./model";
@@ -17,6 +18,8 @@ const SERVER = { plex: "Home Server", jellyfin: "Media Room" };
 
 interface DemoData { movies: MediaItem[]; shows: MediaItem[]; episodes: MediaItem[] }
 const cache: Partial<Record<"plex" | "jellyfin", DemoData>> = {};
+
+onServersChanged(() => { delete cache.plex; delete cache.jellyfin; }); // Kids on / off: other titles
 
 function data(kind: "plex" | "jellyfin"): DemoData {
   const hit = cache[kind];
