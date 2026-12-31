@@ -219,7 +219,7 @@ generated artwork, so web and Android screenshots compare one to one.
 - Watch together (src/watchTogether — Android's core `watch/`, the same `spec/cases/watch-together.json`):
   Jellyfin SyncPlay, in one group with Jellyfin's own clients. Pure parts: messages (`protocol.ts`), server
   clock (`timeSync.ts`), drift (`drift.ts`: up to 50 ms is left alone, up to 600 ms by an 8 % speed change, more
-  by a seek; Android with audio passthrough can't change speed and seeks from 400 ms) and the group's state
+  by a seek; Android with audio passthrough, Samsung and LG can't change speed that way and seek from 400 ms) and the group's state
   (`session.ts`). `hub.ts` owns the group: connection, rejoining after a drop, leaving with the player / app.
   Offered only where the user's `SyncPlayAccess` allows (join-only: only with a group open). Plex has no public
   API for its Watch Together and Emby has nothing compatible, so neither is offered.
