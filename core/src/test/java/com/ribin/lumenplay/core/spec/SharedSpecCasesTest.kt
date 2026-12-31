@@ -57,6 +57,10 @@ import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
+import com.ribin.lumenplay.core.playback.SubtitleChoiceBook
+import com.ribin.lumenplay.core.playback.SubtitleOffset
+import com.ribin.lumenplay.core.playback.SubtitleTiming
+import com.ribin.lumenplay.core.playback.TimingHold
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TapSeek
 import com.ribin.lumenplay.core.playback.TapStreak
@@ -408,6 +412,48 @@ class SharedSpecCasesTest {
                 else p.jsonArray.let { streak.step(it[0].jsonPrimitive.int, it[1].jsonPrimitive.long, 10_000L) }
             }
             check(fail, "streak/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
+        }
+    }
+
+    @Test fun subtitleTiming() = topic("subtitle-timing") { c, fail ->
+        fun str(s: String?) = s?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull
+        val k0 = c["constants"]!!.jsonObject
+        check(fail, "constants", JsonArray(listOf("stepMs", "maxMs", "holdEveryMs", "holdDelayMs").map { k0[it]!! }), JsonArray(
+            listOf(SubtitleTiming.STEP_MS.toLong(), SubtitleTiming.MAX_MS.toLong(), SubtitleTiming.HOLD_EVERY_MS, SubtitleTiming.HOLD_DELAY_MS).map { JsonPrimitive(it) },
+        ))
+        val text = c["text"]!!.jsonObject
+        check(fail, "text", JsonArray(listOf("row", "title", "reset").map { text[it]!! }), JsonArray(listOf(SubtitleTiming.ROW, SubtitleTiming.TITLE, SubtitleTiming.RESET).map { JsonPrimitive(it) }))
+        c.list("label").forEach { k ->
+            val ms = k.l("ms")!!.toInt()
+            check(fail, "label/$ms", k["expect"], str(SubtitleTiming.label(ms)))
+            check(fail, "direction/$ms", k["direction"], str(SubtitleTiming.direction(ms)))
+        }
+        c.list("clamp").forEach { k -> check(fail, "clamp/${k.l("ms")}", k["expect"], JsonPrimitive(SubtitleTiming.clamp(k.l("ms")!!.toInt()))) }
+        c.list("holdStep").forEach { k -> check(fail, "holdStep/${k.l("nth")}", k["expect"], JsonPrimitive(SubtitleTiming.holdStepMs(k.l("nth")!!.toInt()))) }
+        c.list("hold").forEach { k ->
+            val hold = TimingHold()
+            val got = k.a("keys").map { p -> p.jsonArray.let { hold.step(it[0].jsonPrimitive.booleanOrNull!!, it[1].jsonPrimitive.long) } }
+            check(fail, "hold/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
+        }
+        c.list("blocked").forEach { k ->
+            val got = SubtitleTiming.blocked(k["burned"]!!.jsonPrimitive.booleanOrNull!!, k.s("codec"), k["supported"]!!.jsonPrimitive.booleanOrNull!!)
+            check(fail, "blocked/${k.s("name")}", k["expect"], str(got))
+        }
+        c.list("offsets").forEach { k ->
+            fun tracks(key: String) = k.a(key).map { it.jsonObject }.map { o ->
+                SubtitleTrack(
+                    id = o.s("id")!!, ordinal = 0, codec = "srt", language = o.s("language"), title = o.s("title"),
+                    isForced = o["forced"] != null, isHearingImpaired = o["sdh"] != null,
+                )
+            }
+            val now = tracks("tracks")
+            val saved = k.a("set").fold(emptyList<SubtitleOffset>()) { all, e ->
+                SubtitleOffset.with(all, now[e.jsonArray[0].jsonPrimitive.int], e.jsonArray[1].jsonPrimitive.int, now)
+            }
+            // (through the stored JSON, as a real reopen)
+            val back = SubtitleChoiceBook.decode(SubtitleChoiceBook.EMPTY.with("k", "s", SubtitleChoice(offsets = saved)).encode()).find("k", "s")!!.choice.offsets
+            val later = if (k["later"] != null) tracks("later") else now
+            check(fail, "offsets/${k.s("name")}", k["expect"], JsonArray(later.map { JsonPrimitive(SubtitleOffset.find(back, it, later)) }))
         }
     }
 
@@ -980,7 +1026,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "subtitle-timing")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

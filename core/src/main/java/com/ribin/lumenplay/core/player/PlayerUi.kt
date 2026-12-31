@@ -42,6 +42,10 @@ data class PlayerUi(
     val subtitleTracks: List<SubtitleTrack> = emptyList(),
     val audio: AudioTrack? = null,
     val subtitleTrack: SubtitleTrack? = null,
+    /** The subtitle shown is shifted by this much (ms, + = later). */
+    val subtitleOffsetMs: Int = 0,
+    /** The open stream carries the subtitle in the picture (burned in by the server). */
+    val subtitleBurned: Boolean = false,
     val chapters: List<Chapter> = emptyList(),
     val durationMs: Long = 0L,
     val resumeAskMs: Long? = null,
