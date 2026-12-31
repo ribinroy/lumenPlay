@@ -392,13 +392,13 @@ fun BoxScope.PhoneReconnecting(show: Boolean) {
 
 /** Subtitles → Search online… : the TV's results (the playing version's server) as a bottom sheet. */
 @Composable
-fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (OnlineSubtitle) -> Unit, onClose: () -> Unit) {
+fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (OnlineSubtitle) -> Unit, onLanguage: () -> Unit, onClose: () -> Unit) {
     val held = remember { arrayOfNulls<SubtitleSearchUi>(1) }
     if (state != null) held[0] = state
     val s = held[0]
     PhoneSheet(state != null, "Find subtitles", onClose) {
         if (s == null) return@PhoneSheet
-        Txt(s.header, PT.Small, Modifier.padding(bottom = 4.dp))
+        PhoneSearchLanguage(s.source, s.languages, enabled = s.downloading == null, onClick = onLanguage)
         s.downloadError?.let { Txt(it, PT.Body.copy(color = LumenColors.Danger), Modifier.padding(top = 6.dp), maxLines = 2) }
         when {
             s.loading -> Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {

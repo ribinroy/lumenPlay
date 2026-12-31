@@ -41,6 +41,7 @@ internal class KeyHandler(
     private val audioList: LazyListState,
     private val subList: LazyListState,
     private val searchList: LazyListState,
+    private val languageList: LazyListState,
 ) {
     // (read at each key: the handler outlives recompositions)
     private val ui get() = uiNow()
@@ -100,6 +101,7 @@ internal class KeyHandler(
             PlayerPhase.ERROR, PlayerPhase.ENDED -> return true
             else -> Unit
         }
+        osd.languageRow?.let { r -> languageKey(code, r); return true }
         osd.searchRow?.let { r -> searchKey(code, r); return true }
         osd.panel?.let { col -> panelKey(code, col); return true }
         osd.sleepRow?.let { r ->
@@ -311,6 +313,7 @@ internal class KeyHandler(
             PlayerPhase.LOADING -> return
             PlayerPhase.PLAYING -> Unit
         }
+        osd.languageRow?.let { r -> languageSelect(r); return }
         osd.searchRow?.let { r -> searchSelect(r); return }
         osd.panel?.let { col -> panelSelect(col); return }
         osd.sleepRow?.let { r ->
@@ -371,6 +374,7 @@ internal class KeyHandler(
     fun back() {
         when {
             ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
+            osd.languageRow != null -> { osd.languageRow = null; osd.searchRow = LANGUAGE_CONTROL }
             osd.searchRow != null -> closeSearch()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
@@ -440,18 +444,54 @@ internal class KeyHandler(
     private fun searchKey(code: Int, r: Int) {
         val n = ui.subSearch?.results?.size ?: 0
         when (code) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.searchRow = r - 1; chime(); scrollSearch(r - 1) }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (r < n - 1) { osd.searchRow = r + 1; chime(); scrollSearch(r + 1) }
+            KeyEvent.KEYCODE_DPAD_UP -> if (r > LANGUAGE_CONTROL) {
+                osd.searchRow = r - 1
+                if (ui.subSearch?.loading != true) chime() // (while searching the focus is on the control already)
+                scrollSearch((r - 1).coerceAtLeast(0))
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (r == LANGUAGE_CONTROL) { osd.searchRow = 0; if (ui.subSearch?.loading != true) chime() } else if (r < n - 1) { osd.searchRow = r + 1; chime(); scrollSearch(r + 1) }
         }
     }
 
     private fun searchSelect(r: Int) {
         val s = ui.subSearch ?: return
         when {
-            s.loading -> Unit
+            s.loading || r == LANGUAGE_CONTROL -> if (s.downloading == null) openLanguages(s.choice.selectedRow)
             s.results.isEmpty() -> vm.openSubtitleSearch()
             else -> s.results.getOrNull(r)?.let(vm::downloadSubtitle)
         }
+    }
+
+    // the search's language list: a pick searches again at once, Back returns to the search
+
+    private fun openLanguages(row: Int) {
+        osd.languageRow = row
+        scope.launch { languageList.scrollToItem((row - LANGUAGE_ROWS + 1).coerceAtLeast(0)) }
+        chime()
+    }
+
+    private fun languageKey(code: Int, r: Int) {
+        val to = when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> r - 1
+            KeyEvent.KEYCODE_DPAD_DOWN -> r + 1
+            else -> return
+        }
+        if (to < 0 || to > (ui.subSearch?.choice?.choices?.size ?: 0)) return
+        osd.languageRow = to
+        chime()
+        scope.launch {
+            val first = languageList.firstVisibleItemIndex
+            if (to < first) languageList.animateScrollToItem(to)
+            else if (to >= first + LANGUAGE_ROWS) languageList.animateScrollToItem(to - LANGUAGE_ROWS + 1)
+        }
+    }
+
+    private fun languageSelect(r: Int) {
+        val choice = ui.subSearch?.choice ?: return
+        osd.languageRow = null
+        osd.searchRow = 0
+        scope.launch { searchList.scrollToItem(0) }
+        vm.searchSubtitlesIn(choice.at(r))
     }
 
     /** Back from the search: to the track sheet, on "Search online…". */

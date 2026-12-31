@@ -172,7 +172,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     }
     // the subtitle search sheet closed itself (subtitle added, next episode): drop its focus
     LaunchedEffect(ui.subSearch == null) {
-        if (ui.subSearch == null && osd.searchRow != null) { osd.searchRow = null; osd.touch() }
+        if (ui.subSearch == null && osd.searchRow != null) { osd.searchRow = null; osd.languageRow = null; osd.touch() }
     }
     // another title (the episode ran out into the next one): the shelf closes
     LaunchedEffect(ui.item?.key) { osd.shelf = null }
@@ -206,6 +206,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     val audioList = rememberLazyListState()
     val subList = rememberLazyListState()
     val searchList = rememberLazyListState()
+    val languageList = rememberLazyListState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -215,7 +216,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     val playWhenReadyNow = rememberUpdatedState(playWhenReady)
     val exitNow = rememberUpdatedState(exitOnce)
     val keys = remember(vm, osd, sound, scope) {
-        KeyHandler(vm, { uiNow.value }, osd, { playWhenReadyNow.value }, sound::play, { exitNow.value() }, scope, audioList, subList, searchList)
+        KeyHandler(vm, { uiNow.value }, osd, { playWhenReadyNow.value }, sound::play, { exitNow.value() }, scope, audioList, subList, searchList, languageList)
     }
     BackHandler { keys.back() }
 
@@ -326,11 +327,12 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             searchVia = ui.subSearchVia,
         )
         SubtitleSearchPanel(
-            state = ui.subSearch.takeIf { osd.searchRow != null },
+            state = ui.subSearch.takeIf { osd.searchRow != null && osd.languageRow == null },
             row = osd.searchRow ?: 0,
             pressed = osd.pressed != null && osd.searchRow != null,
             list = searchList,
         )
+        SubtitleLanguagePanel(ui.subSearch?.choice.takeIf { osd.languageRow != null }, osd.languageRow ?: 0, osd.pressed != null, languageList)
         SleepPanel(
             open = osd.sleepRow != null,
             rows = sleepRows,
@@ -377,6 +379,8 @@ class OsdState {
     var sleepRow by mutableStateOf<Int?>(null)
     /** Subtitle search sheet focused row (null = closed). */
     var searchRow by mutableStateOf<Int?>(null)
+    /** The search's language list, over the search sheet: focused row (null = closed). */
+    var languageRow by mutableStateOf<Int?>(null)
     /** Episode shelf focused card (null = closed; [ShelfUi.playing] = the playing episode). */
     var shelf by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)

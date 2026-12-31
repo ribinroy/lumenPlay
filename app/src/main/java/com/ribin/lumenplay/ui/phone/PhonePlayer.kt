@@ -258,7 +258,14 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             // the TV's "Search online…" (the playing version's server keeps the file next to the video)
             OptionRow("Search online…", ui.subSearchVia, false) { sheet = null; vm.openSubtitleSearch() }
         }
-        PhoneSubtitleSearch(ui.subSearch, onRetry = vm::openSubtitleSearch, onPick = vm::downloadSubtitle, onClose = vm::closeSubtitleSearch)
+        // Back steps from the language list to the search, then to the track sheet
+        val languagesOpen = sheet == "language" && ui.subSearch != null
+        LaunchedEffect(ui.subSearch == null) { if (ui.subSearch == null && sheet == "language") sheet = null } // (the next episode started)
+        PhoneSubtitleSearch(
+            ui.subSearch.takeIf { !languagesOpen }, onRetry = vm::openSubtitleSearch, onPick = vm::downloadSubtitle,
+            onLanguage = { sheet = "language" }, onClose = { vm.closeSubtitleSearch(); sheet = "subs" },
+        )
+        PhoneSubtitleLanguages(ui.subSearch?.choice.takeIf { languagesOpen }, onPick = { sheet = null; vm.searchSubtitlesIn(it) }, onClose = { sheet = null })
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {
             SleepOption.entries.forEach { o -> OptionRow(o.label(episode), null, o == ui.sleep) { vm.setSleep(o); sheet = null } }
         }
@@ -266,7 +273,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 }
 
 @Composable
-private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
+internal fun OptionRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
             .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else LumenColors.Glass).padding(horizontal = 16.dp),

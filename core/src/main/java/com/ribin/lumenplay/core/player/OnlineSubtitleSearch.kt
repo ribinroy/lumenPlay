@@ -2,12 +2,14 @@ package com.ribin.lumenplay.core.player
 
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.SubtitleTrack
-import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
+import com.ribin.lumenplay.core.subtitles.SearchLanguages
 import com.ribin.lumenplay.core.subtitles.ServerSubtitlesUnavailable
 import com.ribin.lumenplay.core.subtitles.SubtitleSearch
+import com.ribin.lumenplay.core.subtitles.SubtitleSearchText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,13 +33,15 @@ class OnlineSubtitleSearch(
 ) {
     private var job: Job? = null
 
-    /** Search [m] in [languages] (ISO 639-2 codes, in order). */
-    fun open(m: MediaItem, languages: List<String>) {
-        ui.update { it.copy(subSearch = SubtitleSearchUi(languages = languages.joinToString(" · ") { l -> Languages.name(l) })) }
+    /** Search [m] in [choice]'s languages. Replaces a search still running (its late answer is dropped). */
+    fun open(m: MediaItem, choice: SearchLanguages) {
+        val languages = choice.searched
+        ui.update { it.copy(subSearch = SubtitleSearchUi(languages = SubtitleSearchText.languages(languages), choice = choice)) }
         job?.cancel()
         job = scope.launch {
             val search = searchFor(m)
             val res = if (search == null) Result.failure(IllegalStateException("Nothing is playing from a server.")) else runSuspendCatching { search.search(languages) }
+            ensureActive() // another language was picked, or the sheet closed, meanwhile
             if (current()?.key != m.key) return@launch
             ui.update { cur ->
                 val s = cur.subSearch ?: return@update cur
