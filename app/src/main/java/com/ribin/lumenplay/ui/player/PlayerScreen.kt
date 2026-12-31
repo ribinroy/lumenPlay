@@ -278,6 +278,11 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         val lift = if (osdOn && osd.visible) SUBTITLE_LIFT + (if (osd.shelf != null) ShelfDims.LIFT / 540f else 0f) else 0f
         LaunchedEffect(host, lift) { host?.subtitleLift = lift }
         val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null
+        // the seek preview sits where the lifted subtitles are: they step aside while it shows
+        val previewing by remember(osd) { derivedStateOf { osd.slot == Slot.SCRUB && (osd.scrubLabelMs ?: osd.previewMs) != null } }
+        val hideSubs = osdOn && osd.visible && !sheetOpen && previewing
+        LaunchedEffect(host, hideSubs) { host?.subtitlesHidden = hideSubs }
+        DisposableEffect(host) { onDispose { host?.subtitlesHidden = false } }
         if (osdOn && osdDrawn) Osd(frame, shownOf, riseOf, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
         val shelf by vm.shelf.collectAsState()
         // loaded while open: the focus follows the playing card to its place in the full row

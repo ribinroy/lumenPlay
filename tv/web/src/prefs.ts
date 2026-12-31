@@ -505,7 +505,8 @@ export function cueCss(s: Settings, selector: string): string {
   const color: Record<string, string> = { white: "#ffffff", yellow: "#ffe14d", cyan: "#7fe8ff", green: "#8cf29b", grey: "#bdbdbd" };
   const bg = Number(getStr(s, P.SUB_BACKGROUND)) / 100;
   // Android: shadow radius .22 ts → CSS blur ≈ 1.15 × radius (Skia's radius → sigma; CSS blur = 2 σ)
-  const soft = "0 .07em .25em rgba(0,0,0,.92)";
+  // cast twice, as on Android: by the text (alpha 235) and by the stroke under it (alpha 200)
+  const soft = "0 .07em .25em rgba(0,0,0,.92),0 .07em .25em rgba(0,0,0,.78)";
   const edge: Record<string, string> = {
     none: "none",
     outline: `${cueRing(0.05, 0.9)},${soft}`,
@@ -516,6 +517,12 @@ export function cueCss(s: Settings, selector: string): string {
   return `${selector}::cue{font-family:Manrope,sans-serif;font-size:${(CUE_BASE_PX * (size[getStr(s, P.SUB_SIZE)] ?? 1)).toFixed(1)}px;` +
     `color:${color[getStr(s, P.SUB_COLOR)] ?? "#fff"};background-color:rgba(0,0,0,${bg});` +
     `text-shadow:${edge[getStr(s, P.SUB_EDGE)] ?? "none"};font-weight:${getBool(s, P.SUB_BOLD) ? 800 : 600}}`;
+}
+
+/** [cueCss] for the player's own cue layer; each cue's block gets the text size too (its gap is in em). */
+export function cueLayerCss(s: Settings): string {
+  const css = cueCss(s, ".player .sub-cues").replace("::cue", " .cue-line");
+  return `${css}.player .sub-cues .cue{${(/font-size:[^;]+/.exec(css) ?? [""])[0]}}`;
 }
 
 /** Time of day per Settings → Display → Clock format. */

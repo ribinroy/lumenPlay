@@ -14,7 +14,7 @@ describe("subtitle tracks on the HTML5 engine (TV builds)", () => {
     e.selectTrack("text", "0");
     expect(tracks[0].mode).toBe("hidden");
     expect(typeof tracks[0].oncuechange).toBe("function");
-    expect(e.activeCueText!()).toBe(""); // no cue active yet
+    expect(e.activeCueText!()).toEqual([]); // no cue active yet
     expect(e.tracks("text")[0].selected).toBe(true);
   });
 });

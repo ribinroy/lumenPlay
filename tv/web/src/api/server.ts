@@ -27,6 +27,8 @@ export interface StreamOptions {
   preferHevc?: boolean;
   /** The server draws this subtitle stream (its id) into the picture (forces a conversion). */
   burnSubtitle?: string;
+  /** The audio stream (its id) the conversion carries; unset = the server's choice. */
+  audioStream?: string;
 }
 
 export interface PlaybackExtras { chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[]; seasonId?: string }
