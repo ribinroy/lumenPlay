@@ -74,6 +74,7 @@ html.lite .cs-stage { transition: none; }
 .srv-actions2.top { margin-top: 36px; }
 .srv-actions2 > * + * { margin-left: 20px; }
 .srv-lock-note { display: flex; align-items: center; padding: 12px 0 4px 4px; }
+.srv-lock-note + .glass-row { margin-top: 20px; }
 .srv-lock-note .lock { flex: none; width: 18px; height: 18px; color: var(--muted2); }
 .srv-lock-note span { margin-left: 16px; font-size: 21px; font-weight: 500; color: var(--muted2); }
 

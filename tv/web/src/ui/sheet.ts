@@ -252,7 +252,7 @@ export function fieldsSheet(host: HTMLElement, title: string, hint: string, fiel
       });
     };
     wireFields(body, inputs, focus, submit);
-    focus.set(inputs[0].parentElement as HTMLElement);
+    focus.set(inputs.length ? inputs[0].parentElement as HTMLElement : go); // no fields = a confirm
     return { onOk(el) { if (el === go) submit(); else if (el === cancel) close(); } };
   });
 }

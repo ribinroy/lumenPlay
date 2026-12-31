@@ -82,5 +82,23 @@
       ],
       "favorites": ["jm0", "js0", "jm13"]
     }
-  ]
+  ],
+  "requests": {
+    "titles": [
+      {"slug": "glass-harbor", "id": "movie:995001", "title": "Glass Harbor", "year": 2025, "genres": ["Thriller", "Drama"], "overview": "A harbor pilot guiding ships through the fog hears a distress call in her own voice, sent from a boat that won't exist until spring.", "rating": 7.8, "cert": "PG-13", "minutes": 116, "seasons": [], "available": []},
+      {"slug": "north-of-winter", "id": "tv:995002", "title": "North of Winter", "year": 2023, "genres": ["Drama", "Mystery"], "overview": "Three generations of a ferry family keep an ice road open for a town that insists nobody lives on the other side.", "rating": 8.2, "cert": "TV-14", "minutes": 51, "seasons": [8, 8, 6], "available": [1]},
+      {"slug": "paper-tiger-club", "id": "movie:995003", "title": "The Paper Tiger Club", "year": 2023, "genres": ["Comedy"], "overview": "Four shy accountants start a self-defence class for people who would rather apologise, and accidentally win a tournament.", "rating": 7.1, "cert": "PG", "minutes": 101, "seasons": [], "available": []},
+      {"slug": "night-tram", "id": "movie:995004", "title": "Night Tram", "year": 2024, "genres": ["Mystery", "Drama"], "overview": "The last tram of the night gains one passenger at every stop. By the depot, the driver is the only one who paid.", "rating": 7.4, "cert": "PG-13", "minutes": 97, "seasons": [], "available": []},
+      {"slug": "signal-ridge", "id": "tv:995005", "title": "Signal Ridge", "year": 2024, "genres": ["Sci-Fi"], "overview": "A mountain relay station starts forwarding messages between two towns that were never connected.", "rating": 7.9, "cert": "TV-14", "minutes": 47, "seasons": [10, 10, 8, 8], "available": []},
+      {"slug": "lantern-coast", "id": "movie:995006", "title": "Lantern Coast", "year": 2022, "genres": ["Adventure", "Family"], "overview": "Two cousins row from light to light along a dark coast to bring back the colour their village lost in a storm.", "rating": 7.6, "cert": "PG", "minutes": 104, "seasons": [], "available": []},
+      {"slug": "violet-hour", "id": "movie:995007", "title": "The Violet Hour", "year": 2021, "genres": ["Romance"], "overview": "A piano tuner and a night nurse share one apartment in shifts and fall for each other's notes on the fridge.", "rating": 7.3, "cert": "PG-13", "minutes": 109, "seasons": [], "available": []},
+      {"slug": "harbor-nights", "id": "tv:995008", "title": "Harbor Nights", "year": 2022, "genres": ["Crime", "Drama"], "overview": "A customs officer and the smuggler she never caught open a restaurant together. The old crew keeps booking tables.", "rating": 7.7, "cert": "TV-MA", "minutes": 54, "seasons": [6, 6], "available": []}
+    ],
+    "made": [
+      {"ref": "movie:995007", "id": 101, "status": 3, "is4k": false, "seasons": []},
+      {"ref": "tv:995002", "id": 102, "status": 2, "is4k": false, "seasons": [1]},
+      {"ref": "movie:995006", "id": 103, "status": 2, "is4k": false, "seasons": []},
+      {"ref": "movie:995003", "id": 104, "status": 1, "is4k": false, "seasons": []}
+    ]
+  }
 }

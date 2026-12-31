@@ -19,6 +19,7 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.livetv.LiveChannel
 import com.ribin.lumenplay.core.model.MediaItem
@@ -26,7 +27,9 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.data.DevSeed
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalOfflineServers
@@ -141,14 +144,18 @@ fun AppRootHost(
 class AppNavActions(private val nav: NavHostController, private val activity: Activity?, private val settingsTab: Boolean) {
     /** A card: its Details page (a collection's own page). */
     val openDetails: (MediaItem) -> Unit = {
-        val route = when (it.type) {
-            MediaType.COLLECTION -> Routes.collection(it)
+        val route = when {
+            it.fromRequests -> { TitleIndex.put(MergedTitle(it)); Routes.requestTitle(it) }
+            it.type == MediaType.COLLECTION -> Routes.collection(it)
             // a channel (Home's "On now") has no page: it is watched
-            MediaType.CHANNEL -> Routes.livePlayer(it.server, it.id)
+            it.type == MediaType.CHANNEL -> Routes.livePlayer(it.server, it.id)
             else -> Routes.details(it)
         }
         nav.navigate(route) { launchSingleTop = true }
     }
+
+    /** "My requests" (Settings → Servers → Requests, a request title's page). */
+    val openRequests: () -> Unit = { nav.navigate(Routes.REQUESTS) { launchSingleTop = true } }
 
     val play: (MediaItem, Long) -> Unit = { item, pos ->
         nav.navigate(if (item.type == MediaType.CHANNEL) Routes.livePlayer(item.server, item.id) else Routes.player(item, pos)) { launchSingleTop = true }
@@ -258,6 +265,7 @@ object NavArgs {
         navArgument(Routes.ARG_ID) { type = NavType.StringType },
     )
     val collection: List<NamedNavArgument> = details
+    val requestTitle: List<NamedNavArgument> = listOf(navArgument(Routes.ARG_ID) { type = NavType.StringType })
     val person: List<NamedNavArgument> = listOf(
         navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
         navArgument(Routes.ARG_ID) { type = NavType.StringType },

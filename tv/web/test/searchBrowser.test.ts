@@ -54,7 +54,7 @@ describe("Search, browser build: full-width field", () => {
     expect(root.querySelector(".sclear")?.classList.contains("on")).toBe(true);
     await tick(600);
     const heads = () => Array.prototype.map.call(root.querySelectorAll(".srow .row-head b"), (b: Element) => b.textContent);
-    expect(heads()).toEqual(["Movies", "Shows", "Episodes"]);
+    expect(heads()).toEqual(["Movies", "Shows", "Episodes", "Not in your library"]);
     // Enter → the first result
     input.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 13, bubbles: true }));
     expect(document.activeElement).not.toBe(input);

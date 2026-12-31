@@ -65,6 +65,9 @@ data class Library(
  */
 enum class MediaType { MOVIE, SERIES, SEASON, EPISODE, COLLECTION, OTHER, CHANNEL }
 
+/** Where a title stands on the user's request server (core/requests). */
+enum class RequestState { NONE, REQUESTED, PROCESSING, PARTIAL, AVAILABLE, DECLINED, FAILED, BLOCKED }
+
 /** Cross-server identifiers used to de-duplicate titles between Plex and Jellyfin. */
 data class ExternalIds(
     val imdb: String? = null,
@@ -208,6 +211,8 @@ data class MediaItem(
     val plexGuid: String? = null,
     /** Jellyfin / Emby `UserData.IsFavorite` as the server sent it (favorites live in `core/favorites`). */
     val favorite: Boolean = false,
+    /** Titles from the request server only (core/requests): where a request for it stands. */
+    val request: RequestState? = null,
 ) : Serializable {
     /** Watched fraction 0..1 (0 when unknown). */
     val progress: Float

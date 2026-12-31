@@ -73,6 +73,7 @@ import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.ServerHealth
 import com.ribin.lumenplay.ui.components.SignedOutText
+import com.ribin.lumenplay.ui.settings.RequestsConnect
 import com.ribin.lumenplay.ui.settings.SettingsViewModel
 import com.ribin.lumenplay.ui.settings.SheetRequest
 import com.ribin.lumenplay.ui.settings.Toggle
@@ -119,7 +120,7 @@ fun PhoneKidsGate(graph: AppGraph, onExit: () -> Unit, content: @Composable () -
 
 /** One section's page. Servers and Home get their editors above the catalogue rows. */
 @Composable
-fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddServer: () -> Unit) {
+fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddServer: () -> Unit, onOpenRequests: () -> Unit = {}) {
     val settings by vm.settings.collectAsState()
     var sheet by remember { mutableStateOf<Pref<*>?>(null) }
     var request by remember { mutableStateOf<SheetRequest?>(null) }
@@ -133,7 +134,7 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
     Box(Modifier.fillMaxSize()) {
         Page(title = section.title, subtitle = section.subtitle) {
             when (section) {
-                SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer, openSheet = { request = it }) }
+                SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer, openSheet = { request = it }); PhoneRequestsRow(vm, { request = it }, onOpenRequests) }
                 SettingsSection.HOME -> item(key = "rows") { HomeRows(vm) }
                 SettingsSection.KIDS -> item(key = "kids") { PhoneKidsRows(vm, openSheet = { request = it }) }
                 SettingsSection.ABOUT -> item(key = "about") { PhoneAbout(openSheet = { request = it }) }
@@ -161,7 +162,8 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
             }
         }
         OptionsSheet(sheet, settings, onDismiss = { sheet = null }) { p, v -> @Suppress("UNCHECKED_CAST") vm.set(p as Pref<Any?>, v) }
-        PhoneRequestSheet(request, onClose = { request = null })
+        // (a submit may have opened the next sheet: only the one that closes is cleared)
+        PhoneRequestSheet(request, onClose = { from -> if (request === from) request = null })
         Notice(notice, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -396,6 +398,17 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit, openSheet: (
                 }
             }
         }
+    }
+}
+
+/** Requests (TV: ServersSection's row). */
+@Composable
+private fun PhoneRequestsRow(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit, onOpenRequests: () -> Unit) {
+    val c by vm.graph.requests.stored.collectAsState()
+    val out by vm.graph.requests.signedOut.collectAsState()
+    val connect = remember(vm) { RequestsConnect(vm.graph, openSheet, onOpenRequests, vm::disconnectRequests) }
+    SettingsRow(RequestsConnect.TITLE, c?.let(RequestsConnect::connectedLine) ?: RequestsConnect.ROW_HINT, onClick = connect::open) {
+        ValuePill(if (c == null) "Connect" else if (out) RequestsConnect.SIGNED_OUT else "Connected")
     }
 }
 

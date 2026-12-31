@@ -3,6 +3,8 @@ package com.ribin.lumenplay.ui.components
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.TitleMeta
 import com.ribin.lumenplay.core.library.inLibrary
+import com.ribin.lumenplay.core.requests.RequestRules
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.prefs.DisplaySettings
@@ -56,7 +58,7 @@ object Format {
     }
 
     /** Card second line ("Movie · 2h 46m", "S2 · E4 · Woe's Hollow", "Series"). */
-    fun cardSub(item: MediaItem, long: Boolean): String? = if (!item.inLibrary) NOT_IN_LIBRARY else when (item.type) {
+    fun cardSub(item: MediaItem, long: Boolean): String? = if (item.fromRequests) RequestRules.cardLine(item.type, item.year, item.request) else if (!item.inLibrary) NOT_IN_LIBRARY else when (item.type) {
         MediaType.EPISODE -> listOfNotNull(episodeCode(item), item.title.takeIf { long && it.isNotBlank() }).joinToString(" · ").ifBlank { null }
         MediaType.MOVIE -> listOfNotNull("Movie", runtime(item.durationMs).takeIf { long }).joinToString(" · ")
         MediaType.SERIES -> item.unwatchedCount?.takeIf { it > 0 }?.let { "$it unwatched" } ?: "Series"

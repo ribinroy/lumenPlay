@@ -12,6 +12,8 @@
  */
 import { kidsActive } from "../kidsState";
 import { stageW } from "../ui/stage";
+import { requestsHub } from "../requests/hub";
+import { NOT_IN_YOUR_LIBRARY, notOwned } from "../requests/rules";
 import { serverMarks } from "../serverMarks";
 import { favoritesActive } from "../favoritesStore";
 import { PlexApi } from "../api/plex";
@@ -180,6 +182,10 @@ export function searchScreen(app: App): Screen {
   let groups: SearchGroups = saved && !stale ? saved.results : emptyGroups();
   const again = saved && stale ? saved.query : "";
   let searching = false;
+  // "Not in your library" (src/requests/): asked on its own, so a slow request server never holds up the library results
+  const requests = requestsHub(app);
+  let wanted: { query: string; items: MediaItem[] } = { query: "", items: [] };
+  let wantedSeq = 0;
   let recent = readRecent(app);
   let imeActive = false;
   let alive = true;
@@ -386,7 +392,8 @@ export function searchScreen(app: App): Screen {
     renderQuery();
     const norm = q.trim();
     if (timer) clearTimeout(timer);
-    if (norm.length < MIN_LEN) { seq++; searching = false; groups = emptyGroups(norm); refresh(); return; }
+    if (norm.length < MIN_LEN) { seq++; wantedSeq++; searching = false; groups = emptyGroups(norm); refresh(); return; }
+    searchRequests(norm);
     const hit = cacheGet(norm.toLowerCase());
     if (hit) { seq++; searching = false; groups = hit; refresh(); return; }
     searching = true;
@@ -400,6 +407,29 @@ export function searchScreen(app: App): Screen {
       });
     }, DEBOUNCE_MS);
   }
+
+  /** The request server's titles for [norm], after the same pause as the library search. */
+  function searchRequests(norm: string): void {
+    const mine = ++wantedSeq;
+    if (!requests.connected || wanted.query === norm) return;
+    setTimeout(() => {
+      if (!alive || mine !== wantedSeq) return;
+      void requests.search(norm).then((items) => items, () => [] as MediaItem[]).then((items) => {
+        if (!alive || mine !== wantedSeq) return;
+        wanted = { query: norm, items };
+        if (!searching) refresh();
+      });
+    }, DEBOUNCE_MS);
+  }
+  /** Its row: nothing until the library results are in (they say what is owned already). */
+  function notOwnedNow(): MediaItem[] {
+    if (!requests.connected || searching || wanted.query !== groups.query) return NONE_WANTED;
+    const owned = groups.movies.concat(groups.shows);
+    if (shownWanted.from !== wanted.items || shownWanted.owned !== groups) shownWanted = { from: wanted.items, owned: groups, items: notOwned(wanted.items, owned) };
+    return shownWanted.items;
+  }
+  const NONE_WANTED: MediaItem[] = [];
+  let shownWanted: { from: MediaItem[]; owned: SearchGroups | null; items: MediaItem[] } = { from: [], owned: null, items: [] };
 
   function commitRecent(): void {
     const t = q.trim();
@@ -432,6 +462,8 @@ export function searchScreen(app: App): Screen {
       g.episodes.length ? { key: `q:${k}:episodes`, title: "Episodes", subtitle: servers(g.episodes), items: g.episodes, land: true } : null,
       g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: named ? serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))) : "", people: g.people } : null,
     ];
+    const w = notOwnedNow();
+    if (w.length) out.push({ key: `q:${k}:requests`, title: NOT_IN_YOUR_LIBRARY, subtitle: "Can be requested", items: w });
     // Display → Card artwork = Landscape: the Movies / Shows rows too (Android SearchScreen titleStyle)
     const land = cardLook().landscape;
     return visible(out.filter((x): x is ResultRow => !!x)).map((r) => (land && r.items && !r.land ? { ...r, land: true } : r));
@@ -729,6 +761,7 @@ export function searchScreen(app: App): Screen {
     renderQuery();
     renderRecent();
     refresh();
+    if (q.trim().length >= MIN_LEN) searchRequests(q.trim());
     if (again) setQuery(again);
     // desktop browser: a normal search box — the caret is in the field on open
     // (browser: enter() already put the cursor in the field; only if nothing has focus now)

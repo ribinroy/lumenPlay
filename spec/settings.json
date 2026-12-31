@@ -1322,6 +1322,10 @@
             "favourites",
             "on_now"
         ],
+        "requests": [
+            "requests_trending",
+            "requests_mine"
+        ],
         "default": [
             {
                 "key": "continue_watching",

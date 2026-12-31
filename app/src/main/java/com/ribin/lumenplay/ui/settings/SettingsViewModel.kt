@@ -44,7 +44,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -265,7 +268,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             _genres.value = null
             // the Home-rows editor lists only the visible servers' libraries
             _libraries.value = _libraries.value.filter { it.server.kind != kind || visible }
-            working = HomeRowsConfig(working).resolve(_libraries.value)
+            working = HomeRowsConfig(working).resolve(_libraries.value, requestsOn)
             publishRows()
             if (visible) loadLibraries()
         }
@@ -288,11 +291,28 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val cfg = graph.homeRowsStore.read()
             _rowsConfig.value = cfg
-            working = cfg.resolve(_libraries.value)
+            graph.requests.awaitLoaded()
+            working = cfg.resolve(_libraries.value, requestsOn)
             publishRows()
             if (_libraries.value.isEmpty()) loadLibraries()
         }
     }
+
+    /** A request server is connected: its rows can be added (without one the editor hides them). */
+    private val requestsOn: Boolean get() = graph.requests.connected
+
+    init {
+        viewModelScope.launch {
+            graph.requests.awaitLoaded()
+            graph.requests.connection.map { it != null }.distinctUntilChanged().drop(1).collect {
+                graph.homeCache.clear()
+                working = HomeRowsConfig(working).resolve(_libraries.value, requestsOn)
+                publishRows()
+            }
+        }
+    }
+
+    fun disconnectRequests() { viewModelScope.launch { graph.requests.disconnect() } }
 
     private suspend fun loadLibraries() {
         val s = graph.serverStore.read()
@@ -303,12 +323,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (libs.isEmpty()) return
         _libraries.value = libs
-        working = HomeRowsConfig(working).resolve(libs)
+        working = HomeRowsConfig(working).resolve(libs, requestsOn)
         publishRows()
     }
 
     /** "On now" is a choice only while a server offers Live TV. */
-    private fun offered(key: String) = key != HomeRowKeys.ON_NOW || graph.liveTv.active.value
+    private fun offered(key: String) = (key != HomeRowKeys.ON_NOW || graph.liveTv.active.value) && (requestsOn || !HomeRowKeys.isRequests(key))
 
     init { viewModelScope.launch { graph.liveTv.active.collect { publishRows() } } }
 
@@ -336,6 +356,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     val favKinds = kinds.filter { servers.usesFavorites(it) }.ifEmpty { kinds }
                     HomeRowItem(r.key, "Favorites", favKinds.joinToString(" + ") { it.label() } + " favorites", favKinds, r.enabled, false)
                 }
+                HomeRowKeys.REQUESTS_TRENDING -> HomeRowItem(r.key, "Trending", "From ${graph.requests.name}", emptyList(), r.enabled, false)
+                HomeRowKeys.REQUESTS_MINE -> HomeRowItem(r.key, "My requests", graph.requests.name.orEmpty(), emptyList(), r.enabled, false)
                 else -> if (HomeRowKeys.isGenre(r.key)) {
                     HomeRowItem(r.key, HomeRowKeys.genreName(r.key).orEmpty(), "Genre", emptyList(), r.enabled, false)
                 } else {
@@ -409,7 +431,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun resetRows() {
         viewModelScope.launch {
             graph.homeRowsStore.reset()
-            working = HomeRowsConfig().resolve(_libraries.value)
+            working = HomeRowsConfig().resolve(_libraries.value, requestsOn)
             publishRows()
         }
     }

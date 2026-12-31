@@ -1,7 +1,9 @@
 package com.ribin.lumenplay.core.kids
 
 import com.ribin.lumenplay.core.library.HomeRowKind
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.WatchlistEntry
 import com.ribin.lumenplay.core.model.MediaItem
@@ -65,6 +67,7 @@ class KidsGate(val filter: KidsFilter) {
     fun allows(item: MediaItem): Boolean = when {
         // a channel shows whatever comes next: no Live TV in Kids ([KidsManager.liveTv])
         item.type == MediaType.CHANNEL -> false
+        item.fromRequests -> false // whatever its rating: Kids has no requests
         item.key in trailers -> true
         // a collection has no say of its own: KidsLibrarySource looks inside; here a known rating still counts
         item.type == MediaType.COLLECTION -> collections[item.key] == true && (KidsRating.minAge(item.contentRating) ?: 0) <= filter.maxAge
@@ -80,7 +83,8 @@ class KidsGate(val filter: KidsFilter) {
 
     /** Home rows from somewhere other than a source: the saved Home, the local resume memory. [pending] rows stay (skeletons). */
     fun home(s: HomeSnapshot, pending: Set<String> = emptySet()): HomeSnapshot = s.copy(
-        rows = s.rows.mapNotNull { r ->
+        // (a request row goes even while it loads: no skeleton of it either)
+        rows = s.rows.filter { !HomeRowKeys.isRequests(it.key) }.mapNotNull { r ->
             if (r.kind == HomeRowKind.ON_NOW) return@mapNotNull null
             val items = r.items.mapNotNull(::title)
             if (items.isEmpty() && r.key !in pending) null else if (items == r.items) r else r.copy(items = items)

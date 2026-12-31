@@ -36,7 +36,7 @@ export function playerSpeed(host: SpeedHost) {
     hasRate: !!engine.setSpeed && "playbackRate" in engine.el, media,
   });
   let offered = can(host.item.media);
-  let refused = false;
+  let givenUp = false; // tried: this pipeline ignores the speed
   let speed = 1;
   let group = false;
   const check = new RateCheck();
@@ -59,7 +59,7 @@ export function playerSpeed(host: SpeedHost) {
     if (engine.setSpeed) engine.setSpeed(1);
     speed = 1;
     offered = false;
-    refused = true;
+    givenUp = true;
     host.notice("This device can't change the playback speed");
     host.changed();
   }
@@ -76,10 +76,10 @@ export function playerSpeed(host: SpeedHost) {
     /** The first frames: a title that came without its picture's size (an LG TV asks) has one now. */
     playing(): void {
       const height = (engine.el as Partial<HTMLVideoElement>).videoHeight;
-      if (offered || refused || !height || host.item.media?.height || host.item.media?.resolution === "4K") return;
+      if (offered || givenUp || !height || host.item.media?.height || host.item.media?.resolution === "4K") return;
       offered = can({ height });
       if (!offered) return;
-      if (host.start !== 1) set(host.start); else host.changed();
+      if (host.start !== 1 && !group) set(host.start); else host.changed();
     },
     now: () => speed,
     set,

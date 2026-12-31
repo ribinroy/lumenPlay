@@ -15,7 +15,7 @@ import { ageLabel, DEFAULT_KIDS_AGE, KIDS_AGES, KIDS_COPY, type KidsFilter } fro
 import { changeKidsPin, kidsActive, kidsConfig, kidsSettingsOpen, openKidsSettings, setKidsFilter, setUpKids } from "../kidsState";
 import { kidsGateFor, kidsPinScreen, switchKids, turnOffKids } from "./kids";
 import { VERSION, type App, type Screen } from "../app";
-import { addRow, genreKey, K, moveShownRow, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
+import { addRow, genreKey, K, moveShownRow, REQUEST_ROWS, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
 import { fetchGenres, fetchLibraries, homeRows, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
 import { demoRows } from "../demo";
 import type { Row } from "../library";
@@ -49,6 +49,10 @@ import { approveQuickConnect } from "../api/jellyfin";
 import { APPROVE_COPY, normalizeApproveCode, type ApproveResult } from "../quickConnectApproval";
 import { savedPlace, setSavedPlace, weatherLocationValue } from "../weather";
 import { weatherLocationSheet } from "../ui/weatherSheet";
+import { connectedLine, openRequestsConnect, REQUESTS_ROW_HINT, REQUESTS_SIGNED_OUT, REQUESTS_TITLE } from "../requests/connect";
+import { requestsHub } from "../requests/hub";
+import { requestsScreen } from "./requests";
+import type { Library } from "../browse";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { settingsRoute } from "../routes";
@@ -497,7 +501,21 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     body.appendChild(card);
     body.appendChild(h("div", { class: "srv-lock-note" }, svg("0 0 16 16", "lock", LOCK),
       h("span", { text: "Sign-in tokens stay in this TV app and are only sent to your own servers and plex.tv." })));
+    body.appendChild(requestsRow());
     catalog(body, CATALOG.servers);
+  }
+
+  /** Requests: the Seerr / Jellyseerr / Overseerr server, or "Not connected" (src/requests/connect.ts). */
+  function requestsRow(): HTMLElement {
+    const hub = requestsHub(app), c = hub.stored;
+    const r = glass("requests", "srv-requests");
+    r.append(rowText(REQUESTS_TITLE, c ? connectedLine(c) : REQUESTS_ROW_HINT), valuePill(!c ? "Connect" : hub.signedOut ? REQUESTS_SIGNED_OUT : "Connected", true, true, !c));
+    handlers.set(r, () => openRequestsConnect({
+      app, el, setSheet: (s) => { sheet = s; },
+      back: () => { if (alive && section === "servers") render(0, "requests", true); },
+      openRequests: () => app.push(requestsScreen(app)),
+    }));
+    return r;
   }
 
   function statusOf(k: ServerKind): [string, "on" | "wait" | "danger" | "off"] {
@@ -626,11 +644,13 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     const kinds = servers().map((c) => c.kind).filter((k) => (s.hidden ?? []).indexOf(k) < 0);
     // a server shown / hidden meanwhile: other libraries and genres
     if (!homeSources || kinds.join() !== homeSig) { homeSig = kinds.join(); homeSources = sourcesFor(app); homeLoads = false; genres = null; }
-    return { kinds, libraries: knownLibraries(homeSources) ?? undefined };
+    return { kinds, libraries: knownLibraries(homeSources) ?? undefined, requests: requestsHub(app).connected };
   }
   const rowsNow = () => resolveRows(settings().homeRows, rowCtx());
-  /** "On now" is listed only while a server has Live TV (it keeps its place and state meanwhile). */
-  const offered = (key: string) => key !== K.ON_NOW || liveActive(app);
+  /** "On now" is listed only while a server has Live TV, the request rows only with a request server (they keep their place and state meanwhile). */
+  const offered = (key: string) => (key !== K.ON_NOW || liveActive(app)) && (REQUEST_ROWS.indexOf(key) < 0 || requestsHub(app).connected);
+  const listed = (rows: RowSetting[]) => rows.filter((r) => offered(r.key));
+  const rowInfoOf = (key: string, kinds: ServerKind[], libs: Library[]) => rowInfo(key, kinds, libs, settings().favoritesOff ?? [], requestsHub(app).name);
 
   /** Libraries (a row each) and genres (Add row) load once per visit, GETs only; the pane redraws when they land. */
   function loadHomeExtras(): void {
@@ -645,13 +665,13 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
 
   function homePane(pel: HTMLElement, viewport: HTMLElement, scroller: HTMLElement): void {
     const ctx = rowCtx();
-    const rows = resolveRows(settings().homeRows, ctx).filter((r) => offered(r.key));
+    const rows = listed(resolveRows(settings().homeRows, ctx));
     const kinds = ctx.kinds;
     const libs = ctx.libraries ?? [];
     loadHomeExtras();
     const before = flipFirst(scroller);
     rows.forEach((r, i) => {
-      const def = rowInfo(r.key, kinds, libs, settings().favoritesOff ?? []);
+      const def = rowInfoOf(r.key, kinds, libs);
       const isMoving = moving === r.key;
       const line = glass(`hr:${r.key}`, `home-row${isMoving ? " selected moving" : ""}${moving && !isMoving ? " dimmed" : ""}${r.enabled ? "" : " disabled"}`);
       line.setAttribute("data-key", r.key);
@@ -674,9 +694,9 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     const add = glass("hr:add", "home-row add-row");
     add.append(svg("0 0 24 24", "hr-plus", PLUS), h("span", { class: "hr-add", text: "Add row" }), h("span", { class: "hr-add-sub", text: "Library · Genre" }));
     handlers.set(add, () => {
-      const now = rowsNow();
+      const now = listed(rowsNow());
       const c = rowCtx();
-      const off = now.filter((r) => !r.enabled && offered(r.key)).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? [], settings().favoritesOff ?? []); return { id: r.key, label: d.title, sub: d.source }; });
+      const off = now.filter((r) => !r.enabled).map((r) => { const d = rowInfoOf(r.key, c.kinds, c.libraries ?? []); return { id: r.key, label: d.title, sub: d.source }; });
       const genreOpts = (genres ?? []).map((g) => ({ id: genreKey(g), label: g, sub: "Genre · movies and shows" })).filter((o) => !now.some((r) => r.key === o.id));
       const all = off.concat(genreOpts);
       if (!all.length) {
@@ -695,7 +715,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     const shown = rows.filter((r) => r.enabled).slice(0, 4);
     const preview = h("div", { class: "hp-box" }, h("i", { class: "hp-bar1" }), h("i", { class: "hp-bar2" }));
     for (const r of shown) {
-      const d = rowInfo(r.key, kinds, libs, settings().favoritesOff ?? []);
+      const d = rowInfoOf(r.key, kinds, libs);
       const accent = r.key === moving;
       preview.append(h("div", { class: `hp-title${accent ? " accent" : ""}`, text: d.title }), tiles(d.landscape, accent));
     }
@@ -705,7 +725,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
         : h("div", { class: "hp-hint" }, "Press OK to show or hide a row. Hold OK to pick it up, then move it with ", h("span", { class: "tri", text: "▲ ▼" }), " and press OK to place it."));
     const m = rows.filter((r) => r.key === moving)[0];
     if (m) {
-      const d = rowInfo(m.key, kinds, libs, settings().favoritesOff ?? []);
+      const d = rowInfoOf(m.key, kinds, libs);
       side.append(h("div", { class: "hp-moving", text: `Moving “${d.title}”` }),
         h("div", { class: "hp-keys" }, keycap("▲▼"), h("span", { text: "move" }), keycap("OK"), h("span", { text: "place" }), keycap("BACK"), h("span", { text: "cancel" })));
     }

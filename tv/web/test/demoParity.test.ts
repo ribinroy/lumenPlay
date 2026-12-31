@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { demoFavorites, demoLibrary } from "../src/demo";
 import type { MediaItem } from "../src/model";
+import { DEMO_MADE, DEMO_REQUEST_TITLES, type DemoMade, type DemoRequestTitle } from "../src/requests/demo";
 
 interface SpecTitle {
   id: string; title: string; year: number; minutes?: number; seasons?: number[]; imdb: string; tmdb: string;
@@ -22,7 +23,7 @@ interface SpecServer {
   movies: SpecTitle[]; shows: SpecTitle[]; continueWatching: SpecWatching[]; upNext: SpecWatching[]; favorites: string[];
 }
 
-const spec: { servers: SpecServer[] } = JSON.parse(readFileSync(join(process.cwd(), "..", "..", "spec", "demo.json"), "utf8"));
+const spec: { servers: SpecServer[]; requests: { titles: DemoRequestTitle[]; made: DemoMade[] } } = JSON.parse(readFileSync(join(process.cwd(), "..", "..", "spec", "demo.json"), "utf8"));
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -87,4 +88,9 @@ describe("web demo = Android demo (spec/demo.json)", () => {
       });
     });
   }
+});
+
+it("the demo request server has Android's titles and requests", () => {
+  expect(DEMO_REQUEST_TITLES).toEqual(spec.requests.titles);
+  expect(DEMO_MADE).toEqual(spec.requests.made);
 });

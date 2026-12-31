@@ -80,6 +80,7 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.core.library.PersonPageBuilder
@@ -235,7 +236,7 @@ private val TitleShadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
 
 /** Source line · the TV title block (upper case, sized by length) · meta + chips · overview · progress. */
 @Composable
-private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
+internal fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
     val kinds = ui.versions.map { it.server.kind }.distinct()
     Column(Modifier.padding(horizontal = dims.gutter).widthIn(max = 560.dp)) {
         // no server line above the title (TV DetailsScreen): the servers are marks after the meta line
@@ -270,7 +271,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
         }
         val servers = (listOf(item.server.kind) + kinds).distinct()
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val marks = LocalServerMarks.current
+            val marks = LocalServerMarks.current && !item.fromRequests
             Txt(parts.joinToString("  ·  ") + if (parts.isNotEmpty() && marks) "  ·  " else "", PT.HeroMeta, Modifier.weight(1f, fill = false), maxLines = 2)
             if (marks) servers.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 12.dp) }
         }
@@ -431,7 +432,7 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
 
 /** TV cast row: 46 dp faces (×1.25 here), name + role. */
 @Composable
-private fun Cast(people: List<Person>, item: MediaItem, dims: Dims, onOpenPerson: (PersonRef) -> Unit) {
+internal fun Cast(people: List<Person>, item: MediaItem, dims: Dims, onOpenPerson: (PersonRef) -> Unit) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val px = with(LocalDensity.current) { 144.dp.roundToPx() }

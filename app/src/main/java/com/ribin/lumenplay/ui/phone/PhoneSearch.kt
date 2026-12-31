@@ -65,6 +65,7 @@ import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.requests.RequestRules
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.SourceBadges
@@ -152,7 +153,9 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open, openMenu) }
                         if (groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { focus.clearFocus(); vm.commitRecent(); onOpenPerson(it.primary) } }
-                        if (groups.isEmpty && !ui.searching) item(key = "none") {
+                        // what the request server has beyond the libraries
+                        if (ui.notOwned.isNotEmpty()) item(key = "requests") { ResultRail(RequestRules.NOT_IN_LIBRARY, "Can be requested", ui.notOwned, CardStyle.PORTRAIT, dims, open, openMenu) }
+                        if (groups.isEmpty && ui.notOwned.isEmpty() && !ui.searching && !ui.requestsSearching) item(key = "none") {
                             Txt("Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
                         }
                     }

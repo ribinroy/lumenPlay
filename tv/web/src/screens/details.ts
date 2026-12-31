@@ -54,6 +54,8 @@ import { togetherOf } from "../watchTogether/appHub";
 import { TOGETHER } from "../watchTogether/hub";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { G } from "./playerOsd";
+import { requestTitleScreen } from "./requestTitle";
+import { fromRequests } from "../requests/rules";
 import { castConnect, castState, castTitle, onCastChange } from "../cast";
 import { castIcon } from "../ui/castUi";
 
@@ -67,6 +69,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   const kids = kidsGate();
   const shown = kids ? kids.title(asked) : asked;
   if (!shown) return kidsBlockedScreen(app);
+  if (fromRequests(shown)) return requestTitleScreen(app, shown, cardScale); // a title from the request server
   const opened: MediaItem = shown;
   // copies on a server found offline aren't offered (serverOffline.ts; the opened one stays if it's the only)
   const title = onlineItem(opened, offlineKinds()) ?? opened;
@@ -885,7 +888,7 @@ function revealButton(label: string, icon: string, role: string): HTMLElement {
 const favLabel = (on: boolean): string => on ? "Favorited" : "Favorite";
 
 /** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
-function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
+export function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   let main = item.title, sub: string | null = null;
   if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item), item.title].filter(Boolean).join(" · "); }
   else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
@@ -902,7 +905,7 @@ function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   return wrap;
 }
 
-function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
+export function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
   const parts = [item.year ? String(item.year) : null, runtime(item.durationMs), item.rating ?? null, scoreText(item.score), item.genres && item.genres.length ? item.genres.slice(0, 2).join(", ") : null]
     .filter((x): x is string => !!x);
   const row = h("div", { class: "det-meta" });

@@ -6,7 +6,7 @@
  */
 import { JellyfinApi, type Identity } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
-import type { MediaItem } from "./model";
+import { REQUEST_SERVER, type MediaItem } from "./model";
 import { isInProgress } from "./policies";
 import { asTitle, collectionNameKey, mergeTitles, nameKey, normalizeTitle, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
 import type { ServerConfig } from "./store";
@@ -21,8 +21,8 @@ export const WATCHLIST_SERVER = "plex-watchlist";
 /** Format.NOT_IN_LIBRARY. */
 export const NOT_IN_LIBRARY = "Not in your libraries";
 
-/** False for a Watchlist title that none of the user's servers has (nothing to play). */
-export function inLibrary(item: MediaItem): boolean { return item.serverId !== WATCHLIST_SERVER; }
+/** False for a Watchlist / request-server title that none of the user's servers has (nothing to play). */
+export function inLibrary(item: MediaItem): boolean { return item.serverId !== WATCHLIST_SERVER && item.serverId !== REQUEST_SERVER; }
 
 /** A real title on a server: not a collection, not a Watchlist entry missing from the library. */
 export function onAServer(item: MediaItem): boolean { return item.type !== "collection" && inLibrary(item); }

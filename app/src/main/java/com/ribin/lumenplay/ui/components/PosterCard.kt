@@ -53,6 +53,7 @@ import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
@@ -356,7 +357,7 @@ private fun CardContent(
             Txt(label ?: Format.cardTitle(item), LumenType.CardTitle)
             (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, LumenType.CardSub, Modifier.padding(top = 2.dp)) }
         }
-        if (showBadge) {
+        if (showBadge && !item.fromRequests) {
             // fades out as the rim fades in (draw phase only: no recomposition on focus)
             SourceBadges(item.server.kind, alsoOn, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).graphicsLayer { alpha = 1f - rim.value })
         }

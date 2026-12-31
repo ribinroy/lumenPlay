@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
 import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoSurface
+import com.ribin.lumenplay.ui.requests.RequestsGate
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.together.TogetherHostEffects
 import com.ribin.lumenplay.ui.together.TogetherRules
@@ -204,7 +205,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             val id = entry.arguments?.getString("section")
             val section = SettingsSection.entries.firstOrNull { it.id == id } ?: SettingsSection.SERVERS
             PhoneKidsGate(graph, onExit = { nav.popBackStack() }) {
-                PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } })
+                PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } }, onOpenRequests = actions.openRequests)
             }
         }
         composable(
@@ -230,6 +231,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         ) {
             PhoneCollection(viewModel(), onOpen = openDetails, onPlay = play)
         }
+        composable(Routes.REQUEST_TITLE, arguments = NavArgs.requestTitle) {
+            RequestsGate(graph) { PhoneRequestTitle(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests) }
+        }
+        composable(Routes.REQUESTS) { RequestsGate(graph) { PhoneRequests(viewModel(), onOpen = openDetails) } }
         composable(
             Routes.PLAYER,
             arguments = NavArgs.player,

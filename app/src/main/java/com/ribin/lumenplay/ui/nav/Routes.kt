@@ -30,6 +30,10 @@ object Routes {
     /** Live TV (Jellyfin / Emby): channels + guide, and the player for one channel. */
     const val LIVE = "live"
     const val LIVE_PLAYER = "live/{server}/{id}"
+    /** A title the user's servers don't have, from the request server ([ARG_ID] = "movie:603" / "tv:1399"). */
+    const val REQUEST_TITLE = "request/{id}"
+    /** The user's own requests. */
+    const val REQUESTS = "requests"
 
     const val ARG_SERVER = "server"
     const val ARG_ID = "id"
@@ -40,6 +44,8 @@ object Routes {
     const val ARG_KIND = "kind"
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"
+
+    fun requestTitle(item: MediaItem) = "request/${Uri.encode(item.id)}"
 
     fun serverKey(server: Server) = server.key
 

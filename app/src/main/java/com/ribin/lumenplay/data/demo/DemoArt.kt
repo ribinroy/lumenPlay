@@ -81,6 +81,7 @@ internal object DemoArt {
 
     /** Title shown on a poster, from the slug's catalogue entry (falls back to the slug). */
     private fun titleOf(slug: String): Pair<String, String?> {
+        DemoRequests.titleOf(slug)?.let { return it }
         val all = DemoCatalog.data.values.flatMap { it.all }
         val t = all.firstOrNull { it.poster?.path?.endsWith("/$slug") == true }
         return (t?.title ?: slug.replace('-', ' ')) to t?.year?.toString()

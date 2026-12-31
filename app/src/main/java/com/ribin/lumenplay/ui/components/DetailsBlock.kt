@@ -55,6 +55,8 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.inLibrary
+import com.ribin.lumenplay.core.requests.RequestRules
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -184,7 +186,7 @@ private class PreparedDetails(
                 .takeUnless { Format.summaryHidden(item, display) }.orEmpty()
             PreparedDetails(
                 title = t,
-                source = line(item.server.kind.label().uppercase(Locale.ROOT), LumenType.Source, block),
+                source = line((if (!item.fromRequests) item.server.kind.label() else if (item.type == MediaType.SERIES) "Show" else "Movie").uppercase(Locale.ROOT), LumenType.Source, block),
                 chips = Format.chips(item.versions.firstOrNull()).map { line(it, LumenType.Chip, block) },
                 alsoOn = other?.let { Triple(it.kind, line("also on", alsoStyle, block), line(it.kind.label(), alsoStyle, block)) },
                 heroTitle = line(Format.cardTitle(item), LumenType.HeroTitle, block),
@@ -240,12 +242,12 @@ private fun DetailsContent(p: PreparedDetails, active: Boolean) {
         TitleOrLogo(
             versions = p.title.versions, name = p.heroName, maxWidth = BLOCK_W, lineHeight = headH,
             active = active, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
-            badge = if (LocalServerMarks.current) ({ LogoServerBadge(item.server.kind, p.alsoOn?.first) }) else null,
+            badge = if (LocalServerMarks.current && !item.fromRequests) ({ LogoServerBadge(item.server.kind, p.alsoOn?.first) }) else null,
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // one server: no "JELLYFIN" source label (the line keeps its height)
-                    if (LocalServerMarks.current) Laid(p.source)
+                    if (LocalServerMarks.current || item.fromRequests) Laid(p.source)
                     else if (p.chips.isEmpty()) Spacer(Modifier.height(with(LocalDensity.current) { p.source.size.height.toDp() }))
                     p.chips.forEach { c ->
                         Box(
@@ -295,7 +297,8 @@ internal fun metaParts(item: MediaItem): List<MetaPart> = buildList {
     if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let { add(MetaPart(it, soft = true)) }
     item.contentRating?.let { add(MetaPart(it)) }
     Format.score(item)?.let { add(MetaPart(it)) }
-    if (!item.inLibrary) add(MetaPart(Format.NOT_IN_LIBRARY))
+    if (item.fromRequests) add(MetaPart(item.request?.let(RequestRules::label) ?: RequestRules.NOT_IN_LIBRARY))
+    else if (!item.inLibrary) add(MetaPart(Format.NOT_IN_LIBRARY))
 }
 
 private val Int.sp get() = TextUnit(this.toFloat(), TextUnitType.Sp)

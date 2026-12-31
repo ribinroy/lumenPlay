@@ -63,8 +63,9 @@ import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.SignedOutBanner
@@ -232,11 +233,12 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             versions = t.versions, name = Format.cardTitle(i),
             maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),
             lineHeight = headH, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
-            badge = if (LocalServerMarks.current) ({ LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) }) else null,
+            badge = if (LocalServerMarks.current && !i.fromRequests) ({ LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) }) else null,
         ) {
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (LocalServerMarks.current) Txt(i.server.kind.label().uppercase(), PT.Source)
+                    if (i.fromRequests) Txt(if (i.type == MediaType.SERIES) "SHOW" else "MOVIE", PT.Source)
+                    else if (LocalServerMarks.current) Txt(i.server.kind.label().uppercase(), PT.Source)
                     Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
                     t.alsoOnKinds.firstOrNull()?.let { other ->
                         // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole

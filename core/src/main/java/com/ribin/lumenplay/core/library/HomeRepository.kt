@@ -67,6 +67,13 @@ class HomeLoadGate(
     }
 }
 
+/** The connected request server as Home sees it (core/requests; the app's RequestsHub). */
+interface RequestRowSource {
+    val connected: Boolean
+    val name: String?
+    suspend fun row(key: String): Result<List<MediaItem>>
+}
+
 /**
  * Loads Home from ALL configured servers and builds the configured rows. Only the rows the
  * user enabled are fetched. A server that fails or times out just contributes nothing (and
@@ -77,6 +84,8 @@ class HomeRepository(
     private val perCallTimeoutMs: Long = ServerHealth.HOME_CALL_TIMEOUT_MS,
     /** Told whether each server could list its libraries (offline servers leave every listing). */
     private val health: ServerHealth? = null,
+    /** The connected request server's rows (null, or [RequestRowSource.connected] false = none). */
+    private val requests: RequestRowSource? = null,
 ) {
     /** The whole Home in one go (the last step of [loadProgressively]). */
     suspend fun load(sources: List<LibrarySource>, config: HomeRowsConfig): HomeSnapshot =
@@ -157,7 +166,7 @@ class HomeRepository(
                 send(HomeProgress(old, done = true, allFailed = true))
                 return@coroutineScope
             }
-            val keys = config.enabledKeys(libraries)
+            val keys = config.enabledKeys(libraries).filter { !HomeRowKeys.isRequests(it) || requests?.connected == true }
             // one server connected: no "Jellyfin" row subtitles (every title is evidently from it)
             // (only the servers that could list their libraries count: an offline one's titles are left out)
             val named = ServerMarks.visible(live.map { it.server.kind })
@@ -208,6 +217,9 @@ class HomeRepository(
                         Fetched(CollectionRows.watchlist(entries, matched), true)
                     }
                 }
+                // the request server being down marks no media server as failed
+                HomeRowKeys.REQUESTS_TRENDING, HomeRowKeys.REQUESTS_MINE -> withTimeoutOrNull(perCallTimeoutMs) { requests?.row(key)?.getOrNull() }
+                    .let { r -> Fetched(r.orEmpty().distinctBy { it.key }.take(HomeRowsBuilder.ROW_LIMIT).map { MergedTitle(it) }, r != null) }
                 else -> when {
                     // genre rows: every movie + show library on every server, newest added first
                     HomeRowKeys.isGenre(key) -> {
@@ -243,6 +255,8 @@ class HomeRepository(
                     // the servers the favorites come from
                     ServerMarks.rowSubtitle(kindsOf(items), named), CardStyle.PORTRAIT, items)
                 HomeRowKeys.ON_NOW -> HomeRow(key, HomeRowKind.ON_NOW, "On now", "Live TV", CardStyle.LANDSCAPE, items)
+                HomeRowKeys.REQUESTS_TRENDING -> HomeRow(key, HomeRowKind.REQUESTS, "Trending", "From ${requests?.name ?: "your request server"}", CardStyle.PORTRAIT, items)
+                HomeRowKeys.REQUESTS_MINE -> HomeRow(key, HomeRowKind.REQUESTS, "My requests", requests?.name, CardStyle.PORTRAIT, items)
                 else -> if (HomeRowKeys.isGenre(key)) {
                     HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, items)
                 } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->
