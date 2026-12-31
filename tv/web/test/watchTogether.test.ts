@@ -138,6 +138,7 @@ describe("the hub", () => {
     t.hub.next();
     void t.hub.playItem({ ...movie, id: "a2" });
     void t.hub.playItem({ ...movie, id: "zz" });
+    await Promise.resolve(); await Promise.resolve();
     expect(t.calls).toEqual(["unpause", "seek 9000", "next p1", "item p2", "queue zz 0"]);
     t.hub.detach(t.port); // the player closed
     await t.go(1);
@@ -194,6 +195,23 @@ describe("the hub", () => {
     t.hub.watch(false);
     await t.go(120_000);
     expect(t.calls.length).toBe(n);
+  });
+
+  it("a group without a title gets what is opened here; until then the player is on its own", async () => {
+    const t = setup();
+    void t.hub.join({ cfg: CFG, info: { id: "g", name: "n", state: "Idle", people: [], updatedAt: 0 } });
+    await t.go(10);
+    expect(t.said).toEqual([TOGETHER.idle]);
+    t.view.ready = false;
+    t.hub.attach(t.port);
+    expect(t.hub.toggle()).toBe(false);
+    expect(t.hub.seek(1)).toBe(false);
+    t.view.ready = true;
+    await t.go(500);
+    expect(t.calls).toEqual(["connect", "join g", "queue a1 5000"]);
+    t.queue();
+    await t.go(300);
+    expect(t.hub.seek(1000)).toBe(true);
   });
 
   it("names the group after who and what, clipped", () => {

@@ -67,7 +67,9 @@ export function groupName(user: string, item: MediaItem): string {
   return s.length > 60 ? `${s.slice(0, 59)}…` : s;
 }
 
-interface Run { client: GroupClient; session: GroupSession; sync: TimeSync; socket: GroupSocket | null; groupId: string | null; joined: ((ok: boolean, why?: string) => void) | null; tick: ReturnType<typeof setTimeout> | null; time: ReturnType<typeof setTimeout> | null; opening: string | null }
+interface Run { client: GroupClient; session: GroupSession; sync: TimeSync; socket: GroupSocket | null; groupId: string | null; joined: ((ok: boolean, why?: string) => void) | null; tick: ReturnType<typeof setTimeout> | null; time: ReturnType<typeof setTimeout> | null; opening: string | null;
+  /** The group has a title (or is getting one): what plays here isn't put to it. */
+  queued: boolean; creating: boolean }
 
 export class TogetherHub {
   link: GroupLink = "off";
@@ -146,8 +148,9 @@ export class TogetherHub {
     const cfg = this.host.servers().filter((c) => c.serverId === item.serverId)[0];
     if (!cfg || this.active) return;
     const run = this.begin(cfg);
+    run.queued = run.creating = true;
     try {
-      const ids = item.type === "episode" && item.seriesId ? run.client.episodesFrom(item.seriesId, item.id) : Promise.resolve([item.id]);
+      const ids = this.idsFrom(run, item);
       await this.connect(run);
       await this.joining(run, () => run.client.create(groupName(cfg.userName, item)));
       const list = await ids;
@@ -194,7 +197,7 @@ export class TogetherHub {
   private say(text: string): void { if (this.port) this.port.notice(text); else this.host.say(text); }
 
   private begin(cfg: JellyfinLikeConfig): Run {
-    const run: Run = { client: this.host.client(cfg), session: new GroupSession(), sync: new TimeSync(), socket: null, groupId: null, joined: null, tick: null, time: null, opening: null };
+    const run: Run = { client: this.host.client(cfg), session: new GroupSession(), sync: new TimeSync(), socket: null, groupId: null, joined: null, tick: null, time: null, opening: null, queued: false, creating: false };
     this.run = run;
     this.link = "starting";
     this.changed();
@@ -276,6 +279,9 @@ export class TogetherHub {
       return;
     }
     run.session.message(m, this.now());
+    if (m.type === "queue") { run.queued = true; run.creating = false; }
+    if (m.type === "joined" && !run.creating) run.queued = m.info.state !== "Idle";
+    if (m.type === "command" && m.command.name === "Stop" && run.session.current && run.session.phase === "idle") run.queued = false;
     if (m.type === "joined") { run.groupId = m.info.id; if (run.joined) run.joined(true); }
     this.changed();
     this.tick(run);
@@ -297,6 +303,12 @@ export class TogetherHub {
     const now = this.now();
     const p = this.port;
     const v: PlayerView = p ? { itemId: guid(p.item.id), ...p.view() } : { itemId: null, posMs: 0, durationMs: 0, playing: false, ready: false, canRate: false };
+    if (p && v.ready && !run.queued && this.link === "on" && run.session.phase === "idle" && p.item.serverId === run.client.cfg.serverId && (p.item.type === "movie" || p.item.type === "episode")) {
+      // a group without a title: what is opened here is what everyone watches
+      run.queued = true;
+      run.session.asked("Next", now);
+      this.send(run, this.idsFrom(run, p.item).then((ids) => run.client.setQueue(ids, v.posMs)));
+    }
     for (const e of run.session.step(v, now)) { this.perform(run, e); if (this.run !== run) return; }
     const wake = run.session.wakeAt();
     const wait = wake !== null && wake > now ? Math.min(TICK_MS, wake - now) : TICK_MS;
@@ -340,7 +352,7 @@ export class TogetherHub {
   }
   private request(what: string, go: (r: Run) => Promise<void>): boolean {
     const r = this.ready();
-    if (!r) return false;
+    if (!r || r.session.phase === "idle") return false; // (no title in the group: this player is on its own)
     if (this.link === "reconnecting") { this.say(TOGETHER.lost); return true; }
     r.session.asked(what, this.now());
     this.send(r, go(r));
@@ -357,7 +369,8 @@ export class TogetherHub {
   next(): boolean {
     const r = this.ready();
     const cur = r && r.session.current;
-    if (!cur || !this.nextId) return !!r;
+    if (!r || r.session.phase === "idle") return false;
+    if (!cur || !this.nextId) return true;
     return this.request("Next", (x) => x.client.next(cur.playlistItemId));
   }
   /** Another title (the episode shelf): the queue's own entry, else a new queue from there. */
@@ -366,9 +379,12 @@ export class TogetherHub {
       const q = r.session.queue;
       const hit = q ? q.items.filter((x) => x.itemId === guid(item.id))[0] : undefined;
       if (hit) return r.client.setItem(hit.playlistItemId);
-      const ids = item.type === "episode" && item.seriesId ? await r.client.episodesFrom(item.seriesId, item.id) : [item.id];
-      return r.client.setQueue(ids, item.positionMs || 0);
+      return r.client.setQueue(await this.idsFrom(r, item), item.positionMs || 0);
     });
+  }
+  /** What is queued for [item]: itself, or (an episode) it and the ones after it. */
+  private idsFrom(r: Run, item: MediaItem): Promise<string[]> {
+    return item.type === "episode" && item.seriesId ? r.client.episodesFrom(item.seriesId, item.id) : Promise.resolve([item.id]);
   }
 }
 
