@@ -12,7 +12,10 @@ import kotlin.math.min
  * up to 50 ms is in sync; more is made up by playing up to 8 % faster / slower; from 600 ms a
  * seek, which also learns how long a seek takes here. Where the speed can't change (audio
  * passthrough, Samsung's AVPlay — or a device that ignores it, found out by trying) only a seek
- * helps, from 400 ms. Pure.
+ * helps, from 400 ms.
+ * On some devices every speed change itself throws the position back a little: that cost is learnt
+ * and made up along with the gap (and up to 100 ms is let be there, as each try costs again). Two
+ * tries that didn't help: no speed changes for five minutes, not for good. Pure.
  */
 class DriftMonitor {
     sealed interface Correction {
@@ -28,6 +31,11 @@ class DriftMonitor {
         private set
     private var rateFrom: Double? = null
     private var rateFailures = 0
+
+    /** How far behind a speed change throws this device (learnt; 0 = it doesn't). */
+    var rateCostMs = 0.0
+        private set
+    private var rateRestUntil = 0.0
     private var seekMeasured = true
     private var seeks = 0
     private var lastSeek = 0.0
@@ -49,8 +57,8 @@ class DriftMonitor {
         rateFrom = null
     }
 
-    /** The speed is known not to work here (tried twice, the gap stayed). */
-    val rateBroken: Boolean get() = rateFailures >= 2
+    /** The speed didn't help here (tried twice, the gap stayed): left alone for a while. */
+    fun rateResting(now: Double): Boolean = now < rateRestUntil
 
     /** The speed change ran its time: back to normal. */
     fun rateOver(now: Double): Boolean {
@@ -80,9 +88,14 @@ class DriftMonitor {
         rateFrom?.let {
             rateFailures = if (gap > abs(it) * 0.7) rateFailures + 1 else 0
             rateFrom = null
+            if (rateFailures >= 2) {
+                rateFailures = 0
+                rateCostMs = 0.0
+                rateRestUntil = now + RATE_REST_MS
+            } else if (gap > IN_SYNC_MS) rateCostMs = jsRound(rateCostMs + mid).coerceIn(0.0, RATE_COST_MAX_MS)
         }
-        if (gap <= IN_SYNC_MS) { seeks = 0; return null }
-        val rate = canRate && !rateBroken
+        val rate = canRate && !rateResting(now)
+        if (gap <= (if (rate && rateCostMs > 0) RATE_COST_SYNC_MS else IN_SYNC_MS)) { seeks = 0; return null }
         if (gap >= (if (rate) SPEED_MAX_MS else SKIP_MS)) {
             if (seeks >= SEEK_TRIES) {
                 if (now - lastSeek < SEEK_REST_MS) return null // it doesn't help here: leave the picture alone for a while
@@ -95,10 +108,12 @@ class DriftMonitor {
             return Correction.Seek(leadMs)
         }
         if (!rate) return null
-        val r = jsRound((1 + max(-RATE_MAX, min(RATE_MAX, mid / SPEED_OVER_MS))) * 1000) / 1000
+        val aim = mid + rateCostMs
+        val by = max(RATE_MIN, min(RATE_MAX, abs(aim) / SPEED_OVER_MS))
+        val r = jsRound((1 + (if (aim < 0) -by else by)) * 1000) / 1000
         restart(now, 0.0)
         rateFrom = mid
-        rateUntil = now + jsRound(gap / abs(r - 1))
+        rateUntil = now + jsRound(abs(aim) / abs(r - 1))
         return Correction.Rate(r)
     }
 
@@ -119,6 +134,10 @@ class DriftMonitor {
         private const val START_LEAD_MAX_MS = 500.0
         private const val SEEK_TRIES = 3
         private const val SEEK_REST_MS = 30_000.0
+        private const val RATE_MIN = 0.005
+        private const val RATE_COST_MAX_MS = 300.0
+        private const val RATE_COST_SYNC_MS = 100.0
+        const val RATE_REST_MS = 5 * 60_000.0
 
         /** After any correction / start: let the player settle before measuring. */
         const val SETTLE_MS = 1000.0

@@ -5,7 +5,10 @@
  * up to 50 ms is in sync; more is made up by playing up to 8 % faster / slower; from 600 ms a
  * seek, which also learns how long a seek takes here. Where the speed can't change (Android's
  * audio passthrough, Samsung's AVPlay — or a TV that ignores it, found out by trying) only a
- * seek helps, from 400 ms. Pure.
+ * seek helps, from 400 ms.
+ * On some devices every speed change itself throws the position back a little: that cost is learnt
+ * and made up along with the gap (and up to 100 ms is let be there, as each try costs again). Two
+ * tries that didn't help: no speed changes for five minutes, not for good. Pure.
  */
 export const IN_SYNC_MS = 50;
 export const SPEED_MAX_MS = 600;
@@ -17,6 +20,10 @@ const LEAD_MAX_MS = 4000;
 const START_LEAD_MAX_MS = 500;
 const SEEK_TRIES = 3;
 const SEEK_REST_MS = 30_000;
+const RATE_MIN = 0.005;
+const RATE_COST_MAX_MS = 300;
+const RATE_COST_SYNC_MS = 100;
+export const RATE_REST_MS = 5 * 60_000;
 /** After any correction / start: let the player settle before measuring. */
 export const SETTLE_MS = 1000;
 
@@ -29,6 +36,9 @@ export class DriftMonitor {
   rateUntil: number | null = null;
   private rateFrom: number | null = null;
   private rateFailures = 0;
+  /** How far behind a speed change throws this device (learnt; 0 = it doesn't). */
+  rateCostMs = 0;
+  private rateRestUntil = 0;
   private seekMeasured = true;
   private seeks = 0;
   private lastSeek = 0;
@@ -46,8 +56,8 @@ export class DriftMonitor {
     this.rateFrom = null;
   }
 
-  /** The speed is known not to work here (tried twice, the gap stayed). */
-  get rateBroken(): boolean { return this.rateFailures >= 2; }
+  /** The speed didn't help here (tried twice, the gap stayed): left alone for a while. */
+  rateResting(now: number): boolean { return now < this.rateRestUntil; }
 
   /** The speed change ran its time: back to normal. */
   rateOver(now: number): boolean {
@@ -76,9 +86,14 @@ export class DriftMonitor {
     if (this.rateFrom !== null) {
       this.rateFailures = gap > Math.abs(this.rateFrom) * 0.7 ? this.rateFailures + 1 : 0;
       this.rateFrom = null;
+      if (this.rateFailures >= 2) {
+        this.rateFailures = 0;
+        this.rateCostMs = 0;
+        this.rateRestUntil = now + RATE_REST_MS;
+      } else if (gap > IN_SYNC_MS) this.rateCostMs = Math.max(0, Math.min(RATE_COST_MAX_MS, Math.round(this.rateCostMs + mid)));
     }
-    if (gap <= IN_SYNC_MS) { this.seeks = 0; return null; }
-    const rate = canRate && !this.rateBroken;
+    const rate = canRate && !this.rateResting(now);
+    if (gap <= (rate && this.rateCostMs > 0 ? RATE_COST_SYNC_MS : IN_SYNC_MS)) { this.seeks = 0; return null; }
     if (gap >= (rate ? SPEED_MAX_MS : SKIP_MS)) {
       if (this.seeks >= SEEK_TRIES) {
         if (now - this.lastSeek < SEEK_REST_MS) return null; // it doesn't help here: leave the picture alone for a while
@@ -91,10 +106,12 @@ export class DriftMonitor {
       return { kind: "seek", leadMs: this.leadMs };
     }
     if (!rate) return null;
-    const r = Math.round((1 + Math.max(-RATE_MAX, Math.min(RATE_MAX, mid / SPEED_OVER_MS))) * 1000) / 1000;
+    const aim = mid + this.rateCostMs;
+    const by = Math.max(RATE_MIN, Math.min(RATE_MAX, Math.abs(aim) / SPEED_OVER_MS));
+    const r = Math.round((1 + (aim < 0 ? -by : by)) * 1000) / 1000;
     this.restart(now, 0);
     this.rateFrom = mid;
-    this.rateUntil = now + Math.round(gap / Math.abs(r - 1));
+    this.rateUntil = now + Math.round(Math.abs(aim) / Math.abs(r - 1));
     return { kind: "rate", rate: r };
   }
 
