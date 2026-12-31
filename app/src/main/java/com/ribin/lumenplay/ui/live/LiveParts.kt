@@ -76,7 +76,7 @@ fun ChannelLogo(c: LiveChannel, w: Dp, h: Dp, modifier: Modifier = Modifier, tex
     }
     var shown by remember(request) { mutableStateOf(false) }
     Box(modifier.size(w, h), contentAlignment = Alignment.Center) {
-        if (!shown) Txt(c.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase(Locale.getDefault()), text)
+        if (!shown) Txt(c.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase(), text)
         if (request != null) AsyncImage(request, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(), onSuccess = { shown = true })
     }
 }
