@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.kids
 
+import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.WatchlistEntry
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -65,6 +67,21 @@ class KidsGate(val filter: KidsFilter) {
         item.type == MediaType.COLLECTION -> collections[item.key] == true && (KidsRating.minAge(item.contentRating) ?: 0) <= filter.maxAge
         else -> filter.allows(inherit(item))
     }
+
+    /** A merged title with only the copies that may be shown; null = none. */
+    fun title(t: MergedTitle): MergedTitle? {
+        val v = t.versions.filter(::allows)
+        return if (v.isEmpty()) null else if (v.size == t.versions.size && allows(t.primary)) t
+        else t.copy(primary = t.primary.takeIf(::allows) ?: v.first(), versions = v)
+    }
+
+    /** Home rows from somewhere other than a source: the saved Home, the local resume memory. [pending] rows stay (skeletons). */
+    fun home(s: HomeSnapshot, pending: Set<String> = emptySet()): HomeSnapshot = s.copy(
+        rows = s.rows.mapNotNull { r ->
+            val items = r.items.mapNotNull(::title)
+            if (items.isEmpty() && r.key !in pending) null else if (items == r.items) r else r.copy(items = items)
+        },
+    )
 
     fun allowsEntry(e: WatchlistEntry) = filter.allows(e.item)
 

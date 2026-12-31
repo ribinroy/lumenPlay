@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.ui.kids.KidsPinPanel
 import android.app.ActivityManager
 import android.content.Context
 import android.hardware.display.DisplayManager
@@ -97,6 +98,9 @@ sealed interface SheetRequest {
     /** Settings → Display → Weather location (WeatherLocationSheet). */
     data object WeatherLocation : SheetRequest
 
+    /** The Kids PIN: enter it, or [choose] one (typed twice); then [onPin] (core KidsManager / KidsSettings). */
+    data class KidsPin(val choose: Boolean, val onPin: suspend (String) -> Unit) : SheetRequest
+
     /** Settings → About → Open-source licences (Licences.kt). */
     data object Licences : SheetRequest
 }
@@ -118,6 +122,7 @@ fun BoxScope.SheetHost(req: SheetRequest, vm: SettingsViewModel, onClose: () -> 
         is SheetRequest.ApproveQuickConnect -> QuickConnectApproveSheet(req.user, req.approve, onClose)
         SheetRequest.WeatherLocation -> WeatherLocationSheet(vm, onClose)
         SheetRequest.Licences -> LicencesSheet(onClose)
+        is SheetRequest.KidsPin -> KidsPinPanel(vm.graph, req.choose, onCancel = onClose) { req.onPin(it); onClose() }
     }
 }
 
@@ -232,7 +237,7 @@ fun LazyListScope.catalogItems(
 }
 
 @Composable
-private fun ToggleRow(title: String, summary: String?, on: Boolean, enabled: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+internal fun ToggleRow(title: String, summary: String?, on: Boolean, enabled: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
     GlassRow(modifier, enabled = enabled, onFocus = onFocus, onClick = onClick) {
         RowText(title, summary, enabled)
         HSpace(14.dp)
@@ -241,7 +246,7 @@ private fun ToggleRow(title: String, summary: String?, on: Boolean, enabled: Boo
 }
 
 @Composable
-private fun ValueRow(title: String, summary: String?, value: String, enabled: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+internal fun ValueRow(title: String, summary: String?, value: String, enabled: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
     GlassRow(modifier, enabled = enabled, onFocus = onFocus, onClick = onClick) {
         RowText(title, summary, enabled)
         HSpace(14.dp)

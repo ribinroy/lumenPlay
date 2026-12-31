@@ -212,3 +212,78 @@ class KidsStoreTest {
         assertFalse(KidsPin.verify("0000", s.read().config!!.pin))
     }
 }
+
+class KidsManagerTest {
+    private object Plain : Secrets {
+        override fun isEncrypted(value: String) = true
+        override fun encrypt(plain: String) = plain
+        override fun decrypt(stored: String) = stored
+    }
+    private var now = 1_000_000L
+    private val kv = InMemoryKeyValueStore()
+    private fun manager() = KidsManager(KidsStore(kv, Plain)) { now }
+
+    @Test fun nothingShowsUntilTheSetupIsKnown() = runTest {
+        val m = manager()
+        assertFalse(m.gateNow()!!.allows(item("a", "PG")))
+        m.load()
+        assertNull(m.gateNow())
+        assertNull(m.awaitGate())
+    }
+
+    @Test fun activeSurvivesARestart() = runTest {
+        val m = manager().apply { load() }
+        m.setUp(KidsFilter(12), "1234", "owner")
+        assertNull(m.awaitGate())
+        m.setActive(true)
+        val again = manager().apply { load() }
+        assertTrue(again.active)
+        assertEquals(KidsFilter(12), again.awaitGate()!!.filter)
+        again.remove()
+        assertNull(manager().apply { load() }.config)
+    }
+
+    @Test fun fiveWrongTriesThenGrowingWaitsThatSurviveARestart() = runTest {
+        var m = manager().apply { load() }
+        m.setUp(KidsFilter(6), "1234", "owner")
+        repeat(4) { assertEquals(PinResult.Wrong(0), m.check("0000")) }
+        assertEquals(PinResult.Wrong(30_000), m.check("0000"))
+        now += 10_000
+        m = manager().apply { load() }
+        // even the right one waits
+        assertEquals(PinResult.Wait(20_000), m.check("1234"))
+        now += 20_000
+        assertEquals(PinResult.Wrong(60_000), m.check("0000"))
+        now += 60_000
+        assertEquals(PinResult.Ok, m.check("1234"))
+        assertEquals(0L, m.waitMs())
+        assertEquals(PinResult.Wrong(0), m.check("0000"))
+    }
+
+    @Test fun aNewFilterReplacesTheScreensWhenSettingsClose() = runTest {
+        val m = manager().apply { load() }
+        m.setUp(KidsFilter(12), "1234", "owner"); m.setActive(true)
+        assertFalse(m.settingsOpen.value)
+        m.openSettings(); m.setFilter(KidsFilter(6))
+        assertFalse(m.gateNow()!!.allows(item("a", "PG")))
+        assertEquals(0, m.epoch.value)
+        m.lockSettings()
+        assertEquals(1, m.epoch.value)
+        assertFalse(m.settingsOpen.value)
+        m.lockSettings()
+        assertEquals(1, m.epoch.value)
+    }
+
+    @Test fun savedRowsAndResumeMemoryAreFiltered() {
+        val gate = KidsGate(KidsFilter(6))
+        fun t(vararg v: MediaItem) = com.ribin.lumenplay.core.library.MergedTitle(v.first(), v.toList())
+        fun row(key: String, vararg t: com.ribin.lumenplay.core.library.MergedTitle) =
+            com.ribin.lumenplay.core.library.HomeRow(key, com.ribin.lumenplay.core.library.HomeRowKind.MOVIES, key, null, com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, t.toList())
+        val snap = com.ribin.lumenplay.core.library.HomeSnapshot(listOf(row("a", t(item("good", "G")), t(item("bad", "R"))), row("b", t(item("none", null))), row("c")))
+        val out = gate.home(snap, pending = setOf("c"))
+        assertEquals(listOf("a", "c"), out.rows.map { it.key })
+        assertEquals(listOf("good"), out.rows[0].items.map { it.primary.id })
+        // a merged title keeps only its allowed copies
+        assertEquals(listOf("good"), gate.title(t(item("bad", "R"), item("good", "G")))!!.versions.map { it.id })
+    }
+}

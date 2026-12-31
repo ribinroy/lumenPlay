@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.profiles
 
+import com.ribin.lumenplay.data.KidsTile
+import com.ribin.lumenplay.ui.kids.KidsPinPanel
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -94,6 +96,8 @@ private sealed interface Step {
     data object Pick : Step
     data class Working(val profile: Profile) : Step
     data class Pin(val profile: Profile, val error: String? = null) : Step
+    /** Kids is watching: its PIN before [profile] takes over. */
+    data class KidsPin(val profile: Profile) : Step
     data class QuickConnect(val profile: Profile, val code: String? = null, val error: String? = null) : Step
 }
 
@@ -126,18 +130,22 @@ fun WhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
             SelectResult.NeedPin -> Step.Pin(p)
             SelectResult.WrongPin -> Step.Pin(p, "Wrong PIN — try again")
             SelectResult.NeedQuickConnect -> Step.QuickConnect(p)
+            SelectResult.NeedKidsPin -> Step.KidsPin(p)
             is SelectResult.Failed -> if (step is Step.QuickConnect) Step.QuickConnect(p, null, r.message) else Step.Pick.also { _ -> lastError = r.message }
         }
     }
 
+    // the Kids PIN was given for this pick (a Plex PIN may still be asked after it)
+    var leaveKids by remember { mutableStateOf(false) }
+    LaunchedEffect(step) { if (step == Step.Pick) leaveKids = false } // given up: asked again next time
     fun pick(p: Profile, pin: String? = null) {
         step = Step.Working(p)
-        scope.launch { handle(p, manager.select(p, pin)) }
+        scope.launch { handle(p, manager.select(p, pin, leaveKids)) }
     }
 
     BackHandler {
         when (step) {
-            is Step.Pin, is Step.QuickConnect -> step = Step.Pick
+            is Step.Pin, is Step.QuickConnect, is Step.KidsPin -> { step = Step.Pick; leaveKids = false }
             else -> manager.closePicker()
         }
     }
@@ -158,7 +166,7 @@ fun WhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
             Vignette(Modifier.fillMaxSize())
             HeaderLogo()
 
-            val dim by animateFloatAsState(if (step is Step.Pin || step is Step.QuickConnect) 1f else 0f, tween(Motion.T_DIM), label = "dim")
+            val dim by animateFloatAsState(if (step is Step.Pin || step is Step.QuickConnect || step is Step.KidsPin) 1f else 0f, tween(Motion.T_DIM), label = "dim")
             Column(
                 Modifier.fillMaxWidth().padding(top = 128.dp).graphicsLayer { alpha = 1f - 0.75f * dim; compositingStrategy = CompositingStrategy.ModulateAlpha },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -173,6 +181,7 @@ fun WhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
                             index = i,
                             active = p.id == activeId,
                             jellyfinServer = jellyfinServer,
+                            kids = manager.kidsTile(p),
                             requester = requesters.getOrPut(p.id) { FocusRequester() },
                             enabled = step == Step.Pick,
                             onFocused = { focusedId = p.id; lastError = null },
@@ -183,7 +192,8 @@ fun WhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
             }
 
             when (val s = step) {
-                is Step.Pin -> PinPad(s.profile, s.error, jellyfinServer, onCancel = { step = Step.Pick }, onSubmit = { pin -> pick(s.profile, pin) })
+                is Step.Pin -> PinPad(s.profile, s.error, jellyfinServer, onCancel = { step = Step.Pick; leaveKids = false }, onSubmit = { pin -> pick(s.profile, pin) })
+                is Step.KidsPin -> KidsPinPanel(manager.graph, choose = false, onCancel = { step = Step.Pick }) { leaveKids = true; pick(s.profile) }
                 is Step.QuickConnect -> QuickConnectPanel(
                     manager = manager,
                     step = s,
@@ -198,7 +208,7 @@ fun WhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
     }
 }
 
-private val ErrorColor = Color(0xFFFF9C8A)
+internal val ErrorColor = Color(0xFFFF9C8A)
 
 @Composable
 private fun ProfileTile(
@@ -206,6 +216,7 @@ private fun ProfileTile(
     index: Int,
     active: Boolean,
     jellyfinServer: Server?,
+    kids: KidsTile,
     requester: FocusRequester,
     enabled: Boolean,
     onFocused: () -> Unit,
@@ -257,7 +268,8 @@ private fun ProfileTile(
         Txt(profile.name, LumenType.style(13.5.sp, FontWeight.Bold, nameColor, shadow = TextShadowSoft))
         Row(Modifier.padding(top = 5.dp).height(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             profile.kinds.forEach { ServerMark(it, size = 9.dp) }
-            if (profile.needsPin) LockGlyph(Modifier.size(9.dp))
+            kids.age?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.SemiBold, LumenColors.Muted)) }
+            if (profile.needsPin || kids.locked) LockGlyph(Modifier.size(9.dp))
         }
         // the active profile: TopNav's 4 dp accent dot
         Box(Modifier.padding(top = 7.dp).size(4.dp).graphicsLayer { alpha = if (active) 1f else 0f }.background(LumenColors.Accent, CircleShape))
@@ -370,7 +382,7 @@ private fun PinPad(profile: Profile, error: String?, jellyfinServer: Server?, on
 
 /** A keypad key: glass at rest; focus → white fill, near-black text, 1.06× springPress (TopNav pill style). */
 @Composable
-private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun PadKey(label: String, modifier: Modifier, width: Dp = 64.dp, onClick: () -> Unit) {
     val sound = LocalNavSound.current
     var focused by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
@@ -383,7 +395,7 @@ private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
             .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
             .focusable()
-            .size(64.dp, 36.dp)
+            .size(width, 36.dp)
             .background(lerp(Color(0x14FFFFFF), Color.White, fill), shape)
             .border(1.dp, lerp(LumenColors.Border, Color.White, fill), shape),
         contentAlignment = Alignment.Center,
@@ -449,7 +461,7 @@ private fun QuickConnectPanel(
 
 /** Centred glass panel over a dark scrim (LumenTV sheet look), entering with a short rise. */
 @Composable
-private fun Panel(width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Panel(width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(220, easing = Motion.EaseOut)) }
     val density = LocalDensity.current

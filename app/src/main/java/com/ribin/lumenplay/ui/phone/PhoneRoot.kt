@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.nav.LockKidsSettings
 import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.metaParts
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
@@ -123,6 +124,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val openTab = actions.openTab
     val openFromHeader = actions.openFromHeader
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    LockKidsSettings(graph, inSettings = route == null || route == Routes.SETTINGS || route == SETTINGS_SECTION)
     val tab = when (route) {
         Routes.HOME -> NavTab.HOME
         Routes.MOVIES -> NavTab.MOVIES
@@ -180,12 +182,16 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.openPersonPage(it) })
         }
         composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
+            PhoneKidsGate(graph, onExit = { nav.popBackStack() }) {
+                PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
+            }
         }
         composable(SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
             val id = entry.arguments?.getString("section")
             val section = SettingsSection.entries.firstOrNull { it.id == id } ?: SettingsSection.SERVERS
-            PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } })
+            PhoneKidsGate(graph, onExit = { nav.popBackStack() }) {
+                PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } })
+            }
         }
         composable(
             Routes.DETAILS,
@@ -222,7 +228,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 val title = remember(key) {
                     graph.snapshot.value?.find(key)?.primary
                         ?: DemoCatalog.playable(entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty())
-                }
+                }?.takeIf { graph.kids.gateNow()?.allows(it) != false }
                 DemoPlayer(title, exit)
             } else PhonePlayer(viewModel(), onExit = exit)
         }

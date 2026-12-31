@@ -76,7 +76,7 @@ class MatchFixes(private val graph: AppGraph) {
 
     /** The menus' check: does any server that has [title] let the user fix it? */
     fun canFix(title: MergedTitle, editable: Set<String> = this.editable.value): Boolean =
-        MatchPlanner.targets(title.versions).any { key(it.server) in editable }
+        !graph.kids.active && MatchPlanner.targets(title.versions).any { key(it.server) in editable }
 
     /**
      * What an action on [title] goes to: its movie / show on EVERY server that has it. A card
@@ -105,6 +105,7 @@ class MatchFixes(private val graph: AppGraph) {
 
     /** [action] on every server that has the title; announces the change when any server took it. */
     suspend fun run(action: MatchAction, targets: List<MediaItem>, chosen: MatchCandidate? = null): MatchOutcome {
+        check(!graph.kids.active) { "not in Kids" } // (no menu offers it there: [canFix])
         val all = services()
         val engine = CrossServerMatch(all::get)
         val editable = engine.editable(targets.map { it.server })

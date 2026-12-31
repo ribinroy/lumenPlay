@@ -83,7 +83,7 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
      */
     @MainThread
     fun want(item: MediaItem, delayMs: Long = ThemeController.SETTLE_MS, volume: Float = ThemeController.TARGET_VOLUME) {
-        if (DemoMode.active) return
+        if (DemoMode.active || graph.kids.gateNow()?.allows(item) == false) return
         controller.want(item, delayMs, volume)
     }
 

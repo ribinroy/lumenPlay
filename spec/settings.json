@@ -12,6 +12,11 @@
             "subtitle": "Choose which rows appear on Home, and in what order."
         },
         {
+            "id": "kids",
+            "title": "Kids",
+            "subtitle": "A profile that only shows titles up to an age you choose."
+        },
+        {
             "id": "playback",
             "title": "Playback",
             "subtitle": "Quality, direct play and what happens between episodes."

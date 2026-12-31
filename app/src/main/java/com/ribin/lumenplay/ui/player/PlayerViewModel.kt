@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.kids.KidsCopy
+import com.ribin.lumenplay.core.kids.KidsBlockedException
 import com.ribin.lumenplay.core.player.NetworkRecovery
 import com.ribin.lumenplay.core.player.NowPlaying
 import com.ribin.lumenplay.core.player.ResumeRecorder
@@ -202,7 +204,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
         val fromServer = r.load(s, id).getOrElse { e ->
             // a 401: the server refuses our sign-in (core ServerAuthState) — say how to fix it
-            return fail(if ((e as? HttpStatusException)?.code == 401) SignedOutText.play(s.server.name) else "Couldn't load this title from ${s.server.name}.")
+            return fail(if (e is KidsBlockedException) KidsCopy.BLOCKED else if ((e as? HttpStatusException)?.code == 401) SignedOutText.play(s.server.name) else "Couldn't load this title from ${s.server.name}.")
         }
         val res = resolver.resolve(s, id, fromServer, settings, caps) ?: return fail("This title has no playable file.")
         val duration = applyResolved(s, r, res)
