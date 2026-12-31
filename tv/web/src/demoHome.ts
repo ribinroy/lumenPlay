@@ -7,6 +7,7 @@
  * demo too: each next episode was last watched some days ago (the look-back drops the older
  * ones), and "Include rewatches" brings back the first episode of a finished show.
  */
+import { kidsGate } from "./kidsState";
 import type { NextUpOptions } from "./api/jellyfin";
 import type { Library } from "./browse";
 import { demoFavorites, demoLibrary, demoWatched } from "./demo";
@@ -90,13 +91,22 @@ function source(kind: Kind): HomeSource {
     }),
     genres: (lib) => demoGenres(lib),
     genreItems: (lib, genre, limit) => wait(80, () => newest(itemsOf(lib).filter((t) => (t.genres ?? []).some((g) => g.toLowerCase() === genre.toLowerCase()))).slice(0, limit)),
-    collections: () => wait(90, () => COLLECTIONS[kind].map(collection)),
+    collections: () => wait(90, () => {
+      const g = kidsGate();
+      const all = COLLECTIONS[kind].map(collection);
+      if (g) for (const c of all) g.collections.set(c.key, (c.childCount ?? 0) > 0);
+      return g ? all.filter((c) => g.allows(c)) : all;
+    }),
     collectionItems: (c) => wait(60, () => {
       const def = COLLECTIONS[kind].filter(([slug]) => c.id === `col-${slug}`)[0];
       return def ? def[2].map(bySlug).filter((x): x is MediaItem => !!x) : [];
     }),
     favourites: () => wait(70, () => demoFavorites(kind)),
-    watchlist: () => wait(110, () => (kind === "plex" ? WATCHLIST.map(watchlistEntry) : [])),
+    watchlist: () => wait(110, () => {
+      const g = kidsGate();
+      const l = kind === "plex" ? WATCHLIST.map(watchlistEntry) : [];
+      return g ? l.filter((e) => e.item.title !== slugOf(e.item) && g.allows(e.item)) : l;
+    }),
     matchWatchlist: (entries: WatchlistEntry[]) => wait(50, () => {
       const all = titles();
       const out: MediaItem[] = [];

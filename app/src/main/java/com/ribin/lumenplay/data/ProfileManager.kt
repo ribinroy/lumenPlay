@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.data
 
+import com.ribin.lumenplay.core.kids.KidsFilter
+import com.ribin.lumenplay.cast.CastHub
+import com.ribin.lumenplay.core.kids.KidsCopy
 import com.ribin.lumenplay.core.platform.AndroidStores
 import android.content.Context
 import android.util.Log
@@ -19,6 +22,8 @@ import com.ribin.lumenplay.core.store.ProfileOverlay
 import com.ribin.lumenplay.core.store.ProfileSecrets
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.data.demo.DemoMode
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -41,7 +46,12 @@ sealed interface SelectResult {
     /** The profile's Jellyfin user isn't signed in on this device yet: run Quick Connect for it. */
     data object NeedQuickConnect : SelectResult
     data class Failed(val message: String) : SelectResult
+    /** Kids is watching: leaving it needs its PIN ([KidsManager.check]), then select with `leaveKids`. */
+    data object NeedKidsPin : SelectResult
 }
+
+/** Kids' marks on a "Who's watching?" tile (see [ProfileManager.kidsTile]). */
+data class KidsTile(val age: String?, val locked: Boolean)
 
 /**
  * "Who's watching?": the profiles across the configured servers (Plex Home users + Jellyfin
@@ -53,10 +63,13 @@ sealed interface SelectResult {
  * only POST is plex.tv's Home-user switch, made only from [select] (the user picked a
  * profile). Nothing is ever written to the media servers.
  */
-class ProfileManager(context: Context, private val graph: AppGraph, private val scope: CoroutineScope) {
+class ProfileManager(context: Context, val graph: AppGraph, private val scope: CoroutineScope) {
     private val store = AndroidStores.profiles(context)
     private val lock = Mutex()
 
+    private val kids get() = graph.kids
+    /** The real people; [profiles] adds Kids once it is set up. */
+    private var people: List<Profile> = emptyList()
     private val _profiles = MutableStateFlow<List<Profile>>(emptyList())
     val profiles: StateFlow<List<Profile>> = _profiles.asStateFlow()
 
@@ -76,6 +89,9 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
     @Volatile var demo = false
         private set
 
+    /** Demo mode only: the picker over Home at launch (screenshots). */
+    @Volatile var openAtLaunch = false
+
     val active: Profile? get() = _profiles.value.firstOrNull { it.id == graph.profileId.value }
 
     /** The profile being picked (between NeedPin / NeedQuickConnect and Done). */
@@ -86,8 +102,18 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
     /** Restore the last profile (or gate Home behind the picker), then refresh the list. */
     suspend fun start(mode: ProfileLaunch) = lock.withLock {
         if (_ready.value) return@withLock
-        if (demo || DemoMode.active) { _ready.value = true; return@withLock }
-        _profiles.value = store.cachedProfiles()
+        kids.load()
+        if (demo || DemoMode.active) { publish(people); if (kids.active) applyKids(null, null); if (openAtLaunch) _pickerOpen.value = true; _ready.value = true; return@withLock }
+        publish(store.cachedProfiles())
+        if (kids.active) {
+            // straight back into Kids, whatever "On launch" says. Its base profile's sign-ins can't
+            // be restored → the picker, which needs the PIN for anyone else
+            val own = kidsSignIns()
+            if (own != null) applyKids(own.first, own.second) else { _launchGate.value = true; _pickerOpen.value = true }
+            _ready.value = true
+            scope.launch { refresh() }
+            return@withLock
+        }
         val last = store.activeId()
         if (ProfileBuilder.pickerNeeded(_profiles.value)) {
             val restored = mode == ProfileLaunch.REMEMBER && restoreSilently(last)
@@ -97,38 +123,59 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
         scope.launch { refresh() }
     }
 
+    /** [real] people as the picker shows them: with Kids after them once it is set up. */
+    private suspend fun publish(real: List<Profile>) {
+        people = real
+        val c = kids.config
+        _profiles.value = if (c == null) real
+        else real.ifEmpty { listOf(ownerOf(graph.serverStore.readOwner())) } + Profile(Profile.KIDS, KidsCopy.NAME)
+    }
+
+    private fun ownerOf(s: StoredServers) = Profile(
+        Profile.OWNER, s.plex?.user?.name ?: s.jellyfin?.userName ?: s.emby?.userName ?: "You",
+        plex = s.plex?.let { ProfileUser(ServerKind.PLEX, "me", it.user?.name ?: "You", avatarUrl = it.user?.avatarUrl) },
+        jellyfin = s.jellyfin?.let { ProfileUser(ServerKind.JELLYFIN, it.userId, it.userName) },
+    )
+
     /** Re-apply [id] without asking anything (stored tokens, no PIN). */
     private suspend fun restoreSilently(id: String): Boolean {
         val p = _profiles.value.firstOrNull { it.id == id } ?: return false
         if (p.isOwner) return true
-        if (p.needsPin) return false
+        val (plex, jf) = storedSignIns(p) ?: return false
+        apply(p, plex, jf, persist = false)
+        return true
+    }
+
+    /** [p]'s stored sign-ins; null when something must be asked first. */
+    private suspend fun storedSignIns(p: Profile): Pair<PlexOverride?, JellyfinOverride?>? {
+        if (p.isOwner) return null to null
+        if (p.needsPin) return null
         val owner = graph.serverStore.readOwner()
-        val sec = store.secrets(p.id) ?: return false
+        val sec = store.secrets(p.id) ?: return null
         val pu = p.plex
         val ju = p.jellyfin
         val plex = if (pu != null && owner.plex != null) {
-            val server = sec.plexServerToken ?: return false
+            val server = sec.plexServerToken ?: return null
             PlexOverride(server, sec.plexAccountToken ?: server, pu.display)
         } else null
         val jf = if (ju != null && owner.jellyfin != null) {
-            if (sec.jellyfinUserId != ju.id) return false
-            JellyfinOverride(sec.jellyfinToken ?: return false, ju.id, ju.name, ju.avatar?.tag)
+            if (sec.jellyfinUserId != ju.id) return null
+            JellyfinOverride(sec.jellyfinToken ?: return null, ju.id, ju.name, ju.avatar?.tag)
         } else null
-        apply(p, plex, jf, persist = false)
-        return true
+        return plex to jf
     }
 
     /** Fetch Plex Home users + Jellyfin public users and rebuild the list (keeps the cache on failure). */
     suspend fun refresh() {
         if (demo || DemoMode.active) return
         val owner = graph.serverStore.readOwner()
-        if (owner.isEmpty) { _profiles.value = emptyList(); return }
+        if (owner.isEmpty) { publish(emptyList()); return }
         val built = runSuspendCatching { build(owner) }.getOrNull() ?: return
-        _profiles.value = built
+        publish(built)
         store.saveProfiles(built)
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "profiles: ${built.size} (${built.map { it.kinds }})")
         // the active profile disappeared (user removed from the Home / server): back to the owner
-        if (built.none { it.id == graph.profileId.value }) apply(built.first(), null, null, persist = true)
+        if (!kids.active && graph.profileId.value != Profile.KIDS && built.none { it.id == graph.profileId.value }) apply(built.first(), null, null, persist = true)
     }
 
     private suspend fun build(owner: StoredServers): List<Profile>? = coroutineScope {
@@ -140,7 +187,7 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
         val jfUsers = async { jf?.let { withTimeoutOrNull(10_000) { graph.jellyfinClient().publicUsers(it.baseUrl).getOrNull() } } }
         val users = plexUsers.await()
         // plex.tv unreachable: don't replace a good cached list with a guess
-        if (plex != null && users == null && _profiles.value.isNotEmpty()) return@coroutineScope null
+        if (plex != null && users == null && people.isNotEmpty()) return@coroutineScope null
         val me = plexMe.await()
         val ownerPlex = plex?.let {
             ProfileUser(ServerKind.PLEX, me ?: "me", it.user?.name ?: it.serverName.ifBlank { "Plex" }, avatarUrl = it.user?.avatarUrl)
@@ -161,16 +208,94 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
 
     /** Back on the picker: at launch, carry on as the last profile (the owner's sign-ins are what's active). */
     fun closePicker() {
+        // Kids couldn't be restored at launch: there is nobody to carry on as without the PIN
+        if (_launchGate.value && kids.active) return
         pending = null
         _pickerOpen.value = false
         _launchGate.value = false
+    }
+
+    // ---------------------------------------------------------------- Kids
+
+    /** What [p]'s tile adds for Kids: its age, and a lock on everyone else while Kids is watching. */
+    fun kidsTile(p: Profile) = KidsTile(
+        age = if (p.isKids) kids.config?.filter?.maxAge?.let(KidsFilter::ageLabel) else null,
+        locked = !p.isKids && kids.active,
+    )
+
+    /** Whose servers Kids would use when set up now; null = a profile whose own PIN is asked every time (its sign-in isn't kept). */
+    val kidsBase: String? get() = when {
+        graph.profileId.value == Profile.KIDS -> kids.config?.baseId
+        active?.needsPin == true -> null
+        else -> graph.profileId.value
+    }
+
+    /** Settings → Kids changed whether Kids exists: the picker's list follows. */
+    suspend fun kidsChanged() = lock.withLock { publish(people) }
+
+    /** The sign-ins Kids uses: its base profile's. */
+    private suspend fun kidsSignIns(): Pair<PlexOverride?, JellyfinOverride?>? {
+        val base = kids.config?.baseId ?: return null
+        if (base == Profile.OWNER || kids.config?.broken == true) return null to null
+        return people.firstOrNull { it.id == base }?.let { storedSignIns(it) }
+    }
+
+    private suspend fun applyKids(plex: PlexOverride?, jf: JellyfinOverride?) {
+        val owner = kids.config?.baseId.let { it == null || it == Profile.OWNER } || kids.config?.broken == true
+        kids.setActive(true) // first: nothing of the new screens may load unfiltered
+        // the owner's servers as they are, or the base person's (a server they have no user on stays hidden)
+        activate(ProfileOverlay(Profile.KIDS, plex = plex, hidePlex = !owner && plex == null, jellyfin = jf, hideJellyfin = !owner && jf == null))
+        CastHub.kidsStarted()
+    }
+
+    /** Settings → Kids → "Switch to Kids". */
+    suspend fun switchToKids(): SelectResult = finish { _profiles.value.firstOrNull { it.isKids }?.let { select(it) } ?: SelectResult.Failed("Kids isn't set up.") }
+
+    /** Runs to its end even though switching takes the screen that asked for it away. */
+    private suspend fun <T> finish(block: suspend () -> T): T = withContext(NonCancellable) { block() }
+
+    /** Settings → Kids → off (PIN given): back to the profile Kids was set up from. */
+    suspend fun turnOffKids(): SelectResult = finish { lock.withLock { turnOff() } }
+
+    private suspend fun turnOff(): SelectResult {
+        if (kids.active) {
+            val base = people.firstOrNull { it.id == kids.config?.baseId } ?: people.firstOrNull()
+            val own = base?.let { storedSignIns(it) }
+            kids.remove()
+            if (base != null && own != null) apply(base, own.first, own.second, persist = true) else apply(ownerOf(graph.serverStore.readOwner()), null, null, persist = true)
+        } else kids.remove()
+        publish(people)
+        return done()
+    }
+
+    /** "Forgot PIN?": every server is signed out, and Kids goes with them. */
+    suspend fun removeKidsSigningOut() = finish { lock.withLock { signOutKids() } }
+
+    private suspend fun signOutKids() {
+        // the sign-ins first: stopped half-way, Kids is still on
+        graph.serverStore.readSignedInOwner().configs.forEach { graph.serverStore.clear(it.kind) }
+        graph.plexClient().clearCache()
+        graph.homeCache.clear()
+        kids.remove()
+        people = emptyList()
+        store.saveProfiles(emptyList())
+        apply(Profile(Profile.OWNER, "You"), null, null, persist = true)
+        publish(emptyList())
+        done()
     }
 
     /**
      * The user picked [p] (with [pin] after [SelectResult.NeedPin]). Only here does LumenPlay
      * call plex.tv's Home-user switch.
      */
-    suspend fun select(p: Profile, pin: String? = null): SelectResult = lock.withLock {
+    suspend fun select(p: Profile, pin: String? = null, leaveKids: Boolean = false): SelectResult = lock.withLock {
+        if (p.isKids) {
+            if (graph.profileId.value == Profile.KIDS) return@withLock done()
+            val own = kidsSignIns() ?: return@withLock SelectResult.Failed("Kids uses another profile's servers. Choose that profile first, then Kids.")
+            applyKids(own.first, own.second)
+            return@withLock done()
+        }
+        if (kids.active && !leaveKids) return@withLock SelectResult.NeedKidsPin
         if (p.isOwner) { apply(p, null, null, persist = true); return@withLock done() }
         if (demo) return@withLock demoSelect(p, pin)
         val owner = graph.serverStore.readOwner()
@@ -263,11 +388,19 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
             jellyfin = jf,
             hideJellyfin = jf == null,
         )
-        graph.serverStore.setOverlay(overlay)
-        graph.resume.switchTo(p.id)
-        graph.profileId.value = p.id
+        kids.setActive(false) // (the caller asked for the PIN: [select])
+        activate(overlay)
         if (persist && !demo) store.setActive(p.id)
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "active profile ${p.id} plex=${plex != null} jellyfin=${jf != null}")
+    }
+
+    /** [overlay]'s profile (null = the owner) is who's watching: nothing of the last one stays in memory. */
+    private suspend fun activate(overlay: ProfileOverlay?) {
+        val id = overlay?.profileId ?: Profile.OWNER
+        if (id != graph.profileId.value) { graph.snapshot.value = null; TitleIndex.clear() }
+        graph.serverStore.setOverlay(overlay)
+        graph.resume.switchTo(id)
+        graph.profileId.value = id
     }
 
     // ---------------------------------------------------------------- debug demo
@@ -285,17 +418,12 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
 
     private suspend fun showDemo() {
         val s = graph.serverStore.readOwner()
-        val owner = Profile(
-            Profile.OWNER, s.plex?.user?.name ?: s.jellyfin?.userName ?: "You",
-            plex = s.plex?.let { ProfileUser(ServerKind.PLEX, "me", it.user?.name ?: "You", avatarUrl = it.user?.avatarUrl) },
-            jellyfin = s.jellyfin?.let { ProfileUser(ServerKind.JELLYFIN, it.userId, it.userName) },
-        )
-        _profiles.value = listOf(
-            owner,
+        publish(listOf(
+            ownerOf(s),
             Profile("p:demo-kids", "Kids", plex = ProfileUser(ServerKind.PLEX, "demo-kids", "Kids", needsPin = true)),
             Profile("p:demo-sam", "Sam", plex = ProfileUser(ServerKind.PLEX, "demo-sam", "Sam"), jellyfin = ProfileUser(ServerKind.JELLYFIN, "demo-sam-jf", "Sam")),
             Profile("j:demo-anna", "Anna", jellyfin = ProfileUser(ServerKind.JELLYFIN, "demo-anna", "Anna")),
-        )
+        ))
         _pickerOpen.value = true
     }
 

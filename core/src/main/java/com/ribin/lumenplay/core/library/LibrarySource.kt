@@ -147,7 +147,7 @@ interface LibrarySource {
         const val FAVORITES_LIMIT = 200
 
         /** Continue Watching / Up Next candidates asked of a server (Home shows ≤ a row's worth). */
-        internal const val WATCHING_FETCH = 30
+        const val WATCHING_FETCH = 30
 
         /** findSame: title-search hits to check (episodes share titles like "Pilot", so more). */
         internal const val FIND_SAME_HITS = 20
@@ -162,6 +162,7 @@ class PlexLibrarySource(
     /** Watchlist source + the plex.tv account token it needs (null = no Watchlist). */
     private val discover: PlexDiscover? = null,
     private val accountToken: String? = null,
+    private val watchingFetch: Int = LibrarySource.WATCHING_FETCH,
 ) : LibrarySource {
     override val server: Server get() = session.server
 
@@ -174,7 +175,7 @@ class PlexLibrarySource(
      * the next season), so Up Next is filled even when Plex only lists the in-progress one.
      */
     override suspend fun watching(): Result<Watching> = runSuspendCatching {
-        val deck = client.onDeck(session, size = LibrarySource.WATCHING_FETCH).getOrThrow()
+        val deck = client.onDeck(session, size = watchingFetch).getOrThrow()
         val cw = deck.filter { it.resumePositionMs > 0L }
         val deckNext = deck.filter { it.type == MediaType.EPISODE && it.resumePositionMs == 0L && !it.played }
         val followUps = coroutineScope {
@@ -432,6 +433,7 @@ class JellyfinLibrarySource(
     override val capabilities: ServerCapabilities,
     private val client: JellyfinClient,
     private val nextUp: NextUpOptions = NextUpOptions(),
+    private val watchingFetch: Int = LibrarySource.WATCHING_FETCH,
 ) : LibrarySource {
     override val server: Server get() = session.server
 
@@ -439,8 +441,8 @@ class JellyfinLibrarySource(
 
     override suspend fun watching(): Result<Watching> = runSuspendCatching {
         coroutineScope {
-            val resume = async { client.resume(session, LibrarySource.WATCHING_FETCH) }
-            val next = async { client.nextUp(session, LibrarySource.WATCHING_FETCH, maxDays = nextUp.maxDays, rewatching = nextUp.rewatching) }
+            val resume = async { client.resume(session, watchingFetch) }
+            val next = async { client.nextUp(session, watchingFetch, maxDays = nextUp.maxDays, rewatching = nextUp.rewatching) }
             Watching(resume.await().getOrThrow(), next.await().getOrDefault(emptyList()))
         }
     }
@@ -657,9 +659,11 @@ fun librarySourceFor(
     /** Plex Watchlist: the discover client + the plex.tv account token (may differ from the server token). */
     plexDiscover: PlexDiscover? = null,
     plexAccountToken: String? = null,
+    /** Kids asks for more: most of what is in progress on a shared account may be filtered out. */
+    watchingFetch: Int = LibrarySource.WATCHING_FETCH,
 ): LibrarySource = when (session) {
-    is PlexSession -> PlexLibrarySource(session, capabilities, plex, plexDiscover, plexAccountToken)
-    is JellyfinSession -> JellyfinLibrarySource(session, capabilities, jellyfin, nextUp)
+    is PlexSession -> PlexLibrarySource(session, capabilities, plex, plexDiscover, plexAccountToken, watchingFetch)
+    is JellyfinSession -> JellyfinLibrarySource(session, capabilities, jellyfin, nextUp, watchingFetch)
 }
 
 /** Jellyfin item types for a library: a TV library can hold stray movie files (and vice versa). */

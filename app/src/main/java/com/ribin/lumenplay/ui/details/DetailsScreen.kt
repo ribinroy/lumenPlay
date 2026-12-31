@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.core.kids.KidsCopy
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -202,7 +203,7 @@ fun DetailsScreen(
         // out in place once the title arrives
         SkeletonFade(visible = skeletonVisible(ui.loading, item != null)) { HeroSkeleton() }
         if (item == null) {
-            if (ui.error) Txt("Couldn't load this title", LumenType.Meta, Modifier.align(Alignment.Center))
+            if (ui.error) Txt(if (ui.blocked) KidsCopy.BLOCKED else "Couldn't load this title", LumenType.Meta, Modifier.align(Alignment.Center))
             return@Box
         }
 

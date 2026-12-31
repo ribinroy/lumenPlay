@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.core.kids.KidsBlockedException
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -72,6 +73,8 @@ data class DetailsUiState(
     val writable: Set<String> = emptySet(),
     val loading: Boolean = true,
     val error: Boolean = false,
+    /** [error] because the Kids profile doesn't show this title. */
+    val blocked: Boolean = false,
     /** Bumps on every version switch the user makes (drives the switch animation) … */
     val switchSeq: Int = 0,
     /** … and its direction: +1 = picked a version to the right (content moves left), -1 = left. */
@@ -139,7 +142,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
 
     init {
         val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
-        known?.let { t ->
+        // Kids: opened by a link or a stale card, nothing of a blocked title shows even before the load refuses it
+        known?.let { t -> graph.kids.gateNow().let { g -> if (g == null) t else g.title(t) } }?.let { t ->
             val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
             // (copies on an offline server aren't offered: as if it weren't connected)
             val versions = listOf(opened) + ServerHealth.onlineVersions(t.versions.filter { v -> v.key != opened.key }, graph.serverHealth.unavailable.value)
@@ -222,7 +226,12 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val writable = servers.writable.map { Routes.serverKey(it) }.toSet()
         val src = sources.firstOrNull { Routes.serverKey(it.server) == serverKey }
         if (src == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
-        val detail = src.details(itemId).getOrNull()
+        val loaded = src.details(itemId)
+        if (loaded.exceptionOrNull() is KidsBlockedException) {
+            _state.update { DetailsUiState(loading = false, error = true, blocked = true, writable = writable) }
+            return
+        }
+        val detail = loaded.getOrNull()
         if (detail == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
         val cached = _state.value.versions.firstOrNull()
         val merged = fixed?.let { c -> MergedTitle(detail, listOf(detail) + c.refreshed.filter { it.key != detail.key && TitleIdentity.same(detail, it) }) }

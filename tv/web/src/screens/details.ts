@@ -5,6 +5,9 @@
  * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
+import { isKidsBlocked } from "../kidsGate";
+import { kidsGate } from "../kidsState";
+import { kidsBlockedScreen } from "./kids";
 import { scoreText } from "../titleMeta";
 import { stageW, stageH } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
@@ -56,7 +59,11 @@ const SEASON_SWITCH_MS = 200;
 const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
 const LAND_H = 228;    // … or its landscape card (114 dp) with Display → Card artwork
 
-export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Screen {
+export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen {
+  const kids = kidsGate();
+  const shown = kids ? kids.title(asked) : asked;
+  if (!shown) return kidsBlockedScreen(app);
+  const opened: MediaItem = shown;
   // copies on a server found offline aren't offered (serverOffline.ts; the opened one stays if it's the only)
   const title = onlineItem(opened, offlineKinds()) ?? opened;
   const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
@@ -96,7 +103,9 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   let missingFrom: MissingLoader | null = null;
   /** [missing] isn't known yet (a season with nothing else shows its skeleton). */
   let missingLoading = false;
-  let missingShown = showMissingEpisodes(app.store.settings());
+  /** Not in Kids: these entries have no rating to go by, and nothing to play (Android: KidsLibrarySource answers none). */
+  const wantsMissing = () => !kidsGate() && showMissingEpisodes(app.store.settings());
+  let missingShown = wantsMissing();
   const missOf = new Map<HTMLElement, MissingEpisode>();
   /** "More like this" (movies / shows): every server's similar titles, merged; loaded after the page. */
   let similar: MediaItem[] = [];
@@ -467,7 +476,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
 
   /** The missing / upcoming episodes, once the page's own are up: the season tabs' first, then the shown season's. */
   async function loadMissing(): Promise<void> {
-    missingShown = showMissingEpisodes(app.store.settings());
+    missingShown = wantsMissing();
     const copies = versions.indexOf(item) >= 0 ? versions : [item].concat(versions);
     const from = new MissingLoader(copies, app.demo ? demoMissingSources() : app.apis() as MissingSource[]);
     missingFrom = from;
@@ -667,7 +676,10 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       versions[selected] = item;
       if (item.type !== "show") playTarget = { ...item };
       render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
-    } catch { /* the row's data is enough */ }
+    } catch (e) {
+      // (the row's data is enough, unless Kids doesn't show the title after all)
+      if (isKidsBlocked(e) && alive && app.top === routed) app.replaceTop(kidsBlockedScreen(app));
+    }
   }
 
   /** The selected copy's trailer from its server (GETs; none / a failure = no button). */
@@ -763,7 +775,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY; // back from the player
       if (!focus.element) render();
       // Settings → Show missing episodes switched meanwhile
-      if (missingFrom && missingShown !== showMissingEpisodes(app.store.settings())) void loadEpisodes();
+      if (missingFrom && missingShown !== wantsMissing()) void loadEpisodes();
     },
     longPress: (c: HTMLElement) => openMenu(c),
     themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)

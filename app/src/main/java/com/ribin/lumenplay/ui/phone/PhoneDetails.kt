@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.kids.KidsCopy
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import androidx.compose.foundation.rememberScrollState
@@ -186,7 +187,7 @@ fun PhoneDetails(
                             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
                         }
                     }
-                    ui.error -> Txt("Couldn't load this title", PT.Body, Modifier.align(Alignment.Center))
+                    ui.error -> Txt(if (ui.blocked) KidsCopy.BLOCKED else "Couldn't load this title", PT.Body, Modifier.align(Alignment.Center))
                     else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
                 }
             }

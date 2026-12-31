@@ -74,7 +74,7 @@ class MediaDeletes(private val graph: AppGraph) {
 
     /** The menus' check: may Delete be offered for [item] (a copy on a server that lets the user delete)? */
     fun canDelete(item: MediaItem, access: Map<String, DeleteAccess> = this.access.value): Boolean =
-        DeletePlanner.deletable(item.type) && DeletePlanner.mayOffer(access[key(item.server)], item.libraryId)
+        !graph.kids.active && DeletePlanner.deletable(item.type) && DeletePlanner.mayOffer(access[key(item.server)], item.libraryId)
 
     /** …for any copy of [title] at its card's level. */
     fun canDelete(title: MergedTitle, access: Map<String, DeleteAccess> = this.access.value): Boolean =
@@ -93,6 +93,7 @@ class MediaDeletes(private val graph: AppGraph) {
 
     /** Delete the [ticked] (item keys) copies; announces the deleted ones. Never throws. */
     suspend fun run(copies: List<DeleteCopy>, ticked: Set<String>): DeleteOutcome {
+        check(!graph.kids.active) { "not in Kids" } // (no menu offers it there: [canDelete])
         val all = services()
         val outcome = CrossServerDelete(all::get).run(copies, ticked)
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "delete ${outcome.summary} ${outcome.results.mapNotNull { it.error }}")

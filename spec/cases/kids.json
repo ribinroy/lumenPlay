@@ -1,0 +1,49 @@
+{
+  "_comment": "Kids profile: rating strings → minimum age (null = unknown = unrated), the filter, wrong-PIN waits and the PIN record. Never guess low.",
+  "ratings": [
+    { "age": 0, "of": ["G", "g", " G ", "Rated G", "TV-Y", "TV-G", "U", "us/G", "us/TV-Y", "gb/U", "gb/Uc", "IN-U", "in/U", "FSK-0", "FSK 0", "de/0", "DE-0", "0", "0+"] },
+    { "age": 3, "of": ["3", "3+"] },
+    { "age": 6, "of": ["FSK-6", "FSK 6", "FSK6", "de/6", "de/FSK 6", "DE-6", "6", "6+", "at/6", "NL-6"] },
+    { "age": 7, "of": ["TV-Y7", "TV-Y7-FV", "us/TV-Y7", "U/A 7+", "UA 7+", "U/A7+", "IN-U/A 7+", "in/U/A 7+", "7"] },
+    { "age": 8, "of": ["gb/PG", "GB-PG", "UK-PG"] },
+    { "age": 10, "of": ["PG", "TV-PG", "TV-PG-LV", "us/PG", "US-PG", "Rated PG"] },
+    { "age": 12, "of": ["12", "12A", "gb/12", "gb/12A", "GB-12A", "FSK-12", "FSK 12", "de/12", "de/FSK-12", "UA", "U/A", "IN-UA", "IN-U/A", "fr/12"] },
+    { "age": 13, "of": ["PG-13", "PG13", "Rated PG-13", "us/PG-13", "U/A 13+", "UA 13+", "IN-U/A 13+", "IN:U/A 13+"] },
+    { "age": 14, "of": ["TV-14", "us/TV-14", "TV-14-DLSV", "14+"] },
+    { "age": 15, "of": ["15", "gb/15", "GB-15"] },
+    { "age": 16, "of": ["FSK-16", "de/16", "16+", "U/A 16+", "IN-U/A 16+"] },
+    { "age": 17, "of": ["R", "Rated R", "us/R", "TV-MA", "us/TV-MA"] },
+    { "age": 18, "of": ["NC-17", "18", "18+", "gb/18", "gb/R18", "FSK-18", "de/18", "A", "IN-A", "in/A", "X", "XXX", "R18"] },
+    { "age": 21, "of": ["21+"] },
+    { "age": null, "of": [null, "", "  ", "NR", "Unrated", "Not Rated", "N/A", "us/NR", "us/Not Rated", "de/NR", "None", "Approved", "Passed", "M", "MA", "T", "E", "AL", "ab 12", "FSK", "FSK-99", "1", "2", "99", "-6", "6-12", "au/PG", "au/M", "ca/G", "fr/U", "de/PG", "us/U", "gb/G", "gb/NR", "in/", "/", "PG-12", "TV-", "TV-12", "IN", "banned", "7.5"] }
+  ],
+  "filter": [
+    { "maxAge": 0, "unrated": false, "shows": ["G", "TV-Y", "FSK-0"], "hides": ["PG", "TV-Y7", "FSK-6", null, "NR"] },
+    { "maxAge": 6, "unrated": false, "shows": ["G", "de/6"], "hides": ["TV-Y7", "U/A 7+", "gb/PG", "PG", "", "AL"] },
+    { "maxAge": 9, "unrated": false, "shows": ["TV-Y7", "gb/PG"], "hides": ["PG", "TV-PG", "12"] },
+    { "maxAge": 12, "unrated": false, "shows": ["PG", "TV-PG", "12A", "UA"], "hides": ["PG-13", "TV-14", "R", "Unrated"] },
+    { "maxAge": 16, "unrated": true, "shows": ["TV-14", "15", "FSK-16", null, "NR", "au/M"], "hides": ["R", "TV-MA", "18", "A"] }
+  ],
+  "ages": [0, 6, 9, 12, 16],
+  "defaultAge": 6,
+  "ageLabels": { "0": "All ages (0)", "12": "Up to 12" },
+  "waits": { "1": 0, "4": 0, "5": 30000, "6": 60000, "7": 300000, "8": 900000, "9": 3600000, "50": 3600000 },
+  "remaining": [
+    { "name": "free tries don't wait", "tries": { "fails": 4, "at": 1000, "waitMs": 0 }, "now": 1000, "ms": 0 },
+    { "name": "just locked", "tries": { "fails": 5, "at": 1000, "waitMs": 30000 }, "now": 1000, "ms": 30000 },
+    { "name": "part waited (also after a restart)", "tries": { "fails": 5, "at": 1000, "waitMs": 30000 }, "now": 11000, "ms": 20000 },
+    { "name": "over", "tries": { "fails": 5, "at": 1000, "waitMs": 30000 }, "now": 31000, "ms": 0 },
+    { "name": "clock set back: the full wait", "tries": { "fails": 6, "at": 900000, "waitMs": 60000 }, "now": 1000, "ms": 60000 }
+  ],
+  "waitText": { "1": "1 s", "30000": "30 s", "29001": "30 s", "60000": "60 s", "300000": "5 min", "240001": "5 min", "3600000": "1 h" },
+  "pins": { "valid": ["0000", "1234"], "invalid": ["", "123", "12345", "12a4", "١٢٣٤"] },
+  "hash": { "pin": "2580", "salt": "000102030405060708090a0b0c0d0e0f", "iterations": 1000, "record": "pbkdf2-sha256$1000$000102030405060708090a0b0c0d0e0f$85da899b998b59b08ed14c3f8e9556d1025002064b6d360e8e44ecebb287436d" },
+  "badRecords": [null, "", "2580", "pbkdf2-sha256$1000$00", "pbkdf2-sha256$0$00$00", "pbkdf2-sha256$1000$zz$00", "md5$1$00$00"],
+  "copy": {
+    "HONEST": "This is a filter inside LumenPlay, not a lock on your server or on other apps.",
+    "UNRATED": "Show titles without a rating",
+    "FORGOT_TEXT": "Without the PIN, Kids can only be removed by signing out of all servers. You then sign in again.",
+    "BLOCKED": "This title isn't available in Kids.",
+    "WRONG": "Wrong PIN. Try again."
+  }
+}
