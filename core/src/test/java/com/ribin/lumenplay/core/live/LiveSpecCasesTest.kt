@@ -78,6 +78,11 @@ class LiveSpecCasesTest {
 
     @Test fun zap() = each(guide, "zap") { k -> assertEquals(k.name, k.i("expect"), LiveGuide.zap(k.i("index"), k.i("step"), k.i("rows"))) }
 
+    @Test fun buffer() = each(guide, "buffer") { k ->
+        val pos = k.i("position").toLong(); val end = k.i("end").toLong()
+        assertEquals(k.name, k.getValue("isLive").jsonPrimitive.boolean to k.i("seek").toLong(), LiveBuffer.isLive(pos, end) to LiveBuffer.seek(pos, k.i("delta").toLong(), end))
+    }
+
     @Test fun tuner() = each(tuner, "cases") { k ->
         runTest {
             val log = mutableListOf<String>()

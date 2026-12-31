@@ -73,5 +73,11 @@
     {"name": "past the end", "index": 9, "step": 1, "rows": 10, "expect": 0},
     {"name": "before the start", "index": 0, "step": -1, "rows": 10, "expect": 9},
     {"name": "no channels", "index": 0, "step": 1, "rows": 0, "expect": -1}
+  ],
+  "buffer": [
+    {"name": "just tuned in: live, nothing to go back to", "position": 3000, "end": 9000, "delta": -10000, "isLive": true, "seek": 0},
+    {"name": "back within what the server kept", "position": 60000, "end": 70000, "delta": -10000, "isLive": true, "seek": 50000},
+    {"name": "forward stops at the live edge", "position": 50000, "end": 70000, "delta": 30000, "isLive": true, "seek": 61000},
+    {"name": "after a long pause", "position": 20000, "end": 620000, "delta": 30000, "isLive": false, "seek": 50000}
   ]
 }

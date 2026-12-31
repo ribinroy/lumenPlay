@@ -130,3 +130,24 @@ object LiveGuide {
     /** The channel [step] places from [index], around the ends (CH + / CH −); −1 with no channels. */
     fun zap(index: Int, step: Int, rows: Int): Int = if (rows <= 0) -1 else Math.floorMod(maxOf(index, 0) + step, rows)
 }
+
+/**
+ * Pause and rewind in a live stream: the server keeps everything since tuning in, so a position
+ * runs from 0 (tune-in) to [endMs] (the newest second it has). Shared cases: spec/cases/live-guide.json.
+ */
+object LiveBuffer {
+    /** Playing starts / returns this far behind the newest second (three HLS segments). */
+    const val EDGE_MS = 9_000L
+    /** Within this of the newest second counts as live. */
+    const val LIVE_MS = 25_000L
+
+    fun isLive(positionMs: Long, endMs: Long): Boolean = endMs - positionMs <= LIVE_MS
+
+    /** Where a seek by [deltaMs] lands: never before tuning in, never past the live edge. */
+    fun seek(positionMs: Long, deltaMs: Long, endMs: Long): Long = clamp(positionMs + deltaMs, endMs)
+
+    fun clamp(targetMs: Long, endMs: Long): Long = targetMs.coerceIn(0L, maxOf(0L, endMs - EDGE_MS))
+
+    /** The moment [positionMs] was on air (for "what am I watching" after a pause). */
+    fun airedAt(positionMs: Long, endMs: Long, nowMs: Long): Long = nowMs - (endMs - positionMs).coerceAtLeast(0L).let { if (it <= LIVE_MS) 0L else it }
+}
