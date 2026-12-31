@@ -45,15 +45,14 @@ function sameShow(a: MediaItem, b: MediaItem): boolean {
  * Whether to offer the control for this engine at all:
  * - Samsung AVPlay: no. `setSpeed` takes whole trick-play factors only (±1, 2, 4, 8, 16) and is a
  *   "repeated seek" for plain http files (Samsung's AVPlay API reference): fast-forward, not playback.
- * - the LG webOS package: no. LG's specification lists "Playback speed other than 1.0: Not
- *   supported" for apps (the TV's own browser is another matter: it honours the rate).
- * - a <video> in a browser (a TV's too): yes where the element has `playbackRate`; [RateCheck]
- *   takes it back where a TV ignores it.
+ * - a <video> in a browser (a TV's too) and in the LG webOS package: yes where the element has
+ *   `playbackRate`. LG's specification lists "Playback speed other than 1.0: Not supported", but
+ *   a webOS 6 TV plays 0.75× – 2× exactly; [RateCheck] takes it back where a TV ignores it.
  * - trailers: never (always 1×).
  */
 export function speedOffered(e: { engine: "html5" | "avplay"; platform: Platform; browserBuild: boolean; hasRate: boolean; trailer: boolean }): boolean {
   if (e.trailer || e.engine === "avplay" || !e.hasRate) return false;
-  return e.platform === "browser" || e.browserBuild;
+  return e.platform !== "tizen" || e.browserBuild;
 }
 
 /**

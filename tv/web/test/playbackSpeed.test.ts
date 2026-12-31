@@ -9,8 +9,11 @@ describe("speedOffered", () => {
     expect(speedOffered(web)).toBe(true);
     expect(speedOffered({ ...web, platform: "webos" })).toBe(true);
   });
-  it("not in the LG package, on Samsung AVPlay, for trailers, or without playbackRate", () => {
-    expect(speedOffered({ ...web, platform: "webos", browserBuild: false })).toBe(false);
+  it("the LG package", () => {
+    expect(speedOffered({ ...web, platform: "webos", browserBuild: false })).toBe(true);
+  });
+  it("not on Samsung AVPlay, for trailers, or without playbackRate", () => {
+    expect(speedOffered({ ...web, platform: "tizen", browserBuild: false })).toBe(false);
     expect(speedOffered({ ...web, platform: "tizen", engine: "avplay", browserBuild: false })).toBe(false);
     expect(speedOffered({ ...web, trailer: true })).toBe(false);
     expect(speedOffered({ ...web, hasRate: false })).toBe(false);
