@@ -36,7 +36,11 @@ import type { MediaItem, ServerKind } from "../model";
 import { configKey } from "../store";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
-import { clear, h } from "../ui/dom";
+import { clear, h, icon } from "../ui/dom";
+import { togetherOf } from "../watchTogether/appHub";
+import { TOGETHER } from "../watchTogether/hub";
+import { optionSheet, type OptionSheet } from "../ui/optionSheet";
+import { G } from "./playerOsd";
 import { prefetchLogos } from "../ui/titleLogo";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { hideDeleted } from "../mediaDelete";
@@ -98,6 +102,16 @@ export function homeScreen(app: App): Screen {
     bannerBtn = null;
     bannerKind = out.length ? out[0].kind : null;
     banner.classList.toggle("on", out.length > 0);
+    banner.classList.toggle("wt", !out.length && !!groupBanner());
+    const g = out.length ? null : groupBanner();
+    if (g) {
+      banner.classList.add("on");
+      bannerBtn = h("div", { class: "signout-btn", "data-row": "signout", text: g.action });
+      banner.append(h("div", { class: "signout-icon" }, icon(G.people, "wt-banner-glyph")),
+        h("div", { class: "signout-text" }, h("b", { text: g.title }), h("span", { text: g.sub })), bannerBtn);
+      if (had && focus.element === had) focus.set(bannerBtn);
+      return;
+    }
     if (!out.length) {
       if (had && focus.element === had) { const v = views[active]; if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]); else focus.first("nav"); }
       return;
@@ -108,6 +122,26 @@ export function homeScreen(app: App): Screen {
       bannerBtn);
     if (had && focus.element === had) focus.set(bannerBtn);
   }
+  // ── Watch together: a group is open on a Jellyfin server (or: in one that has no title yet) ──
+  const together = togetherOf(app);
+  let sheet: OptionSheet | null = null;
+  function groupBanner(): { title: string; sub: string; action: string } | null {
+    if (together.active) return together.idle ? { title: together.name || TOGETHER.title, sub: TOGETHER.idle, action: "Leave" } : null;
+    const n = together.groups.length;
+    if (!n) return null;
+    const g = together.groups[0].info;
+    return n > 1 ? { title: TOGETHER.title, sub: `${n} groups are open`, action: "Show" }
+      : { title: g.name || TOGETHER.title, sub: `Watching together: ${g.people.join(", ")}`, action: "Join" };
+  }
+  function openGroup(): void {
+    if (together.active) { together.leave(TOGETHER.left); return; }
+    const open = together.groups.slice();
+    if (open.length === 1) { void together.join(open[0]); return; }
+    const done = () => { sheet = null; if (bannerBtn) focus.set(bannerBtn); };
+    sheet = optionSheet(el, TOGETHER.title, open.map((g) => g.info.name), -1, (i) => { done(); void together.join(open[i]); }, done);
+  }
+  const offTogether = together.onChange(() => { if (alive && !sheet) renderBanner(); });
+
   /** The banner's button: Settings → Servers on that server's card, its sign-in started. */
   function signInAgain(): void {
     if (!bannerKind) return;
@@ -776,6 +810,7 @@ export function homeScreen(app: App): Screen {
   const routed: Screen = {
     el,
     screensaver: true,
+    offersGroups: true,
     themeItem: () => themeFocused,
     themeDelayMs: HOME_DWELL_MS,
     themeVolume: HOME_VOLUME,
@@ -806,6 +841,7 @@ export function homeScreen(app: App): Screen {
     },
     action(a: Action, repeat: boolean) {
       noteInput(); // (the lazy load waits for input to rest; key events note it too)
+      if (sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
       const f = focus.element;
       const onNav = !!f && nav.pills.has(f);
@@ -822,7 +858,7 @@ export function homeScreen(app: App): Screen {
         if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]);
         return true;
       }
-      if (onBanner && a === "ok") { signInAgain(); return true; }
+      if (onBanner && a === "ok") { if (bannerKind) signInAgain(); else openGroup(); return true; }
       if (a === "up" && !onNav && active === 0 && bannerBtn && !onBanner) { focus.set(bannerBtn); return true; }
       if (a === "up" && !onNav && active === 0) {
         focus.set(Array.prototype.filter.call(nav.el.children, (p: HTMLElement) => p.classList.contains("active"))[0] as HTMLElement);
@@ -872,6 +908,7 @@ export function homeScreen(app: App): Screen {
       if (BROWSER_BUILD) unobserve.forEach((u) => u());
       unwatchOffline();
       unwatchAuth();
+      offTogether();
       holdOk.cancel();
       status.destroy();
       ambient.destroy();

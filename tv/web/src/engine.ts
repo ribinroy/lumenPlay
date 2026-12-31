@@ -52,6 +52,10 @@ export interface Engine {
    * (the player draws those cues from the text it loads itself).
    */
   activeCueText?(): string[];
+  /** Watch together: play this much faster / slower (1 = normal). Unset: this pipeline can't by a few percent (AVPlay). */
+  setRate?(r: number): void;
+  /** Frames are there: opened, no seek running, not waiting for data. */
+  ready(): boolean;
   /** The player's own volume 0…1 (the sleep timer's fade-out). AVPlay has none: the TV's volume is the user's. */
   setVolume?(v: number): void;
   /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
@@ -133,6 +137,8 @@ export function html5Engine(events: EngineEvents): Engine {
     pause() { v.pause(); },
     seek(ms) { v.currentTime = ms / 1000; },
     setVolume(x) { v.volume = Math.max(0, Math.min(1, x)); },
+    setRate(r) { v.playbackRate = r; },
+    ready() { return !v.seeking && v.readyState >= 3; },
     positionMs() { return v.currentTime * 1000; },
     durationMs() { return isFinite(v.duration) ? v.duration * 1000 : 0; },
     paused() { return v.paused; },
@@ -240,10 +246,12 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
   let textSel: string | null = null;
   let url = "";
   let suspended = false;
+  let waiting = false; // for data
+  let seeks = 0; // running
 
   const listener = {
-    onbufferingstart: () => ev.onBuffering!(true),
-    onbufferingcomplete: () => ev.onBuffering!(false),
+    onbufferingstart: () => { waiting = true; ev.onBuffering!(true); },
+    onbufferingcomplete: () => { waiting = false; seeks = 0; ev.onBuffering!(false); },
     oncurrentplaytime: (t: unknown) => { pos = Number(t) || pos; ev.onTime(); },
     onstreamcompleted: () => { try { av.stop(); } catch { /* */ } ev.onEnded(); },
     onerror: () => ev.onError(!started),
@@ -282,6 +290,8 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
     load(u, startMs) {
       generation++;
       started = false;
+      waiting = false;
+      seeks = 0;
       pos = startMs;
       url = u;
       try { av.stop(); av.close(); } catch { /* fresh player */ }
@@ -289,7 +299,14 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
     },
     play() { try { av.play(); isPaused = false; ev.onPlaying(); } catch { /* */ } },
     pause() { try { av.pause(); isPaused = true; ev.onPause(); } catch { /* */ } },
-    seek(ms) { pos = ms; try { av.seekTo(Math.max(0, Math.round(ms))); } catch { /* */ } },
+    seek(ms) {
+      pos = ms;
+      const gen = generation;
+      seeks++;
+      const done = () => { if (gen === generation && seeks > 0) seeks--; };
+      try { av.seekTo(Math.max(0, Math.round(ms)), done, done); } catch { done(); }
+    },
+    ready() { return started && !waiting && seeks === 0; },
     positionMs() { try { return av.getCurrentTime() || pos; } catch { return pos; } },
     durationMs() { try { return av.getDuration() || 0; } catch { return 0; } },
     paused() { return isPaused; },

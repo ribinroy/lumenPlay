@@ -12,6 +12,7 @@ import "./styles/homeskel.css";
 import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
+import "./styles/together.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { installMobile, mobileFit } from "./mobile/index";
 import { installPageFullscreen } from "./pageFullscreen";

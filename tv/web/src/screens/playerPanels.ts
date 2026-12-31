@@ -16,6 +16,7 @@ import { h, icon } from "../ui/dom";
 import { demoSearch, demoSrt } from "../demoPlayer";
 import { renderSearch, scrollResults, type SearchState } from "./playerExtras";
 import { G } from "./playerOsd";
+import type { TogetherRow } from "./playerTogether";
 
 export type SleepOption = "off" | "end" | 30 | 60 | 90;
 export const SLEEP: SleepOption[] = ["off", "end", 30, 60, 90];
@@ -62,6 +63,8 @@ export interface PlayerPanels {
   isOpen(): boolean;
   openTracks(col: 0 | 1): void;
   openSleep(): void;
+  /** Watch together: start / join / who's here / leave (playerTogether.ts); [again]: only repaint an open one. */
+  openTogether(rows: TogetherRow[], again?: boolean): void;
   /**
    * The resume prompt (Settings → Resume = Ask; Android ResumePrompt): [resumeLabel] ("Resume from
    * 37:57") or "Start from the beginning"; Back leaves the player.
@@ -235,6 +238,30 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     openPanel(box, [{ rows, pick: (i) => { host.setSleep(SLEEP[i]); } }], 0, Math.max(0, SLEEP.indexOf(sleep)));
   }
 
+  // Watch together: people are plain rows (no focus), the actions under them
+  let together: HTMLElement | null = null;
+  function openTogether(rows: TogetherRow[], again = false): void {
+    if (again && !(panel && together && panel.el.contains(together))) return;
+    const els = rows.map((r) => sheetRow(r.label, r.tag ?? null, null));
+    rows.forEach((r, i) => { if (r.info) els[i].classList.add("wt-person"); });
+    const people = rows.filter((r) => r.info).length;
+    const acts = rows.filter((r) => !r.info);
+    const actEls = els.filter((_, i) => !rows[i].info);
+    const box = h("div", { class: "sleep-panel wt-panel" }, h("div", { class: "tp-label", text: people ? `WATCHING TOGETHER · ${people}` : "WATCH TOGETHER" }),
+      ...els, ...(people ? [] : [h("div", { class: "wt-hint", text: "Play, pause and seek for everyone in the group. Others join from LumenPlay or a Jellyfin app." })]));
+    const cols = [{ rows: actEls, pick: (i: number) => { const p = acts[i] && acts[i].pick; if (p) p(); } }];
+    if (again && panel) {
+      panel.el.replaceChild(box, together as HTMLElement);
+      together = box;
+      panel.cols = cols;
+      panel.row = Math.min(panel.row, Math.max(0, actEls.length - 1));
+      paintPanel();
+      return;
+    }
+    together = box;
+    openPanel(box, cols, 0, 0);
+  }
+
   function openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void {
     const rows = [sheetRow(resumeLabel, null, null), sheetRow("Start from the beginning", null, null)];
     const box = h("div", { class: "resume-panel" },
@@ -295,6 +322,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     isOpen: () => panel !== null,
     openTracks: (col) => openTracks(col),
     openSleep,
+    openTogether,
     openResume,
     action,
     pointerMove(t) {

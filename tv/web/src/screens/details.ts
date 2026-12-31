@@ -45,6 +45,10 @@ import { personRef } from "../person";
 import { personScreen } from "./person";
 import { openPage, personPageKey } from "../pageChain";
 import { openTab } from "./tabs";
+import { togetherOf } from "../watchTogether/appHub";
+import { TOGETHER } from "../watchTogether/hub";
+import { optionSheet, type OptionSheet } from "../ui/optionSheet";
+import { G } from "./playerOsd";
 import { castConnect, castState, castTitle, onCastChange } from "../cast";
 import { castIcon } from "../ui/castUi";
 
@@ -256,11 +260,45 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       handlers.set(b, () => { if (tr) play(tr, 0); else if (BROWSER_BUILD) app.push(youtubeTrailerScreen(app, item, yt)); });
       row.appendChild(b);
     }
+    addTogether(row);
     addFavorite(row);
     addMore(row);
     if (BROWSER_BUILD) addCast(row);
     return row;
   }
+
+  // ── Watch together (Jellyfin SyncPlay, src/watchTogether): the title's Jellyfin copy, whichever is shown ──
+  const together = togetherOf(app);
+  let sheet: OptionSheet | null = null;
+  /** The Jellyfin copy to play (a show: its episode Play would start), when the user may watch it together. */
+  function togetherTarget(): MediaItem | null {
+    const t = playTarget;
+    if (!t || t.type === "other" || t.type === "show") return null;
+    const copy = [t].concat(t === item || item.type !== "show" ? versions : t.versions ?? []).filter((v) => v.kind === "jellyfin" && v.type === t.type)[0];
+    if (!copy) return null;
+    const a = together.access(copy.serverId);
+    return a.create || (a.join && groupsFor(copy).length) ? copy : null;
+  }
+  const groupsFor = (copy: MediaItem) => together.groups.filter((g) => g.cfg.serverId === copy.serverId);
+  function addTogether(row: HTMLElement): void {
+    const copy = togetherTarget();
+    if (!copy) return;
+    const b = revealButton(TOGETHER.title, G.people, "together");
+    handlers.set(b, () => {
+      if (together.active) { together.leave(TOGETHER.left); return; } // (a group without a title)
+      const may = together.access(copy.serverId).create;
+      const open = groupsFor(copy);
+      const go = () => app.push(playerScreen(app, copy, isInProgress(copy) ? copy.positionMs ?? 0 : 0, { together: true }));
+      if (!open.length) { go(); return; }
+      const done = () => { sheet = null; const m = column.querySelector('[data-role="together"]') as HTMLElement | null; if (m) focus.set(m); };
+      const names = (may ? ["Start a group"] : []).concat(open.map((g) => `Join ${g.info.name}`));
+      sheet = optionSheet(el, TOGETHER.title, names, -1, (i) => { done(); const n = i - (may ? 1 : 0); if (n < 0) go(); else void together.join(open[n]); }, done);
+    });
+    row.appendChild(b);
+  }
+  const offTogether = together.onChange(() => {
+    if (alive && !sheet && !menu && !!column.querySelector('[data-role="together"]') !== !!togetherTarget()) render(focus.element ? focus.element.getAttribute("data-role") : null);
+  });
 
   // ── Google Cast (browser build, Chrome, a Cast device found: src/cast.ts) ──
   function addCast(row: HTMLElement): void {
@@ -650,6 +688,9 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     return loadTrailer();
   }).then(() => { if (alive) return loadSimilarRow(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
+  void together.prime().then(() => {
+    if (alive && !column.querySelector('[data-role="together"]') && togetherTarget()) render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+  });
   void primeMatchCaps(app).then(() => {
     if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);
   });
@@ -660,6 +701,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
 
   const routed: Screen = {
     el,
+    offersGroups: true,
     enter() {
       if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY; // back from the player
       if (!focus.element) render();
@@ -668,6 +710,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
     pageKeys: versions.map((v) => v.key),
     action(a: Action, repeat: boolean) {
+      if (sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
       if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }
       if (a === "ok" || a === "play") {
@@ -684,12 +727,12 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       return false;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (menu || (BROWSER_BUILD && isMobile())) return false; // a menu doesn't scroll; mobile scrolls natively
+      if (menu || sheet || (BROWSER_BUILD && isMobile())) return false; // a menu doesn't scroll; mobile scrolls natively
       wheel(dx, dy, target);
       return true;
     },
     destroy() { alive = false; if (tabTimer) clearTimeout(tabTimer);
-      offFav(); offCast(); holdOk.cancel(); status.destroy(); },
+      offFav(); offCast(); offTogether(); holdOk.cancel(); status.destroy(); },
   };
   if (BROWSER_OR_TEST) { routed.route = titleRoute(title) ?? undefined; routed.tabName = itemTabName(title); }
   return routed;
