@@ -21,10 +21,10 @@ object SleepTimer {
     /** Deadline (monotonic ms) for a timed option started at [nowMs]; null for Off / end of item. */
     fun deadline(option: SleepOption, nowMs: Long): Long? = option.minutes?.let { nowMs + it * 60_000L }
 
-    /** Time left, or null when the timer is off (or the item's end is unknown). */
-    fun remainingMs(option: SleepOption, deadlineMs: Long?, nowMs: Long, positionMs: Long, durationMs: Long): Long? = when (option) {
+    /** Time left on the clock ([speed]: how fast the item runs towards its end), or null when the timer is off (or the item's end is unknown). */
+    fun remainingMs(option: SleepOption, deadlineMs: Long?, nowMs: Long, positionMs: Long, durationMs: Long, speed: Float = 1f): Long? = when (option) {
         SleepOption.OFF -> null
-        SleepOption.END_OF_ITEM -> if (durationMs > 0) (durationMs - positionMs).coerceAtLeast(0L) else null
+        SleepOption.END_OF_ITEM -> if (durationMs > 0) PlaybackSpeed.wallMs((durationMs - positionMs).coerceAtLeast(0L), speed) else null
         else -> deadlineMs?.let { (it - nowMs).coerceAtLeast(0L) }
     }
 

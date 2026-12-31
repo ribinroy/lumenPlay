@@ -65,6 +65,11 @@ data class PlayerUi(
     val sleepLeftMs: Long? = null,
     /** The sleep timer ran out: playback paused, the screen goes back to Home. */
     val sleepExpired: Boolean = false,
+    /** Playback speed now (OSD → Speed); [speedOffered] false = no such control (trailers). */
+    val speed: Float = 1f,
+    val speedOffered: Boolean = true,
+    /** Why the speed can't change with the audio playing (null = it can). */
+    val speedBlocked: String? = null,
     /** Open "Search online" subtitle sheet (null = closed). */
     val subSearch: SubtitleSearchUi? = null,
     /** Who "Search online…" asks: the playing version's server ("Plex", "Jellyfin", "Emby"). */

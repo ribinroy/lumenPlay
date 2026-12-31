@@ -11,10 +11,10 @@ class SleepController(private val clock: () -> Long) {
     private var deadline: Long? = null
 
     /** Start [option] now. Returns its time left (null = off / until the item ends). */
-    fun set(option: SleepOption, positionMs: Long, durationMs: Long): Long? {
+    fun set(option: SleepOption, positionMs: Long, durationMs: Long, speed: Float = 1f): Long? {
         val now = clock()
         deadline = SleepTimer.deadline(option, now)
-        return SleepTimer.remainingMs(option, deadline, now, positionMs, durationMs)
+        return SleepTimer.remainingMs(option, deadline, now, positionMs, durationMs, speed)
     }
 
     sealed interface Tick {
@@ -25,9 +25,9 @@ class SleepController(private val clock: () -> Long) {
     }
 
     /** One tick at [positionMs]; [shownLeftMs] is what the chip shows now. Null when off / already expired. */
-    fun tick(option: SleepOption, expired: Boolean, positionMs: Long, durationMs: Long, shownLeftMs: Long?): Tick? {
+    fun tick(option: SleepOption, expired: Boolean, positionMs: Long, durationMs: Long, shownLeftMs: Long?, speed: Float = 1f): Tick? {
         if (option == SleepOption.OFF || expired) return null
-        val left = SleepTimer.remainingMs(option, deadline, clock(), positionMs, durationMs)
+        val left = SleepTimer.remainingMs(option, deadline, clock(), positionMs, durationMs, speed)
         if (SleepTimer.expired(option, left)) return Tick.Expired(SleepTimer.volume(left))
         // the chip shows whole minutes: only publish when that changes (or inside the fade)
         val publish = shownLeftMs == null || left == null || shownLeftMs / 60_000L != left / 60_000L || left < SleepTimer.FADE_MS
