@@ -22,6 +22,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
+import com.ribin.lumenplay.core.playback.PlaybackDecider
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -159,6 +162,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val next: MediaItem? get() = upNext.next
     private val timeline = PlaybackTimeline(_ui, now, upNext, TimelineHost(), SystemClock::elapsedRealtime)
     private val prebuffer = UpNextPrebuffer(viewModelScope) { engine }
+    private val speed = SpeedControl(_ui, trailer, apply = { engine?.setSpeed(it) }, notice = ::notice, changed = { upNext.retrigger(upNextAt()) })
     private val shelfLoader = EpisodeShelfLoader(viewModelScope)
 
     /** The episode shelf (null = not an episode): prefetched after a title starts, or loaded by [loadShelf]. */
@@ -228,7 +232,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         timeline.newTitle()
         val m = loaded.item
         val duration = src.durationMs ?: m.durationMs ?: 0L
-        upNext.reset(if (duration > 0) UpNextPolicy.triggerAt(duration, loaded.markers, settings.playback.autoPlayCountdownSec) else Long.MAX_VALUE)
+        speed.newTitle(m)
+        upNext.reset(upNextAt())
         _ui.update {
             it.copy(
                 item = m, title = PlayerText.title(m), subtitle = PlayerText.subtitle(m),
@@ -244,6 +249,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         shelfLoader.reset(m) { r.episodes(s, m).getOrNull() }
         return duration
+    }
+
+    /** Where this title's Up Next card opens (at the playback speed). */
+    private fun upNextAt(): Long {
+        val it0 = item ?: return Long.MAX_VALUE
+        val duration = source?.durationMs ?: it0.item.durationMs ?: 0L
+        return if (duration > 0) UpNextPolicy.triggerAt(duration, it0.markers, settings.playback.autoPlayCountdownSec, _ui.value.speed) else Long.MAX_VALUE
     }
 
     // ── Up Next pre-buffer ────────────────────────────────────────────────────────────
@@ -313,6 +325,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun newEngine(): PlayerEngine {
         val c = client!!.newBuilder().addInterceptor(opener.headersInterceptor()).build()
         val e = PlayerEngine(getApplication(), c, emptyMap(), settings, PlayerEngine.passthroughFor(settings, caps.passthrough))
+        e.setSpeed(speed.effective)
         e.player.addListener(listener)
         e.onNetworkTrouble = opener::onNetworkTrouble
         player = e.player
@@ -327,8 +340,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
-            engine?.let { opener.onTracksChanged(it, tracks) }
+            engine?.let {
+                opener.onTracksChanged(it, tracks)
+                if (!tracks.isEmpty) speed.onTracks(if (it.speedBlocked(tracks)) PlaybackSpeed.blockedReason(PlaybackDecider.label(audio?.codec)) else null)
+            }
         }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = speed.onActual(playbackParameters.speed)
 
         override fun onRenderedFirstFrame() {
             _ui.update { it.copy(firstFrame = true) }
@@ -578,6 +596,18 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     fun setSleep(option: SleepOption) = timeline.setSleep(option, mediaPositionMs())
+
+    /** OSD → Speed. */
+    fun setSpeed(s: Float) = speed.set(s)
+
+    /** Keyboard < / >: one choice slower / faster. */
+    fun stepSpeed(dir: Int) = speed.step(dir)
+
+    /** The Speed control was pressed while dimmed: says why. True = it can't change now. */
+    fun speedRefused(): Boolean = speed.refused()
+
+    /** Phone: 2× while a finger is held on the picture. False = not with this audio / a trailer. */
+    fun holdFast(on: Boolean): Boolean = speed.hold(on)
 
     private fun sleepExpire() {
         player?.pause()

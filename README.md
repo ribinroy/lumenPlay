@@ -55,6 +55,7 @@ web app does and its known gaps.
 **Player** (AndroidX Media3)
 - Direct play / direct stream / transcode, HDR, audio passthrough, audio & subtitle track picker, subtitle styling.
 - **Seek previews** (Plex / Emby BIF, Jellyfin trickplay), skip intro / credits / recap, Up Next countdown with the next episode **pre-buffered**.
+- Playback speed from 0.75× to 2× with the pitch kept; it stays for the next episode of the show.
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
 - **Online subtitles**: search from the player and add them without leaving it — your own server
   finds and keeps them (Plex's on-demand subtitles; Jellyfin / Emby with their OpenSubtitles plugin).
@@ -130,7 +131,8 @@ it was built by this repo's release workflow. See [RELEASING.md](RELEASING.md#ve
   certificate for your TV); step-by-step there.
 - **Browser**: just open [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/).
   Keyboard in the player: **Space** / **K** play / pause, **← / →** or **J / L** back / forward
-  (hold to glide), **M** mute, **F** full screen, **Shift+N** next episode, **Esc** back.
+  (hold to glide), **M** mute, **F** full screen, **Shift+N** next episode,
+  **<** / **>** slower / faster, **Esc** back.
   ↑ / ↓ move into the controls; there ← / → walk them.
 - **Home server**: `docker run -d -p 8095:80 ghcr.io/ribinroy/lumenplay-web:latest` (or the
   compose file in Portainer) → open `http://<server-ip>:8095`; works with `http://` servers on

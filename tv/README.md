@@ -110,7 +110,7 @@ generated artwork, so web and Android screenshots compare one to one.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
   HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
-  server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep chips,
+  server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep / speed chips,
   −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker and the sleep timer. `<video>`
   never exposes the subtitles inside an MKV / MP4, so on LG and in browsers the picker lists the
   server's subtitle streams (src/serverSubtitles.ts): text ones are fetched (Jellyfin / Emby:
@@ -118,6 +118,12 @@ generated artwork, so web and Android screenshots compare one to one.
   `/library/streams/{id}`) and drawn by the app; picture formats (PGS / VobSub) and Plex's text
   streams inside the file are burned in by a server conversion (picked mid-film: it reopens there).
   Samsung AVPlay keeps the file's own tracks.
+- Playback speed (`src/playbackSpeed.ts`, `src/screens/playerSpeed.ts`): 0.75× – 2×, pitch kept, for
+  this title and the show's next episodes, in the browser build (`playbackRate` + `preservesPitch`).
+  The Speed chip isn't shown in the LG and Samsung packages: LG's app specification says speeds
+  other than 1.0 are not supported, and AVPlay's `setSpeed` takes only whole trick-play factors
+  (2, 4, 8, 16). A TV's own browser gets the chip; if its pipeline plays on at 1× the player
+  notices after a few seconds and takes the chip away. Trailers and Google Cast play at 1×.
 - Player extras (as on Android): the scrubber split into chapters (Plex chapters, Jellyfin / Emby
   `Chapters` — Emby's non-"Chapter" markers skipped); a trick-play preview above the knob while
   seeking (or under the Magic Remote pointer) with the time and "Chapter 2 · Name" — Jellyfin
@@ -203,8 +209,8 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   Keyboard (arrows, Enter, Esc / Backspace) and mouse both drive it. In the player, YouTube-style
   keys too (`platform.ts` `playerKeyAction`): Space / K play / pause, ← / → or J / L seek (hold
   to glide; ← / → seek even with the controls up until ↑ / ↓ move into them), M mute, F full
-  screen, Shift+N next episode. Ignored with Ctrl / Cmd / Alt (the browser's own shortcuts).
-  Android takes Space / K, J / L and Shift+N from a hardware keyboard as well. Files the browser can't
+  screen, Shift+N next episode, < / > (Shift+, / Shift+.) slower / faster. Ignored with Ctrl / Cmd / Alt (the browser's own shortcuts).
+  Android takes Space / K, J / L, Shift+N and < / > from a hardware keyboard as well. Files the browser can't
   open fall back to the server's HLS transcode; browsers without built-in HLS (Firefox, older
   Chrome) play it through **hls.js**, loaded only then. Safari and newer Chrome play HLS
   natively; codecs follow the browser (Jellyfin is asked for HEVC / Dolby audio only where MSE

@@ -58,6 +58,7 @@ import com.ribin.lumenplay.ui.theme.LumenTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.TechLine
@@ -70,7 +71,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 /** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
-enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, BACK, PLAY, FWD }
+enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, SPEED, BACK, PLAY, FWD }
 
 /**
  * Bottom control panel (960 × 540 dp canvas): a dark-glass sheet attached to the bottom edge —
@@ -144,6 +145,9 @@ class OsdFrame(
     /** Sleep chip value ("Off", "End", "28 min"); highlighted when a timer runs. */
     val sleepLabel: String,
     val sleepOn: Boolean,
+    /** Speed chip (highlighted when not 1×); null = none (trailers). [speedBlocked]: dimmed, the audio can't change speed. */
+    val speed: Float? = PlaybackSpeed.NORMAL,
+    val speedBlocked: Boolean = false,
 )
 
 /**
@@ -190,7 +194,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Times(f, bottom)
 
 
-    // controls row: sleep + tech | transport (always centred) | audio + subtitles — equal side
+    // controls row: sleep + speed + tech | transport (always centred) | audio + subtitles — equal side
     // zones, so long chip labels shorten instead of running into the transport. The remote's
     // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
@@ -199,6 +203,11 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip(PlayerGlyph.MOON, if (f.sleepOn) f.sleepLabel else "Sleep", null, slot == Slot.SLEEP, pressed == Slot.SLEEP, accent = f.sleepOn)
+            f.speed?.let {
+                Box(Modifier.graphicsLayer { alpha = if (f.speedBlocked) 0.45f else 1f }) {
+                    Chip(PlayerGlyph.SPEED, PlaybackSpeed.label(it), null, slot == Slot.SPEED, pressed == Slot.SPEED, accent = it != PlaybackSpeed.NORMAL)
+                }
+            }
             f.tech?.let { Tech(it, f.kind, Modifier.weight(1f, fill = false)) }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {

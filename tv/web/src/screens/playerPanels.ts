@@ -4,6 +4,7 @@
  * rows), opened over the OSD, sliding in and out. (ui/optionSheet.ts is a different, centred
  * sheet: these keep Android's player look.)
  */
+import { SPEEDS, speedRowLabel } from "../playbackSpeed";
 import type { App } from "../app";
 import { audioCodecName } from "../audioTracks";
 import type { Track } from "../engine";
@@ -38,6 +39,8 @@ export interface PanelHost {
   gone(): boolean;
   sleep(): SleepOption;
   setSleep(o: SleepOption): void;
+  speed(): number;
+  setSpeed(s: number): void;
   /** A panel took the focus (the OSD's slot loses it, the OSD stays up). */
   opened(): void;
   /** The last panel closed (the OSD comes back with its focus). */
@@ -64,6 +67,7 @@ export interface PlayerPanels {
   isOpen(): boolean;
   openTracks(col: 0 | 1): void;
   openSleep(): void;
+  openSpeed(): void;
   /**
    * The resume prompt (Settings → Resume = Ask; Android ResumePrompt): [resumeLabel] ("Resume from
    * 37:57") or "Start from the beginning"; Back leaves the player.
@@ -262,6 +266,13 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     openPanel(box, [{ rows, pick: (i) => { host.setSleep(SLEEP[i]); } }], 0, Math.max(0, SLEEP.indexOf(sleep)));
   }
 
+  /** OSD → Speed: the sleep timer's sheet with the speeds (Android SleepPanel). */
+  function openSpeed(): void {
+    const rows = SPEEDS.map((s) => sheetRow(speedRowLabel(s), null, s === host.speed()));
+    const box = h("div", { class: "sleep-panel" }, h("div", { class: "tp-label", text: "PLAYBACK SPEED" }), ...rows);
+    openPanel(box, [{ rows, pick: (i) => { host.setSpeed(SPEEDS[i]); } }], 0, Math.max(0, SPEEDS.indexOf(host.speed())));
+  }
+
   function openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void {
     const rows = [sheetRow(resumeLabel, null, null), sheetRow("Start from the beginning", null, null)];
     const box = h("div", { class: "resume-panel" },
@@ -323,6 +334,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     isOpen: () => panel !== null,
     openTracks: (col) => openTracks(col),
     openSleep,
+    openSpeed,
     openResume,
     action,
     pointerMove(t) {

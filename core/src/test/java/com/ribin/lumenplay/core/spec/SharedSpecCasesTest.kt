@@ -59,6 +59,12 @@ import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.Marker
+import com.ribin.lumenplay.core.playback.MarkerKind
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
+import com.ribin.lumenplay.core.playback.SkipPlanner
+import com.ribin.lumenplay.core.playback.SkipPrompt
+import com.ribin.lumenplay.core.playback.UpNextPolicy
 import com.ribin.lumenplay.core.playback.TapSeek
 import com.ribin.lumenplay.core.playback.TapStreak
 import com.ribin.lumenplay.core.playback.ThemeController
@@ -421,6 +427,37 @@ class SharedSpecCasesTest {
             val option = if (k.bool("atEnd")) SleepOption.END_OF_ITEM else SleepOption.entries.first { it.minutes != null }
             val got = SleepTimer.expired(option, k.l("remainingMs"))
             check(fail, "expired/${k.bool("atEnd")}/${k.l("remainingMs")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun playbackSpeed() = topic("playback-speed") { c, fail ->
+        fun speed(k: JsonObject, name: String = "speed") = k.d(name)!!.toFloat()
+        val options = c.list("options")
+        if (options.map { speed(it) } != PlaybackSpeed.OPTIONS) fail("options: expected ${options.map { speed(it) }}, got ${PlaybackSpeed.OPTIONS}")
+        options.forEach { k ->
+            check(fail, "label/${speed(k)}", k["label"], JsonPrimitive(PlaybackSpeed.label(speed(k))))
+            check(fail, "row/${speed(k)}", k["row"], JsonPrimitive(PlaybackSpeed.rowLabel(speed(k))))
+        }
+        fun same(name: String, want: Float, got: Float) { if (want != got) fail("$name: expected $want, got $got") }
+        c.list("step").forEach { k -> same("step/${speed(k, "from")}/${k.l("dir")}", speed(k, "expect"), PlaybackSpeed.step(speed(k, "from"), k.l("dir")!!.toInt())) }
+        c.list("wall").forEach { k -> check(fail, "wall/${k.l("mediaMs")}/${speed(k)}", k["expect"], JsonPrimitive(PlaybackSpeed.wallMs(k.l("mediaMs")!!, speed(k)))) }
+        c.list("media").forEach { k -> check(fail, "media/${k.l("wallMs")}/${speed(k)}", k["expect"], JsonPrimitive(PlaybackSpeed.mediaMs(k.l("wallMs")!!, speed(k)))) }
+        c.list("carry").forEach { k ->
+            same("carry/${k.s("name")}", speed(k, "expect"), PlaybackSpeed.carry(speed(k), (k["current"] as? JsonObject)?.let { item(it) }, item(k.o("next"))))
+        }
+        c.list("skipWindow").forEach { k ->
+            val m = Marker(MarkerKind.INTRO, 60_000L, 200_000L)
+            val got = SkipPlanner.buttonVisible(SkipPrompt(m, auto = false), m.startMs + k.l("sinceStartMs")!!, speed(k))
+            check(fail, "skipWindow/${k.l("sinceStartMs")}/${speed(k)}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("upNextAt").forEach { k ->
+            val d = k.l("durationMs")!!
+            val markers = listOfNotNull(k.l("creditsMs")?.let { Marker(MarkerKind.CREDITS, it, d, final = true) })
+            check(fail, "upNextAt/${k.s("name")}", k["expect"], JsonPrimitive(UpNextPolicy.triggerAt(d, markers, k.l("countdownSec")!!.toInt(), speed(k))))
+        }
+        c.list("sleepAtEnd").forEach { k ->
+            val got = SleepTimer.remainingMs(SleepOption.END_OF_ITEM, null, 0L, k.l("positionMs")!!, k.l("durationMs")!!, speed(k))
+            check(fail, "sleepAtEnd/${k.l("positionMs")}/${speed(k)}", k["expect"], got?.let { JsonPrimitive(it) } ?: JsonNull)
         }
     }
 
@@ -990,7 +1027,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

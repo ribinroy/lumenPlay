@@ -18,8 +18,10 @@ import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLA
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
-import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
+import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
+import { carrySpeed, mediaMs, SPEEDS, speedLabel, speedRowLabel, speedStep, wallMs } from "../src/playbackSpeed";
+import { buttonVisible, upNextAt } from "../src/skip";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
 import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
@@ -47,7 +49,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -370,6 +372,21 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("sleep-timer");
     for (const k of c.volume) it(`volume ${k.remainingMs}`, () => expect(Math.round(sleepVolume(k.remainingMs) * 1000)).toBe(k.expectPermille));
     for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
+  });
+
+  describe("playback-speed", () => {
+    const c = load("playback-speed");
+    it("options", () => expect(SPEEDS).toEqual(c.options.map((k: J) => k.speed)));
+    for (const k of c.options) it(`label ${k.speed}`, () => expect([speedLabel(k.speed), speedRowLabel(k.speed)]).toEqual([k.label, k.row]));
+    for (const k of c.step) it(`step ${k.from} ${k.dir}`, () => expect(speedStep(k.from, k.dir)).toBe(k.expect));
+    for (const k of c.wall) it(`wall ${k.mediaMs} ${k.speed}`, () => expect(wallMs(k.mediaMs, k.speed)).toBe(k.expect));
+    for (const k of c.media) it(`media ${k.wallMs} ${k.speed}`, () => expect(mediaMs(k.wallMs, k.speed)).toBe(k.expect));
+    for (const k of c.carry) it(`carry: ${k.name}`, () => expect(carrySpeed(k.speed, k.current ? item(k.current) : null, item(k.next))).toBe(k.expect));
+    for (const k of c.skipWindow) it(`skipWindow ${k.sinceStartMs} ${k.speed}`, () =>
+      expect(buttonVisible({ marker: { kind: "intro", startMs: 60_000, endMs: 200_000 }, auto: false }, 60_000 + k.sinceStartMs, k.speed)).toBe(k.expect));
+    for (const k of c.upNextAt) it(`upNextAt: ${k.name}`, () =>
+      expect(upNextAt(k.durationMs, k.creditsMs != null ? [{ kind: "credits", startMs: k.creditsMs, endMs: k.durationMs, final: true }] : [], k.countdownSec, k.speed)).toBe(k.expect));
+    for (const k of c.sleepAtEnd) it(`sleepAtEnd ${k.positionMs} ${k.speed}`, () => expect(sleepEndLeft(k.positionMs, k.durationMs, k.speed)).toBe(k.expect));
   });
 
   describe("cleartext-hosts", () => {

@@ -586,6 +586,7 @@ html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transiti
 .osd-chips > * + * { margin-left: 16px; }
 /* TV: Sleep + the tech line on the left, Audio + Subtitles on the right (Android PlayerOsd) */
 .osd-left { flex: 1; min-width: 0; display: flex; align-items: center; }
+.osd-left > .pchip + .pchip { margin-left: 24px; }
 .osd-left > .osd-tech { min-width: 0; margin-left: 24px; overflow: hidden; }
 .osd-chips-r { justify-content: flex-end; }
 .osd-transport { display: flex; align-items: center; padding: 0 32px; }

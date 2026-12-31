@@ -4,6 +4,7 @@
  * spec/cases/resume.json, seek-ramp.json, version-ranking.json and progress-sync.json bind them
  * to Android.
  */
+import { wallMs } from "./playbackSpeed";
 import type { MediaInfo, MediaItem, ServerSubtitle } from "./model";
 import { isImageCodec } from "./trackPicker";
 import type { ResumeMode } from "./prefs";
@@ -292,6 +293,11 @@ export function sleepVolume(remainingMs: number | null): number {
   if (remainingMs === null || remainingMs >= SLEEP_FADE_MS) return 1;
   const t = Math.max(0, Math.min(1, remainingMs / SLEEP_FADE_MS));
   return t * t;
+}
+
+/** SleepTimer.remainingMs until the item ends: on the clock, at the playback [speed] (null: length unknown). */
+export function sleepEndLeft(posMs: number, durationMs: number, speed = 1): number | null {
+  return durationMs > 0 ? wallMs(Math.max(0, durationMs - posMs), speed) : null;
 }
 
 /** SleepTimer.expired: run out; "end of the item" counts within its last 300 ms. */
