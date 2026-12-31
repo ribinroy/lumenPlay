@@ -29,7 +29,7 @@ describe("spec/cases/watch-together.json", () => {
     for (const [now, behind, want] of k.samples) {
       const over = d.rateOver(now);
       const x = d.sample(now, behind, k.canRate);
-      expect([now, x ? (x.kind === "rate" ? { rate: x.rate } : { seek: x.leadMs }) : over ? "over" : null]).toEqual([now, want]);
+      expect([now, x ? (x.kind === "rate" ? { rate: x.rate } : x.kind === "seek" ? { seek: x.leadMs } : "wait") : over ? "over" : null]).toEqual([now, want]);
     }
   });
   for (const k of c.session) it(`session: ${k.name}`, () => {
@@ -41,6 +41,43 @@ describe("spec/cases/watch-together.json", () => {
       else if (st.lost) s.lost();
       else { const out = s.step(st.view, st.now); expect({ i, out, phase: s.phase, wake: s.wakeAt() }).toEqual({ i, out: st.expect, phase: st.phase, wake: st.wake }); }
     });
+  });
+});
+
+/** A TV player as measured on webOS 6: a seek lands on the keyframe before the asked position, which it only admits 200 ms later. */
+describe("a TV whose seeks land on keyframes", () => {
+  function run(gop: number, startBehind: number) {
+    const s = new GroupSession(), log: string[] = [];
+    const id = "c".repeat(32);
+    const T0 = 1_000_000, POS = 508_800;
+    let pos = POS - startBehind, playing = true, claimed = null as { ms: number; until: number } | null;
+    Object.assign(s as J, { queue: { items: [{ itemId: id, playlistItemId: "p1" }], index: 0 }, phase: "play", running: true, posMs: POS, at: T0, startedAt: T0, seenPlaying: true });
+    s.drift.restart(T0);
+    const gaps: number[] = [];
+    for (let now = T0; now < T0 + 60_000; now += 50) {
+      if (playing) pos += 50;
+      const shown: number = claimed && now < claimed.until ? claimed.ms : pos;
+      for (const e of s.step({ itemId: id, posMs: shown, durationMs: 7_200_000, playing, ready: true, canRate: false, snaps: true }, now)) {
+        log.push(e.do);
+        if (e.do === "seek") { claimed = { ms: e.posMs, until: now + 200 }; pos = Math.floor(e.posMs / gop) * gop; }
+        if (e.do === "pause") playing = false;
+        if (e.do === "play") playing = true;
+      }
+      gaps.push(Math.abs(s.expected(now) - pos));
+    }
+    return { log, playing, end: Math.max(...gaps.slice(-400)) };
+  }
+  for (const gop of [2000, 5000, 10_000]) for (const behind of [450, 1400, 3000]) it(`keyframes every ${gop / 1000} s, ${behind} ms behind: in step, and then left alone`, () => {
+    const r = run(gop, behind);
+    expect(r.playing).toBe(true);
+    expect(r.end).toBeLessThan(300);
+    expect(r.log.filter((x) => x === "seek").length).toBeLessThanOrEqual(3);
+    expect(r.log.filter((x) => x === "ask")).toEqual([]);
+  });
+  it("ahead of the group: waits for it, no jump", () => {
+    const r = run(10_000, -1500);
+    expect(r.log).toEqual(["pause", "play"]);
+    expect(r.end).toBeLessThan(100);
   });
 });
 

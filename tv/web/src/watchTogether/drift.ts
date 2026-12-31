@@ -8,7 +8,10 @@
  * seek helps, from 400 ms.
  * On some devices every speed change itself throws the position back a little: that cost is learnt
  * and made up along with the gap (and up to 100 ms is let be there, as each try costs again). Two
- * tries that didn't help: no speed changes for five minutes, not for good. Pure.
+ * tries that didn't help: no speed changes for five minutes, not for good.
+ * A TV's own player may only land on keyframes, up to seconds before the asked position (measured
+ * on webOS 6; Android's doesn't): there a jump aims ahead of the group, further after each one that
+ * fell short, and a picture that is ahead waits for the group. Pure.
  */
 export const IN_SYNC_MS = 50;
 export const SPEED_MAX_MS = 600;
@@ -17,6 +20,11 @@ export const RATE_MAX = 0.08;
 const SPEED_OVER_MS = 3000;
 const SAMPLES = 5;
 const LEAD_MAX_MS = 4000;
+/** Where seeks land on keyframes: these are up to ~10 s apart. */
+const SNAP_LEAD_MAX_MS = 12_000;
+const SNAP_MARGIN_MS = 500;
+/** … and ahead by this much waits (starting again is this exact). */
+export const WAIT_MS = 300;
 const START_LEAD_MAX_MS = 500;
 const SEEK_TRIES = 3;
 const SEEK_REST_MS = 30_000;
@@ -27,7 +35,7 @@ export const RATE_REST_MS = 5 * 60_000;
 /** After any correction / start: let the player settle before measuring. */
 export const SETTLE_MS = 1000;
 
-export type Correction = { kind: "rate"; rate: number } | { kind: "seek"; leadMs: number };
+export type Correction = { kind: "rate"; rate: number } | { kind: "seek"; leadMs: number } | { kind: "wait" };
 
 export class DriftMonitor {
   private samples: number[] = [];
@@ -68,7 +76,8 @@ export class DriftMonitor {
     return true;
   }
 
-  sample(now: number, behindMs: number, canRate: boolean): Correction | null {
+  /** [snaps]: seeks land on the keyframe before the asked position. */
+  sample(now: number, behindMs: number, canRate: boolean, snaps = false): Correction | null {
     if (now < this.holdUntil || this.rateUntil !== null) return null;
     this.samples.push(behindMs);
     if (this.samples.length > SAMPLES) this.samples.shift();
@@ -77,7 +86,8 @@ export class DriftMonitor {
     const gap = Math.abs(mid);
     if (!this.seekMeasured) {
       this.seekMeasured = true;
-      this.leadMs = Math.max(0, Math.min(LEAD_MAX_MS, Math.round(this.leadMs + mid)));
+      if (!snaps) this.leadMs = Math.max(0, Math.min(LEAD_MAX_MS, Math.round(this.leadMs + mid)));
+      else if (mid > IN_SYNC_MS) this.leadMs = Math.min(SNAP_LEAD_MAX_MS, Math.round(this.leadMs + mid + SNAP_MARGIN_MS));
     }
     if (!this.startMeasured) {
       this.startMeasured = true;
@@ -94,6 +104,11 @@ export class DriftMonitor {
     }
     const rate = canRate && !this.rateResting(now);
     if (gap <= (rate && this.rateCostMs > 0 ? RATE_COST_SYNC_MS : IN_SYNC_MS)) { this.seeks = 0; return null; }
+    if (snaps && mid < 0) {
+      if (gap < WAIT_MS) return null;
+      this.restart(now);
+      return { kind: "wait" };
+    }
     if (gap >= (rate ? SPEED_MAX_MS : SKIP_MS)) {
       if (this.seeks >= SEEK_TRIES) {
         if (now - this.lastSeek < SEEK_REST_MS) return null; // it doesn't help here: leave the picture alone for a while
