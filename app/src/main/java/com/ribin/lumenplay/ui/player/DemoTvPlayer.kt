@@ -77,7 +77,7 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
             stats = null, seekBackSec = 10, seekFwdSec = 10, sleepLabel = "Sleep", sleepOn = false,
         )
     }
-    val row = listOf(Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
+    val row = listOf(Slot.SLEEP, Slot.SPEED, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
     fun key(code: Int) {
         val at = shelfAt
         if (at != null) {

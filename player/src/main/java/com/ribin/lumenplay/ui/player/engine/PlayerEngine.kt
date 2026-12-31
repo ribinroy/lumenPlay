@@ -19,7 +19,10 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -101,10 +104,20 @@ class PlayerEngine(
     init {
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(ctx: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                audioSinkBuilder(ctx)
-                    .setEnableFloatOutput(false)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .build()
+                SpeedAudioSink(
+                    audioSinkBuilder(ctx)
+                        .setEnableFloatOutput(false)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .build(),
+                ) { canDecode(ctx, it) }
+
+            // passthrough ↔ decoding follows the playback speed (SpeedAudio.kt)
+            override fun buildAudioRenderers(
+                ctx: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
+                audioSink: AudioSink, eventHandler: android.os.Handler, eventListener: AudioRendererEventListener, out: ArrayList<Renderer>,
+            ) {
+                out += SpeedAudioRenderer(ctx, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink)
+            }
         }.setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
@@ -141,6 +154,14 @@ class PlayerEngine(
 
     override val currentTracks: Tracks get() = player.currentTracks
     override val playWhenReady: Boolean get() = player.playWhenReady
+
+    /** Playback speed with the pitch kept; stays for every stream this engine opens. */
+    fun setSpeed(speed: Float) {
+        if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+    }
+
+    /** The selected audio only passes through (this device can't decode it): its speed can't change. */
+    fun speedBlocked(tracks: Tracks): Boolean = passthroughOnly(tracks) { canDecode(context, it) }
 
     /** Open [spec] at [positionMs] (position within the stream, i.e. minus its start offset). */
     override fun open(spec: StreamSpec, positionMs: Long, playWhenReady: Boolean, subtitle: SubtitleTrack?, audio: AudioTrack?) {

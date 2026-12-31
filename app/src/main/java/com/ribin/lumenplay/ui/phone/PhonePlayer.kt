@@ -86,6 +86,7 @@ import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.TrackPicker
@@ -117,6 +118,9 @@ data class ChromeState(
     val audio: Pair<String, String?>? = null,
     val subtitles: Pair<String, String?> = "Off" to null,
     val sleep: String? = null,
+    /** Playback speed (null = no control: trailers); [speedBlocked] = the audio can't change speed (dimmed). */
+    val speed: Float? = PlaybackSpeed.NORMAL,
+    val speedBlocked: Boolean = false,
     val tech: TechLine? = null,
     val loading: Boolean = false,
     val zoom: Boolean = false,
@@ -188,6 +192,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         audio = ui.audio?.let { TrackPicker.audioLabel(it) },
         subtitles = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) } ?: ("Off" to null),
         sleep = if (ui.sleep == SleepOption.OFF) null else ui.sleep.label(episode),
+        speed = ui.speed.takeIf { ui.speedOffered },
+        speedBlocked = ui.speedBlocked != null,
         tech = ui.tech,
         loading = ui.buffering || ui.phase == PlayerPhase.LOADING,
         zoom = host?.zoom == true,
@@ -214,10 +220,11 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onAudio = { sheet = "audio" },
             onSubtitles = { sheet = "subs" },
             onSleep = { sheet = "sleep" },
+            onSpeed = { if (!vm.speedRefused()) sheet = "speed" },
             onZoom = { z -> host?.zoom = z },
             pinned = ui.phase != PlayerPhase.PLAYING || sheet != null || ui.subSearch != null,
             thumbnails = vm.thumbnails,
-            onSpeed = { sp -> vm.player?.setPlaybackSpeed(sp) },
+            onHoldFast = vm::holdFast,
             shelf = shelf.takeIf { ui.phase == PlayerPhase.PLAYING },
             onShelfOpen = vm::loadShelf,
             onEpisode = vm::playEpisode,
@@ -262,6 +269,9 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {
             SleepOption.entries.forEach { o -> OptionRow(o.label(episode), null, o == ui.sleep) { vm.setSleep(o); sheet = null } }
         }
+        PhoneSheet(sheet == "speed", "Playback speed", { sheet = null }) {
+            PlaybackSpeed.OPTIONS.forEach { o -> OptionRow(PlaybackSpeed.rowLabel(o), null, o == ui.speed) { vm.setSpeed(o); sheet = null } }
+        }
     }
 }
 
@@ -296,12 +306,13 @@ fun PlayerChrome(
     onAudio: () -> Unit,
     onSubtitles: () -> Unit,
     onSleep: () -> Unit,
+    onSpeed: () -> Unit = {},
     onZoom: (Boolean) -> Unit = {},
     pinned: Boolean = false,
     /** The scrubber's trick-play frames (null: the time label only). */
     thumbnails: Thumbnails? = null,
-    /** Long-press: 2× while held, back to 1× on release. */
-    onSpeed: (Float) -> Unit = {},
+    /** Long-press: 2× while held (true), back to the chosen speed on release; false = it can't now. */
+    onHoldFast: (Boolean) -> Boolean = { true },
     /** The episode shelf (null = a movie: no Episodes chip); opening it calls [onShelfOpen]. */
     shelf: ShelfUi? = null,
     onShelfOpen: () -> Unit = {},
@@ -364,8 +375,8 @@ fun PlayerChrome(
                             onSeek(to)
                         }
                     },
-                    onLongPress = { fast = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSpeed(2f) },
-                    onPress = { tryAwaitRelease(); if (fast) { fast = false; onSpeed(1f) } },
+                    onLongPress = { if (onHoldFast(true)) { fast = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress) } },
+                    onPress = { tryAwaitRelease(); if (fast) { fast = false; onHoldFast(false) } },
                 )
             }
             .pointerInput(Unit) {
@@ -444,10 +455,10 @@ fun PlayerChrome(
                     }
                 }
                 // clock · ends at (TV top right)
-                if (topEnd == null) ClockEndsAt(s.durationMs, position, Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp))
+                if (topEnd == null) ClockEndsAt(s.durationMs, position, Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), s.speed)
                 else Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // a narrow screen: the Cast button alone (the clock would run into the title)
-                    if (with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 700.dp) ClockEndsAt(s.durationMs, position, Modifier.padding(end = 12.dp))
+                    if (with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 700.dp) ClockEndsAt(s.durationMs, position, Modifier.padding(end = 12.dp), s.speed)
                     topEnd()
                 }
                 // the transport in the middle of the picture on a phone (thumb reach), over a soft
@@ -489,6 +500,11 @@ fun PlayerChrome(
                         s.audio?.let { OsdChip(Glyph.AUDIO, it.first, it.second, onClick = onAudio) }
                         OsdChip(Glyph.SUBS, s.subtitles.first, s.subtitles.second, onClick = onSubtitles)
                         OsdChip(Glyph.MOON, s.sleep ?: "Sleep", null, accent = s.sleep != null, onClick = onSleep)
+                        s.speed?.let {
+                            Box(Modifier.graphicsLayer { alpha = if (s.speedBlocked) 0.45f else 1f }) {
+                                OsdChip(Glyph.SPEED, PlaybackSpeed.label(it), null, accent = it != PlaybackSpeed.NORMAL, onClick = onSpeed)
+                            }
+                        }
                         OsdChip(Glyph.ZOOM, if (s.zoom) "Fill" else "Fit", null, accent = s.zoom) { onZoom(!s.zoom) }
                         // the episode shelf's handle (episodes only); swiping the panel up works too
                         if (shelf != null) OsdChip(Glyph.STACK, "Episodes", null, accent = shelfOpen) { if (shelfOpen) shelfOpen = false else openShelf() }
@@ -532,7 +548,7 @@ private fun ScrubberAndTimes(shownMs: () -> Long, durationMs: Long, chapters: Li
 
 /** "9:41 · ends 11:02" (TV top right): ticks each second, follows the position. */
 @Composable
-private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifier) {
+private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifier, speed: Float?) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
     val ctx = LocalContext.current
@@ -540,7 +556,7 @@ private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifi
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Txt(timeFmt.format(Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
         if (durationMs > 0) Txt(
-            "  · ends ${timeFmt.format(Date(now + (durationMs - position()).coerceAtLeast(0)))}",
+            "  · ends ${timeFmt.format(Date(now + PlaybackSpeed.wallMs((durationMs - position()).coerceAtLeast(0), speed ?: PlaybackSpeed.NORMAL)))}",
             LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),
         )
     }

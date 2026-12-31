@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 /** Player glyphs, drawn from the mock's 24×24 SVG paths (no icon fonts / vector assets). */
-enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH }
+enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH, SPEED }
 
 fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
     val s = size.width / 24f
@@ -57,6 +57,12 @@ fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
             val disc = Path().apply { addOval(Rect(Offset(12f * s, 12.5f * s), 8.5f * s)) }
             val cut = Path().apply { addOval(Rect(Offset(17.5f * s, 7.5f * s), 7f * s)) }
             drawPath(Path.combine(PathOperation.Difference, disc, cut), c)
+        }
+        // a dial open at the bottom (r 8.5) + its needle, "M12 12L15.5 8.5"
+        PlayerGlyph.SPEED -> {
+            val st = Stroke(2.2f * s, cap = StrokeCap.Round)
+            drawArc(c, 135f, 270f, false, Offset(3.5f * s, 3.5f * s), Size(17f * s, 17f * s), style = st)
+            drawLine(c, Offset(12f * s, 12f * s), Offset(15.5f * s, 8.5f * s), st.width, StrokeCap.Round)
         }
         // circle c(10.5,10.5) r6.5 + "M15.5 15.5l4.5 4.5"
         PlayerGlyph.SEARCH -> {

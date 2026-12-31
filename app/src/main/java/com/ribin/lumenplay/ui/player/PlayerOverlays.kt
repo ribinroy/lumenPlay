@@ -402,9 +402,9 @@ fun BoxScope.ReconnectingPill(show: Boolean) {
     }
 }
 
-/** Sleep timer sheet (OSD → Sleep): same glass sheet + rows as the track picker, rising from the chip row. */
+/** Sleep timer sheet (OSD → Sleep), and the speeds (OSD → Speed) under their [title]: same glass sheet + rows as the track picker, rising from the chip row. */
 @Composable
-fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean) {
+fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean, title: String = "SLEEP TIMER") {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "sleepPanel")
     if (p <= 0.001f) return
     Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
@@ -415,7 +415,7 @@ fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: I
             .padding(horizontal = 14.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Txt("SLEEP TIMER", LumenType.Label, Modifier.padding(start = 8.dp, bottom = 8.dp))
+        Txt(title, LumenType.Label, Modifier.padding(start = 8.dp, bottom = 8.dp))
         rows.forEachIndexed { i, label ->
             SheetRow(label, focused = i == row, selected = i == selected, pressed = pressed && i == row)
         }

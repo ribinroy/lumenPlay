@@ -65,14 +65,14 @@ class PlaybackTimeline(
             return
         }
         val marker = prompt?.marker
-        val inWindow = prompt != null && SkipPlanner.buttonVisible(prompt, pos)
+        val inWindow = prompt != null && SkipPlanner.buttonVisible(prompt, pos, ui.value.speed)
         if (marker != ui.value.skip || inWindow != ui.value.skipInWindow) ui.update { it.copy(skip = marker, skipInWindow = inWindow) }
     }
 
     /** OSD → Sleep: start [option] at [positionMs] (full volume again). */
     fun setSleep(option: SleepOption, positionMs: Long) {
         host.player?.volume = 1f
-        val left = sleepTimer.set(option, positionMs, host.durationMs())
+        val left = sleepTimer.set(option, positionMs, host.durationMs(), ui.value.speed)
         ui.update { it.copy(sleep = option, sleepLeftMs = left, sleepExpired = false) }
         if (option != SleepOption.OFF) {
             host.notice("Sleep timer: ${option.label(ui.value.item?.type == MediaType.EPISODE).lowercase()}")
@@ -83,7 +83,7 @@ class PlaybackTimeline(
     private fun tickSleep(pos: Long) {
         val p = host.player ?: return
         val cur = ui.value
-        when (val t = sleepTimer.tick(cur.sleep, cur.sleepExpired, pos, host.durationMs(), cur.sleepLeftMs)) {
+        when (val t = sleepTimer.tick(cur.sleep, cur.sleepExpired, pos, host.durationMs(), cur.sleepLeftMs, cur.speed)) {
             null -> Unit
             is SleepController.Tick.Expired -> {
                 p.volume = t.volume
