@@ -22,9 +22,9 @@ describe("subtitle tracks on the HTML5 engine (browser build)", () => {
     track.activeCues = Object.assign([{ text: "<i>Line one</i>" }, { text: "Line two" }], { length: 2 });
     track.oncuechange?.();
     expect(changes).toBe(2);
-    expect(e.activeCueText?.()).toBe("Line one\nLine two");
+    expect(e.activeCueText?.()).toEqual(["Line one", "Line two"]);
     e.selectTrack("text", null);
     expect(track.mode).toBe("disabled");
-    expect(e.activeCueText?.()).toBe("");
+    expect(e.activeCueText?.()).toEqual([]);
   });
 });

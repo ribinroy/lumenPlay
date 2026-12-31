@@ -17,7 +17,7 @@ import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, t
 import { formatClock, type MediaItem } from "../model";
 import { capProblems, sleepExpired, sleepVolume, startDecision } from "../policies";
 import { desktopKeys, platform, type Action } from "../platform";
-import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, P, pickAudio, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
+import { conversionCaps, cueCss, cueLayerCss, formatTime, getBool, getNum, getStr, isLanUrl, P, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
@@ -28,6 +28,8 @@ import { navChime, setNavChimeQuiet } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { itemTabName, playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
+import { audioCodecName } from "../audioTracks";
+import { playerAudio } from "./playerAudio";
 import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
 import { castConnect, castState, castTitle, onCastChange, type CastState } from "../cast"; // browser build only (calls behind BROWSER_BUILD)
 import { castIcon } from "../ui/castUi";
@@ -153,6 +155,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       el.classList.add("p-started");
       // first frames: the tracks first, so the start report already names the subtitle shown
       if (!session.started && !destroyed) applyTrackPrefs();
+      else if (!destroyed) { audio.apply(); paintChips(); } // reopened: the file starts on its own default track
       session.playing();
       buffering(false);
       showOsd();
@@ -186,12 +189,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     say: (text) => { status.error(text || null); if (text) { status.spinner(false); status.reconnecting(false); el.classList.remove("osd-on"); } },
   });
   // subtitles: the server's streams, the pipeline's, downloaded ones; picks remembered (playerSubtitles.ts)
-  const subs = playerSubtitles({ app, item, api, engine, prefs, session, cues, notice, realPos: () => realPos(), paintChips: () => paintChips(), gone: () => destroyed });
+  const audio = playerAudio({ item, api, engine, prefs, session, realPos: () => realPos(), notice: (t) => notice.show(t), paintChips: () => paintChips() });
+  const subs = playerSubtitles({ app, item, api, engine, prefs, session, cues, notice, gotAudio: (s) => audio.setStreams(s), realPos: () => realPos(), paintChips: () => paintChips(), gone: () => destroyed });
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
   // Subtitles → Position: the cues the app draws sit at the bottom, raised or at the top (Android VideoHost)
   el.classList.add(`sub-${subtitlePosition(prefs)}`);
   // the same look for the cues the app draws itself (AVPlay, demo)
-  el.appendChild(h("style", { text: cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line") }));
+  el.appendChild(h("style", { text: cueLayerCss(prefs) }));
   // browser build, phones / tablets: touch OSD, scrubber drag, fullscreen (mobile/player.ts)
   const mp = BROWSER_BUILD ? playerTouch({
     el, osd, scrub, video: engine.el instanceof HTMLVideoElement ? engine.el : null, durationMs: () => durationMs(),
@@ -212,7 +216,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   if (BROWSER_BUILD) window.addEventListener("resize", onResize);
   // a browser that can't put the page in fullscreen: no Fullscreen button
   if (BROWSER_BUILD && view.fsBtn && !(mp && mp.pageFullscreen)) view.fsBtn.style.display = "none";
-  if (BROWSER_BUILD) el.appendChild(h("style", { text: mobileCueCss(cueCss(prefs, ".player .video") + cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line")) }));
+  if (BROWSER_BUILD) el.appendChild(h("style", { text: mobileCueCss(cueCss(prefs, ".player .video") + cueLayerCss(prefs)) }));
   if (av) {
     // AVPlay renders on a plane BEHIND the page: everything above it must be transparent
     document.documentElement.classList.add("video-plane");
@@ -318,7 +322,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   /** The server / pipeline lists audio (Android hides the Audio chip without tracks). */
   function hasAudio(): boolean {
-    return engine.tracks("audio").length > 0 || !!(item.media && (item.media.audioLabel || item.media.audioCodec));
+    return audio.tracks().length > 0 || !!(item.media && (item.media.audioLabel || item.media.audioCodec));
   }
   /** The controls row, Left to Right (Audio only with tracks). */
   function row(): Slot[] {
@@ -333,7 +337,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     audioChip.el.style.display = audioOn ? "" : "none";
     if (!audioOn && slot === "audio") setSlot("subs", true);
     const a = selectedTrack("audio");
-    audioChip.set(a ? a.label : item.media?.audioLabel ?? "Audio", a ? a.tag ?? null : item.media?.audioCodec ?? null);
+    audioChip.set(a ? a.label : item.media?.audioLabel ?? "Audio", a ? a.tag ?? null : item.media?.audioCodec ? audioCodecName(item.media.audioCodec) : null);
     const t = selectedTrack("text");
     // the chip keeps only meaningful tags, Forced / SDH (Android); format, "Downloaded", where: in the sheet
     const keep = t && t.tag ? t.tag.split(" · ").filter((x) => x === "Forced" || x === "SDH").join(" · ") : "";
@@ -365,11 +369,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const m = item.media;
     const video = [m?.height ? `${m.height}p` : m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null;
     const br = m?.bitrateKbps ? `${(m.bitrateKbps / 1000).toFixed(1)} Mbps` : null;
-    const parts = [METHOD_LABEL[session.method], m?.container ? m.container.toUpperCase() : null, video, m?.audioCodec ?? null, br, session.reasons.join(", ") || null];
+    const parts = [METHOD_LABEL[session.method], m?.container ? m.container.toUpperCase() : null, video, m?.audioCodec ? audioCodecName(m.audioCodec) : null, br, session.reasons.join(", ") || null];
     return parts.filter((x): x is string => !!x).join(" · ");
   }
 
-  function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? subs.textTracks() : engine.tracks(kind)).filter((t) => t.selected)[0]; }
+  function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? subs.textTracks() : audio.tracks()).filter((t) => t.selected)[0]; }
 
   function setSlot(s: Slot, quiet = false): void {
     if (s !== slot && !quiet) navChime();
@@ -444,6 +448,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     // the server's subtitle list first (Plex listings have none): whether one must be burned in
     void subs.loadServerSubs().then(() => {
       if (destroyed) return;
+      audio.prepare();
       session.setBurnSubtitle(subs.burnTarget());
       session.open(at);
       subs.refreshServerSubs();
@@ -452,10 +457,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   /** First frames: the subtitle saved for this title, else the tracks Settings ask for (core TrackPicker). */
   function applyTrackPrefs(): void {
-    const tv = navigator.language;
-    const a = pickAudio(engine.tracks("audio"), prefs, tv);
-    if (a && !a.selected) engine.selectTrack("audio", a.id);
-    subs.applyPrefs(a ? a.lang ?? null : null);
+    subs.applyPrefs(audio.apply());
     paintChips();
   }
 
@@ -627,8 +629,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   // ── picker panels (Audio | Subtitles + the server's subtitle search, Sleep timer) ────────
   const panels = playerPanels({
     app, item, prefs, overlay,
-    audioTracks: () => engine.tracks("audio"),
-    selectAudio: (id) => engine.selectTrack("audio", id),
+    audioTracks: () => audio.tracks(),
+    selectAudio: (id) => audio.select(id),
     textTracks: subs.textTracks, selectText: subs.choose,
     durationMs: () => durationMs(),
     gone: () => destroyed,

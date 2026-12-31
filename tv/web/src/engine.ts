@@ -35,6 +35,8 @@ export interface Engine {
   paused(): boolean;
   /** Audio / subtitle tracks the TV's pipeline exposes (may be empty: then no switching). */
   tracks(kind: "audio" | "text"): Track[];
+  /** The pipeline can switch audio inside a file (Chrome and Firefox can't: the server sends the track). */
+  readonly switchesAudio: boolean;
   /** Select a track ([id] null = subtitles off). */
   selectTrack(kind: "audio" | "text", id: string | null): void;
   /**
@@ -44,12 +46,12 @@ export interface Engine {
    */
   addSubtitle?(vtt: string, label: string, lang: string): string | null;
   /**
-   * HTML5 <video> (browser, LG / Tizen web engine): the selected subtitle track's current text.
+   * HTML5 <video> (browser, LG / Tizen web engine): the selected subtitle track's current cues' text.
    * The browser doesn't draw it (track mode "hidden"); the player draws it in its own cue layer,
    * styled like Android's and moved above the controls while they're up. Undefined for AVPlay
    * (the player draws those cues from the text it loads itself).
    */
-  activeCueText?(): string;
+  activeCueText?(): string[];
   /** The player's own volume 0…1 (the sleep timer's fade-out). AVPlay has none: the TV's volume is the user's. */
   setVolume?(v: number): void;
   /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
@@ -117,6 +119,7 @@ export function html5Engine(events: EngineEvents): Engine {
   return {
     el: v,
     name: "html5",
+    switchesAudio: "audioTracks" in v,
     load(url, startMs) {
       startAt = startMs; started = false;
       if (BROWSER_BUILD) {
@@ -168,9 +171,9 @@ export function html5Engine(events: EngineEvents): Engine {
           const c = t.activeCues[j] as TextTrackCue & { text?: string };
           if (c.text) out.push(plainCue(c.text));
         }
-        return out.join("\n");
+        return out;
       }
-      return "";
+      return [];
     },
     addSubtitle(vtt, label, lang) {
       try {
@@ -275,6 +278,7 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
   return {
     el: obj,
     name: "avplay",
+    switchesAudio: true,
     load(u, startMs) {
       generation++;
       started = false;

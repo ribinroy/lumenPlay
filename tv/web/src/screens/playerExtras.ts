@@ -134,7 +134,7 @@ export function noticeToast(): { el: HTMLElement; show(text: string): void; dest
 }
 
 /** Cues drawn by the app (AVPlay can't load a sidecar; the demo has no media). */
-export function cueOverlay(): { el: HTMLElement; set(cues: Cue[] | null): void; paint(posMs: number): void; text(t: string): void } {
+export function cueOverlay(): { el: HTMLElement; set(cues: Cue[] | null): void; paint(posMs: number): void; text(t: string[]): void } {
   const el = h("div", { class: "sub-cues" });
   let cues: Cue[] | null = null;
   let shown = "";
@@ -142,14 +142,16 @@ export function cueOverlay(): { el: HTMLElement; set(cues: Cue[] | null): void; 
     el,
     set(c) { cues = c; this.paint(-1); },
     paint(posMs) {
-      this.text(cues && posMs >= 0 ? cuesAt(cues, posMs).map((c) => plainCue(c.text)).join("\n") : "");
+      this.text(cues && posMs >= 0 ? cuesAt(cues, posMs).map((c) => plainCue(c.text)) : []);
     },
-    /** Show [text] as is (browser build: the <video> track's cues, drawn here). */
-    text(text) {
-      if (text === shown) return;
-      shown = text;
+    /** Show these cues as they are, one block each (browser build: the <video> track's, drawn here). */
+    text(lines) {
+      const texts = lines.filter((t) => t.trim() !== "");
+      const key = texts.join("\u0000");
+      if (key === shown) return;
+      shown = key;
       while (el.firstChild) el.removeChild(el.firstChild);
-      if (text) el.appendChild(h("span", { class: "cue-line", text }));
+      for (const text of texts) el.appendChild(h("div", { class: "cue" }, h("span", { class: "cue-line", text })));
     },
   };
 }

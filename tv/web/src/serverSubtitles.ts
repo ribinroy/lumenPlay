@@ -42,26 +42,19 @@ export function textUrl(api: MediaServerApi | undefined, item: MediaItem, s: Ser
   return api.subtitleUrl(item, s);
 }
 
-const CODEC_LABEL: Record<string, string> = {
-  srt: "SRT", subrip: "SRT", ass: "ASS", ssa: "SSA", vtt: "VTT", webvtt: "VTT", mov_text: "TX3G", tx3g: "TX3G", text: "Text",
-  pgs: "PGS", pgssub: "PGS", hdmv_pgs_subtitle: "PGS", sup: "PGS", vobsub: "VobSub", dvd_subtitle: "VobSub", dvdsub: "VobSub",
-  dvb_subtitle: "DVB", dvbsub: "DVB", dvb_teletext: "Teletext", smi: "SAMI", sami: "SAMI", ttml: "TTML",
+/** core SubtitleFormat.of → its name on the row; formats Android doesn't know have none. */
+const FORMAT: Record<string, string> = {
+  srt: "SRT", subrip: "SRT", sub: "SRT", ass: "ASS", ssa: "SSA", vtt: "VTT", webvtt: "VTT", ttml: "TTML", dfxp: "TTML",
+  mov_text: "MOV TEXT", tx3g: "MOV TEXT", pgs: "PGS", pgssub: "PGS", hdmv_pgs_subtitle: "PGS", sup: "PGS",
+  vobsub: "VOBSUB", dvd_subtitle: "VOBSUB", dvdsub: "VOBSUB", idx: "VOBSUB",
+  dvb_subtitle: "DVB", dvbsub: "DVB", dvb_teletext: "DVB",
+  eia_608: "CC", eia_708: "CC", cc_dec: "CC",
 };
 
-/** "SRT", "PGS", … (unknown codecs upper-cased). */
-export function codecLabel(codec: string): string {
-  const c = codec.toLowerCase();
-  return CODEC_LABEL[c] ?? c.toUpperCase();
-}
-
-/** The picker row of [s]: language (or the server's title), then Forced / SDH / format / where. */
+/** The picker row of [s] (TrackPicker.subtitleLabel): the language, then one tag — Forced, else SDH, else the format. */
 export function serverTrackLabel(s: ServerSubtitle): { label: string; tag: string } {
-  const lang = s.language ? langName(s.language) : null;
-  const label = lang || s.title || "Unknown";
-  const title = lang && s.title && s.title.toLowerCase() !== lang.toLowerCase() && !/^(forced|sdh|default)$/i.test(s.title) ? s.title : null;
-  const tag = [title, s.isForced ? "Forced" : null, s.isHearingImpaired ? "SDH" : null, s.codec ? codecLabel(s.codec) : null, s.external ? "External" : null]
-    .filter((x): x is string => !!x).join(" · ");
-  return { label, tag };
+  const label = s.language ? langName(s.language) : s.title || "Subtitles";
+  return { label, tag: s.isForced ? "Forced" : s.isHearingImpaired ? "SDH" : FORMAT[s.codec.trim().toLowerCase()] ?? "" };
 }
 
 export type Fetcher = (url: string, headers?: Record<string, string>) => Promise<Response>;

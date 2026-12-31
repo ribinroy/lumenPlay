@@ -89,10 +89,17 @@ export interface MediaInfo {
   bitrateKbps?: number; height?: number;
   /** The server's subtitle streams of the file and the default audio's language, when it says (burn-in decision). */
   subtitles?: ServerSubtitle[]; audioLanguage?: string;
+  /** The server's audio streams of the file, in file order (audioTracks.ts; undefined: not listed yet). */
+  audioStreams?: ServerAudio[];
   /** Default audio track for the player's chip: "English Stereo" + "AAC". */
   audioLabel?: string; audioCodec?: string;
   /** "H.264", "HEVC" (the player's tech line). */
   videoCodec?: string;
+}
+/** An audio stream as the server lists it ([id]: Jellyfin stream Index / Plex stream id; [codec] normalised). */
+export interface ServerAudio {
+  id: string; codec: string; channels?: number; language?: string; languageName?: string; title?: string;
+  isDefault?: boolean; isSelected?: boolean; atmos?: boolean;
 }
 /** A subtitle stream as the server lists it ([id]: Jellyfin stream Index / Plex stream id). */
 export interface ServerSubtitle {

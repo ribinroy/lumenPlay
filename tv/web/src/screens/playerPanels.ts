@@ -5,6 +5,7 @@
  * sheet: these keep Android's player look.)
  */
 import type { App } from "../app";
+import { audioCodecName } from "../audioTracks";
 import type { Track } from "../engine";
 import type { MediaItem, ServerKind } from "../model";
 import { resultKey, searchSubtitles, searchVia, type OnlineSubtitle, type SubtitleSearchResult } from "../serverSubtitles";
@@ -90,7 +91,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     const text = host.textTracks();
     const audioRows: Array<[string, string | null, boolean]> = audio.length
       ? audio.map((t) => [t.label, t.tag ?? null, t.selected] as [string, string | null, boolean])
-      : item.media?.audioLabel ? [[item.media.audioLabel, item.media.audioCodec ?? null, true]] : [];
+      : item.media?.audioLabel ? [[item.media.audioLabel, item.media.audioCodec ? audioCodecName(item.media.audioCodec) : null, true]] : [];
     const textSel = text.filter((t) => t.selected)[0];
     const subRows: Array<[string, string | null, boolean]> = [["Off", null, !textSel] as [string, string | null, boolean]]
       .concat(text.map((t) => [t.label, t.tag ?? null, t.selected] as [string, string | null, boolean]));

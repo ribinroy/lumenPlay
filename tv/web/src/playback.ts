@@ -103,7 +103,7 @@ export class PlaybackSession {
     const api = this.o.api;
     if (!api) { this.o.say(noServerMessage(this.o.item)); return; }
     const direct = api.directUrl(this.o.item);
-    const capped = (this.o.capReasons ?? []).length > 0 || this.o.burnSubtitle !== undefined;
+    const capped = (this.o.capReasons ?? []).length > 0 || this.o.burnSubtitle !== undefined || this.convertForAudio;
     if (direct && this.o.directPlay && (!capped || !this.o.transcode)) {
       // over a cap with conversion off: the original file anyway (Android's best-effort last resort)
       if (capped) this.reasons = (this.o.capReasons ?? []).slice();
@@ -111,7 +111,7 @@ export class PlaybackSession {
       this.triedDirect = true;
       this.start(direct);
     } else {
-      if (capped) this.reasons = (this.o.capReasons ?? []).concat(this.o.burnSubtitle !== undefined ? ["Subtitles burned in"] : []);
+      if (capped) this.reasons = (this.o.capReasons ?? []).concat(this.o.burnSubtitle !== undefined ? ["Subtitles burned in"] : [], this.convertForAudio ? ["Audio track"] : []);
       this.fallback();
     }
   }
@@ -130,6 +130,14 @@ export class PlaybackSession {
 
   /** The subtitle stream the picture carries (burned in by the server), if any. */
   get burnedSubtitle(): string | undefined { return this.burned ? this.o.burnSubtitle : undefined; }
+
+  /** The audio stream a conversion carries (undefined: the server's choice). */
+  audioStream: string | undefined;
+  /** The file itself would play another track and the pipeline can't switch: the server must send it. */
+  private convertForAudio = false;
+
+  /** Before [open] / [reopen]: the audio stream wanted, and whether only a conversion can play it. */
+  setAudio(id: string | undefined, convert: boolean): void { this.audioStream = id; this.convertForAudio = convert; }
 
   /** Before [open]: the subtitle the server must burn in (undefined: none). */
   setBurnSubtitle(id: string | undefined): void { this.o.burnSubtitle = id; }
@@ -174,7 +182,9 @@ export class PlaybackSession {
     this.o.say("");
     this.burned = this.o.burnSubtitle !== undefined;
     this.method = this.copiesVideo() ? "DirectStream" : "Transcode";
-    const opts = this.burned ? { ...(this.o.stream ?? {}), burnSubtitle: this.o.burnSubtitle } : this.o.stream;
+    const opts: StreamOptions | undefined = this.burned || this.audioStream !== undefined
+      ? { ...(this.o.stream ?? {}), ...(this.burned ? { burnSubtitle: this.o.burnSubtitle } : {}), ...(this.audioStream !== undefined ? { audioStream: this.audioStream } : {}) }
+      : this.o.stream;
     this.start(this.o.withCaps(api.hlsUrl(this.o.item, this.id, opts), api));
   }
 
