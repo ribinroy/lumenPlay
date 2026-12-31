@@ -2,6 +2,7 @@
  * Jellyfin + Emby (same REST API): Quick Connect (Jellyfin) / user + password (Emby), Home rows,
  * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
  */
+import { jellyfinAudioStreams } from "../audioTracks";
 import { languageName } from "../engine";
 import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
@@ -463,6 +464,7 @@ export class JellyfinApi implements MediaServerApi {
       // Subtitles → Burn in: the server draws this stream into the picture
       SubtitleStreamIndex: opts.burnSubtitle,
       SubtitleMethod: opts.burnSubtitle !== undefined ? "Encode" : undefined,
+      AudioStreamIndex: opts.audioStream,
       AudioCodec: "aac,ac3,eac3",
       TranscodingMaxAudioChannels: 6,
       SegmentContainer: "ts",
@@ -723,7 +725,7 @@ function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] |
   const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
     id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
     title: (x.Title as string | undefined) || undefined,
-    isForced: !!x.IsForced, isDefault: !!x.IsDefault, isHearingImpaired: !!x.IsHearingImpaired, external: !!x.IsExternal,
+    isForced: !!x.IsForced, isDefault: !!x.IsDefault, isHearingImpaired: !!x.IsHearingImpaired || /SDH/.test(String(x.Title ?? "")), external: !!x.IsExternal,
   }));
   return out.length ? out : undefined;
 }
@@ -747,6 +749,7 @@ export function jfMedia(src: Record<string, unknown>): MediaInfo {
     bitrateKbps: Math.round(Number(src.Bitrate ?? 0) / 1000) || undefined, height: Number(v?.Height ?? 0) || undefined,
     audioLanguage: a && a.Language ? String(a.Language) : undefined,
     subtitles: subtitleStreams(streams),
+    audioStreams: src.MediaStreams ? jellyfinAudioStreams(streams) : undefined,
     audioLabel: a ? [languageName(a.Language as string | undefined), layout].filter(Boolean).join(" ") : undefined,
     audioCodec: a && a.Codec ? String(a.Codec).toUpperCase() : undefined,
     videoCodec: vc === "h264" ? "H.264" : vc === "hevc" || vc === "h265" ? "HEVC" : vc ? vc.toUpperCase() : undefined,

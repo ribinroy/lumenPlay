@@ -223,6 +223,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onEpisode = vm::playEpisode,
             position = { position.longValue },
             onShownChange = { osdShown.value = it },
+            onScrubbing = { host?.subtitlesHidden = it },
             topEnd = castButton,
         ) { osd, lift ->
             val playingNow = ui.phase == PlayerPhase.PLAYING
@@ -312,6 +313,8 @@ fun PlayerChrome(
     position: () -> Long = { s.positionMs },
     /** Whether the controls show (the player polls the position faster while they do). */
     onShownChange: (Boolean) -> Unit = {},
+    /** The scrub preview shows / went (the subtitles under it step aside meanwhile, as on the TV). */
+    onScrubbing: (Boolean) -> Unit = {},
     /** Top right, before the clock: the Cast button (shown only while a Cast device is around). */
     topEnd: (@Composable () -> Unit)? = null,
     /** Skip / Up Next: drawn over the picture, placed by whether the controls show. */
@@ -335,6 +338,10 @@ fun PlayerChrome(
     val show = visible || pinned || !s.playing || scrubMs != null || shelfOpen
     val shownChanged by rememberUpdatedState(onShownChange)
     LaunchedEffect(show) { shownChanged(show) }
+    val scrubbing = scrubMs != null
+    val scrubbingChanged by rememberUpdatedState(onScrubbing)
+    LaunchedEffect(scrubbing) { scrubbingChanged(scrubbing) }
+    DisposableEffect(Unit) { onDispose { scrubbingChanged(false) } }
     LaunchedEffect(show, touchedAt, s.playing, shelfOpen) {
         if (show && s.playing && !pinned && scrubMs == null && !shelfOpen) { delay(3500); visible = false }
     }
