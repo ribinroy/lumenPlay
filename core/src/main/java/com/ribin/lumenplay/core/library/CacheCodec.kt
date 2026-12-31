@@ -9,6 +9,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.core.model.PersonKind
+import com.ribin.lumenplay.core.model.RequestState
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import kotlinx.serialization.json.Json
@@ -216,6 +217,7 @@ object CacheCodec {
         i.childCount?.let { put("cc", it) }
         i.plexGuid?.let { put("guid", it) }
         if (i.favorite) put("fav", true)
+        i.request?.let { put("req", it.name) }
     }
 
     private fun readItem(o: JsonObject) = MediaItem(
@@ -255,6 +257,7 @@ object CacheCodec {
         childCount = o.int("cc"),
         plexGuid = o.string("guid"),
         favorite = o.bool("fav") ?: false,
+        request = o.string("req")?.let(RequestState::valueOf),
     )
 
     // ── helpers (exact: a string stays a string, "" included) ───────────────────────────

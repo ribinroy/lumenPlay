@@ -119,6 +119,7 @@ class SettingsSpecExportTest {
             linkedMapOf(
                 "builtIn" to JsonArray(HomeRowKeys.BUILT_IN.map(::JsonPrimitive)),
                 "optional" to JsonArray(HomeRowKeys.OPTIONAL.map(::JsonPrimitive)),
+                "requests" to JsonArray(HomeRowKeys.REQUESTS.map(::JsonPrimitive)),
                 "default" to JsonArray(HomeRowsConfig.DEFAULT.map {
                     JsonObject(linkedMapOf("key" to str(it.key), "enabled" to JsonPrimitive(it.enabled)))
                 }),

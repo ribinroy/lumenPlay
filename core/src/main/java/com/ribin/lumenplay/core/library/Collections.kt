@@ -3,6 +3,7 @@ package com.ribin.lumenplay.core.library
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.requests.fromRequests
 
 /**
  * One Plex Watchlist title as plex.tv lists it: [item] lives on [Watchlist.SERVER] (it is
@@ -18,8 +19,8 @@ object Watchlist {
     val SERVER = Server(ServerKind.PLEX, "plex-watchlist", "Plex Watchlist")
 }
 
-/** False for a Watchlist title that none of the user's servers has (nothing to play). */
-val MediaItem.inLibrary: Boolean get() = server.id != Watchlist.SERVER.id
+/** False for a Watchlist / request-server title that none of the user's servers has (nothing to play). */
+val MediaItem.inLibrary: Boolean get() = server.id != Watchlist.SERVER.id && !fromRequests
 
 /**
  * Pure building of the Collections / Watchlist / Favourites rows (no I/O — JVM-tested).

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.profiles.Profile
+import com.ribin.lumenplay.core.requests.RequestStore
 import com.ribin.lumenplay.core.store.HomeRowsStore
 import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.RecentServersStore
@@ -28,6 +29,9 @@ object AndroidStores {
 
     fun subtitleChoices(context: Context) = SubtitleChoiceStore(DataStoreKeyValueStore(context.applicationContext.subtitleDataStore))
 
+    fun requests(context: Context, profile: StateFlow<String> = MutableStateFlow(Profile.OWNER)) =
+        RequestStore(DataStoreKeyValueStore(context.applicationContext.requestsDataStore), SecretBox, profile)
+
     fun recentServers(context: Context) = RecentServersStore(DataStoreKeyValueStore(context.applicationContext.recentServersDataStore))
 }
 
@@ -42,3 +46,4 @@ private val Context.profileDataStore by preferencesDataStore(name = "lumenplay_p
 private val Context.homeRowsDataStore by preferencesDataStore(name = "lumenplay_home_rows")
 private val Context.subtitleDataStore by preferencesDataStore(name = "lumenplay_subtitles")
 private val Context.recentServersDataStore by preferencesDataStore(name = "lumenplay_recent_servers")
+private val Context.requestsDataStore by preferencesDataStore(name = "lumenplay_requests")

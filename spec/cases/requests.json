@@ -1,0 +1,134 @@
+{
+  "topic": "requests",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/requests/ (RequestRules, RequestParser, RequestSignIn)",
+  "about": "Requests through a Seerr / Jellyseerr / Overseerr server. States from the API's numbers (MediaStatus 1 unknown, 2 pending, 3 processing, 4 partly available, 5 available, 6 blocked on Seerr / deleted on Overseerr, 7 deleted; MediaRequestStatus 1 pending, 2 approved, 3 declined, 4 failed, 5 completed). The newest request (highest id) of the same quality decides when the media status says nothing. Permissions are the server's bits (2 admin passes all).",
+  "titleState": [
+    {"name": "nothing known", "media": null, "requests": [], "expect": "NONE"},
+    {"name": "pending", "media": 2, "requests": [{"id": 1, "status": 1, "is4k": false, "userId": 7, "seasons": []}], "expect": "REQUESTED"},
+    {"name": "processing", "media": 3, "requests": [], "expect": "PROCESSING"},
+    {"name": "partly", "media": 4, "requests": [], "expect": "PARTIAL"},
+    {"name": "available", "media": 5, "requests": [], "expect": "AVAILABLE"},
+    {"name": "blocked on seerr", "media": 6, "requests": [], "expect": "BLOCKED"},
+    {"name": "6 is deleted on overseerr", "media": 6, "seerr": false, "requests": [], "expect": "NONE"},
+    {"name": "deleted: may be asked for again", "media": 7, "requests": [{"id": 1, "status": 5, "is4k": false, "userId": 7, "seasons": []}], "expect": "NONE"},
+    {"name": "declined", "media": 1, "requests": [{"id": 1, "status": 3, "is4k": false, "userId": 7, "seasons": []}], "expect": "DECLINED"},
+    {"name": "failed", "media": 1, "requests": [{"id": 1, "status": 4, "is4k": false, "userId": 7, "seasons": []}], "expect": "FAILED"},
+    {"name": "newest request decides", "media": 1, "requests": [{"id": 5, "status": 1, "is4k": false, "userId": 7, "seasons": []}, {"id": 2, "status": 3, "is4k": false, "userId": 7, "seasons": []}], "expect": "REQUESTED"},
+    {"name": "a 4K request says nothing about the normal one", "media": 1, "requests": [{"id": 5, "status": 1, "is4k": true, "userId": 7, "seasons": []}], "expect": "NONE"},
+    {"name": "4K", "media": 1, "is4k": true, "requests": [{"id": 5, "status": 2, "is4k": true, "userId": 7, "seasons": []}], "expect": "PROCESSING"}
+  ],
+  "requestState": [
+    {"status": 1, "media": 2, "expect": "REQUESTED"},
+    {"status": 2, "media": 3, "expect": "PROCESSING"},
+    {"status": 2, "media": 4, "expect": "PARTIAL"},
+    {"status": 2, "media": 5, "expect": "AVAILABLE"},
+    {"status": 2, "media": null, "expect": "PROCESSING"},
+    {"status": 3, "media": 1, "expect": "DECLINED"},
+    {"status": 4, "media": 1, "expect": "FAILED"},
+    {"status": 5, "media": 5, "expect": "AVAILABLE"},
+    {"status": 5, "media": 4, "expect": "AVAILABLE"},
+    {"status": 5, "media": 7, "expect": "NONE"}
+  ],
+  "allowed": [
+    {"name": "request covers both", "permissions": 32, "type": "movie", "is4k": false, "expect": true},
+    {"name": "movies only", "permissions": 262144, "type": "tv", "is4k": false, "expect": false},
+    {"name": "shows only", "permissions": 524288, "type": "tv", "is4k": false, "expect": true},
+    {"name": "none", "permissions": 0, "type": "movie", "is4k": false, "expect": false},
+    {"name": "admin", "permissions": 2, "type": "tv", "is4k": true, "series4k": true, "expect": true},
+    {"name": "admin, 4K off on the server", "permissions": 2, "type": "tv", "is4k": true, "movies4k": true, "expect": false},
+    {"name": "4K needs its own permission", "permissions": 32, "type": "movie", "is4k": true, "movies4k": true, "expect": false},
+    {"name": "4K movies", "permissions": 2080, "type": "movie", "is4k": true, "movies4k": true, "expect": true},
+    {"name": "4K movies isn't 4K shows", "permissions": 2080, "type": "tv", "is4k": true, "movies4k": true, "series4k": true, "expect": false}
+  ],
+  "cancellable": [
+    {"name": "own pending", "permissions": 32, "request": {"id": 1, "status": 1, "is4k": false, "userId": 7, "seasons": []}, "expect": true},
+    {"name": "own approved", "permissions": 32, "request": {"id": 1, "status": 2, "is4k": false, "userId": 7, "seasons": []}, "expect": false},
+    {"name": "someone else's", "permissions": 2, "request": {"id": 1, "status": 1, "is4k": false, "userId": 8, "seasons": []}, "expect": false},
+    {"name": "own approved, manager", "permissions": 16, "request": {"id": 1, "status": 2, "is4k": false, "userId": 7, "seasons": []}, "expect": true},
+    {"name": "own completed, manager", "permissions": 16, "request": {"id": 1, "status": 5, "is4k": false, "userId": 7, "seasons": []}, "expect": false}
+  ],
+  "notOwned": [
+    {"name": "ids, then title and year, then the server's word", "titles": [{"type": "movie", "title": "Night Signal", "year": 1999, "ids": {"tmdb": "603"}, "state": "NONE"}, {"type": "movie", "title": "Night Signal", "year": 2024, "ids": {"tmdb": "700"}, "state": "NONE"}, {"type": "tv", "title": "Harbour Lights", "year": 2021, "ids": {"tmdb": "1399"}, "state": "PARTIAL"}, {"type": "movie", "title": "Plain Name", "year": 2020, "ids": {"tmdb": "5"}, "state": "REQUESTED"}, {"type": "movie", "title": "On The Server", "year": 2001, "ids": {"tmdb": "6"}, "state": "AVAILABLE"}, {"type": "tv", "title": "Night Signal", "year": 1999, "ids": {"tmdb": "603"}, "state": "NONE"}], "owned": [{"type": "movie", "title": "Night Signal", "year": 1999, "ids": {"tmdb": "603", "imdb": "tt0133093"}}, {"type": "tv", "title": "Harbour Lights", "year": 2021, "ids": {"tmdb": "1399"}}, {"type": "movie", "title": "Plain Name", "year": 2020, "ids": {}}], "expect": ["movie:700", "tv:603"]}
+  ],
+  "labels": [
+    ["NONE", null],
+    ["REQUESTED", "Requested"],
+    ["PROCESSING", "Approved"],
+    ["PARTIAL", "Partly available"],
+    ["AVAILABLE", "Available"],
+    ["DECLINED", "Declined"],
+    ["FAILED", "Failed"],
+    ["BLOCKED", "Blocked"]
+  ],
+  "explain": [
+    ["NONE", null],
+    ["REQUESTED", "Waiting for the server's admin to approve it."],
+    ["PROCESSING", "It shows up in your library once the server has it."],
+    ["PARTIAL", "Some of it is in your library already."],
+    ["AVAILABLE", "It's in your library."],
+    ["DECLINED", "The server's admin turned this request down."],
+    ["FAILED", "The server couldn't process the request. Its admin can try again."],
+    ["BLOCKED", "The server's admin blocked this title."]
+  ],
+  "cardLine": [
+    {"type": "movie", "year": 2024, "state": null, "expect": "Movie · 2024"},
+    {"type": "tv", "year": null, "state": "NONE", "expect": "Show"},
+    {"type": "tv", "year": 2021, "state": "REQUESTED", "expect": "Requested"}
+  ],
+  "requestLine": [
+    {"seasons": [], "is4k": false, "expect": null},
+    {"seasons": [], "is4k": true, "expect": "4K"},
+    {"seasons": [2], "is4k": false, "expect": "Season 2"},
+    {"seasons": [5, 1, 3, 4, 3], "is4k": true, "expect": "Seasons 1, 3–5 · 4K"}
+  ],
+  "quotaLine": [
+    {"quota": {"limit": 0}, "tv": false, "expect": null},
+    {"quota": {}, "tv": false, "expect": null},
+    {"quota": {"limit": 5, "days": 7, "remaining": 2}, "tv": false, "expect": "2 of 5 movie requests left (every 7 days)"},
+    {"quota": {"limit": 3, "days": 1, "remaining": -1}, "tv": true, "expect": "0 of 3 season requests left (every day)"},
+    {"quota": {"limit": 3, "remaining": 3}, "tv": true, "expect": "3 of 3 season requests left"}
+  ],
+  "errors": [
+    {"code": 202, "message": "No seasons available to request", "expect": "There are no seasons left to request."},
+    {"code": 403, "message": "Movie Quota exceeded.", "expect": "You've reached the server's limit for movie requests."},
+    {"code": 403, "message": "Series Quota exceeded.", "expect": "You've reached the server's limit for show requests."},
+    {"code": 403, "message": "You do not have permission to make 4K movie requests.", "expect": "Your account may not request movies in 4K."},
+    {"code": 403, "message": "You do not have permission to make series requests.", "expect": "Your account may not request shows."},
+    {"code": 403, "message": "This media is blocklisted.", "expect": "The server's admin blocked this title."},
+    {"code": 409, "message": "Request for this media already exists.", "expect": "This title is already requested."},
+    {"code": 401, "message": "You do not have permission to delete this request.", "expect": "The server doesn't let you cancel this request."},
+    {"code": 403, "message": "You do not have permission to access this endpoint", "expect": "The request server no longer accepts this sign-in. Connect it again in Settings → Servers."},
+    {"code": 403, "message": "invalid csrf token", "expect": "The request server has CSRF protection on, which blocks apps. Its admin can turn it off in its network settings."},
+    {"code": 500, "message": "Something broke", "expect": "The request server says: Something broke"},
+    {"code": 502, "message": null, "expect": "The request server answered with an error (HTTP 502)."}
+  ],
+  "signInErrors": [
+    {"code": 403, "message": "Access denied.", "expect": "The request server doesn't let this account in. Its admin has to add you first."},
+    {"code": 401, "message": "INVALID_CREDENTIALS", "expect": "Wrong username or password."},
+    {"code": 500, "message": "CONNECTION_ERROR", "expect": "The request server can't reach its media server right now."},
+    {"code": 500, "message": "Password sign-in is disabled.", "expect": "The request server has this way of signing in turned off."},
+    {"code": 500, "message": null, "expect": "The request server answered with an error (HTTP 500)."}
+  ],
+  "addresses": [
+    {"typed": " nas ", "expect": ["http://nas:5055", "http://nas", "https://nas"]},
+    {"typed": "192.168.0.20:5055", "expect": ["http://192.168.0.20:5055", "https://192.168.0.20:5055"]},
+    {"typed": "https://requests.example.com/", "expect": ["https://requests.example.com"]},
+    {"typed": "https://example.com/seerr/api/v1/", "expect": ["https://example.com/seerr"]},
+    {"typed": "http://user:pw@nas", "expect": []},
+    {"typed": "", "expect": []}
+  ],
+  "query": [
+    {"text": "Mission: Impossible (1996)!", "expect": "Mission%3A%20Impossible%20%281996%29%21"},
+    {"text": "Amélie & co", "expect": "Am%C3%A9lie%20%26%20co"}
+  ],
+  "servers": [
+    {"name": "seerr with jellyfin", "status": {"version": "3.5.2"}, "public": {"initialized": true, "applicationTitle": "Movie Night", "localLogin": true, "mediaServerLogin": true, "mediaServerType": 2, "movie4kEnabled": true, "series4kEnabled": false, "partialRequestsEnabled": true, "enableSpecialEpisodes": false, "jellyfinServerName": "Attic"}, "expect": {"name": "Movie Night", "version": "3.5.2", "mediaServer": "JELLYFIN", "mediaServerName": "Attic", "mediaLogin": true, "localLogin": true, "movies4k": true, "series4k": false, "partialRequests": true, "specials": false, "seerr": true}},
+    {"name": "overseerr", "status": {"version": "1.35.0"}, "public": {"initialized": true, "applicationTitle": "Overseerr", "localLogin": false, "movie4kEnabled": false, "series4kEnabled": true, "partialRequestsEnabled": false}, "expect": {"name": "Overseerr", "version": "1.35.0", "mediaServer": "PLEX", "mediaServerName": null, "mediaLogin": true, "localLogin": false, "movies4k": false, "series4k": true, "partialRequests": false, "specials": false, "seerr": false}}
+  ],
+  "titles": {"json": {"page": 1, "totalPages": 1, "totalResults": 4, "results": [{"id": 603, "mediaType": "movie", "title": "Night Signal", "releaseDate": "1999-03-30", "posterPath": "/p.jpg", "backdropPath": null, "overview": "Text", "voteAverage": 8.2}, {"id": 5, "mediaType": "person", "name": "Someone"}, {"id": 10, "mediaType": "collection", "title": "Set"}, {"id": 1399, "mediaType": "tv", "name": "Harbour Lights", "firstAirDate": "", "posterPath": null, "mediaInfo": {"status": 3, "tvdbId": 121361, "imdbId": null}}, {"id": 603, "mediaType": "movie", "title": "Night Signal", "releaseDate": "1999-03-30"}]}, "expect": [{"id": "movie:603", "title": "Night Signal", "year": 1999, "poster": "https://image.tmdb.org/t/p/w500/p.jpg", "state": "NONE", "tmdb": "603", "tvdb": null}, {"id": "tv:1399", "title": "Harbour Lights", "year": null, "poster": null, "state": "PROCESSING", "tmdb": "1399", "tvdb": "121361"}]},
+  "details": [
+    {"name": "show", "ref": "tv:1399", "json": {"id": 1399, "name": "Harbour Lights", "firstAirDate": "2021-04-17", "overview": "A port town.", "posterPath": "/poster-1.jpg", "backdropPath": "/back_1.jpg", "voteAverage": 8.4, "episodeRunTime": [52], "genres": [{"id": 1, "name": "Drama"}, {"id": 2, "name": "Mystery"}], "contentRatings": {"results": [{"iso_3166_1": "DE", "rating": "16"}, {"iso_3166_1": "US", "rating": "TV-MA"}]}, "externalIds": {"imdbId": "tt0944947", "tvdbId": 121361}, "credits": {"cast": [{"id": 1, "name": "Ada Moss", "character": "Captain", "profilePath": "/ada.jpg"}, {"id": 2, "name": "Ben Roe", "character": "", "profilePath": null}], "crew": []}, "seasons": [{"seasonNumber": 0, "episodeCount": 4, "name": "Specials", "airDate": null}, {"seasonNumber": 2, "episodeCount": 8, "name": "Season 2", "airDate": "2022-05-01"}, {"seasonNumber": 1, "episodeCount": 10, "name": "Season 1", "airDate": "2021-04-17"}, {"seasonNumber": 3, "episodeCount": 6, "name": "Season 3", "airDate": "2023-05-01"}, {"seasonNumber": 4, "episodeCount": 0, "name": "Season 4", "airDate": null}, {"seasonNumber": 5, "episodeCount": 6, "name": "Season 5", "airDate": null}], "mediaInfo": {"id": 9, "tmdbId": 1399, "tvdbId": 121361, "status": 4, "status4k": 1, "seasons": [{"seasonNumber": 1, "status": 5, "status4k": 1}, {"seasonNumber": 2, "status": 1, "status4k": 1}], "requests": [{"id": 11, "status": 2, "is4k": false, "requestedBy": {"id": 7}, "seasons": [{"id": 102, "seasonNumber": 2, "status": 2}]}, {"id": 12, "status": 3, "is4k": false, "requestedBy": {"id": 7}, "seasons": [{"id": 103, "seasonNumber": 3, "status": 3}]}, {"id": 13, "status": 1, "is4k": true, "requestedBy": {"id": 8}, "seasons": [{"id": 101, "seasonNumber": 1, "status": 1}]}]}}, "expect": {"title": "Harbour Lights", "year": 2021, "minutes": 52, "contentRating": "TV-MA", "rating": 8.4, "genres": ["Drama", "Mystery"], "imdb": "tt0944947", "tvdb": "121361", "poster": "https://image.tmdb.org/t/p/w500/poster-1.jpg", "backdrop": "https://image.tmdb.org/t/p/w1280/back_1.jpg", "cast": [["Ada Moss", "Captain", "https://image.tmdb.org/t/p/w185/ada.jpg"], ["Ben Roe", null, null]], "state": "PARTIAL", "state4k": "REQUESTED", "seasons": [[1, "Season 1", 10, "AVAILABLE", "REQUESTED"], [2, "Season 2", 8, "PROCESSING", "NONE"], [3, "Season 3", 6, "DECLINED", "NONE"], [5, "Season 5", 6, "NONE", "NONE"]], "open": [3, 5], "open4k": [2, 3, 5]}},
+    {"name": "movie", "ref": "movie:603", "json": {"id": 603, "imdbId": "tt0133093", "title": "Night Signal", "releaseDate": "1999-03-30", "overview": "", "posterPath": "//evil.example/x.jpg", "backdropPath": "/b.jpg", "voteAverage": 0, "runtime": 136, "genres": [{"id": 3, "name": "Action"}], "releases": {"results": [{"iso_3166_1": "GB", "release_dates": [{"certification": "15"}]}, {"iso_3166_1": "US", "release_dates": [{"certification": ""}, {"certification": "R"}]}]}, "credits": {"cast": [], "crew": []}, "externalIds": {"imdbId": "tt0133093"}}, "expect": {"title": "Night Signal", "year": 1999, "minutes": 136, "contentRating": "R", "rating": null, "genres": ["Action"], "imdb": "tt0133093", "tvdb": null, "poster": null, "backdrop": "https://image.tmdb.org/t/p/w1280/b.jpg", "cast": [], "state": "NONE", "state4k": "NONE", "seasons": [], "open": [], "open4k": []}}
+  ],
+  "requests": {"json": {"pageInfo": {"pages": 1}, "results": [{"id": 11, "status": 2, "is4k": false, "requestedBy": {"id": 7}, "seasons": [{"id": 102, "seasonNumber": 2, "status": 2}], "type": "tv", "media": {"tmdbId": 1399, "mediaType": "tv", "status": 4, "status4k": 1}}, {"id": 9, "status": 1, "is4k": true, "requestedBy": {"id": 7}, "seasons": [], "type": "movie", "media": {"tmdbId": 603, "mediaType": "movie", "status": 5, "status4k": 2}}, {"id": 8, "status": 1, "is4k": false, "requestedBy": {"id": 7}, "seasons": [], "type": "movie", "media": {"tmdbId": null}}]}, "expect": [{"id": 11, "ref": "tv:1399", "is4k": false, "seasons": [2], "status": 2, "media": 4}, {"id": 9, "ref": "movie:603", "is4k": true, "seasons": [], "status": 1, "media": 2}]}
+}
