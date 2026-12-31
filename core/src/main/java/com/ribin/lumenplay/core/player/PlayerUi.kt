@@ -8,6 +8,7 @@ import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
+import com.ribin.lumenplay.core.subtitles.SearchLanguages
 
 enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
 
@@ -27,10 +28,9 @@ data class SubtitleSearchUi(
     val downloadError: String? = null,
     /** Result being downloaded ([OnlineSubtitle.key]; its row shows progress, other picks wait). */
     val downloading: String? = null,
-) {
-    /** The sheet's header line: "English · Jellyfin". */
-    val header: String get() = if (source.isEmpty()) languages else "$languages · $source"
-}
+    /** The sheet's language control: what is searched and the list to pick another from. */
+    val choice: SearchLanguages = SearchLanguages(emptyList()),
+)
 
 data class PlayerUi(
     val phase: PlayerPhase = PlayerPhase.LOADING,

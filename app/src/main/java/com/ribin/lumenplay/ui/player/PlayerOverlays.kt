@@ -422,10 +422,14 @@ fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: I
     }
 }
 
+/** [SubtitleSearchPanel]'s row for the language control in its header (the results are 0…). */
+internal const val LANGUAGE_CONTROL = -1
+
 /**
  * Subtitles → "Search online…" (the playing version's server): the track sheet's glass, same place and size.
  * Results show language + tags on top, the release name below (to match the file's version).
- * [row] = focused result (or the single action row when there are none).
+ * [row] = focused result (or the single action row when there are none), or [LANGUAGE_CONTROL]
+ * (the only one while searching).
  */
 @Composable
 fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Boolean, list: LazyListState) {
@@ -441,10 +445,13 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
             .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt("FIND SUBTITLES", LumenType.Label)
-            Spacer(Modifier.weight(1f))
-            Txt(s.header, LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted2))
+            Row(Modifier.weight(1f).padding(start = 10.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                Txt(s.source, LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted2), Modifier.padding(end = 10.dp))
+                val on = s.loading || row == LANGUAGE_CONTROL
+                SearchLanguageChip(s.languages, focused = on, pressed = pressed && on, Modifier.weight(1f, fill = false))
+            }
         }
         s.downloadError?.let {
             Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, Color(0xFFE5866B)), Modifier.padding(start = 8.dp, bottom = 8.dp), maxLines = 2)
@@ -463,9 +470,9 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
                 Txt(
                     s.error ?: "Nothing found.",
                     LumenType.style(12.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 17.sp),
-                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 3,
+                    Modifier.padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 14.dp), maxLines = 3,
                 )
-                SheetRow("Search again", focused = true, pressed = pressed)
+                SheetRow("Search again", focused = row >= 0, pressed = pressed && row >= 0)
             }
             else -> LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(2.dp), userScrollEnabled = false) {
                 itemsIndexed(s.results, key = { _, r -> r.key }) { i, r ->

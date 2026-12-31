@@ -51,9 +51,9 @@ import com.ribin.lumenplay.core.playback.TechLines
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.core.playback.UpNextPolicy
 import com.ribin.lumenplay.core.prefs.AppSettings
-import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.prefs.ResumeMode
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
+import com.ribin.lumenplay.core.subtitles.SearchLanguages
 import com.ribin.lumenplay.core.subtitles.SubtitleSearch
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
@@ -145,6 +145,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val otherCopies = OtherCopies(graph)
     private val previews = SeekPreviews(viewModelScope, otherCopies)
     private val subSearch = OnlineSubtitleSearch(viewModelScope, ::subtitleSearchFor, ::fetchSubtitle, _ui) { item?.item }
+    /** The language picked on the search sheet: this title's searches only (null: Settings' languages). */
+    private var searchLanguage: String? = null
 
     /** Cross-server fallback: servers already tried for this title, and what was asked for. */
     private val triedServers = HashSet<String>()
@@ -193,6 +195,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val s = session ?: return
         val r = repo ?: return
         if (id != loadingId) triedServers.clear() // a new title (next episode): every server is fair game again
+        if (id != loadingId) searchLanguage = null
         loadingId = id
         loadingPos = routePos
         loadingMode = resumeMode
@@ -274,6 +277,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         loadingId = p.id
         loadingPos = p.startMs
         triedServers.clear()
+        searchLanguage = null
         applyResolved(s, r, p.res)
         val first = opener.adopt(p)
         e.trackPrefs(opener.subtitleFor(first), audio)
@@ -494,10 +498,20 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         applyOrReload()
     }
 
-    /** Subtitles → "Search online…": search in the preferred subtitle languages. */
+    /** Subtitles → "Search online…": search in the preferred subtitle languages, or the one picked for this title. */
     fun openSubtitleSearch() {
         val m = item?.item ?: return
-        subSearch.open(m, Languages.effective(settings.subtitles.languages, Locale.getDefault().language).ifEmpty { listOf("eng") })
+        val src = source
+        subSearch.open(m, SearchLanguages.of(
+            settings.subtitles.languages, src?.audio.orEmpty().map { it.language }, src?.subtitles.orEmpty().map { it.language },
+            Locale.getDefault().language, searchLanguage,
+        ))
+    }
+
+    /** The search sheet's language list: search again in [language] (null: the preferred ones). Never changes Settings. */
+    fun searchSubtitlesIn(language: String?) {
+        searchLanguage = language
+        openSubtitleSearch()
     }
 
     fun closeSubtitleSearch() = subSearch.close()

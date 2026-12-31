@@ -58,6 +58,7 @@ web app does and its known gaps.
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
 - **Online subtitles**: search from the player and add them without leaving it — your own server
   finds and keeps them (Plex's on-demand subtitles; Jellyfin / Emby with their OpenSubtitles plugin).
+  Nothing in your language? Pick another one on the search sheet, just for this title.
 
 **Everything else**
 - **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
@@ -207,7 +208,8 @@ Good to know
   - Served over plain http on your own network, it can reach http:// servers (an https site
     can't, because browsers block mixed content).
   - Subtitle search (Player → Subtitles → Search online…) goes through your Plex / Jellyfin / Emby
-    server; Jellyfin and Emby need their OpenSubtitles plugin for it.
+    server; Jellyfin and Emby need their OpenSubtitles plugin for it. It searches your preferred
+    subtitle languages; the language button on the search sheet tries another one for that title.
   - Update: docker pull ghcr.io/ribinroy/lumenplay-web:latest, then recreate the container
     (compose: docker compose pull && docker compose up -d; Portainer: Pull and redeploy).
   - Tags: :latest and :X.Y.Z for every release (amd64 + arm64).
