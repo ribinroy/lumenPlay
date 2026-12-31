@@ -211,7 +211,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     app, item, startAt: () => (session.started ? realPos() : Math.max(0, openAt)), changed: () => togetherChanged(),
     port: {
       item,
-      view: () => ({ posMs: realPos(), durationMs: durationMs(), playing: !paused(), ready: session.started && !leaving && (app.demo || engine.ready()), canRate: app.demo || speed.canTrim }),
+      view: () => ({ posMs: realPos(), durationMs: durationMs(), playing: !paused(), ready: session.started && !leaving && (app.demo || engine.ready()), canRate: app.demo || speed.canTrim, snaps: !app.demo && !speed.canTrim }),
       play: () => { if (app.demo) { demoPlaying = true; paint(); } else engine.play(); },
       pause: () => { if (app.demo) { demoPlaying = false; paint(); } else engine.pause(); },
       seek: (ms) => { if (app.demo) demoPos = ms; else engine.seek(ms); afterSeek(ms); if (osdShown()) paint(); },

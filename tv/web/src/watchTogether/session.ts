@@ -29,6 +29,8 @@ export interface PlayerView {
   ready: boolean;
   /** The speed can change by a few percent (not with audio passthrough / AVPlay). */
   canRate: boolean;
+  /** Seeks land on the keyframe before the asked position (the TVs' own players). */
+  snaps?: boolean;
 }
 
 export type Effect =
@@ -347,9 +349,16 @@ export class GroupSession {
     this.outsideSince = null;
     if (this.drift.rateOver(now)) { this.normalRate(); return; }
     if (now + this.offset < this.at) return; // running up to the start
-    const c = this.drift.sample(now, this.expected(now) - v.posMs, v.canRate);
+    const c = this.drift.sample(now, this.expected(now) - v.posMs, v.canRate, v.snaps);
     if (!c) return;
     if (c.kind === "rate") { this.rate = c.rate; this.out.push({ do: "rate", rate: c.rate }); }
-    else this.seek(this.expected(now) + c.leadMs, now);
+    else if (c.kind === "seek") this.seek(this.expected(now) + c.leadMs, now);
+    else {
+      // ahead: hold the picture and start it when the group gets here (the same timeline, from here on)
+      this.at += v.posMs - this.posMs;
+      this.posMs = v.posMs;
+      this.pause(now);
+      this.go("start");
+    }
   }
 }
