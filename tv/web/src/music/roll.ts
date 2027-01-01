@@ -17,7 +17,7 @@ export function rollText(el: HTMLElement, text: string, dir: number): void {
   if (was === text) return;
   const old = ghosts.get(el), box = el.parentElement, host = box && box.parentElement;
   if (old) { clearTimeout(old.timer); if (old.el.parentNode) old.el.parentNode.removeChild(old.el); ghosts.delete(el); }
-  if (!dir || !was || !box || !host) { el.classList.remove("mu-rolls"); el.textContent = text; return; }
+  if (!dir || !box || !host) { el.classList.remove("mu-rolls"); el.textContent = text; return; }
   const at = getComputedStyle(el), y = /matrix\((?:[^,]+,){5}([^)]+)\)/.exec(at.transform || "");
   const line = el.cloneNode(true) as HTMLElement;
   line.classList.remove("focused", "hover", "mu-rolls");

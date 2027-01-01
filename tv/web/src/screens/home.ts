@@ -13,6 +13,7 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { wallDate } from "../timeZone";
 import { EDGE, stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
@@ -391,7 +392,7 @@ export function homeScreen(app: App): Screen {
         h("div", { class: "sk-line", style: `height:${lineH}px;margin-top:${top}px` }, h("div", { class: "sk", style: `width:${w}px;height:${bar}px` }));
       return h("div", { class: "details-content empty skel" }, line(92, 14, 28, 0), line(600, 44, 88, 10), line(420, 18, 36, 8), line(860, 16, 34, 14));
     }
-    const hour = new Date().getHours();
+    const hour = wallDate(Date.now()).getUTCHours();
     const greet = hour >= 5 && hour <= 11 ? "Good morning" : hour >= 12 && hour <= 16 ? "Good afternoon" : "Good evening";
     return h("div", { class: "details-content empty" },
       h("div", { class: "hero-title", text: greet }),
@@ -915,6 +916,7 @@ export function homeScreen(app: App): Screen {
 
   const routed: Screen = {
     el,
+    tabPage: true,
     screensaver: true,
     offersGroups: true,
     themeItem: () => (themeFocused && themeFocused.type === "channel" ? null : themeFocused),

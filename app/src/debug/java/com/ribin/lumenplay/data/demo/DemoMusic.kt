@@ -6,8 +6,11 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.AlbumOrder
 import com.ribin.lumenplay.core.music.Artist
+import com.ribin.lumenplay.core.music.Folder
+import com.ribin.lumenplay.core.music.FolderPart
 import com.ribin.lumenplay.core.music.HeartBook
 import com.ribin.lumenplay.core.music.Lyrics
+import com.ribin.lumenplay.core.music.MusicFolders
 import com.ribin.lumenplay.core.music.MusicHearts
 import com.ribin.lumenplay.core.music.MusicHits
 import com.ribin.lumenplay.core.music.MusicItem
@@ -83,6 +86,20 @@ internal class DemoMusic(override val server: Server, private val book: HeartBoo
         )
     }
 
+    /** Artist / year - album / number name, and the mixes. */
+    override val folders = object : MusicFolders {
+        override suspend fun roots() = listOf(Folder(ref("music"), "Music"))
+        override suspend fun list(ref: MusicRef, start: Int, size: Int): FolderPart {
+            val top = if (ref.id == "music") artists.map { Folder(ref(slug(it)), it) } + Folder(ref("Mixes"), "Mixes") else emptyList()
+            val dirs = top + rows.filter { slug(it.artist) == ref.id }.map { Folder(ref(it.slug), "${it.year} - ${it.title}") } +
+                TAPES.keys.filter { '/' in it && it.substringBeforeLast('/') == ref.id }.map { Folder(ref(it), it.substringAfterLast('/')) }
+            val songs = rows.firstOrNull { it.slug == ref.id }?.let { r -> r.songs.mapIndexed { i, t -> FolderPart.Song(song(r, i), "/${i + 1} $t.flac") } }
+                ?: TAPES[ref.id].orEmpty().mapIndexedNotNull { i, x -> at(x)?.let { FolderPart.Song(it, "/${i + 1}.mp3") } }
+            val p = page(dirs + songs, start, size)
+            return FolderPart(p.items.filterIsInstance<Folder>(), p.items.filterIsInstance<FolderPart.Song>(), p.next, p.total)
+        }
+    }
+
     private fun mine(t: Track) = t.refs.firstOrNull { it.serverKey == server.key }?.id
     override suspend fun lyrics(track: Track): Lyrics? = mine(track)?.let { DemoMusicSound.words(it, track.durationMs) }
     override fun stream(track: Track, converted: Boolean, fromMs: Long, session: String) = mine(track)?.takeIf { !converted }?.let { MusicStream("http://${DemoCatalog.HOST}/demo/song/$it", false) }
@@ -135,6 +152,13 @@ Echo Park Union|Rooftop Sessions|2022|b|Rooftop;Water Tower;Pigeons;Fire Escape;
             List_("focus", "Deep Focus", ServerKind.JELLYFIN, listOf("still-life-with-piano/0", "etudes-for-rain/0", "still-life-with-piano/3", "encre/3", "etudes-for-rain/5", "winter-mass/2", "still-life-with-piano/4")),
             List_("sunday", "Sunday Kitchen", ServerKind.PLEX, listOf("market-street/1", "second-summer/3", "tin-roof-dancing/0", "gold-thread/2", "market-street/4", "rooftop-sessions/0", "tin-roof-dancing/6", "second-summer/8")),
             List_("friends", "Friends Over", ServerKind.PLEX, listOf("overpass/1", "midnight-garage/0", "origami/4", "tin-roof-dancing/7", "rooftop-sessions/5", "second-summer/0", "market-street/0")),
+        )
+        /** The folder of everybody's songs on both servers: no album among them. */
+        val TAPES = mapOf(
+            "Mixes" to listOf("second-summer/0", "northbound/2"),
+            "Mixes/2009" to listOf("velours/2", "market-street/5", "coastlines/4"),
+            "Mixes/2010" to listOf("northbound/5", "midnight-garage/2", "paper-weather/2", "rooftop-sessions/1", "second-summer/6"),
+            "Mixes/2010/Rainy Kitchen Tapes" to listOf("paper-weather/5", "market-street/6", "still-life-with-piano/3"),
         )
         val PLAYED = listOf("northbound", "paper-weather", "velours", "midnight-garage", "still-life-with-piano", "second-summer", "rooftop-sessions", "gold-thread", "coastlines")
         val ADDED = listOf("wildflower-radio", "midnight-garage", "northbound", "origami", "live-at-the-boathouse", "paper-weather", "velours", "coastlines", "parade", "gold-thread", "second-summer", "still-life-with-piano")

@@ -3,28 +3,34 @@
 /* the bar: everything that keeps clear of the tab bar keeps clear of it too */
 html.m.mu-on { --m-bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 66px); }
 html.m.mu-on .topnav { height: calc(var(--m-safe-b) + var(--m-tabbar)); }
-html.m .mu-bar { position: fixed; z-index: 39; left: 8px; right: 8px; bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 6px); height: 58px; }
+html.m .mu-bar { position: fixed; z-index: 39; left: 8px; right: 8px; width: auto; bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 6px); height: 58px; }
 html.m .mu-bar.no-tabs { bottom: calc(var(--m-safe-b) + 8px); }
-html.m .mu-bar::before { display: none; }
 html.m .mu-bar-glass { padding: 0 6px 0 7px; border-radius: 15px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 30px rgba(0, 0, 0, .5); }
-html.m .mu-bar-info, html.m .mu-bar-info.focused { height: 58px; padding: 0; background: none; box-shadow: none; }
+html.m .mu-bar-tint { background: linear-gradient(90deg, rgba(var(--mu-tint), .34) 0, rgba(var(--mu-tint), .1) 38%, rgba(var(--mu-tint), 0) 60%); }
+html.m.blur .mu-bar-tint { background: linear-gradient(90deg, rgba(var(--mu-tint), .4) 0, rgba(var(--mu-tint), .14) 38%, rgba(var(--mu-tint), .04) 60%); }
+html.m .mu-bar-info, html.m .mu-bar-info.hover, html.m .mu-bar-info.focused { height: 58px; padding: 0; background: none; box-shadow: none; }
 html.m .mu-bar-art { width: 44px; height: 44px; margin: 0; border-radius: 9px; }
-html.m .mu-bar-text { flex: 1; margin: 0 10px 0 12px; }
+html.m .mu-bar-text { flex: 1; margin: 0 10px 0 12px; padding: 0; }
+html.m .mu-bar-artist { min-height: 17px; }
+html.m .mu-bar-muted { margin: 0 6px 0 0; font-size: 17px; }
+html.m .mu-bar-text.solo { transform: translateY(8.5px); }
 html.m .mu-bar-title { font-size: 15px; line-height: 20px; }
 html.m .mu-bar-artist { font-size: 13px; line-height: 17px; }
-html.m .mu-bar-mid .mu-seek, html.m .mu-bar-end > :not([data-do="stop"]), html.m .mu-bar [data-do="shuffle"], html.m .mu-bar [data-do="repeat"], html.m-phone .mu-bar [data-do="prev"] { display: none; }
-html.m .mu-bar-mid { width: auto; }
-html.m .mu-bar-end { flex: none; }
-html.m .mu-bar .mu-bar-end > [data-do="stop"] { width: 40px; margin: 0; font-size: 24px; }
+html.m .mu-bar [data-do="prev"], html.m .mu-bar [data-do="stop"] { display: flex; }
+html.m-phone .mu-bar [data-do="prev"] { display: none; }
 html.m .mu-bar { touch-action: none; } /* pulled down: stop */
-html.m .mu-stopped { position: fixed; bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 12px); padding: 5px 5px 5px 20px; border-radius: 24px; font-size: 14.5px; white-space: nowrap; }
+html.m .mu-stopped { position: fixed; left: 50%; right: auto; transform: translate(-50%, 24px); bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 12px); padding: 5px 5px 5px 20px; border-radius: 24px; font-size: 14.5px; white-space: nowrap; }
+html.m .mu-stopped.on, html.m.lite .mu-stopped { transform: translate(-50%, 0); }
 html.m .mu-undo { margin-left: 14px; padding: 0 18px; height: 40px; line-height: 40px; border-radius: 20px; }
 html.m .np-sheet { border-radius: 24px 24px 0 0; overflow: hidden; }
-html.m .mu-bar-mid .mu-controls { height: 58px; margin: 0; }
-html.m .mu-bar-mid .mu-controls > * + * { margin-left: 0; }
+html.m .mu-bar-keys { height: 58px; margin: 0; }
+html.m .mu-bar-keys > * + * { margin-left: 0; }
 html.m .mu-bar .mu-btn, html.m .mu-bar .mu-btn.main { width: 46px; height: 46px; margin: 0; font-size: 28px; }
 html.m .mu-bar .mu-btn.main { background: none; color: #fff; font-size: 31px; }
-html.m .mu-bar-thin { display: block; position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; }
+html.m .mu-bar .mu-btn.small { width: 40px; font-size: 24px; color: rgba(var(--c-text2-rgb), .66); }
+html.m .mu-bar [data-do="prev"], html.m .mu-bar [data-do="next"] { color: var(--text2); }
+html.m .mu-bar-thin { left: 0; right: 0; bottom: 0; height: 2px; border-radius: 0; background: none; }
+html.m .mu-bar-thin i { background: var(--accent); }
 html.m:not(.m-kbd) .mu-btn.focused:not(.main) { background: none; color: var(--text2); transform: none; }
 html.m:not(.m-kbd) .mu-btn.small.focused:not(.lit) { color: rgba(var(--c-text2-rgb), .66); }
 html.m:not(.m-kbd) .mu-btn.lit.focused { color: var(--accent); }
@@ -115,6 +121,19 @@ html.m .mu-disc { padding: 0 0 6px 4px; font-size: 12px; letter-spacing: 1.2px; 
 html.m .mu-songs.two { display: block; margin: 0; }
 html.m .mu-songs.two .mu-song { width: auto; margin: 2px 0; }
 
+/* folders */
+html.m .mu-path { height: 24px; font-size: 13.5px; }
+html.m .mu-path span { min-width: 22px; }
+html.m .mu-path i { margin: 0 7px; }
+html.m h1.mu-folder-name, html.m h1.mu-folder-name.long { margin: 2px 0 4px; font-size: 26px; line-height: 32px; letter-spacing: -.4px; white-space: normal; max-height: 64px; }
+html.m .mu-page .mu-folder-top { margin-top: 0; }
+html.m-phone.m-portrait .mu-folder-top { display: block; }
+html.m-phone.m-portrait .mu-folder-top .mu-head-go { margin: 12px 0 16px; }
+html.m-phone.m-portrait .mu-folder-top .lumen-btn { flex: 1; max-width: none; height: 46px; font-size: 15px; }
+html.m .mu-folder .mu-song-art { font-size: 23px; }
+html.m .mu-folder .mu-into { order: 4; margin: 0 2px 0 4px; font-size: 18px; }
+html.m .mu-empty .lumen-btn { height: 44px; margin-top: 22px; font-size: 15px; }
+
 /* seek, volume, buttons */
 html.m .mu-slide { height: 30px; margin: 0; }
 html.m .mu-rule { top: 13px; height: 4px; }
@@ -127,7 +146,8 @@ html.m .np-names { text-align: left; }
 html.m .np-names > .mu-clip:not(.mu-ghost) { margin: -3px -8px; }
 html.m .np-title, html.m .np-artist { margin: 0; padding: 0 8px; }
 html.m .np-title { font-size: 24px; line-height: 32px; letter-spacing: -.3px; }
-html.m .np-artist { font-size: 16px; line-height: 23px; }
+html.m .np-artist { font-size: 16px; line-height: 23px; min-height: 23px; }
+html.m .np-under.solo > * + * { transform: translateY(-23px); }
 html.m:not(.m-kbd) .np-title.focused { background: none; color: #fff; }
 html.m:not(.m-kbd) .np-artist.focused { background: none; color: var(--muted); }
 html.m .np .mu-seek { position: relative; display: block; height: 50px; margin-top: 14px; }
@@ -138,6 +158,7 @@ html.m .np .np-left .mu-controls > .mu-btn { width: 42px; height: 46px; font-siz
 html.m .np .np-left .mu-controls > .mu-btn.main { width: 70px; height: 70px; font-size: 41px; }
 html.m .np .np-left .np-love .mu-i { font-size: 24px; }
 html.m .np .np-left .mu-controls > .np-q { display: flex; }
+html.m .np .np-stop { display: none; } /* the bar's, and "Clear" */
 html.m .np-names { position: relative; padding-right: 54px; }
 /* the queue: a sheet over the page */
 html.m .np-queue { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; top: calc(var(--m-safe-t) + 44px); width: auto; max-width: 640px; margin: 0 auto; border-radius: 24px 24px 0 0; background: #141925; visibility: hidden; transform: translateY(102%); transition: transform .34s var(--spring-row-e), visibility 0s linear .34s; }

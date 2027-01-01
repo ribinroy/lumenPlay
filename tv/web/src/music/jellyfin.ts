@@ -3,6 +3,7 @@ import { authHeaders, TICKS_PER_MS, tokenParam, type Identity, type JellyfinApi 
 import { HttpError, json, qs } from "../http";
 import { fromJellyfin, type Lyrics } from "./lyrics";
 import type { MediaItem, ServerKind } from "../model";
+import { fileName, type Folder, type FolderPart } from "./folders";
 import { readStarts, saw } from "./heartBook";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
 import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Stream } from "./source";
@@ -63,9 +64,9 @@ export class JellyfinMusic implements MusicSource {
   private track(o: O): Track {
     const by = list(o.ArtistItems)[0] || list(o.AlbumArtists)[0];
     const pic = this.pic(o);
-    const names = Array.isArray(o.Artists) ? (o.Artists as string[]).filter(Boolean) : [];
+    const names = Array.isArray(o.Artists) ? (o.Artists as string[]).filter((n) => str(n).trim()) : [];
     return {
-      type: "track", refs: [this.ref(o.Id)], title: str(o.Name), artist: names.join(", ") || str(o.AlbumArtist), album: str(o.Album),
+      type: "track", refs: [this.ref(o.Id)], title: str(o.Name), artist: names.join(", ") || str(o.AlbumArtist).trim() || str((list(o.AlbumArtists)[0] || {}).Name), album: str(o.Album),
       albumRef: o.AlbumId ? this.ref(o.AlbumId) : undefined, artistRef: by && by.Id ? this.ref(by.Id) : undefined,
       disc: num(o.ParentIndexNumber), index: num(o.IndexNumber), durationMs: Math.round((num(o.RunTimeTicks) || 0) / TICKS_PER_MS), art: this.picture(pic || ""), pic: pic ? { from: `${this.kind}:${this.serverId}`, path: pic } : undefined,
       words: typeof o.HasLyrics === "boolean" ? o.HasLyrics : undefined,
@@ -78,9 +79,36 @@ export class JellyfinMusic implements MusicSource {
     return { items: all.filter(keep).map(map), total, next: all.length && (total === undefined || end < total) ? end : null };
   }
 
-  async available(): Promise<boolean> {
-    return list((await this.get(`Users/${this.user}/Views`, {})).Items).some((v) => str(v.CollectionType).toLowerCase() === "music");
-  }
+  private async libs(): Promise<O[]> { return list((await this.get(`Users/${this.user}/Views`, {})).Items).filter((v) => str(v.CollectionType).toLowerCase() === "music"); }
+  async available(): Promise<boolean> { return (await this.libs()).length > 0; }
+
+  /** Folders' own paths, as listed; "" = a library, which has none. */
+  private paths: Record<string, string> = Object.create(null);
+  /**
+   * Every folder of a music library comes as what the server takes it for: an album, an artist or a plain
+   * Folder. An album is named by its songs' tags, and its subfolders' songs come as its own: the paths tell.
+   */
+  readonly folders = {
+    roots: async (): Promise<Folder[]> => (await this.libs()).map((v) => { this.paths[str(v.Id)] = ""; return { ref: this.ref(v.Id), title: str(v.Name) }; }),
+    list: async (ref: MusicRef, start: number, size: number): Promise<FolderPart> => {
+      const o = await this.items({ ParentId: ref.id, Recursive: false, Fields: "Path", SortBy: "IsFolder,SortName", SortOrder: "Ascending", StartIndex: start, Limit: size });
+      const part: FolderPart = { folders: [], songs: [], next: this.page(o, start, (x) => x).next, total: num(o.TotalRecordCount) };
+      for (const x of list(o.Items)) {
+        const path = str(x.Path), type = str(x.Type);
+        if (type === "Audio") part.songs.push({ track: this.track(x), path: path || undefined });
+        // (a playlist file counts as a folder there)
+        else if (x.IsFolder === true && type !== "Playlist" && type !== "BoxSet") { if (path) this.paths[str(x.Id)] = path; part.folders.push({ ref: this.ref(x.Id), title: path ? fileName(path) : str(x.Name) }); }
+      }
+      return part;
+    },
+    where: async (ref: MusicRef): Promise<string | undefined> => {
+      if (this.paths[ref.id] === undefined) {
+        const o = await this.get(`Users/${this.user}/Items/${encodeURIComponent(ref.id)}`, {});
+        this.paths[ref.id] = str(o.Type) === "CollectionFolder" || str(o.Type) === "UserView" ? "" : str(o.Path);
+      }
+      return this.paths[ref.id] || undefined;
+    },
+  };
 
   async albums(order: AlbumOrder, start: number, size: number): Promise<MusicPage<Album>> {
     if (order === "played") {

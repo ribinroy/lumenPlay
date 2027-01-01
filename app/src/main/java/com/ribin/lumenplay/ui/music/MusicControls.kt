@@ -119,9 +119,16 @@ internal fun TransportKeys(ui: MusicUi, page: PageFocus, look: KeyLook, gap: Dp 
     }
 }
 
+/** The music's sound off and on: the volume itself is the device's. */
+@Composable
+internal fun MuteKey(ui: MusicUi, page: PageFocus, size: Dp, icon: Dp, modifier: Modifier = Modifier) {
+    val off by ui.player.muted.collectAsState()
+    RoundKey(ui, page, "mute", if (off) "Unmute" else "Mute", size, modifier, lit = off, rest = 0.8f, onClick = { ui.player.mute(!off) }) { MIcon(if (off) MGlyph.MUTED else MGlyph.SOUND, it, icon) }
+}
+
 /** It breathes while the song is on its way. */
 @Composable
-private fun Busy(on: Boolean, content: @Composable () -> Unit) {
+internal fun Busy(on: Boolean, content: @Composable () -> Unit) {
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(on) { late = false; if (on) { delay(300); late = true } }
     val a = if (!late || LocalLightweight.current) null else rememberInfiniteTransition(label = "busy").animateFloat(1f, 0.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "busyA")

@@ -848,6 +848,7 @@ export function searchScreen(app: App): Screen {
   let entered = false;
   const screen: Screen = {
     el,
+    tabPage: true,
     enter() {
       if (!entered) {
         entered = true;

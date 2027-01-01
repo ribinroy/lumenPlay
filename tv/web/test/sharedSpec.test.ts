@@ -3,6 +3,7 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import { CITIES, cityZones, daysAhead, knownZone, offsetText, searchZones, wallDate, zoneDetail, zoneOffset, zoneValue } from "../src/timeZone";
 import { checkDue, noticeShows, okCounts, takesFocus } from "../src/updateNotice";
 import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
@@ -63,7 +64,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "extras", "favorites", "home-load-window", "home-rows", "kids", "library-filters", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "player-quality", "profiles", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "still-watching", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "extras", "favorites", "home-load-window", "home-rows", "kids", "library-filters", "live-guide", "live-tuner", "mini-player", "missing-episodes", "music-contrast", "music-failures", "music-folders", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "player-quality", "profiles", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "still-watching", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "time-zone", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -609,6 +610,24 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.now) it(`now: ${k.name}`, () =>
       expect([qualityChip(k.converted, k.lines ?? undefined, k.limitLines), qualityState(k.converted, k.lines ?? undefined, k.kbps ?? undefined, limit(k))]).toEqual([k.chip, k.state]));
     for (const k of c.refused) it(`refused: ${k.pick}`, () => expect(qualityRefused(k.pick, k.back)).toBe(k.expect));
+  });
+
+  describe("time-zone", () => {
+    const c = load("time-zone");
+    const at = (s: string) => Date.parse(s);
+    it("cities", () => expect(CITIES.map(({ id }) => ({ zone: id, jan: offsetText(zoneOffset(at("2027-01-15T12:00:00Z"), id)), jul: offsetText(zoneOffset(at("2027-07-15T12:00:00Z"), id)) }))).toEqual(c.cities));
+    for (const k of c.offsets) it(`offsets: ${k.zone} ${k.at}`, () => expect(offsetText(zoneOffset(at(k.at), k.zone))).toBe(k.expect));
+    for (const k of c.days) it(`days: ${k.name}`, () => {
+      expect(daysAhead(at(k.at), at(k.now), k.zone)).toBe(k.expect);
+      expect(wallDate(at(k.at), k.zone).getUTCHours()).toBe(k.hour);
+    });
+    for (const k of c.texts) it(`texts: ${k.name}`, () => {
+      expect(zoneValue(k.pick, k.device, k.offsetMin, k.time)).toBe(k.value);
+      expect(zoneDetail(k.pick, k.device, k.offsetMin, k.time)).toBe(k.detail);
+    });
+    for (const k of c.known) it(`known: ${k.zone}`, () => expect(knownZone(k.zone)).toBe(k.expect));
+    for (const k of c.search) it(`search: ${k.query}`, () => expect(searchZones(k.query, k.all)).toEqual(k.expect));
+    for (const k of c.order) it(`order: ${k.at}`, () => expect(cityZones(at(k.at)).filter((id) => k.of.indexOf(id) >= 0)).toEqual(k.expect));
   });
 
   describe("still-watching", () => {

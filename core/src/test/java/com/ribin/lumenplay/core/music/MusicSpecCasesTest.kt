@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.core.music
 
+import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.net.HttpStatusException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -23,9 +25,55 @@ import org.junit.Test
 import java.io.File
 import java.io.IOException
 
-/** `spec/cases/music-*.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
+/** `spec/cases/music-*.json` and `mini-player.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
 class MusicSpecCasesTest {
     private val zero: () -> Double = { 0.0 }
+
+    // ---- folders ----
+    private val folders = load("music-folders")
+    private fun at(id: String) = MusicRef(ServerKind.JELLYFIN, "s", id)
+    private fun track(id: String) = Track(listOf(at(id)), id, "A", "B", 1000)
+
+    @Test fun fileName() = folders.a("fileName").map { it.jsonArray }.forEach { assertEquals(it[1].s(), Folders.fileName(it[0].s()!!)) }
+    @Test fun order() = each(folders, "order") { k -> assertEquals(k.name, k.a("expect").map { it.s() }, Folders.byName(k.a("in").map { it.s()!! }) { it }) }
+    @Test fun arrange() = each(folders, "arrange") { k ->
+        val l = Folders.arrange(
+            at(k.s("id")!!), k.s("base"), k.a("folders").map { it.jsonArray }.map { Folder(at(it[0].s()!!), it[1].s()!!) },
+            k.a("songs").map { it.jsonArray }.map { FolderPart.Song(track(it[0].s()!!), it[1].s()) },
+        )
+        assertEquals(k.name, k.a("expect").map { e -> e.jsonArray.map { it.s() } }, listOf(l.folders.map { "${it.ref.id}=${it.title}" }, l.songs.map { it.title }))
+    }
+    @Test fun path() = folders.a("path").map { it.jsonObject }.forEach { k ->
+        val trail = k.a("trail").map { it.s()!! }
+        val got = Folders.path(trail)
+        assertEquals(k.s("expect"), got.joinToString(" / ") { it.title })
+        for (c in got) if ((c.depth ?: 0) > 0) assertEquals(trail[c.depth!! - 1], c.title)
+    }
+    @Test fun roots() = each(folders, "roots") { k ->
+        val got = Folders.roots(k.a("servers").mapIndexed { i, s ->
+            val (kind, name, libs) = s.jsonArray
+            Server(kind(kind.s()!!), "$i", name.s()!!) to if (libs is JsonNull) null else libs.jsonArray.map { Folder(at(it.s()!!), it.s()!!) }
+        })
+        assertEquals(k.name, k.a("expect").map { it.s() }, got.map { "${it.title}|${it.sub.orEmpty()}" })
+    }
+    @Test fun collect() = each(folders, "collect") { k ->
+        val tree = k.o("tree")
+        suspend fun read(f: MusicRef): Level {
+            val n = tree.getValue(f.id) as? JsonArray ?: throw IOException("down")
+            return Level(n[0].jsonArray.map { Folder(at(it.s()!!), it.s()!!) }, n[1].s()!!.map { track("$it") })
+        }
+        runTest {
+            val want = k.s("expect")
+            val got = runCatching { Folders.collect(at("r"), k.i("cap")!!, read = ::read) }
+            if (want == null) { assertTrue(k.name, got.isFailure); return@runTest }
+            assertEquals(k.name, want to k.getValue("more").jsonPrimitive.boolean, got.getOrThrow().songs.joinToString("") { it.title } to got.getOrThrow().more)
+            if (!got.getOrThrow().more) assertEquals(k.name, want.toList().sorted(), Folders.collect(at("r"), k.i("cap")!!, zero, ::read).songs.map { it.title[0] }.sorted())
+        }
+    }
+    @Test fun words() = folders.a("words").map { it.jsonObject }.forEach { k ->
+        val code = k.i("status")!!
+        assertEquals(k.s("expect"), Folders.failWords(if (code == 0) IOException("x") else HttpStatusException(code, "")))
+    }
 
     // ---- merge ----
     private val merge = load("music-merge")
@@ -137,6 +185,23 @@ class MusicSpecCasesTest {
         fun hex(key: String) = k.s(key)!!.drop(1).toInt(16)
         assertEquals(k.s("cover"), listOf(hex("glow"), hex("bar")).map(Int::toHexString), listOf(CoverContrast.tame(hex("cover"), CoverContrast.GLOW), CoverContrast.tame(hex("cover"), CoverContrast.BAR)).map(Int::toHexString))
         assertTrue(CoverContrast.onGround(hex("glow"), CoverContrast.GLOW) > 4.5 && CoverContrast.onGround(hex("bar"), CoverContrast.BAR) > 4.5)
+    }
+
+    // ---- Back and the mini player ----
+    @Test fun miniPlayer() = each(load("mini-player"), "cases") { k ->
+        fun b(key: String) = k.getValue(key).jsonPrimitive.boolean
+        assertEquals(k.name, k.s("expect"), MiniPlayerBack.to(b("tab"), b("shown"), b("held"), b("open")).name.lowercase())
+    }
+
+    // ---- a song that names nobody ----
+    @Test fun byline() {
+        val album = Album(listOf(MusicRef(ServerKind.PLEX, "s", "al")), "B", "The Band", MusicRef(ServerKind.PLEX, "s", "ar"), null, null, null)
+        val blank = song("x").copy(artist = " ")
+        assertEquals("", MusicText.by(blank))
+        assertEquals("", MusicText.subtitle(album.copy(artist = "  ")))
+        assertEquals(listOf("The Band", "A"), MusicText.credited(listOf(blank, song("y")), album).map { it.artist })
+        assertEquals("ar", MusicText.credited(listOf(blank), album)[0].artistRef?.id)
+        assertEquals(" ", MusicText.credited(listOf(blank), album.copy(artist = ""))[0].artist)
     }
 
     private fun song(title: String, refs: List<MusicRef> = listOf(MusicRef(if (title[0].isUpperCase()) ServerKind.JELLYFIN else ServerKind.PLEX, "s", title)), ms: Long = 100_000) =

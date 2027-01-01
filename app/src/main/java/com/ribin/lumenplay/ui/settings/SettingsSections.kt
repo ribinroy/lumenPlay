@@ -54,6 +54,7 @@ import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.prefs.SoundVolume
+import com.ribin.lumenplay.core.prefs.ZonePref
 import com.ribin.lumenplay.core.prefs.labelOf
 import com.ribin.lumenplay.core.weather.WeatherLocationCopy
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
@@ -159,6 +160,10 @@ fun pickerFor(item: SettingItem.Setting, settings: AppSettings, vm: SettingsView
             val cur = pref.get(vm.settings.value)
             vm.set(pref, if (id == TV_LANGUAGE) emptyList() else if (id in cur) cur - id else cur + id)
         }
+        is ZonePref -> {
+            val now = System.currentTimeMillis()
+            SheetRequest.Options(item.title, item.summary, zoneOptions(vm.graph.appContext, settings, zoneIds(pref.get(settings), now), now), listOf(pref.get(settings))) { id -> vm.set(pref, id); after(pref) }
+        }
         is BoolPref -> null
     }
 
@@ -225,7 +230,7 @@ fun LazyListScope.catalogItems(
                     }
                 } else {
                     val memoryClassMb = rememberMemoryClassMb()
-                    ValueRow(item.title, settingSummary(item, settings, memoryClassMb), pref.labelOf(settings), enabled, mod, onFocus) {
+                    ValueRow(item.title, settingSummary(item, settings, memoryClassMb), settingValue(pref, settings), enabled, mod, onFocus) {
                         pickerFor(item, vm.settings.value, vm) { p ->
                             if (p == Prefs.NAV_VOLUME) chime?.play(vm.settings.value.sound.volume)
                         }?.let(openSheet)
