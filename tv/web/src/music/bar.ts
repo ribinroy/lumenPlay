@@ -3,6 +3,7 @@
  * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it.
  * Phones: a slim bar over the tab bar; a tap opens Now playing.
  */
+import { showPlaying } from "../ui/playPause";
 import type { App } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import type { Action } from "../platform";
@@ -14,7 +15,7 @@ import { heart, paintHearts, toggleHeart } from "./hearts";
 import { artistPage, albumPage } from "./open";
 import { BAR, rgbOf, tame } from "./contrast";
 import { clock } from "./model";
-import { artSrc, cover, equaliser, setCover, setGlyph, slider, type Glyph } from "./parts";
+import { artSrc, cover, equaliser, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
 import { music } from "./store";
 import { nowPlayingScreen } from "./nowPlaying";
 import { volumeButton } from "./volume";
@@ -27,7 +28,7 @@ export function controls(app: App, row: string): { el: HTMLElement; sync(): void
   const p = music(app).player;
   const btn = (name: string, g: Glyph, label: string, cls = ""): HTMLElement => {
     const b = h("div", { class: `mu-btn ${cls}`.trim(), "data-row": row, "data-do": name, role: "button", "aria-label": label });
-    setGlyph(b, g);
+    if (name === "toggle") b.appendChild(toggleIcon(p.on)); else setGlyph(b, g);
     return b;
   };
   const shuffle = btn("shuffle", "shuffle", "Shuffle", "small"), prev = btn("prev", "prev", "Previous"), play = btn("toggle", "play", "Play", "main"),
@@ -37,7 +38,7 @@ export function controls(app: App, row: string): { el: HTMLElement; sync(): void
   return {
     el, play,
     sync() {
-      setGlyph(play, p.on ? "pause" : "play");
+      showPlaying(play.firstChild as HTMLElement, p.on);
       play.setAttribute("aria-label", p.on ? "Pause" : "Play");
       play.classList.toggle("busy", p.state === "loading");
       shuffle.classList.toggle("lit", p.queue.shuffle);

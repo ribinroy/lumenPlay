@@ -2,7 +2,7 @@
  * The play queue: what plays, what follows, shuffle and repeat. Pure and immutable: every change
  * gives a new queue, so a page can tell whether it changed.
  */
-import type { Track } from "./model";
+import type { MusicRef, Track } from "./model";
 
 export type Repeat = "off" | "all" | "one";
 /** [id] tells the same song queued twice apart. */
@@ -16,6 +16,8 @@ export interface Queue {
   repeat: Repeat;
   /** The order before shuffling, by entry id. */
   order: number[];
+  /** What was started, where no song tells: a playlist, or the favorites. */
+  from?: MusicRef | "favorites";
 }
 
 export const EMPTY: Queue = { entries: [], at: -1, shuffle: false, repeat: "off", order: [] };
@@ -30,14 +32,14 @@ export function shuffled<T>(list: T[], rnd: () => number = Math.random): T[] {
 }
 
 /** Play [tracks] from [start]. With [shuffle] on, [start] plays first and the rest follow mixed; null = any first. */
-export function load(q: Queue, tracks: Track[], start: number | null, shuffle: boolean = q.shuffle, rnd: () => number = Math.random): Queue {
+export function load(q: Queue, tracks: Track[], start: number | null, shuffle: boolean = q.shuffle, rnd: () => number = Math.random, from?: Queue["from"]): Queue {
   const entries = tracks.map((track): QueueEntry => ({ id: nextId++, track }));
   const order = entries.map((e) => e.id);
   if (!entries.length) return { ...EMPTY, shuffle, repeat: q.repeat };
-  if (!shuffle) return { entries, at: Math.max(0, Math.min(start || 0, entries.length - 1)), shuffle, repeat: q.repeat, order };
+  if (!shuffle) return { entries, at: Math.max(0, Math.min(start || 0, entries.length - 1)), shuffle, repeat: q.repeat, order, from };
   const first = start === null ? Math.floor(rnd() * entries.length) : Math.max(0, Math.min(start, entries.length - 1));
   const rest = shuffled(entries.filter((_, i) => i !== first), rnd);
-  return { entries: [entries[first]].concat(rest), at: 0, shuffle, repeat: q.repeat, order };
+  return { entries: [entries[first]].concat(rest), at: 0, shuffle, repeat: q.repeat, order, from };
 }
 
 export const current = (q: Queue): QueueEntry | null => q.entries[q.at] || null;

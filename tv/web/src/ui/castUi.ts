@@ -4,6 +4,7 @@
  * mobile tab bar; hidden while a player is open) with the title, its progress, ⏪ · play /
  * pause · ⏩ · stop. Driven by src/cast.ts's state. Browser build only (callers: BROWSER_BUILD).
  */
+import { playPause, showPlaying } from "./playPause";
 import { castDisconnect, castSeekBy, castState, castTogglePlay, clearCastError, onCastChange, type CastState } from "../cast";
 import { h } from "./dom";
 
@@ -35,7 +36,9 @@ export function installCastMini(host: HTMLElement, backSec = 10, fwdSec = 30): (
   const title = h("div", { class: "cm-title" });
   const sub = h("div", { class: "cm-sub" });
   const bar = h("i");
-  const play = btn(PAUSE, "Pause", "cm-play", castTogglePlay);
+  const play = btn("", "Pause", "cm-play", castTogglePlay);
+  play.innerHTML = "";
+  let mark: HTMLElement | null = null;
   const toast = h("div", { class: "cast-toast" });
   const el = h("div", { class: "cast-mini", role: "region", "aria-label": "Casting" },
     h("div", { class: "cm-row" },
@@ -57,7 +60,7 @@ export function installCastMini(host: HTMLElement, backSec = 10, fwdSec = 30): (
       sub.textContent = n.sub || "";
       sub.style.display = n.sub ? "" : "none";
       bar.style.width = `${(n.durationMs > 0 ? Math.min(1, n.positionMs / n.durationMs) * 100 : 0).toFixed(2)}%`;
-      play.innerHTML = svg(n.playing ? PAUSE : PLAY, "cm-ic");
+      if (mark) showPlaying(mark, n.playing); else play.appendChild(mark = playPause(PLAY, PAUSE, n.playing));
       play.setAttribute("aria-label", n.playing ? "Pause" : "Play");
       play.classList.toggle("busy", n.buffering);
     }

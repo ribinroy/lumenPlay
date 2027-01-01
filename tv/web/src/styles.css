@@ -617,10 +617,16 @@ html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transiti
 .ib { position: relative; width: 72px; height: 72px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: rgba(var(--c-text-rgb), .88); transition: background-color var(--d-quick) linear, color var(--d-quick) linear, box-shadow var(--d-quick) linear, transform var(--spring-press-d) var(--spring-press-e); }
 .ib.big { width: 88px; height: 88px; background: var(--c-card-focus); box-shadow: inset 0 0 0 2px var(--c-edge); color: var(--c-text); }
 .ib-glyph { width: 40px; height: 40px; }
-.ib.big .ib-glyph { position: absolute; left: 26px; top: 26px; width: 36px; height: 36px; transition: opacity var(--d-fade) linear, transform var(--d-fade) linear; }
-.ib .ib-play { opacity: 0; transform: rotate(-90deg); }
-.ib.paused .ib-play { opacity: 1; transform: none; }
-.ib.paused .ib-pause { opacity: 0; transform: rotate(90deg); }
+.ib.big .ib-glyph { position: absolute; left: 26px; top: 26px; width: 36px; height: 36px; }
+/* play ↔ pause (ui/playPause.ts): one fades out as the other turns in */
+.pp { position: relative; flex: none; display: block; width: 1em; height: 1em; }
+.pp > .pp-i { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.pp-play { opacity: 0; transform: rotate(-90deg); }
+.paused > .pp-play { opacity: 1; transform: none; }
+.paused > .pp-pause { opacity: 0; transform: rotate(90deg); }
+.pp-live > .pp-i { transition: opacity var(--d-fade) linear, transform var(--d-fade) linear; }
+html.lite .pp-live > .pp-i { transition: none; }
+@media (prefers-reduced-motion: reduce) { .pp-live > .pp-i { transition: none; } }
 .ib-num { position: absolute; left: 0; right: 0; top: 50%; margin-top: -6px; text-align: center; font-size: 12px; font-weight: 800; line-height: 15px; }
 .ib.focused { background: var(--c-text); box-shadow: inset 0 0 0 2px var(--c-text); color: var(--on-light); transform: scale(1.06); }
 /* under the clock */

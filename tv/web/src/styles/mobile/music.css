@@ -81,15 +81,17 @@ html.m .mu-head-go { margin-top: 18px; }
 html.m .mu-head-go > * { flex: 1; justify-content: center; max-width: 220px; }
 html.m-phone.m-portrait .mu-head-go { justify-content: center; }
 html.m .mu-head-go > * + * { margin-left: 10px; }
-html.m .mu-head-go .mu-i { font-size: 22px; margin: 0 8px 0 -4px; }
-html.m .mu-head-go .mu-go .mu-i { margin-right: 7px; }
+html.m .mu-head-go .mu-i, html.m .mu-head-go .pp { font-size: 22px; margin: 0 8px 0 -4px; }
+html.m .mu-head-go .mu-go .pp { margin-right: 7px; }
 html.m:not(.m-kbd) .mu-go.focused { background: var(--accent); color: var(--on-light); box-shadow: none; }
 html.m:not(.m-kbd) .mu-head-go .lumen-btn.focused:not(.mu-go) { background: rgba(255, 255, 255, .08); color: var(--c-button); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
 html.m .mu-song { height: 56px; padding: 0 4px; border-radius: 11px; }
 html.m:not(.m-kbd) .mu-song.focused { background: none; }
 html.m .mu-song:active { background: rgba(255, 255, 255, .08) !important; }
 html.m .mu-n { width: 34px; margin-right: 6px; font-size: 14px; }
-html.m .mu-n .mu-i { display: none; }
+html.m .mu-n .pp, html.m .np-row > .pp { display: none; }
+html.m:not(.m-kbd) .np-row.focused > .mu-eq { opacity: 1; }
+html.m:not(.m-kbd) .np-row.focused:not(.now) .mu-song-art .mu-art.in { opacity: 1; }
 html.m .mu-n .mu-eq { left: 7px; top: 10px; }
 html.m:not(.m-kbd) .mu-song.focused:not(.now) .mu-n span { opacity: 1; }
 html.m:not(.m-kbd) .mu-song.focused .mu-n .mu-eq { opacity: 1; }
@@ -167,7 +169,7 @@ html.m .mu-tile.line .mu-fav { display: none; }
 html.m .mu-favs { margin-bottom: 10px; }
 html.m .mu-favs-text span { font-size: 13px; }
 html.m .mu-favs .lumen-btn { flex: none; height: 42px; padding: 0 16px; font-size: 14px; }
-html.m .mu-favs .mu-i { font-size: 19px; margin: 0 6px 0 -3px; }
+html.m .mu-favs .mu-i, html.m .mu-favs .pp { font-size: 19px; margin: 0 6px 0 -3px; }
 html.m .mu-all { height: 38px; padding: 0 16px; font-size: 14px; }
 html.m .mu-head-go .mu-love { flex: none; padding: 0 14px; }
 html.m .mu-head-go .mu-love span { display: none; }

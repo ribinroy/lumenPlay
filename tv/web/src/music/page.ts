@@ -8,7 +8,7 @@ import { h } from "../ui/dom";
 import { mergeInto } from "./merge";
 import { clock, longTime, songs, type Album, type MusicItem, type MusicRef, type Track } from "./model";
 import { artistPage, playItem, tracksOf } from "./open";
-import { cover, entry, equaliser, glyph, setCover, subtitle } from "./parts";
+import { cover, entry, equaliser, glyph, isTrack, setCover, subtitle, toggleIcon } from "./parts";
 import { makeShell, Windowed } from "./shell";
 import type { Acts, MenuRow } from "./acts";
 import { heart, paintHearts } from "./hearts";
@@ -22,7 +22,7 @@ export function songRow(s: Acts, app: App, t: Track, o: { row: string; n: string
   const p = music(app).player;
   const showArtist = !o.artist || t.artist !== o.artist;
   const el = h("div", { class: `mu-song${o.art ? " art" : ""}${o.album ? " wide" : ""}`, "data-row": o.row, "aria-label": `${t.title}, ${t.artist}` },
-    h("div", { class: "mu-n" }, h("span", { text: o.n }), glyph("play"), equaliser()),
+    h("div", { class: "mu-n" }, h("span", { text: o.n }), toggleIcon(p.on && isTrack(p.track, t)), equaliser()),
     o.art ? cover("mu-song-art", t.art, 120) : null,
     h("div", { class: "mu-song-names" }, h("b", { text: t.title }), showArtist ? h("span", { text: t.artist }) : null),
     o.album ? h("div", { class: "mu-song-album", text: t.album }) : null,
@@ -43,10 +43,9 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
   const mobile = (): boolean => BROWSER_BUILD && isMobile();
   const art = cover("mu-head-art", known && known.art, 480, type === "artist");
   const title = h("h1", { text: known ? known.title : "" }), facts = h("div", { class: "mu-facts" });
-  const play = h("div", { class: "lumen-btn mu-go", "data-row": "go", role: "button" }, glyph("play"), h("span", { text: "Play" }));
   const mix = h("div", { class: "lumen-btn", "data-row": "go", role: "button" }, glyph("shuffle"), h("span", { text: "Shuffle" }));
   const love = heart(app, h("div", { class: "lumen-btn mu-love", "data-row": "go", role: "button" }), () => item, true);
-  const head = h("div", { class: `mu-head ${type}` }, art, h("div", { class: "mu-head-text" }, h("div", { class: "mu-kind", text: KIND[type] }), title, facts, h("div", { class: "mu-head-go" }, play, mix, love)));
+  const head = h("div", { class: `mu-head ${type}` }, art, h("div", { class: "mu-head-text" }, h("div", { class: "mu-kind", text: KIND[type] }), title, facts, h("div", { class: "mu-head-go" }, mix, love)));
   const body = h("div", { class: "mu-page-body" });
   let tracks: Track[] = [];
   const s = makeShell(app, "mu-page", false, {
@@ -55,11 +54,13 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
   });
   s.scroller.appendChild(h("div", { class: "mu-in" }, head, body));
 
+  const from = (): MusicRef | undefined => (type === "playlist" ? ref : undefined);
   const start = (shuffle: boolean): void => {
-    if (type !== "artist" && tracks.length) { p.play(tracks, shuffle ? null : 0, shuffle); return; }
+    if (type !== "artist" && tracks.length) { p.play(tracks, shuffle ? null : 0, shuffle, from()); return; }
     if (item) void playItem(app, item, shuffle).then((ok) => { if (!ok && s.alive()) s.note("Nothing to play here"); });
   };
-  s.act(play, { ok: () => start(false) });
+  const play = s.start("go", () => p.isFrom(item ? item.refs : [ref]), () => start(false));
+  (mix.parentNode as Element).insertBefore(play, mix);
   s.act(mix, { ok: () => start(true) });
   s.act(love, { ok: () => { if (item) s.heart(item); }, heart: () => { if (item) s.heart(item); } });
 
@@ -110,7 +111,7 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
       const i = rows[k];
       if (typeof i === "string") return h("div", { class: "mu-disc", text: i });
       const t = tracks[i];
-      return songRow(s, app, t, { row, n: String(type === "playlist" ? i + 1 : t.index || i + 1), art: type === "playlist", album: type === "playlist", artist: by, play: () => p.play(tracks, i) });
+      return songRow(s, app, t, { row, n: String(type === "playlist" ? i + 1 : t.index || i + 1), art: type === "playlist", album: type === "playlist", artist: by, play: () => p.play(tracks, i, undefined, from()) });
     }, "song");
     body.appendChild(w.el);
     w.setCount(rows.length);

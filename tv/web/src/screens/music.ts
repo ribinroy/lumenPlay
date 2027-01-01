@@ -134,14 +134,13 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     clear(body);
     if (!songs.length && !albums.length && !artists.length) { body.appendChild(h("div", { class: "mu-empty", text: failed ? "The server didn't answer." : "No favorites yet. Give a song, an album or an artist a heart." })); return; }
     if (songs.length) {
-      const btn = (cls: string, g: "play" | "shuffle", word: string, ok: () => void): HTMLElement => s.act(h("div", { class: `lumen-btn ${cls}`, "data-row": "favgo", role: "button" }, glyph(g), h("span", { text: word })), { ok });
       const ms = songs.reduce((n, x) => n + x.durationMs, 0);
       body.appendChild(h("div", { class: "mu-favs" }, h("div", { class: "mu-favs-text" }, h("h2", { class: "mu-h2", text: "Songs" }), h("span", { text: `${songWord(songs.length)}${ms ? ` · ${longTime(ms)}` : ""}` })),
-        h("div", { class: "mu-head-go" }, btn("mu-go", "play", "Play", () => m.player.play(songs, 0, false)), btn("", "shuffle", "Shuffle", () => m.player.play(songs, null, true)))));
+        h("div", { class: "mu-head-go" }, s.start("favgo", () => m.player.queue.from === "favorites", () => m.player.play(songs, 0, false, "favorites")), s.act(h("div", { class: "lumen-btn", "data-row": "favgo", role: "button" }, glyph("shuffle"), h("span", { text: "Shuffle" })), { ok: () => m.player.play(songs, null, true, "favorites") }))));
       const list = new Windowed(s, "mu-songs", (w) => {
         const cols = mobile() && w < 700 ? 1 : 2, gap = 28;
         return { cols, w: Math.floor((w - gap * (cols - 1)) / cols), h: mobile() ? 56 : 68, gapX: gap, gapY: mobile() ? 2 : 4 };
-      }, (i, row) => songRow(s, app, songs[i], { row, n: String(i + 1), art: true, play: () => m.player.play(songs, i) }), "fav");
+      }, (i, row) => songRow(s, app, songs[i], { row, n: String(i + 1), art: true, play: () => m.player.play(songs, i, undefined, "favorites") }), "fav");
       const short = songs.length > FEW + 2;
       body.appendChild(list.el);
       list.setCount(short ? FEW : songs.length);

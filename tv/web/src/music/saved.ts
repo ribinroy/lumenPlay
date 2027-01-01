@@ -35,9 +35,10 @@ export function write(q: Queue, positionMs: number, stamp: string, owners: Owner
     const t = e.track;
     return [t.refs.map(ref).filter(Boolean), t.title, t.artist, t.album, Math.round(t.durationMs), ref(t.albumRef), ref(t.artistRef), t.media || 0, t.pic ? [t.pic.from, t.pic.path] : 0];
   });
+  const begun = q.from === "favorites" ? q.from : ref(q.from);
   const ids = entries.map((e) => e.id);
   return JSON.stringify({
-    v: VERSION, stamp, servers, at: q.at - from, ms: Math.round(positionMs), shuffle: q.shuffle ? 1 : 0, repeat: q.repeat,
+    v: VERSION, stamp, servers, at: q.at - from, ms: Math.round(positionMs), shuffle: q.shuffle ? 1 : 0, repeat: q.repeat, from: begun,
     order: q.shuffle ? q.order.map((id) => ids.indexOf(id)).filter((i) => i >= 0) : 0, songs: rows,
   });
 }
@@ -82,7 +83,7 @@ export function read(text: string | null, place: string | null, owners: Owner[],
     for (const e of entries) if (order.indexOf(e.id) < 0) order.push(e.id);
     const repeat: Repeat = o.repeat === "all" || o.repeat === "one" ? o.repeat : "off";
     return {
-      queue: { ...EMPTY, entries, at: entries.indexOf(now), shuffle: !!o.shuffle, repeat, order }, stamp, dropped: entries.length < made.length,
+      queue: { ...EMPTY, entries, at: entries.indexOf(now), shuffle: !!o.shuffle, repeat, order, from: o.from === "favorites" ? o.from : ref(o.from) }, stamp, dropped: entries.length < made.length,
       positionMs: same && (!same.track.durationMs || ms < same.track.durationMs - 1000) ? ms : 0,
     };
   } catch { return null; }

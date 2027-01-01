@@ -44,7 +44,7 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-tile.artist .mu-play { right: 6px; bottom: 6px; }
 .mu-tile.focused .mu-play, .mu-tile.now .mu-play { opacity: 1; transform: none; }
 .mu-play:hover { transform: scale(1.1); }
-.mu-play:active { transform: scale(.94); }
+.mu-play:active { transform: scale(.96); }
 
 /* the hearts: on a cover the film cards' badge; in a list a button, there on hover and while it is one */
 .mu-fav { position: absolute; left: 10px; top: 10px; }
@@ -116,8 +116,14 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-head-go { display: flex; margin-top: 28px; }
 .mu-head-go > * + * { margin-left: 18px; }
 /* 14 px from the drawn glyph to the word, whatever the glyph leaves free in its box */
-.mu-head-go .mu-i { font-size: 32px; margin: 0 11px 0 -6px; }
-.mu-head-go .mu-go .mu-i { margin-right: 9px; }
+.mu-head-go .mu-i, .mu-head-go .pp { font-size: 32px; margin: 0 11px 0 -6px; }
+.mu-head-go .mu-go .pp { margin-right: 9px; }
+.mu-word { position: relative; }
+.mu-word b { font-weight: inherit; transition: opacity var(--d-fade) linear; }
+.mu-word b:first-child { position: absolute; left: 0; top: 0; }
+.mu-go:not(.on) .mu-word b:last-child, .mu-go.on .mu-word b:first-child { opacity: 0; }
+html.lite .mu-word b { transition: none; }
+.mu-head-go .lumen-btn:active, .mu-head-go .lumen-btn.hover:active { transform: scale(.96); transition-duration: .09s; }
 .mu-go { background: var(--accent); color: var(--on-light); box-shadow: none; }
 
 /* songs */
@@ -130,10 +136,10 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 /* on a lighter row the grey text gets lighter too */
 .mu-song.focused .mu-song-names span, .mu-song.focused .mu-song-album, .mu-song.focused .mu-len, .mu-bar-info.focused .mu-bar-artist, .mu-tile.line.focused .mu-sub { color: var(--text2); }
 .mu-n { position: relative; flex: none; width: 64px; height: 40px; line-height: 40px; text-align: center; font-size: 22px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.mu-n .mu-i { position: absolute; left: 17px; top: 5px; font-size: 30px; color: #fff; opacity: 0; }
+.mu-n .pp { position: absolute; left: 17px; top: 5px; font-size: 30px; color: #fff; opacity: 0; }
 .mu-n .mu-eq { position: absolute; left: 20px; top: 8px; }
 .mu-song.focused .mu-n span, .mu-song.now .mu-n span { opacity: 0; }
-.mu-song.focused .mu-n .mu-i { opacity: 1; }
+.mu-song.focused .mu-n .pp { opacity: 1; }
 .mu-song.focused .mu-n .mu-eq { opacity: 0; }
 .mu-song-art { flex: none; width: 52px; height: 52px; margin-right: 20px; border-radius: 9px; }
 .mu-song-names { flex: 1; min-width: 0; }
@@ -176,8 +182,9 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-btn.main.hover { background: #fff; color: var(--on-light); transform: scale(1.07); }
 .mu-btn.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); transform: scale(1.1); }
 .mu-btn.main.focused { box-shadow: 0 0 0 5px rgba(5, 7, 13, .9), 0 0 0 9px #fff; transform: scale(1.04); }
-.mu-btn:active { transform: scale(.92); }
-.mu-btn.busy .mu-i { animation: mu-busy .8s ease-in-out infinite alternate; }
+/* the press dip, as on every button (ui/pressDip.ts) */
+.mu-btn:active, .mu-btn.main:active, .mu-btn.main.hover:active, .mu-btn.focused.pressed, .mu-btn.main.focused.pressed { transform: scale(.96); transition: background-color .11s linear, color .11s linear, transform .09s linear; }
+.mu-btn.busy .pp { animation: mu-busy .8s ease-in-out infinite alternate; }
 @keyframes mu-busy { from { opacity: 1; } to { opacity: .35; } }
 .mu-seek { display: flex; align-items: center; }
 .mu-time { flex: none; width: 74px; font-size: 18px; font-weight: 600; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
@@ -301,6 +308,11 @@ html.lite .np-text, html.lite .np-line { transition: none; }
 .np-row.past .mu-song-names b { color: var(--muted); font-weight: 500; }
 .np-row.past.focused .mu-song-art, .np-row.past.hover .mu-song-art { opacity: 1; }
 .np-row > .mu-eq { position: absolute; left: 58px; top: 26px; }
+/* a queue row in hand: play / pause on its little cover instead of the equaliser */
+.np-row > .pp { position: absolute; left: 55px; top: 23px; font-size: 30px; color: #fff; opacity: 0; }
+.np-row.focused > .pp { opacity: 1; }
+.np-row.focused > .mu-eq { opacity: 0; }
+.np-row.focused .mu-song-art .mu-art.in { opacity: .28; }
 .np-shut, .np-scrim { display: none; }
 .np-row.now .mu-song-art .mu-art.in { opacity: .28; }
 .np > .mu-empty { display: none; position: absolute; left: 0; right: 0; top: 50%; margin-top: -140px; }

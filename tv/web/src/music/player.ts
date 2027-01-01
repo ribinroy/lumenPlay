@@ -5,7 +5,7 @@
  * change is quick; it is still a change of element, not a true gapless join. TVs have one decoder:
  * there the next song loads when its turn comes.
  */
-import type { MusicRef, Track } from "./model";
+import { refKey, type MusicRef, type Track } from "./model";
 import { current, cycleRepeat, EMPTY, insert, load, move, keepOnly, nextAt, prevAt, remove, setShuffle, type Queue } from "./queue";
 import type { MusicSource, Stream } from "./source";
 
@@ -65,6 +65,11 @@ export class MusicPlayer {
   private become(s: PlayState): void { if (this.state !== s) { this.state = s; this.tell("state"); } }
 
   get track(): Track | null { const e = current(this.queue); return e ? e.track : null; }
+  /** One of [refs] is what plays, or waits paused: the song's album or artist, or the playlist it came from. */
+  isFrom(refs: MusicRef[]): boolean {
+    const t = this.track, from = this.queue.from;
+    return !!t && [t.albumRef, t.artistRef, from === "favorites" ? undefined : from].some((x) => !!x && refs.some((r) => refKey(r) === refKey(x)));
+  }
   /** Sounding, or about to. */
   get on(): boolean { return this.state === "playing" || this.state === "loading"; }
   get positionMs(): number { return this.deck ? this.deck.toMs !== undefined ? this.deck.toMs : this.deck.offsetMs + (this.deck.el.currentTime || 0) * 1000 : this.heldMs; }
@@ -76,10 +81,10 @@ export class MusicPlayer {
 
   // ── what to play ──
 
-  play(tracks: Track[], start: number | null, shuffle: boolean = this.queue.shuffle): void {
+  play(tracks: Track[], start: number | null, shuffle: boolean = this.queue.shuffle, from?: Queue["from"]): void {
     if (!tracks.length || this.deps.blocked()) return;
     this.end();
-    this.queue = load(this.queue, tracks, start, shuffle);
+    this.queue = load(this.queue, tracks, start, shuffle, undefined, from);
     this.fails = 0;
     this.tell("queue");
     this.begin(0);

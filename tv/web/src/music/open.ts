@@ -29,6 +29,6 @@ export async function tracksOf(app: App, m: MusicItem): Promise<Track[]> {
 export async function playItem(app: App, m: MusicItem, shuffle = false): Promise<boolean> {
   const list = await tracksOf(app, m).catch((): Track[] => []);
   if (!list.length) return false;
-  music(app).player.play(list, shuffle ? null : 0, shuffle);
+  music(app).player.play(list, shuffle ? null : 0, shuffle, m.type === "playlist" ? m.refs[0] : undefined);
   return true;
 }

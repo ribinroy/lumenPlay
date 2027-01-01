@@ -1,4 +1,5 @@
 /** The pieces the music pages, the bar and Now playing share: glyphs, covers, tiles, sliders, the little equaliser. */
+import { playPause } from "../ui/playPause";
 import { demoArt } from "../demoArt";
 import { clear, h, icon, revealArt } from "../ui/dom";
 import { demoCover } from "./demoArt";
@@ -113,17 +114,20 @@ export function subtitle(m: MusicItem): string {
   return m.artist;
 }
 
+/** Play, or pause while [playing] (ui/playPause.ts). */
+export const toggleIcon = (playing: boolean): HTMLElement => playPause(GLYPH.play, GLYPH.pause, playing);
+
 /** How a tile comes in: [delay] ms after the page (the film cards' staggered entrance), its cover once near the view. */
 export interface Entrance { px?: number; delay?: number; wait?: boolean }
 /** The [i]-th card's delay, as in the film rows. */
 export const entry = (i: number): number => Math.min(i, 6) * 30;
 
 /** A cover with its name; the round button on it plays at once. [row] = its focus row. */
-export function tile(m: MusicItem, row: string, o: Entrance = {}): HTMLElement {
+export function tile(m: MusicItem, row: string, o: Entrance = {}, playing = false): HTMLElement {
   const round = m.type === "artist";
   const c = cover("", m.art, o.px || 240, round, o.wait);
   const play = h("span", { class: "mu-play", "data-play": "", role: "button", "aria-label": `Play ${m.title}` });
-  setGlyph(play, "play");
+  play.appendChild(toggleIcon(playing));
   const face = round ? h("div", { class: "mu-face" }, c, play) : c;
   if (!round) c.appendChild(play);
   return h("div", { class: `mu-tile${round ? " artist" : ""}${o.delay === undefined ? "" : " pc-enter"}`, style: o.delay ? `animation-delay:${o.delay}ms` : "", "data-row": row, "data-ref": m.refs.map(refKey).join(" "), "aria-label": m.title }, face,

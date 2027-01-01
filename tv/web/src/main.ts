@@ -172,7 +172,7 @@ document.addEventListener("keydown", (e) => {
     const d = holdOk.keyDown();
     if (d === "drop") return;
     if (d === "repeat") repeat = true;
-    else if (!typing) pressDown(app.top ? app.top.el : null); // the 0.96 press dip (ui/pressDip.ts)
+    else if (!typing) pressDown(app.inHand); // the 0.96 press dip (ui/pressDip.ts)
   }
   app.dispatch(a, repeat);
 });

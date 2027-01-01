@@ -2,15 +2,16 @@
  * What songs and covers do wherever they are shown (the music pages, Search): open, play, the ⋯
  * menu, the heart, and the mark on what is playing.
  */
+import { showPlaying } from "../ui/playPause";
 import type { App } from "../app";
 import type { Action } from "../platform";
 import { h } from "../ui/dom";
 import { holdOk } from "../ui/hold";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { canHeart, heartBadge, heartWord, paintHearts, toggleHeart } from "./hearts";
-import { refKey, type Album, type MusicItem, type Track } from "./model";
+import { type Album, type MusicItem, type Track } from "./model";
 import { albumPage, artistPage, openItem, playItem, tracksOf } from "./open";
-import { isTrack, setGlyph, tile, type Entrance } from "./parts";
+import { isTrack, tile, toggleIcon, type Entrance } from "./parts";
 import { music } from "./store";
 
 export type MenuRow = [string, () => void];
@@ -21,6 +22,8 @@ export interface Acts {
   act(el: HTMLElement, a: Act): HTMLElement;
   /** An album, artist or playlist as a cover with its actions. */
   item(m: MusicItem, row: string, o?: Entrance): HTMLElement;
+  /** The big Play button: pause while what it starts ([now]) plays, and on with it from there. */
+  start(row: string, now: () => boolean, play: () => void): HTMLElement;
   onTrackRow(el: HTMLElement, t: Track): void;
   menuFor(t: Track): MenuRow[];
   /** "Add to favorites" for a menu; nothing where hearts are off. */
@@ -39,6 +42,18 @@ export interface Acts {
   destroy(): void;
 }
 
+/** "Play" and "Pause" lie on each other, so the button keeps its width. */
+function goButton(row: string, playing: boolean): HTMLElement {
+  const b = h("div", { class: "lumen-btn mu-go", "data-row": row, role: "button" }, toggleIcon(playing), h("span", { class: "mu-word", "aria-hidden": "true" }, h("b", { text: "Play" }), h("b", { text: "Pause" })));
+  goShows(b, playing);
+  return b;
+}
+function goShows(b: HTMLElement, playing: boolean): void {
+  showPlaying(b.firstChild as HTMLElement, playing);
+  b.classList.toggle("on", playing);
+  b.setAttribute("aria-label", playing ? "Pause" : "Play");
+}
+
 /** [host]: the screen; [root]: where its songs and covers are; [opened]: told before something opens or plays. */
 export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened: () => void = () => undefined): Acts {
   const p = music(app).player;
@@ -46,6 +61,8 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
   host.appendChild(toast);
   const acts = new WeakMap<HTMLElement, Act>();
   const trackRows: Array<[HTMLElement, Track]> = [];
+  const covers: Array<[HTMLElement, MusicItem]> = [];
+  const starts: Array<[HTMLElement, () => boolean]> = [];
   let alive = true;
   let menu: OptionSheet | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -62,10 +79,6 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
     void playItem(app, x, shuffle).then((ok) => { if (!ok) note(x.type === "playlist" ? "This playlist is empty" : "Couldn't play this. Is the server on?"); });
   };
   const queueAll = (x: MusicItem, next: boolean): void => { void tracksOf(app, x).then((l) => { p.add(l, next); note(next ? "Plays next" : "Added to the queue"); }, () => note("Couldn't read the songs")); };
-  const playingIs = (ref: string): boolean => {
-    const t = p.track;
-    return !!t && [t.albumRef, t.artistRef].some((r) => !!r && (` ${ref} `).indexOf(` ${refKey(r)} `) >= 0);
-  };
 
   const me: Acts = {
     note,
@@ -75,10 +88,11 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
     heart(m) { void toggleHeart(app, m).then((say) => { if (say) note(say); }); },
     heartRow: (m) => (canHeart(app, m) ? [[heartWord(app, m), () => me.heart(m)]] : []),
     item(x, row, o) {
-      const t = tile(x, row, o);
+      const t = tile(x, row, o, p.on && p.isFrom(x.refs));
+      covers.push([t, x]);
       if (x.type !== "playlist") (t.querySelector(".mu-face") || t.querySelector(".mu-cover") as Element).appendChild(heartBadge(app, x));
       // the cover that is playing pauses and goes on; any other starts
-      const play = (): void => { if (x.type === "album" && playingIs(x.refs.map(refKey).join(" "))) p.toggle(); else start(x); };
+      const play = (): void => { if (p.isFrom(x.refs)) p.toggle(); else start(x); };
       acts.set(t, {
         title: x.title, ok: () => { opened(); openItem(app, x); }, play,
         menu: () => [
@@ -89,6 +103,11 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
         ],
       });
       return t;
+    },
+    start(row, now, play) {
+      const b = goButton(row, now() && p.on);
+      starts.push([b, now]);
+      return me.act(b, { ok: () => (now() ? p.toggle() : play()) });
     },
     onTrackRow(f, t) { trackRows.push([f, t]); },
     menuFor(t) {
@@ -102,15 +121,17 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
       const t = p.track;
       for (let i = trackRows.length - 1; i >= 0; i--) {
         if (!root.contains(trackRows[i][0])) { trackRows.splice(i, 1); continue; }
-        trackRows[i][0].classList.toggle("now", isTrack(t, trackRows[i][1]));
+        const now = isTrack(t, trackRows[i][1]), pp = trackRows[i][0].querySelector(".mu-n > .pp") as HTMLElement | null;
+        trackRows[i][0].classList.toggle("now", now);
+        if (pp) showPlaying(pp, now && p.on);
       }
-      const all = root.querySelectorAll("[data-ref]");
-      for (let i = 0; i < all.length; i++) {
-        const now = !all[i].classList.contains("artist") && playingIs(all[i].getAttribute("data-ref") || "");
-        all[i].classList.toggle("now", now);
-        const b = all[i].querySelector(".mu-play") as HTMLElement | null;
-        if (b) setGlyph(b, now && p.on ? "pause" : "play");
+      for (let i = covers.length - 1; i >= 0; i--) {
+        const [el, x] = covers[i], now = p.isFrom(x.refs);
+        if (!root.contains(el)) { covers.splice(i, 1); continue; }
+        el.classList.toggle("now", now);
+        showPlaying(el.querySelector(".mu-play > .pp") as HTMLElement, now && p.on);
       }
+      for (const [b, now] of starts) goShows(b, now() && p.on);
       paintHearts(host);
     },
     openMenu(f) {

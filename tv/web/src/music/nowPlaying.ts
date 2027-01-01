@@ -1,4 +1,5 @@
 /** Now playing: the cover, the song, the controls, and the queue beside it (phones: a sheet over it). */
+import { showPlaying } from "../ui/playPause";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
@@ -10,7 +11,7 @@ import type { Lyrics } from "./lyrics";
 import { heart } from "./hearts";
 import { clock, type MusicRef } from "./model";
 import { albumPage, artistPage } from "./open";
-import { cover, equaliser, glyph, setCover } from "./parts";
+import { cover, equaliser, glyph, setCover, toggleIcon } from "./parts";
 import { afterCurrent, type QueueEntry } from "./queue";
 import { reorder } from "./reorder";
 import { makeShell, Windowed } from "./shell";
@@ -107,7 +108,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
     const at = (): number => p.queue.entries.indexOf(e);
     const el = h("div", { class: "mu-song art np-row", "data-row": row, "aria-label": `${t.title}, ${t.artist}` },
       h("div", { class: "np-grip", "data-grip": "", "aria-label": "Move" }, glyph("grip")),
-      cover("mu-song-art", t.art, 120), equaliser(), h("div", { class: "mu-song-names" }, h("b", { text: t.title }), h("span", { text: t.artist })),
+      cover("mu-song-art", t.art, 120), equaliser(), toggleIcon(p.on && e === p.queue.entries[p.queue.at]), h("div", { class: "mu-song-names" }, h("b", { text: t.title }), h("span", { text: t.artist })),
       heart(app, h("div", { class: "mu-heart", role: "button" }), () => t),
       h("div", { class: "mu-more", "data-more": "", role: "button", "aria-label": "More" }, glyph("more")), h("div", { class: "mu-len", text: clock(t.durationMs) }));
     s.act(el, {
@@ -128,6 +129,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   const stand = (el: HTMLElement, e: QueueEntry): void => {
     const i = p.queue.entries.indexOf(e);
     el.classList.toggle("now", i === p.queue.at);
+    showPlaying(el.querySelector(".pp") as HTMLElement, i === p.queue.at && p.on);
     el.classList.toggle("past", i < p.queue.at);
   };
   const list = new Windowed(s, "mu-songs", (w) => ({ cols: 1, w, h: mobile() ? 56 : 76, gapX: 0, gapY: mobile() ? 2 : 4 }), entryRow, "queue");
@@ -187,6 +189,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
     if (!s.el.isConnected) return;
     if (e === "time") { seek.sync(); return; }
     if (e === "seek" || e === "state") text.sync();
+    if (e === "state") list.each((i, el) => { if (p.queue.entries[i]) stand(el, p.queue.entries[i]); });
     if (e === "queue") {
       const f = s.focus.element, was = f ? list.indexOf(f) : -1;
       rows();
