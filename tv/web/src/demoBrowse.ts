@@ -9,6 +9,7 @@ import { demoLibrary, demoWatched } from "./demo";
 import type { MediaItem } from "./model";
 import type { PersonDetails, PersonSource } from "./person";
 import type { PersonRef, SearchHits, SearchSource } from "./search";
+import { beforeLetter, isWatchedTitle, matchesFilters, type BrowseMore } from "./libraryFilters";
 
 /** DemoCatalog.PEOPLE (Search → People). */
 const PEOPLE = ["Mara Ellison", "Theo Vance", "Ines Okafor", "Jonah Pryce", "Lena Hart", "Ravi Castell", "Saoirse Lund", "Mateo Brandt",
@@ -56,10 +57,13 @@ export function demoLibraries(): Library[] {
 const itemsOf = (lib: Library): MediaItem[] => { const d = data(lib.kind === "plex" ? "plex" : "jellyfin"); return lib.type === "shows" ? d.shows : d.movies; };
 
 /** DemoSource.browse: genre filter, the sort's comparator, one page. */
-export function demoBrowse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
-  const all = stableSort(filterGenre(itemsOf(lib), genre), comparator(sort));
-  return Promise.resolve({ items: all.slice(start, start + size).map(demoWatched), total: all.length });
+export function demoBrowse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number, more?: BrowseMore): Promise<Page> {
+  const letter = more && sort === "title" ? more.letter : null;
+  const all = stableSort(filterGenre(itemsOf(lib), genre), comparator(sort)).map(demoWatched)
+    .filter((i) => !more || (matchesFilters(more.filters, i) && (!letter || !beforeLetter(i, letter))));
+  return Promise.resolve({ items: all.slice(start, start + size), total: all.length });
 }
+export const demoWatchedTitles = (lib: Library): Promise<MediaItem[]> => Promise.resolve(itemsOf(lib).map(demoWatched).filter(isWatchedTitle));
 
 /** DemoSource.genres: the library's genres, A–Z. */
 export function demoGenres(lib: Library): Promise<string[]> {

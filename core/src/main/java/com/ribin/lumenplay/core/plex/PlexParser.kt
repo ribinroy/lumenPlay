@@ -61,6 +61,10 @@ object PlexParser {
     }
 
     /** /library/sections/{id}/genre → genre title → filter key (insertion order kept). */
+    /** A section's filter values by name ("PG-13", "gb/12A"). */
+    fun filterTitles(json: String): List<String> =
+        Js.parseObject(json).obj("MediaContainer")?.arr("Directory")?.objects().orEmpty().mapNotNull { it.str("title")?.trim()?.takeIf(String::isNotEmpty) }
+
     fun genres(json: String): Map<String, String> {
         val dirs = Js.parseObject(json).obj("MediaContainer")?.arr("Directory") ?: return emptyMap()
         val out = LinkedHashMap<String, String>()
@@ -178,6 +182,7 @@ object PlexParser {
                 MediaType.SERIES, MediaType.SEASON -> o.int("leafCount")?.let { it - (o.int("viewedLeafCount") ?: 0) }?.coerceAtLeast(0)
                 else -> null
             },
+            started = type == MediaType.SERIES && (o.int("viewedLeafCount") ?: 0) > 0,
             sortTitle = o.str("titleSort"),
             rating = (o.double("audienceRating") ?: o.double("rating"))?.takeIf { it > 0.0 },
             childCount = if (type == MediaType.COLLECTION) o.int("childCount") else null,

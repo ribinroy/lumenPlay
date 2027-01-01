@@ -102,7 +102,7 @@ const PASS = ["kind", "cfg", "id", "accountToken", "libraries", "genres", "genre
   "subtitleHeaders", "image", "setPlayed", "setFavorite", "setWatchlisted"];
 /** Lists of titles: argument index of a limit to raise (more is asked for, the answer is cut back) or -1. */
 const LISTS: Record<string, number> = {
-  onDeck: 0, resume: 0, nextUp: 0, children: -1, episodes: -1, shelfEpisodes: -1, similar: 1, personTitles: -1,
+  watchedTitles: -1, onDeck: 0, resume: 0, nextUp: 0, children: -1, episodes: -1, shelfEpisodes: -1, similar: 1, personTitles: -1,
   byGuids: -1, byAnyProviderIds: -1, byTitle: -1, files: -1, following: -1, favorites: -1, favourites: -1, movies: 0, collectionItems: -1, boxSetItems: -1,
 };
 /** The most rows asked of a server at once. */

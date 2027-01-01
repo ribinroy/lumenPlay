@@ -111,6 +111,10 @@ class PlexClient(
     suspend fun genres(session: PlexSession, sectionId: String): Result<Map<String, String>> =
         get(url(session, "library/sections/$sectionId/genre"), session.token) { PlexParser.genres(it) }
 
+    /** GET /library/sections/{id}/contentRating → the age ratings its titles carry. */
+    suspend fun contentRatings(session: PlexSession, sectionId: String): Result<List<String>> =
+        get(url(session, "library/sections/$sectionId/contentRating"), session.token) { PlexParser.filterTitles(it) }
+
     /**
      * GET /hubs/search?query=… → movies, shows, episodes and people matching [query]
      * ([limit] per hub). The query travels in the URL (it is not a secret); the token in a header.

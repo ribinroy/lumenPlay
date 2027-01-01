@@ -214,6 +214,8 @@ data class MediaItem(
     val remoteTrailerYoutubeIds: List<String> = emptyList(),
     /** Episodes left to watch (series / seasons), if known. */
     val unwatchedCount: Int? = null,
+    /** Shows: at least one episode is watched, when the listing says ([com.ribin.lumenplay.core.library.LibraryFilters]). */
+    val started: Boolean = false,
     /** Server sort title (Plex `titleSort`, Jellyfin `SortName`) when it differs from [title]. */
     val sortTitle: String? = null,
     /** Audience / community rating on a 0–10 scale, if known. */

@@ -110,6 +110,8 @@ export interface Stream { id: string; fetch(start: number, size: number): Promis
 interface Cursor { index: number; stream: Stream; buffer: MediaItem[]; next: number; total: number; done: boolean; errors: number; failedThisRound: boolean }
 
 const MAX_ERRORS = 3;
+/** A round that has found something ends after this. */
+const ROUND_MS = 2_500;
 
 /**
  * One merged, paged listing over several streams (LibraryPager.kt): [loadMore] appends up to
@@ -118,9 +120,11 @@ const MAX_ERRORS = 3;
  */
 export class LibraryPager {
   private cursors: Cursor[];
-  /** One slot per Grouper group; null = folded into an earlier title. */
+  /** One slot per Grouper group; null = folded into an earlier title, or [hidden]. */
   private list: (MediaItem | null)[] = [];
   private grouper = new Grouper();
+  /** Groups of watched titles ([watched]): their later copies stay out too. */
+  private hidden: Record<number, true> = {};
   private chain: Promise<unknown> = Promise.resolve();
   titles: MediaItem[] = [];
   exhausted: boolean;
@@ -128,7 +132,13 @@ export class LibraryPager {
   /** Bumped whenever an existing title gained a version (cards re-draw their source marks). */
   revision = 0;
 
-  constructor(streams: Stream[], private cmp: (a: MediaItem, b: MediaItem) => number, private fetchSize = 60, private timeoutMs = 20_000) {
+  constructor(streams: Stream[], private cmp: (a: MediaItem, b: MediaItem) => number, private fetchSize = 60, private timeoutMs = 20_000,
+    /**
+     * Unwatched / In progress: the titles watched on any server (read once, before the first page).
+     * A server's filtered stream just leaves its watched copy out; without this the copy on the
+     * other server would pass for an unwatched title.
+     */
+    private watched: (() => Promise<MediaItem[]>) | null = null) {
     this.cursors = streams.map((stream, index) => ({ index, stream, buffer: [], next: 0, total: -1, done: false, errors: 0, failedThisRound: false }));
     this.exhausted = this.cursors.length === 0;
   }
@@ -141,7 +151,16 @@ export class LibraryPager {
 
   private async load(count: number): Promise<MediaItem[]> {
     this.cursors.forEach((c) => { c.failedThisRound = false; });
+    if (this.watched) {
+      const seen = await this.watched();
+      this.watched = null;
+      for (const w of seen) {
+        const p = this.grouper.place(w);
+        if (p.kind === "created") { this.hidden[p.group] = true; this.list.push(null); }
+      }
+    }
     let added = 0;
+    const since = Date.now();
     while (added < count) {
       const dry = this.cursors.filter((c) => !c.buffer.length && !c.done && !c.failedThisRound);
       if (dry.length) await Promise.all(dry.map((c) => this.fill(c)));
@@ -157,6 +176,8 @@ export class LibraryPager {
         if (d < 0 || (d === 0 && c.index < best.index)) best = c;
       }
       if (this.absorb(best.buffer.shift() as MediaItem)) added++;
+      // matches far apart (a filter the server doesn't have): show what there is, the caller asks on
+      if (added > 0 && Date.now() - since > ROUND_MS) break;
     }
     this.exhausted = this.cursors.every((c) => c.done && !c.buffer.length);
     this.failedStreams = this.cursors.filter((c) => c.done && c.errors >= MAX_ERRORS).map((c) => c.stream.id);
@@ -192,7 +213,7 @@ export class LibraryPager {
       const j = cs.findIndex((v) => v.key === key);
       if (j < 0) return;
       cs[j] = fn(cs[j]);
-      this.list[i] = asTitle(cs);
+      if (!this.hidden[i]) this.list[i] = asTitle(cs);
     });
     this.titles = this.snapshot();
   }
@@ -207,7 +228,8 @@ export class LibraryPager {
     if (p.kind === "duplicate") return false;
     if (p.kind === "joined" || p.kind === "merged") {
       // merged: the item bridged later titles into this one; they leave the list
-      if (p.kind === "merged") for (const b of p.absorbed) this.list[b] = null;
+      if (p.kind === "merged") for (const b of p.absorbed) { this.list[b] = null; if (this.hidden[b]) this.hidden[p.group] = true; }
+      if (this.hidden[p.group]) { this.list[p.group] = null; return false; }
       this.list[p.group] = asTitle(this.grouper.members[p.group]);
       this.revision++;
       return false;
@@ -224,12 +246,12 @@ export function listStream(id: string, all: MediaItem[]): Stream {
 
 // ── labels (BrowseScreen.kt) ────────────────────────────────────────────────────────────
 
-/** "33 films" / "120+ films" / "12 Action films". */
-export function countLabel(n: number, exhausted: boolean, genre: string | null, noun: string): string | null {
+/** "33 films" / "120+ films" / "12 Action films"; [more]: "12 films · Unwatched · 4K". */
+export function countLabel(n: number, exhausted: boolean, genre: string | null, noun: string, more: string[] = []): string | null {
   if (n <= 0) return null;
   const count = exhausted ? `${n}` : `${n}+`;
   const word = n === 1 && exhausted ? noun.replace(/s$/, "") : noun;
-  return [count, genre, word].filter(Boolean).join(" ");
+  return [[count, genre, word].filter(Boolean).join(" ")].concat(more).join(" · ");
 }
 
 /** "today" · "yesterday" · "3d ago" · "2w ago" · "5mo ago" · "2y ago". */

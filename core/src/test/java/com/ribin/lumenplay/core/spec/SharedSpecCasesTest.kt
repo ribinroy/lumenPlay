@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.core.spec
 
+import com.ribin.lumenplay.core.model.Page
+import com.ribin.lumenplay.core.library.LetterJump
+import com.ribin.lumenplay.core.library.LibraryPager
+import com.ribin.lumenplay.core.library.WatchFilter
+import com.ribin.lumenplay.core.library.LibraryFilters
 import com.ribin.lumenplay.core.cast.CastInput
 import com.ribin.lumenplay.core.cast.CastPlan
 import com.ribin.lumenplay.core.cast.CastSubtitleKind
@@ -152,6 +157,57 @@ class SharedSpecCasesTest {
     @Test fun everyTopicHasARunner() {
         val files = casesDir().listFiles { f -> f.name.endsWith(".json") }!!.map { it.name.removeSuffix(".json") }.sorted()
         assertEquals(TOPICS.sorted(), files)
+    }
+
+    private fun ((String) -> Unit).check(name: String, expected: Any?, got: Any?) { if (expected != got) this("$name: expected $expected, got $got") }
+
+    @Test fun libraryFilters() = topic("library-filters") { c, fail ->
+        fun filters(o: JsonObject) = LibraryFilters(
+            WatchFilter.entries.firstOrNull { it.id == o.s("watch") }, o.bool("uhd"), o.bool("hdr"), o.l("decade")?.toInt(), o.l("year")?.toInt(), o.l("maxAge")?.toInt(),
+        )
+        fun copy(o: JsonObject) = item(JsonObject(mapOf("ref" to JsonPrimitive("x"), "server" to JsonPrimitive("plex:p"), "title" to JsonPrimitive("T")) + o))
+            .copy(contentRating = o.s("rating"), started = o.bool("started"))
+        fun map(o: JsonObject) = o.mapValues { it.value.jsonPrimitive.content }
+        c.list("matches").forEach { k -> fail.check("matches/${k.s("name")}", k.bool("matches"), filters(k.o("filters")).matches(copy(k.o("item")))) }
+        c.list("merged").forEach { k ->
+            val f = filters(k.o("filters"))
+            val streams = k.a("streams").mapIndexed { i, s ->
+                val all = s.jsonArray.map { copy(it.jsonObject) }.filter { f.matches(it) }
+                LibraryPager.Stream("s$i") { start, size -> Result.success(Page(all.drop(start).take(size), start, all.size)) }
+            }
+            val pager = LibraryPager(streams, { _, _ -> 0 }, watched = { k.list("watched").map(::copy) })
+            kotlinx.coroutines.runBlocking { fail.check("merged/${k.s("name")}", k.a("expect").map { g -> g.jsonArray.map { it.jsonPrimitive.content } }, pager.loadMore().map { t -> t.versions.map { it.id } }) }
+        }
+        c.list("params").forEachIndexed { i, k ->
+            val f = filters(k.o("filters"))
+            fail.check("params/$i plex", map(k.o("plex")), f.plexParams(k.bool("shows")))
+            fail.check("params/$i jellyfin", map(k.o("jellyfin")), f.jellyfinParams(k.bool("shows"), emby = false))
+            fail.check("params/$i emby", map(k.o("emby")), f.jellyfinParams(k.bool("shows"), emby = true))
+        }
+        c.list("ratings").forEachIndexed { i, k -> fail.check("ratings/$i", k.strings("expect"), LibraryFilters(maxAge = k.l("maxAge")!!.toInt()).ratings(k.strings("labels"))) }
+        c.list("notes").forEachIndexed { i, k -> fail.check("notes/$i", k.s("expect"), LibraryFilters.note(filters(k.o("filters")), k.bool("shows"), k.strings("servers").map { ServerKind.valueOf(it.uppercase()) })) }
+        c.list("texts").forEachIndexed { i, k ->
+            val f = filters(k.o("filters"))
+            fail.check("texts/$i chip", k.s("chip"), LibraryFilters.chipValue(f))
+            fail.check("texts/$i label", k.s("label"), LibraryFilters.countLabel(k.l("count")!!.toInt(), k.bool("exhausted"), k.s("noun")!!, k.s("genre"), f, k.s("letter")))
+            fail.check("texts/$i empty", k.s("empty"), LibraryFilters.emptyText(k.s("noun")!!, k.s("genre"), f, k.s("letter")))
+        }
+        c.list("picks").forEach { k -> fail.check("picks/${k.s("name")}", filters(k.o("expect")), LibraryFilters.pick(filters(k.o("from")), k.s("id")!!)) }
+        c.list("sections").forEachIndexed { i, k ->
+            val s = LibraryFilters.sections(filters(k.o("filters")), k.l("thisYear")!!.toInt())
+            fail.check("sections/$i", k.strings("titles"), s.map { it.title })
+            fail.check("sections/$i year", k.strings("year"), s[2].options.map { it.label })
+            if ("years" in k) fail.check("sections/$i years", k.strings("years"), s[3].options.map { it.label })
+        }
+        c.list("letters").forEach { k ->
+            val n = k.l("generate")?.toInt()
+            val titles = if (n == null) k.strings("titles") else List(n) { "${'A' + it * 26 / n}$it" }
+            val all = titles.mapIndexed { i, t -> item(JsonObject(mapOf("ref" to JsonPrimitive("$i"), "server" to JsonPrimitive("plex:p"), "title" to JsonPrimitive(t)))) }
+            val calls = java.util.concurrent.atomic.AtomicInteger()
+            val at = kotlinx.coroutines.runBlocking { LetterJump.start(k.s("letter")!!) { start, size -> calls.incrementAndGet(); Page(all.drop(start).take(size), start, all.size) } }
+            fail.check("letters/${k.s("name")}", k.l("start")!!.toInt(), at)
+            assertTrue("letters/${k.s("name")}: ${calls.get()} requests", calls.get() < 20)
+        }
     }
 
     @Test fun screensaver() = topic("screensaver") { c, fail ->
@@ -1348,7 +1404,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching", "player-quality", "extras")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching", "player-quality", "extras", "library-filters")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

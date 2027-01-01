@@ -7,7 +7,7 @@
 .bdet-skel i { display: block; border-radius: 999px; background: rgba(255, 255, 255, .08); }
 
 /* chips (FilterChip): glass pill at rest, accent-tinted when selected, white + 1.06× on focus */
-.bchips { position: absolute; left: var(--s-edge-x); top: 368px; height: 44px; display: flex; align-items: center; z-index: 4; }
+.bchips { position: absolute; left: var(--s-edge-x); top: 368px; height: 44px; display: flex; align-items: center; z-index: 4; transition: transform .26s var(--spring-size-e); }
 .bchips > * + * { margin-left: 12px; }
 .bchips > .fchip-sep { margin-left: 24px; margin-right: 12px; }
 .fchip { flex: none; display: flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: rgba(var(--c-text2-rgb), .78); font-size: 21px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .26s var(--spring-press-e); }
@@ -59,6 +59,17 @@
 .osheet-check { position: absolute; right: 20px; top: 20px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-light); display: flex; align-items: center; justify-content: center; }
 .osheet-row.focused .osheet-check { background: var(--on-light); color: #fff; }
 .osheet-check-glyph { display: block; width: 16px; height: 16px; }
+
+/* chip sheet (Filter, Jump to): labelled groups of option chips in the picker sheet's panel */
+.csheet { left: 250px; width: 1420px; padding: 36px 44px; }
+.csheet .osheet-title { padding-left: 0; }
+.csheet-group { display: flex; align-items: flex-start; padding: 7px 0; }
+.csheet-label { flex: none; width: 168px; line-height: 44px; font-size: 21px; font-weight: 600; color: var(--muted); }
+.csheet-chips { flex: 1; display: flex; flex-wrap: wrap; margin: -5px; }
+.csheet-chips > .fchip { margin: 5px; min-width: 62px; justify-content: center; }
+.csheet-note { padding: 10px 0 0 168px; font-size: 20px; font-weight: 500; color: var(--muted); }
+.csheet-foot { display: flex; justify-content: flex-end; padding-top: 18px; }
+.csheet-foot > * + * { margin-left: 12px; }
 
 /* ── Search (search/SearchScreen.kt, Keyboard.kt, PeopleRail.kt) ── */
 .search { background: var(--bg); }
