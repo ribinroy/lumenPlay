@@ -29,6 +29,7 @@ import { buttonVisible, upNextAt } from "../src/skip";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameOnServer, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
 import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
+import { audioPick, languageKey, subtitlePick } from "../src/showLanguage";
 import { initialSubtitleTrack, isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
 import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
 import { parsePlexMatches } from "../src/api/plexMatch";
@@ -56,7 +57,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -350,6 +351,23 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       const tracks = (k.tracks as J[]).map((t, i) => ({ ...t, id: String(i), isImage: isImageCodec(t.codec) }));
       const picked = initialSubtitleTrack(tracks, k.audioLanguage, k.prefs.mode as SubtitleMode, k.prefs.languages, k.deviceLanguage, k.saved);
       expect(picked === null ? null : tracks.indexOf(picked)).toBe(k.expect);
+    });
+  });
+
+  describe("show-language", () => {
+    const c = load("show-language");
+    for (const k of c.key) it(`key: ${k.name}`, () => { expect(languageKey(item(k.item))).toBe(k.expect); });
+    for (const k of c.remember) it(`remember: ${k.name}`, () => {
+      expect(JSON.parse(JSON.stringify(k.kind === "audio" ? audioPick(k.track) : subtitlePick(k.track)))).toEqual(k.expect);
+    });
+    for (const k of c.audio) it(`audio: ${k.name}`, () => {
+      const t = pickAudioTrack(k.tracks as J[], k.playDefaultTrack, k.languages, k.deviceLanguage, k.pick);
+      expect(t === null ? null : k.tracks.indexOf(t)).toBe(k.expect);
+    });
+    for (const k of c.subtitle) it(`subtitle: ${k.name}`, () => {
+      const tracks = (k.tracks as J[]).map((t, i) => ({ ...t, id: String(i), isImage: isImageCodec(t.codec) }));
+      const t = initialSubtitleTrack(tracks, k.audioLanguage, k.mode as SubtitleMode, k.languages, k.deviceLanguage, k.saved, k.pick);
+      expect(t === null ? null : tracks.indexOf(t)).toBe(k.expect);
     });
   });
 
