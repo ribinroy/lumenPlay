@@ -46,7 +46,8 @@ in LumenPlay instead of the Plex / Jellyfin apps.
 - The music player as an app of its own (`com.ribin.lumenmusic`): the same code with `-PMUSIC_APP=true`
   (same tasks, output in `app/build/music`). `Edition.kt` is the one place that says which app it is and what
   differs; its own screens are `ui/phone/MusicApp*.kt`; `app/src/music` has only manifest, icon and name.
-- A new music page goes into `musicPages()` (PhoneRoot.kt): both apps have it then. A new setting is not in the
+- A new music page goes into `musicPages()` (PhoneRoot.kt): both apps have it then. `MusicNav` (MusicApp.kt) is PhoneNav without
+  video: what PhoneNav gives the bars (tabs, mini player, top band) is needed there too. A new setting is not in the
   music app until it is named in `MusicSettingsRules`.
 - Its releases are separate (`lumenmusic-v…`, never the latest): see RELEASING.md before touching that.
 

@@ -67,6 +67,7 @@ import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.nav.page
 import com.ribin.lumenplay.ui.nav.rememberAppNavActions
 import com.ribin.lumenplay.ui.nav.rememberStartRoute
+import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.update.UpdateCard
@@ -93,7 +94,7 @@ internal fun musicAppTab(route: String?): NavTab? = when (route) {
 @Composable
 fun MusicAppRoot(graph: AppGraph) {
     val switchFocus = remember { FocusRequester() }
-    AppRootHost(graph, switchFocus) { root ->
+    AppRootHost(graph, switchFocus, extraLocals = arrayOf(LocalLightweight provides stillPhone())) { root ->
         Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
             val s = root.servers
             if (root.ready && s != null) {
@@ -117,7 +118,9 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
     val users = servers.users.map { (server, user) -> HeaderUser(server, user) }
     val entry = nav.currentBackStackEntryAsState().value
     val route = entry?.destination?.route
-    val tab = musicAppTab(route)
+    val ui = rememberMusicUi(music, phone = true, nav)
+    val seen = seenRoute(ui, nav, route)
+    val tab = musicAppTab(seen)
 
     val look by music.look.collectAsState()
     val offering by music.epoch.collectAsState()
@@ -132,7 +135,7 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
     val backdrop = rememberBackdrop()
     val reselect = remember { MutableSharedFlow<NavTab>(extraBufferCapacity = 1) }
     val barScroll = remember { TabBarScroll() }
-    LaunchedEffect(route) { barScroll.hidden = false }
+    LaunchedEffect(seen) { barScroll.hidden = false }
     val openSheets = remember { mutableIntStateOf(0) }
     val hide by animateFloatAsState(
         if (barScroll.hidden || openSheets.intValue > 0) 1f else 0f,
@@ -140,7 +143,6 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
     )
     val sheet by animateFloatAsState(if (openSheets.intValue > 0) 1f else 0f, tween(Motion.T_DIM), label = "musicAway")
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val ui = rememberMusicUi(music, phone = true, nav)
     val update = remember { UpdateCardState() }
     val barRoom = if (ui.bar.shown) 66.dp else 0.dp
     Box(Modifier.fillMaxSize()) {
@@ -194,11 +196,11 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
                 TabBar(
                     tab, backdrop,
                     onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
-                    modifier = Modifier.graphicsLayer { translationY = size.height * hide },
+                    modifier = Modifier.graphicsLayer { translationY = size.height * hide; alpha = ui.bar.veil },
                 )
             }
             UpdateCard(update, graph, route, phone = true, away = openSheets.intValue > 0)
-            MusicHost(ui, barOk = route != null && route !in NO_BAR, page = entry?.id, bottom = navInset + (if (tab != null) TAB_BAR_H * (1f - hide) else 2.dp), away = sheet)
+            MusicHost(ui, barOk = seen != null && seen !in NO_BAR, page = entry?.id, bottom = navInset + (if (tab != null) TAB_BAR_H * (1f - hide) else 2.dp), away = sheet)
         }
     }
 }

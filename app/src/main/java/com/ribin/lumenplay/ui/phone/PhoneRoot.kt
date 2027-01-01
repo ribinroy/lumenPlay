@@ -97,10 +97,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 @Composable
 fun PhoneRoot(graph: AppGraph) {
     val switchFocus = remember { FocusRequester() }
-    val lightweight by UiFlags.lightweight.collectAsState()
-    val resolver = LocalContext.current.contentResolver
-    val still = remember { android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-    AppRootHost(graph, switchFocus, extraLocals = arrayOf(LocalLightweight provides (lightweight || still))) { root ->
+    AppRootHost(graph, switchFocus, extraLocals = arrayOf(LocalLightweight provides stillPhone())) { root ->
         val videoHost = root.videoHost
         Box(Modifier.fillMaxSize().background(if (videoHost.active) Color.Black else LumenColors.Bg)) {
             VideoSurface(videoHost)
@@ -138,9 +135,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val entry = nav.currentBackStackEntryAsState().value
     val route = entry?.destination?.route
     val musicUi = rememberMusicUi(graph.music, phone = true, nav)
-    // while a finger pulls Now playing up, the page under it stays as it is, tabs and all
-    val hand = musicUi.bar.hand
-    val seen = if (hand != null && route == Routes.MUSIC_PLAYING) nav.previousBackStackEntry?.destination?.route else route
+    val seen = seenRoute(musicUi, nav, route)
     LockKidsSettings(graph, inSettings = route == null || route == Routes.SETTINGS || route == SETTINGS_SECTION)
     val tab = when (seen) {
         Routes.HOME -> NavTab.HOME
@@ -158,7 +153,6 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val barScroll = remember { TabBarScroll() }
     // a new page always shows the bar
     LaunchedEffect(seen) { barScroll.hidden = false }
-    LaunchedEffect(route) { if (route != Routes.MUSIC_PLAYING) musicUi.bar.taken = false }
     // an open bottom sheet (card menu, Sort, Identify…) has the whole bottom edge
     val openSheets = remember { mutableIntStateOf(0) }
     val hide by animateFloatAsState(
@@ -296,6 +290,22 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         MusicHost(musicUi, barOk = seen != null && seen !in NO_BAR, page = entry?.id, bottom = navInset + (if (tab != null) TAB_BAR_H * (1f - hide) else 2.dp), away = sheet)
     }
     }
+}
+
+/** No movement on this phone: Lightweight mode, or the phone's own animations are off. */
+@Composable
+internal fun stillPhone(): Boolean {
+    val lightweight by UiFlags.lightweight.collectAsState()
+    val resolver = LocalContext.current.contentResolver
+    val still = remember { android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    return lightweight || still
+}
+
+/** The page the bars go by, at [route]: while a finger pulls Now playing up, the page under it stays as it is, tabs and all. */
+@Composable
+internal fun seenRoute(ui: MusicUi, nav: NavHostController, route: String?): String? {
+    LaunchedEffect(route) { if (route != Routes.MUSIC_PLAYING) ui.bar.taken = false }
+    return if (ui.bar.hand != null && route == Routes.MUSIC_PLAYING) nav.previousBackStackEntry?.destination?.route else route
 }
 
 /** What the Music tab leads to. */
