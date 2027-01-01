@@ -45,15 +45,21 @@ describe("the bar's names", () => {
   });
   it("the cover goes the same way as the name", async () => {
     vi.stubGlobal("Image", class { constructor() { const el = document.createElement("img"); Object.defineProperty(el, "src", { set() { void Promise.resolve().then(() => (el as unknown as { onload(): void }).onload()); } }); return el; } });
-    const p = music(app).player, tick = (): Promise<void> => new Promise((r) => setTimeout(r, 80)); // decoded, and two frames on
+    const p = music(app).player;
     const way = (): string | undefined => (Array.from(document.querySelectorAll(".mu-bar-art .mu-pic-in")).pop() as HTMLElement | undefined)?.style.getPropertyValue("--roll");
     p.play(LIST.map((t, i) => ({ ...t, art: `https://art.test/${i}.jpg` })), 0, false);
-    await tick();
+    // decoded, and two frames on: however long a busy machine takes for that
+    await vi.waitFor(() => expect([document.querySelectorAll(".mu-bar-art .mu-pic, .mu-bar-art img").length > 0, document.querySelector(".mu-bar .pc-loading")]).toEqual([true, null]));
     expect(way()).toBe(undefined);
-    p.next(); await tick();
-    expect(way()).toBe("1");
-    p.prev(); await tick();
-    expect(way()).toBe("-1");
+    await vi.waitFor(() => expect(document.querySelector(".mu-bar-art .mu-art.in")).not.toBe(null));
+    vi.stubGlobal("requestAnimationFrame", () => 0); // the two frames after a cover is there never come: what follows is within them
+    p.next();
+    await vi.waitFor(() => expect(way()).toBe("1"));
+    p.prev();
+    await vi.waitFor(() => expect(way()).toBe("-1"));
+    // back in the very moment the next one came: it isn't left without a cover once the old ones are cleared away
+    await new Promise((r) => setTimeout(r, 750));
+    expect(document.querySelectorAll(".mu-bar-art .mu-art").length).toBe(1);
   });
   it("quick skips leave one old name at most and end on the right one", async () => {
     const p = music(app).player;

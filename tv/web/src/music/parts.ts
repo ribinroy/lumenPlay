@@ -68,7 +68,7 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
   box.removeAttribute("data-later");
   const old: Element[] = [];
   const was = box.querySelectorAll(".mu-art, .mu-none");
-  for (let i = 0; i < was.length; i++) { if (was[i].classList.contains("in")) old.push(was[i]); else box.removeChild(was[i]); }
+  for (let i = 0; i < was.length; i++) { if (was[i].classList.contains("in") || was[i].hasAttribute("data-on")) old.push(was[i]); else box.removeChild(was[i]); }
   const last = old[old.length - 1] as HTMLElement | undefined;
   if (last && last.getAttribute("data-k") === key) return; // back to what is still there
   const gone = (): void => { for (const o of old) if (o.parentNode) o.parentNode.removeChild(o); };
@@ -85,6 +85,7 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
       if (pic.parentNode !== box) return; // another one was asked for meanwhile
       if (!img) { none(); return; }
       box.classList.remove("pc-loading");
+      pic.setAttribute("data-on", ""); // it counts from here, not from its "in" two frames on: the old ones are leaving
       if (old.length) setTimeout(gone, dir ? SLIDE_MS : REVEAL_MS);
       if (dir && last && !calm()) slide(old as HTMLElement[], pic, dir);
     });
