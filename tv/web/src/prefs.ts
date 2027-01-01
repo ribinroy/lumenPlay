@@ -302,7 +302,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.SUB_BURN_IN, "Burn in subtitles", "Have the server draw subtitles into the video (PGS, VobSub, styled ASS)."),
   ],
   sound: [
-    st(P.NAV_SOUND, "Navigation sound", "A soft chime as you move around."),
+    st(P.NAV_SOUND, "Navigation sound", "A soft chime as you move around. Silent while music plays."),
     st(P.NAV_VOLUME, "Volume", undefined, (s) => getBool(s, P.NAV_SOUND)),
   ],
   display: [

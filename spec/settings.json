@@ -1590,7 +1590,7 @@
             "type": "bool",
             "default": true,
             "label": "Navigation sound",
-            "summary": "A soft chime as you move around.",
+            "summary": "A soft chime as you move around. Silent while music plays.",
             "section": "sound",
             "group": null,
             "order": 0
