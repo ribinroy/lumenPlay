@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.update
 
+import com.ribin.lumenplay.edition
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -146,12 +147,12 @@ private class Words(val title: String, val body: String, val main: String, val l
 private fun words(s: Updater.State, music: Boolean): Words? = when (s) {
     is Updater.State.Available -> {
         val mb = if (s.release.sizeBytes > 0) "${(s.release.sizeBytes + 524_288) / 1_048_576} MB. " else ""
-        Words("LumenPlay ${s.release.versionName} is available", mb + if (music) "The music stops and LumenPlay closes while it installs." else "LumenPlay closes while it installs.", "Update now", true)
+        Words("${edition.name} ${s.release.versionName} is available", mb + if (music) "The music stops and ${edition.name} closes while it installs." else "${edition.name} closes while it installs.", "Update now", true)
     }
-    is Updater.State.Downloading -> Words("Downloading ${s.release.versionName}", "${(s.progress * 100).toInt()} %. You can go on using LumenPlay.", "Hide", false)
-    is Updater.State.Waiting -> Words("LumenPlay ${s.release.versionName} is ready", "It installs when the video ends.", "Hide", false)
-    Updater.State.Installing -> Words("Installing…", "Android asks you first. LumenPlay then closes; open it again after.", "Hide", false)
-    is Updater.State.NeedsPermission -> Words("Android needs your OK", "Allow LumenPlay under “Install unknown apps”, then come back here.", "Open settings", true)
+    is Updater.State.Downloading -> Words("Downloading ${s.release.versionName}", "${(s.progress * 100).toInt()} %. You can go on using ${edition.name}.", "Hide", false)
+    is Updater.State.Waiting -> Words("${edition.name} ${s.release.versionName} is ready", "It installs when the video ends.", "Hide", false)
+    Updater.State.Installing -> Words("Installing…", "Android asks you first. ${edition.name} then closes; open it again after.", "Hide", false)
+    is Updater.State.NeedsPermission -> Words("Android needs your OK", "Allow ${edition.name} under “Install unknown apps”, then come back here.", "Open settings", true)
     is Updater.State.Failed -> if (s.message == Updater.CANCELLED) Words(s.message, "Nothing was installed.", "Try again", true) else Words("The update didn't work", s.message, "Try again", true)
     Updater.State.Checking -> Words("Checking…", "Asking for the newest version.", "Hide", false)
     Updater.State.Idle, Updater.State.UpToDate -> null

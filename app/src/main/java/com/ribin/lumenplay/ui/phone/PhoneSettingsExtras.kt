@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.Edition
+import com.ribin.lumenplay.edition
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import com.ribin.lumenplay.LumenPlayApp
@@ -233,7 +235,7 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
                 SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); note = "Reset" }
                 SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); note = "Reset" }
                 SettingsCatalog.ACTION_DIAGNOSTICS -> scope.launch {
-                    openSheet(SheetRequest.Info("Diagnostics", "This device and your servers, as LumenPlay sees them.", diagnostics(ctx, vm)))
+                    openSheet(SheetRequest.Info("Diagnostics", "This device and your servers, as ${edition.name} sees them.", edition.settings.diagnostics(diagnostics(ctx, vm))))
                 }
             }
         },
@@ -301,7 +303,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: (SheetRequest?) -> U
             )
             is SheetRequest.ApproveQuickConnect -> ApproveQuickConnectBody(r, onClose)
             SheetRequest.Licences -> PhoneLicences(onClose)
-            is SheetRequest.KidsPin -> if (req != null) key(r) { KidsPinTouch(graph, r.choose, onCancel = onClose) { r.onPin(it); if (r === latest) onClose() } }
+            is SheetRequest.KidsPin -> if (Edition.KIDS && req != null) key(r) { KidsPinTouch(graph, r.choose, onCancel = onClose) { r.onPin(it); if (r === latest) onClose() } }
             SheetRequest.WeatherLocation, null -> Unit
         }
     }
@@ -311,10 +313,11 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: (SheetRequest?) -> U
 @Composable
 private fun PhoneLicences(onClose: () -> Unit) {
     val context = LocalContext.current
-    val texts by produceState(emptyList<Pair<Licences.Text, List<String>>>()) { value = Licences.load(context) }
-    Txt("LumenPlay is built on these projects. Their licences follow the list.", PT.Body, Modifier.padding(bottom = 6.dp), maxLines = 4)
+    val components = remember { Licences.shipped(edition.leftOut) }
+    val texts by produceState(emptyList<Pair<Licences.Text, List<String>>>()) { value = Licences.load(context, components) }
+    Txt("${edition.name} is built on these projects. Their licences follow the list.", PT.Body, Modifier.padding(bottom = 6.dp), maxLines = 4)
     Column(Modifier.padding(top = 6.dp).fillMaxWidth().glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 8.dp)) {
-        Licences.COMPONENTS.forEach { c ->
+        components.forEach { c ->
             Column(Modifier.padding(vertical = 6.dp)) {
                 Txt(c.name, PT.Small.copy(color = LumenColors.Text), maxLines = 2)
                 Txt(Licences.summary(c), PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 2.dp), maxLines = 4)
@@ -355,7 +358,7 @@ private fun ApproveQuickConnectBody(r: SheetRequest.ApproveQuickConnect, onClose
             scope.launch {
                 val res = r.approve(code)
                 busy = false
-                if (res.approved) done = true else error = res.message
+                if (res.approved) done = true else error = QuickConnectApproval.message(res.outcome, res.status, edition.name)
             }
         }
     }

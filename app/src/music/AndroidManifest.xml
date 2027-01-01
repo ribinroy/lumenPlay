@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LumenMusic (-PMUSIC_APP=true) over the main manifest: a phone app with nothing but music. What
+     other apps know LumenPlay by (its links, LumenTV's server link, the TV launcher) stays LumenPlay's. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- not for TVs -->
+    <uses-feature android:name="android.software.leanback" tools:node="remove" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="true" tools:replace="android:required" />
+
+    <!-- only the browser (About, plex.tv/link): no voice key, no LumenTV, no YouTube trailers -->
+    <queries tools:node="replace">
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application tools:remove="android:banner">
+
+        <!-- no LEANBACK_LAUNCHER, no lumenplay:// links -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="true"
+            android:theme="@style/Theme.LumenPlay"
+            tools:node="replace">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            tools:node="remove" />
+
+        <provider
+            android:name=".link.ServerLinkProvider"
+            android:authorities="com.ribin.lumenplay.serverlink"
+            tools:node="remove" />
+    </application>
+</manifest>

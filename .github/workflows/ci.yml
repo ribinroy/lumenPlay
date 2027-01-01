@@ -3,7 +3,8 @@ name: CI
 # Checks every pull request into main (and every push to main). Both jobs are required
 # status checks on main: a PR can only be merged once they pass.
 #   * android — :core + :app unit tests, Android lint (new errors only: app/lint-baseline.xml)
-#               and a debug build of the Android app (no secrets needed)
+#               and a debug build of the Android app (no secrets needed); then LumenMusic, the
+#               same code with -PMUSIC_APP=true: its release build (R8) and the tests about the two apps
 #   * web     — the TV / browser web app (tv/web): unit tests, type check, and both builds
 #               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker), and that only the
 #               GitHub Pages one has the demo data (scripts/check-demo.mjs)
@@ -84,6 +85,8 @@ jobs:
               case "$f" in .github/*) workflows=true ;; esac
               case "$f" in tv/* | scripts/check-demo.* | .github/workflows/release.yml) webos=true ;; esac
               case "$f" in
+                .github/workflows/release.yml | scripts/check-music-apk.sh) # ReleaseAssetsTest reads it
+                  android=true; why="android" ;;
                 .github/workflows/ci.yml | spec/* | scripts/check-demo.* | \
                 app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
                 app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt | \
@@ -153,6 +156,16 @@ jobs:
         run: |
           ./gradlew :app:compileReleaseKotlin --no-daemon --configuration-cache
           node scripts/check-demo.mjs in app/build/outputs/apk/debug/app-debug.apk
+
+      # LumenMusic is this same code: what its build adds is which half of it is left in. So: the
+      # release build, where R8 fails if a screen it has still reaches what it hasn't (the Cast SDK), the
+      # finished APK, and the tests that depend on the switch. The rest was tested above.
+      - name: LumenMusic
+        run: |
+          ./gradlew -PMUSIC_APP=true :app:assembleRelease :app:testDebugUnitTest --tests '*EditionTest' --tests '*ReleaseAssetsTest' --tests '*MusicKidsTest' --no-daemon --configuration-cache
+          apk=app/build/music/outputs/apk/release/app-release.apk
+          scripts/check-music-apk.sh "$apk"
+          node scripts/check-demo.mjs out "$apk"
 
       - name: Upload the debug APK (main only)
         # The build above already made it: on main it is kept as the "lumenplay-debug-apk" artifact
