@@ -13,8 +13,8 @@ html.m .es-label { height: 22px; font-size: 11px; letter-spacing: 1.6px; }
 html.m .es-cell .pc-text b { font-size: 12px; }
 html.m .es-cell .pc-text span { font-size: 10px; margin-top: 1px; }
 html.m .es-cell .pc-text { left: 8px; right: 8px; bottom: 7px; }
-html.m .es-cell .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
-html.m .es-cell .pc-watched, html.m .es-cell .pc-count { left: 6px; top: 6px; }
+html.m .es-cell .pcard > .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
+html.m .es-cell .pcard > .pc-watched, html.m .es-cell .pcard > .pc-count { left: 6px; top: 6px; }
 html.m:not(.m-kbd) .es-cell .pcard.focused { transform: none; }
 html.m:not(.m-kbd) .es-cell .pcard.focused::after { opacity: 0; }
 html.m .es-cell .pcard:active { transform: scale(.96); }
