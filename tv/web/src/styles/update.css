@@ -14,7 +14,8 @@ html.lite .upd.code { width: 640px; }
 .upd-btn { flex: none; height: 56px; padding: 0 28px; margin-right: 16px; border-radius: 28px; display: flex; align-items: center; background: rgba(255, 255, 255, .12); color: #fff; font-size: 24px; font-weight: 600; cursor: pointer; transition: background-color .11s linear, color .11s linear, transform .26s var(--spring-press-e); }
 .upd-btn:hover { background: rgba(255, 255, 255, .22); }
 .upd-btn.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); transform: scale(1.06); }
-.upd-hint { margin-left: auto; font-size: 20px; font-weight: 600; color: var(--muted2); white-space: nowrap; }
+.upd-hint { margin-left: auto; font-size: 20px; font-weight: 600; color: var(--muted2); white-space: nowrap; visibility: hidden; }
+.upd.had .upd-hint { visibility: visible; }
 .upd.held .upd-hint, .pointer-on .upd-hint { visibility: hidden; }
 .upd .qr { width: 182px; height: 182px; padding: 10px; margin-left: 24px; box-sizing: border-box; }
 .upd .qr-svg { width: 162px; height: 162px; }
