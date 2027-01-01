@@ -1,5 +1,14 @@
 package com.ribin.lumenplay.ui.browse
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onPlaced
+import com.ribin.lumenplay.core.library.LetterJump
+import com.ribin.lumenplay.core.library.LibraryFilters
+import kotlin.math.abs
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -203,6 +212,110 @@ fun BoxScope.OptionSheet(
         }
     }
 }
+
+/**
+ * Groups of option chips in the picker sheet's glass panel: the Filter sheet (many choices, taken
+ * over on Done / Back) and the letters of "Jump to" (one press closes it: no [onDone]). Focus is
+ * trapped inside; Up / Down go to the nearest chip of the next line.
+ */
+@Composable
+fun BoxScope.ChipSheet(
+    title: String,
+    sections: List<LibraryFilters.Companion.Section>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    note: String? = null,
+    onClear: (() -> Unit)? = null,
+    onDone: (() -> Unit)? = null,
+) {
+    val requesters = remember { HashMap<String, FocusRequester>() }
+    val places = remember { HashMap<String, Rect>() }
+    var focusedId by remember { mutableStateOf("") }
+    val ids = sections.flatMap { s -> s.options.map { it.id } } + listOfNotNull(CLEAR.takeIf { onClear != null }, DONE.takeIf { onDone != null })
+    val start = remember { sections.flatMap { it.options }.firstOrNull { it.on }?.id ?: ids.first() }
+    LaunchedEffect(Unit) { requesters[start]?.requestWhenAttached() }
+    // the pressed chip can leave (Clear itself): the focus stays in the sheet
+    LaunchedEffect(ids) { if (focusedId.isNotEmpty() && focusedId !in ids) requesters[if (onDone != null) DONE else start]?.requestWhenAttached() }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(Motion.T_DIM)) }
+    BackHandler(onBack = onDismiss)
+
+    fun move(code: Int) {
+        val at = places[focusedId] ?: return
+        val down = code == KeyEvent.KEYCODE_DPAD_DOWN
+        val right = code == KeyEvent.KEYCODE_DPAD_RIGHT
+        val sideways = right || code == KeyEvent.KEYCODE_DPAD_LEFT
+        val to = ids.filter { it != focusedId }.mapNotNull { id -> places[id]?.let { id to it } }.mapNotNull { (id, r) ->
+            val dx = r.center.x - at.center.x
+            val dy = r.center.y - at.center.y
+            val sameLine = abs(dy) < at.height / 2
+            when {
+                sideways -> if (sameLine && (dx > 0) == right) id to abs(dx) else null
+                !sameLine && (dy > 0) == down -> id to abs(dy) * 100 + abs(dx)
+                else -> null
+            }
+        }.minByOrNull { it.second }?.first ?: return
+        runCatching { requesters[to]?.requestFocus() }
+    }
+
+    @Composable
+    fun Chip(id: String, label: String, on: Boolean, onClick: () -> Unit) = FilterChip(
+        label,
+        Modifier.focusRequester(remember(id) { requesters.getOrPut(id) { FocusRequester() } }).onPlaced { places[id] = it.boundsInRoot() },
+        selected = on, onFocused = { focusedId = id }, onClick = onClick,
+    )
+
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = appear.value }.background(Color(0xB805070D)))
+    Column(
+        Modifier
+            .align(Alignment.Center)
+            .width(710.dp)
+            .graphicsLayer {
+                alpha = appear.value
+                val s = 0.96f + 0.04f * appear.value
+                scaleX = s; scaleY = s
+            }
+            .background(Brush.verticalGradient(listOf(Color(0xFF1A2130), Color(0xFF11161F))), RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(18.dp))
+            .onPreviewKeyEvent { e ->
+                when (val code = e.nativeKeyEvent.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (e.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) move(code)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+    ) {
+        Txt(title, LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(bottom = 10.dp))
+        val muted = LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted)
+        sections.forEach { s ->
+            Row(Modifier.padding(vertical = 3.5.dp)) {
+                if (s.title.isNotEmpty()) Box(Modifier.width(84.dp).height(22.dp), contentAlignment = Alignment.CenterStart) { Txt(s.title, muted) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    s.options.forEach { o -> key(o.id) { Chip(o.id, o.label, o.on) { onPick(o.id) } } }
+                }
+            }
+        }
+        note?.let { Txt(it, muted, Modifier.padding(start = 84.dp, top = 5.dp), maxLines = 2) }
+        if (onDone != null) Row(Modifier.align(Alignment.End).padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (onClear != null) Chip(CLEAR, "Clear", false, onClear)
+            Chip(DONE, "Done", true, onDone)
+        }
+    }
+}
+
+private const val CLEAR = "#clear"
+private const val DONE = "#done"
+
+/** The letters of "Jump to"; "" = from the start. */
+fun letterSections(letter: String?): List<LibraryFilters.Companion.Section> = listOf(
+    LibraryFilters.Companion.Section("", listOf(LibraryFilters.Companion.Option("", "Start", letter == null)) + LetterJump.LETTERS.map { LibraryFilters.Companion.Option(it, it, it == letter) }),
+)
+
+/** This year, for the Filter sheet's decades. */
+fun thisYear(): Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
 
 @Composable
 private fun OptionRow(text: String, checked: Boolean, modifier: Modifier, onFocused: () -> Unit, onKey: (Int) -> Boolean, onClick: () -> Unit) {

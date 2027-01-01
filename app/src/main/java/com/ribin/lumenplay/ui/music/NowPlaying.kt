@@ -129,6 +129,9 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, queueFirst: Boolean, c
     var last by remember { mutableStateOf(live) }
     SideEffect { if (live != null) last = live }
     val leaving = transition.targetState == EnterExitState.PostExit
+    // (the remote's Stop key and the system's don't come by here: the page goes with them too)
+    val stopped by ui.music.stopped.collectAsState()
+    LaunchedEffect(stopped) { if (stopped != null && last != null) ui.closePlaying() }
     val now = live ?: last.takeIf { leaving }
 
     // ---- how it comes, and goes ----

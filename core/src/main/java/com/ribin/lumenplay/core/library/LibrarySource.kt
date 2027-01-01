@@ -11,6 +11,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerCapabilities
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.mapSuspendCatching
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -84,6 +85,9 @@ interface LibrarySource {
     /** A playable trailer item id for [item], if any. */
     suspend fun trailer(item: MediaItem): Result<String?>
 
+    /** What the server keeps with [item] (a movie / show of this server): Details' row ([ExtrasRepository]). */
+    suspend fun extras(item: MediaItem): Result<List<Extra>> = Result.success(emptyList())
+
     /**
      * The server's "more like this" for [item] (a movie / show of this server): its own order,
      * library items only. Details' row ([SimilarRepository]); a server without it → empty.
@@ -102,6 +106,9 @@ interface LibrarySource {
     /** One page of [library], sorted / filtered SERVER-side, for the merged browse grids. */
     suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> =
         Result.failure(UnsupportedOperationException("browse"))
+
+    /** Every title of [library] that is watched here ([LibraryPager]'s `watched`): ids, name, year. */
+    suspend fun watchedTitles(library: Library): Result<List<MediaItem>> = Result.success(emptyList())
 
     /** Movies, shows, episodes and people matching [query]. */
     suspend fun search(query: String, limit: Int = SEARCH_LIMIT): Result<SearchHits> = Result.success(SearchHits())
@@ -336,6 +343,9 @@ class PlexLibrarySource(
         else -> client.trailerExtra(session, item.id)
     }
 
+    override suspend fun extras(item: MediaItem): Result<List<Extra>> =
+        if (!Extras.supports(item.type) || item.server != server) Result.success(emptyList()) else client.extras(session, item)
+
     /** PMS's similar titles; movies / shows only (it may mix in other types on some versions). */
     override suspend fun similar(item: MediaItem, limit: Int): Result<List<MediaItem>> {
         if (!SimilarTitles.supports(item.type) || item.server != server) return Result.success(emptyList())
@@ -350,7 +360,13 @@ class PlexLibrarySource(
     }
 
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> {
-        val filters = plexTypeFilter(library) + when (val genre = query.genre) {
+        val f = query.filters
+        val rated = if (f.maxAge == null) emptyMap() else {
+            val labels = f.ratings(ratings.getOrFetch(library.id) { client.contentRatings(session, library.id) }.getOrElse { return Result.failure(it) })
+            if (labels.isEmpty()) return Result.success(Page(emptyList(), start, 0))
+            mapOf("contentRating" to labels.joinToString(","))
+        }
+        val filters = plexTypeFilter(library) + f.plexParams(library.kind.isShows) + rated + when (val genre = query.genre) {
             null -> emptyMap()
             else -> {
                 val keys = genreMap(library).getOrElse { return Result.failure(it) }
@@ -360,9 +376,19 @@ class PlexLibrarySource(
                 mapOf("genre" to key)
             }
         }
-        return client.libraryItems(session, library.id, start, size, sort = plexSort(query.sort), filters = filters)
-            .map { page -> page.copy(items = page.items.map { if (it.libraryId == null) it.copy(libraryId = library.id) else it }) }
+        // (4K / HDR are the server's word: its listing doesn't say them)
+        return jump.page(library, query, start, size, matches = { f.matches(it, picture = false) }) { s, n ->
+            client.libraryItems(session, library.id, s, n, sort = plexSort(query.sort), filters = filters)
+        }.map { page -> page.copy(items = page.items.map { if (it.libraryId == null) it.copy(libraryId = library.id) else it }) }
     }
+
+    private val ratings = PerLibrary<List<String>>()
+    private val jump = FilteredPages()
+
+    override suspend fun watchedTitles(library: Library): Result<List<MediaItem>> = allPages { start, size ->
+        // (shows have no such filter of their own: all are read, the watched ones kept)
+        client.libraryItems(session, library.id, start, size, sort = "titleSort", filters = plexTypeFilter(library) + if (library.kind.isShows) emptyMap() else mapOf("unwatched" to "0"))
+    }.map { it.filter(LibraryFilters::isWatched) }
 
     override suspend fun search(query: String, limit: Int): Result<SearchHits> = client.search(session, query, limit)
 
@@ -563,6 +589,15 @@ class JellyfinLibrarySource(
         if (!item.hasLocalTrailer) Result.success(null)
         else client.localTrailers(session, item.id).map { it.firstOrNull()?.id }
 
+    /** Special features, and the local trailers (one list failing still leaves the other). */
+    override suspend fun extras(item: MediaItem): Result<List<Extra>> {
+        if (!Extras.supports(item.type) || item.server != server) return Result.success(emptyList())
+        val features = client.specialFeatures(session, item)
+        if (!item.hasLocalTrailer) return features
+        val trailers = client.localTrailers(session, item.id).map { l -> l.map { Extras.of(it, ExtraKind.TRAILER, item) } }
+        return if (features.isFailure && trailers.isFailure) features else Result.success(features.getOrNull().orEmpty() + trailers.getOrNull().orEmpty())
+    }
+
     /** Jellyfin / Emby `/Items/{id}/Similar`; movies / shows only. */
     override suspend fun similar(item: MediaItem, limit: Int): Result<List<MediaItem>> {
         if (!SimilarTitles.supports(item.type) || item.server != server) return Result.success(emptyList())
@@ -578,9 +613,37 @@ class JellyfinLibrarySource(
             BrowseSort.RATING -> "CommunityRating,SortName" to true
             BrowseSort.LAST_PLAYED -> "DatePlayed,SortName" to true
         }
-        return client.libraryItems(session, library.id, start, size, sortBy = sortBy, descending = descending, types = jfTypes(library), genres = query.genre)
-            .map { page -> page.copy(items = page.items.map { it.copy(libraryId = library.id) }) }
+        val f = query.filters
+        val shows = library.kind.isShows
+        val emby = server.kind == ServerKind.EMBY
+        val none = Result.success(Page(emptyList<MediaItem>(), start, 0))
+        if (shows && LibraryFilters.pictureUnknown(f, server.kind)) return none
+        val uhd = if (shows && f.uhd) uhdShows.getOrFetch(library.id) { uhdShows(library) }.getOrElse { return Result.failure(it) } else null
+        // the ratings can't be listed: the answer is checked anyway, it only takes more pages
+        val labels = if (f.maxAge == null) null else ratings.getOrFetch(library.id) { client.officialRatings(session, library.id, jfTypes(library)) }.getOrNull()?.let(f::ratings)
+        if (labels != null && labels.isEmpty()) return none
+        val params = f.jellyfinParams(shows, emby) + if (labels == null) emptyMap() else mapOf("OfficialRatings" to labels.joinToString("|"))
+        // what is in no filter of the server's is read from each title's files
+        val byFile = !shows && (f.hdr || (f.uhd && emby))
+        val fields = when {
+            byFile -> "MediaSources"
+            shows && f.watch == WatchFilter.IN_PROGRESS -> "RecursiveItemCount"
+            else -> null
+        }
+        val picky = byFile || uhd != null || (shows && f.watch != null) || (f.maxAge != null && labels == null)
+        return jump.page(library, query, start, if (picky) maxOf(size, PICKY_PAGE) else size, matches = { (uhd == null || it.id in uhd) && f.matches(it, picture = byFile) }) { s, n ->
+            client.libraryItems(session, library.id, s, n, sortBy = sortBy, descending = descending, types = jfTypes(library), genres = query.genre, filters = params, extraFields = fields)
+        }.map { page -> page.copy(items = page.items.map { it.copy(libraryId = library.id) }) }
     }
+
+    private val ratings = PerLibrary<List<String>>()
+    private val uhdShows = PerLibrary<Set<String>>()
+    private val jump = FilteredPages()
+
+    private suspend fun uhdShows(library: Library): Result<Set<String>> = allPages { start, size -> client.uhdShows(session, library.id, start, size) }.map { it.toSet() }
+
+    override suspend fun watchedTitles(library: Library): Result<List<MediaItem>> =
+        allPages { start, size -> client.watchedItems(session, library.id, jfTypes(library), start, size) }.map { it.filter(LibraryFilters::isWatched) }
 
     /** Titles + episodes + people, concurrently; only the title search failing fails the call. */
     override suspend fun search(query: String, limit: Int): Result<SearchHits> = runSuspendCatching {
@@ -704,6 +767,47 @@ fun librarySourceFor(
 }
 
 /** Jellyfin item types for a library: a TV library can hold stray movie files (and vice versa). */
+/** Rows per page when most of them may not match. */
+private const val PICKY_PAGE = 120
+
+/** What was asked once per library (in memory, as long as the source). */
+private class PerLibrary<T : Any> {
+    private val known = ConcurrentHashMap<String, T>()
+    suspend fun getOrFetch(id: String, fetch: suspend () -> Result<T>): Result<T> = known[id]?.let { Result.success(it) } ?: fetch().onSuccess { known[id] = it }
+}
+
+/** Every row of a paged answer (500 at a time; a library beyond [MOST] rows is cut there). */
+private suspend fun <T> allPages(fetch: suspend (start: Int, size: Int) -> Result<Page<T>>): Result<List<T>> = runSuspendCatching {
+    val out = ArrayList<T>()
+    var start = 0
+    do {
+        val page = fetch(start, 500).getOrThrow()
+        out += page.items
+        start += page.scanned
+    } while (page.scanned > 0 && start < page.total && start < MOST)
+    out
+}
+private const val MOST = 20_000
+
+/** Pages of a filtered listing, from a letter on: where it starts is looked up once per listing. */
+private class FilteredPages {
+    private val starts = ConcurrentHashMap<Pair<String, BrowseQuery>, Int>()
+
+    suspend fun page(
+        library: Library, query: BrowseQuery, start: Int, size: Int, matches: (MediaItem) -> Boolean,
+        fetch: suspend (start: Int, size: Int) -> Result<Page<MediaItem>>,
+    ): Result<Page<MediaItem>> = runSuspendCatching {
+        val letter = query.from
+        val key = library.id to query
+        val skip = if (letter == null) 0 else {
+            if (start == 0) starts.remove(key)
+            starts[key] ?: LetterJump.start(letter) { s, n -> fetch(s, n).getOrThrow() }.also { starts[key] = it }
+        }
+        val p = fetch(start + skip, size).getOrThrow()
+        Page(p.items.filter { matches(it) && (letter == null || !LetterJump.before(it, letter)) }, start, (p.total - skip).coerceAtLeast(0), scanned = p.scanned)
+    }
+}
+
 private fun jfTypes(library: Library): String = when (library.kind) {
     LibraryKind.MOVIES -> "Movie"
     LibraryKind.SHOWS -> "Series"

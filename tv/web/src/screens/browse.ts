@@ -1,8 +1,8 @@
 /**
  * Movies / Shows, as on Android (browse/BrowseScreen.kt, BrowseViewModel.kt, FilterBar.kt) on the
  * same 960×540 dp layout ×2: header + top nav, the details block following the focused poster
- * (the screen's summary while the chips / nav have focus), library · Sort · Genre chips, and a
- * poster grid over every library of the kind on every server (or one chosen library), merged
+ * (the screen's summary while the chips / nav have focus), library · Sort · Genre · Filter chips
+ * (and "From" a letter while sorted A–Z), and a poster grid over every library of the kind on every server (or one chosen library), merged
  * and de-duplicated, paged server-side. The focused row slides to one anchor line (rows above
  * slide under the chips and fade); only the rows around it are in the DOM. OK opens Details.
  *
@@ -21,7 +21,7 @@ import {
   type BrowseKind, type BrowseSort, type GridSpec, type Library, type Page, type Stream,
 } from "../browse";
 import { artUrl } from "../artUrl";
-import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
+import { demoBrowse, demoGenres, demoLibraries, demoWatchedTitles } from "../demoBrowse";
 import { clearOfBar, gridChanged, mobileGrid, visibleRows, type MobileGrid } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";
 import { asWatched, KIND_LABEL, type MediaItem, type ServerKind } from "../model";
@@ -35,6 +35,8 @@ import { holdOk } from "../ui/hold";
 import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
+import { chipSheet } from "../ui/chipSheet";
+import { filterChipValue, filterEmptyText, filterNote, filterSections, filtersKey, filterWords, LETTERS, noFilters, pickFilter, type BrowseMore, type LibraryFilters } from "../libraryFilters";
 import { detailsScreen } from "./details";
 import { demoReady, demoUsers } from "../demoHome";
 import { dominantColor } from "./ambientColor";
@@ -70,6 +72,8 @@ const KIND: Record<GridKind, { title: string; noun: string; tab: "movies" | "sho
 // ── process-wide caches (BrowseCache): re-opening a tab or switching back is instant ─────
 
 const lastSort: Partial<Record<GridKind, BrowseSort>> = {};
+/** Genre, filters and letter per tab, as long as the app runs and the same people are signed in. */
+const lastAsked: Partial<Record<GridKind, BrowseMore & { genre: string | null }>> = {};
 const pagerCache: Array<{ key: string; pager: LibraryPager; at: number }> = [];
 const PAGER_MAX = 8;
 const PAGER_TTL = 10 * 60_000;
@@ -94,26 +98,28 @@ const genreKey = (lib: Library): string => libraryKey(lib) + profileSuffix();
 // a title was re-matched: the grids load again (its copies merge or split)
 onLibraryChanged(() => { pagerCache.length = 0; });
 // another sign-in / a server hidden (the key has the addresses and offline servers, not the user)
-onServersChanged(() => { pagerCache.length = 0; });
+onServersChanged(() => { pagerCache.length = 0; delete lastAsked.movies; delete lastAsked.shows; });
 
 /** The signed-in servers (or the demo ones) as library sources. */
 interface Source {
   libraries(): Promise<Library[]>;
   genres(lib: Library): Promise<string[]>;
-  browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page>;
+  browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number, more: BrowseMore): Promise<Page>;
+  watchedTitles(lib: Library): Promise<MediaItem[]>;
 }
 
 function sourceFor(app: App): Source {
-  if (app.demo) return { libraries: () => Promise.resolve(demoLibraries()), genres: demoGenres, browse: demoBrowse };
+  if (app.demo) return { libraries: () => Promise.resolve(demoLibraries()), genres: demoGenres, browse: demoBrowse, watchedTitles: demoWatchedTitles };
   const apis = app.apis();
   const apiOf = (lib: Library) => apis.filter((a) => a.kind === lib.kind)[0];
   return {
     libraries: () => Promise.all(apis.map((a) => a.libraries().catch(() => [] as Library[]))).then((l) => ([] as Library[]).concat(...l)),
     genres: (lib) => { const a = apiOf(lib); return a ? a.genres(lib.id) : Promise.resolve([] as string[]); },
-    browse: (lib, sort, genre, start, size) => {
+    watchedTitles: (lib) => { const a = apiOf(lib); return a ? a.watchedTitles(lib) : Promise.resolve([]); },
+    browse: (lib, sort, genre, start, size, more) => {
       const a = apiOf(lib);
       if (!a) return Promise.reject(new Error("no server"));
-      return a instanceof PlexApi ? a.browse(lib.id, sort, genre, start, size, lib.type) : a.browse(lib, sort, genre, start, size);
+      return a instanceof PlexApi ? a.browse(lib.id, sort, genre, start, size, lib.type, more) : a.browse(lib, sort, genre, start, size, more);
     },
   };
 }
@@ -157,7 +163,12 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   let libraries: Library[] = [];
   let filter: string | null = null;
   let sort: BrowseSort = lastSort[kind] ?? (fav ? "title" : "added");
-  let genre: string | null = null;
+  let genre: string | null = lastAsked[kind]?.genre ?? null;
+  let filters: LibraryFilters = lastAsked[kind]?.filters ?? {};
+  let letter: string | null = lastAsked[kind]?.letter ?? null;
+  /** [letter], where it means something. */
+  const from = (): string | null => (sort === "title" && !fav ? letter : null);
+  const label = (): string | null => countLabel(titles.length, exhausted, genre, K.noun, filterWords(filters).concat(from() ? [`from ${from()}`] : []));
   let genres: string[] = [];
   let titles: MediaItem[] = [];
   let loading = true;
@@ -199,7 +210,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     const i = byEl.get(f);
     if (i === undefined) {
       const c = chipActs.get(f);
-      if (c) lastChip = c.key;
+      if (c) { lastChip = c.key; keepChipInView(f); }
       if (focusInGrid) { focusInGrid = false; showDetails(null, [0, -1]); backdrop.set(null, [0, -1]); }
       return;
     }
@@ -315,7 +326,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     const servers = serverMarks() ? libraries.map((l) => KIND_LABEL[l.kind]).filter((x, i, a) => a.indexOf(x) === i).join(" + ") : "";
     const hint = offline ? "Can't reach your servers — retrying…"
       : !libraries.length && !loading ? `No ${K.noun} libraries yet`
-      : [countLabel(titles.length, exhausted, genre, K.noun), servers || null].filter(Boolean).join("  ·  ");
+      : [label(), servers || null].filter(Boolean).join("  ·  ");
     return h("div", { class: "details-content empty" }, h("div", { class: "hero-title", text: K.title }), h("div", { class: "hero-meta bsum-meta", text: hint }));
   }
   /** No favorites yet: the servers they would come from ("Plex + Jellyfin"; the grid says the rest). */
@@ -358,9 +369,25 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     }
     chips.appendChild(chip("Sort", "chip:sort", () => openSort(), { value: sortLabel(sort) }));
     if (genres.length) chips.appendChild(chip("Genre", "chip:genre", () => openGenre(), { value: genre ?? "All", selected: genre !== null }));
+    if (!fav && (libraries.length || !loading)) {
+      chips.appendChild(chip("Filter", "chip:filter", () => openFilter(), { value: filterChipValue(filters), selected: !noFilters(filters) }));
+      if (sort === "title") chips.appendChild(chip("From", "chip:letter", () => openLetter(), { value: letter ?? "A–Z", selected: letter !== null }));
+      if (genre !== null || !noFilters(filters) || from()) chips.appendChild(chip("Clear", "chip:clear", () => clearAll()));
+    }
     if (had) { const c = chipEl(had); if (c) focus.set(c); }
-    const label = countLabel(titles.length, exhausted, genre, K.noun);
-    count.textContent = label ?? "";
+    showCount();
+  }
+  /** The count beside the chips (the summary says what is on); gone while the chips need its place. */
+  function showCount(): void {
+    count.textContent = countLabel(titles.length, exhausted, genre, K.noun) ?? "";
+    const last = chips.lastElementChild as HTMLElement | null;
+    count.style.visibility = last && chips.offsetLeft + last.offsetLeft + last.offsetWidth + 24 > count.offsetLeft ? "hidden" : "";
+  }
+  /** More chips than the canvas is wide: the row slides so the focused one shows (phones swipe it). */
+  function keepChipInView(c: HTMLElement): void {
+    if (BROWSER_BUILD && mg) { chips.style.transform = ""; return; }
+    const over = c.offsetLeft + c.offsetWidth - (stageW() - EDGE * 2);
+    chips.style.transform = over > 0 ? `translate3d(${-over - 4}px, 0, 0)` : "";
   }
 
   function chipEl(key: string): HTMLElement | null {
@@ -395,6 +422,46 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       setGenre(i === 0 ? null : genres[i - 1]);
     }, () => closeSheet(from));
     unfocusPage();
+  }
+  /** The Filter sheet: the choices are taken over when it closes. */
+  function openFilter(): void {
+    let draft = filters;
+    const shows = kind === "shows";
+    sheet = chipSheet(el, {
+      title: `Filter ${K.title}`,
+      sections: () => filterSections(draft, new Date().getFullYear()),
+      note: () => filterNote(draft, shows, selected().map((l) => l.kind)),
+      pick: (id) => { draft = pickFilter(draft, id); return false; },
+      clear: { on: () => !noFilters(draft), run: () => { draft = {}; } },
+      closed: () => {
+        const changed = filtersKey(draft) !== filtersKey(filters);
+        filters = draft;
+        if (changed) apply(true);
+        closeSheet("chip:filter");
+      },
+    });
+    unfocusPage();
+  }
+  function openLetter(): void {
+    let to = letter;
+    sheet = chipSheet(el, {
+      title: "Jump to",
+      sections: () => [{ title: "", options: [{ id: "", label: "Start", on: letter === null }].concat(LETTERS.map((l) => ({ id: l, label: l, on: l === letter }))) }],
+      pick: (id) => { to = id || null; return true; },
+      closed: () => {
+        const changed = to !== letter;
+        letter = to;
+        if (changed) apply(true);
+        closeSheet("chip:letter");
+      },
+    });
+    unfocusPage();
+  }
+  function clearAll(): void {
+    genre = null; filters = {}; letter = null;
+    lastChip = "chip:filter";
+    apply(true);
+    focusChips();
   }
   /** A sheet has the focus now: the chip under the scrim loses its focused look. */
   function unfocusPage(): void { const f = focus.element; if (f) f.classList.remove("focused"); }
@@ -443,12 +510,17 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       return;
     }
     const libs = selected();
+    const more: BrowseMore = { filters, letter: from() };
+    lastAsked[kind] = { genre, filters, letter };
     // (offline servers are in the key: a grid cached with one up isn't reused while it is down, nor back)
-    const key = [app.demo ? "demo" : app.store.servers().map((s) => s.kind + ":" + s.baseUrl).join(",") + "~" + offlineKinds().join(","), kind, filter ?? "*", sort, genre ? genre.toLowerCase() : "*"].join("|");
+    const key = [app.demo ? "demo" : app.store.servers().map((s) => s.kind + ":" + s.baseUrl).join(",") + "~" + offlineKinds().join(","), kind, filter ?? "*", sort, genre ? genre.toLowerCase() : "*", filtersKey(filters), more.letter ?? "*"].join("|");
     const p = cachedPager(key, () => new LibraryPager(libs.map((lib): Stream => ({
       id: libraryKey(lib),
-      fetch: (start, size) => src.browse(lib, sort, genre, start, size),
-    })), comparator(sort)));
+      fetch: (start, size) => src.browse(lib, sort, genre, start, size, more),
+    })), comparator(sort), undefined, undefined,
+    // watched on any server = watched, whichever library is shown (one that can't say is left out)
+    filters.watch && libraries.length > 1
+      ? () => Promise.all(libraries.map((l) => src.watchedTitles(l).catch((): MediaItem[] => []))).then((w) => ([] as MediaItem[]).concat(...w)) : null));
     pager = p;
     loadingMore = false;
     if (reset) { focusedIndex = 0; generation++; if (BROWSER_BUILD && mg) el.scrollTop = 0; }
@@ -478,7 +550,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     loading = false;
     offline = !list.length && p.failedStreams.length > 0;
     if (offline) scheduleRetry();
-    count.textContent = countLabel(titles.length, exhausted, genre, K.noun) ?? "";
+    showCount();
     if (wasEmpty) { renderGrid(); refreshSummary(); if (titles.length && !gridHasFocus() && !overlayOrUserElsewhere()) focusCell(focusedIndex); }
     else { syncWindow(changed); refreshSummary(); }
     if (!exhausted && list.length && focusedIndex >= list.length - PREFETCH_AHEAD) void loadMore(PAGE);
@@ -523,8 +595,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     if (fav) return FAV_EMPTY;
     if (offline) return "Can't reach your servers right now";
     if (!libraries.length) return `No ${K.noun} libraries on your servers`;
-    if (genre) return `No ${genre} ${K.noun} here`;
-    return "Nothing here yet";
+    return filterEmptyText(K.noun, genre, filters, from()) ?? "Nothing here yet";
   }
 
   function renderSkeleton(): void {
@@ -676,6 +747,8 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       src.genres(lib).then((gs) => { if (alive) genreCache[genreKey(lib)] = gs; }).catch(() => undefined)));
     if (!alive) return;
     genres = genresFor(selected());
+    const keep = genre;
+    if (keep && genres.length && !genres.some((x) => x.toLowerCase() === keep.toLowerCase())) { genre = null; apply(true); } // (remembered, but gone from the libraries)
     renderChips();
   }
 

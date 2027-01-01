@@ -8,7 +8,7 @@ import * as jf from "../src/api/jellyfin";
 import { App } from "../src/app";
 import { favoritesBook, resetFavorites } from "../src/favoritesStore";
 import { homeCacheTag } from "../src/homeLoad";
-import { kidsActive, kidsBase, kidsConfig, KIDS_KEY, memoryKids, setKidsActive, setUpKids, useKids } from "../src/kidsState";
+import { kidsActive, kidsBase, kidsConfig, KIDS_KEY, memoryKids, removeKids, setKidsActive, setUpKids, useKids } from "../src/kidsState";
 import { Profiles, useProfileServers } from "../src/profileManager";
 import { activeProfile, OWNER, setActiveProfile, setProfileCount } from "../src/profileScope";
 import { profileServers, WrongPin, type ProfileServers } from "../src/profileServers";
@@ -18,6 +18,7 @@ import { rememberChoice, savedChoice } from "../src/savedSubtitles";
 import { startProfiles, whoIsWatchingScreen } from "../src/screens/whoIsWatching";
 import { settingsScreen } from "../src/screens/settings";
 import { resetAuth, signedOutKeys } from "../src/serverAuth";
+import { pickedLanguages, rememberLanguage } from "../src/showLanguage";
 import { memoryKV, Store, type JellyfinLikeConfig, type PlexConfig } from "../src/store";
 import { rememberedVersion, rememberVersion } from "../src/versionChoices";
 
@@ -158,6 +159,23 @@ describe("what is whose", () => {
     expect(rememberedVersion("t", false)).toBe("mine");
     expect(app.store.settings()).toMatchObject({ syncProgress: false, homeRows: [{ key: "continue", enabled: true }] });
     expect(app.store.requestServer()).toBe("mine");
+  });
+  it("the language picked for a show: each person's own, Kids' too; gone with the person", async () => {
+    const show = { key: "k", id: "1", kind: "jellyfin", serverId: "js", type: "episode", title: "E", seriesTitle: "The Show", providerIds: {} } as any;
+    rememberLanguage(show, { audio: { language: "jpn" } });
+    await signInSam();
+    expect(pickedLanguages(show)).toEqual({});
+    rememberLanguage(show, { audio: { language: "fra" } });
+    await setUpKids({ maxAge: 6, showUnrated: false }, "1234"); // (from Sam's)
+    setKidsActive(true);
+    expect(pickedLanguages(show)).toEqual({});
+    rememberLanguage(show, { audio: { language: "deu" } });
+    setKidsActive(false);
+    expect(pickedLanguages(show).audio).toEqual({ language: "fra" });
+    removeKids();
+    await people.remove(who("p:u2"));
+    expect(pickedLanguages(show).audio).toEqual({ language: "jpn" });
+    expect(everything()).not.toContain("fra");
   });
   it("a setting changed by someone else doesn't touch the owner's Home rows", async () => {
     await signInSam();

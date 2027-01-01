@@ -35,18 +35,34 @@ class LibraryPager(
     private val comparator: Comparator<MediaItem>,
     private val fetchSize: Int = DEFAULT_FETCH,
     private val perCallTimeoutMs: Long = 20_000L,
+    /**
+     * Unwatched / In progress: the titles watched on any server (read once, before the first
+     * page). A server's filtered stream just leaves its watched copy out; without this the copy
+     * on the other server would pass for an unwatched title.
+     */
+    private val watched: (suspend () -> List<MediaItem>)? = null,
+    /** A copy whose title is left out (watched here, the servers don't know). */
+    private val hide: (MediaItem) -> Boolean = { false },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** One paged source: [fetch] (start, size) → a page in the server's order for the sort. */
     class Stream(val id: String, val fetch: suspend (start: Int, size: Int) -> Result<Page<MediaItem>>)
 
     /** Convenience: a stream over [library] on [source] for [query]. */
-    constructor(sources: List<LibrarySource>, libraries: List<Library>, query: BrowseQuery, fetchSize: Int = DEFAULT_FETCH) : this(
+    constructor(
+        sources: List<LibrarySource>, libraries: List<Library>, query: BrowseQuery, fetchSize: Int = DEFAULT_FETCH,
+        /** Every library of the kind: a title watched in one that isn't shown counts too. */
+        all: List<Library> = libraries,
+        hide: (MediaItem) -> Boolean = { false },
+    ) : this(
         libraries.mapNotNull { lib ->
             val src = sources.firstOrNull { it.server == lib.server } ?: return@mapNotNull null
             Stream("${lib.server.kind}:${lib.server.id}:${lib.id}") { start, size -> src.browse(lib, query, start, size) }
         },
         query.sort.comparator,
         fetchSize,
+        watched = if (query.filters.watch == null || all.size < 2) null else { -> watchedAnywhere(sources, all) },
+        hide = if (query.filters.watch == null) { _ -> false } else hide,
     )
 
     private class Cursor(val index: Int, val stream: Stream) {
@@ -60,9 +76,12 @@ class LibraryPager(
 
     private val cursors = streams.mapIndexed { i, s -> Cursor(i, s) }
     private val mutex = Mutex()
-    /** One slot per [TitleIdentity.Grouper] group; null = folded into an earlier title. */
+    /** One slot per [TitleIdentity.Grouper] group; null = folded into an earlier title, or [hidden]. */
     private val list = ArrayList<MergedTitle?>()
     private val grouper = TitleIdentity.Grouper()
+    /** Groups of titles left out ([watched], [hide]): their later copies stay out too. */
+    private val hidden = HashSet<Int>()
+    private var watchedRead = watched == null
     private val headOrder = Comparator<Cursor> { a, b ->
         val c = comparator.compare(a.buffer.first(), b.buffer.first())
         if (c != 0) c else a.index.compareTo(b.index)
@@ -90,7 +109,12 @@ class LibraryPager(
      */
     suspend fun loadMore(count: Int = fetchSize): List<MergedTitle> = mutex.withLock {
         cursors.forEach { it.failedThisRound = false }
+        if (!watchedRead) {
+            watched?.invoke()?.forEach { w -> val p = grouper.place(w); if (p is TitleIdentity.Grouper.Placement.Created) { hidden += list.size; list += null } else merged(p) }
+            watchedRead = true
+        }
         var added = 0
+        val since = clock()
         while (added < count) {
             // again while a page came back with nothing left to show (Kids filter, dropped collections):
             // that stream may still hold the next item in order; each fill moves on or ends it
@@ -106,6 +130,8 @@ class LibraryPager(
             if (live.isEmpty()) break
             val best = live.minWith(headOrder)
             if (absorb(best.buffer.removeFirst())) added++
+            // matches far apart (a filter the server doesn't have): show what there is, the caller asks on
+            if (added > 0 && clock() - since > ROUND_MS) break
         }
         exhausted = cursors.all { it.done && it.buffer.isEmpty() }
         failedStreams = cursors.filter { it.done && it.errors >= MAX_ERRORS }.mapTo(LinkedHashSet()) { it.stream.id }
@@ -163,29 +189,43 @@ class LibraryPager(
     private fun absorb(item: MediaItem): Boolean = when (val p = grouper.place(item)) {
         TitleIdentity.Grouper.Placement.Duplicate -> false
         is TitleIdentity.Grouper.Placement.Joined -> {
-            val t = list[p.group]!!
-            list[p.group] = t.copy(versions = t.versions + item)
+            if (hide(item)) { hidden += p.group; list[p.group] = null }
+            list[p.group]?.let { t -> list[p.group] = t.copy(versions = t.versions + item) }
             false
         }
         is TitleIdentity.Grouper.Placement.Merged -> {
             // the item bridged later titles into this one: they leave the list, their versions
             // (then the item) join the earlier title, whose key stays the same
-            val t = list[p.group]!!
+            val t = list[p.group]
             val folded = p.absorbed.flatMap { b -> list[b]?.versions.orEmpty().also { list[b] = null } }
-            list[p.group] = t.copy(versions = t.versions + folded + item)
+            if (!merged(p) && !hide(item) && t != null) list[p.group] = t.copy(versions = t.versions + folded + item)
+            else { hidden += p.group; list[p.group] = null }
             false
         }
         is TitleIdentity.Grouper.Placement.Created -> {
-            list += MergedTitle(item)
-            true
+            if (hide(item)) { hidden += list.size; list += null; false }
+            else { list += MergedTitle(item); true }
         }
     }
+
+    /** A hidden title folded into another (or the other way round) hides both. */
+    private fun merged(p: TitleIdentity.Grouper.Placement): Boolean =
+        p is TitleIdentity.Grouper.Placement.Merged && (p.group in hidden || p.absorbed.any { it in hidden }).also { if (it) hidden += p.group }
 
     companion object {
         const val DEFAULT_FETCH = 60
         private const val MAX_ERRORS = 3
+        /** A round that has found something ends after this. */
+        private const val ROUND_MS = 2_500L
         private const val TAG = "LibraryPager"
 
+        /** What [all] libraries have watched; one that can't say is left out (its copies then aren't known). */
+        private suspend fun watchedAnywhere(sources: List<LibrarySource>, all: List<Library>): List<MediaItem> = coroutineScope {
+            all.map { lib ->
+                async { sources.firstOrNull { it.server == lib.server }?.let { s -> withTimeoutOrNull(WATCHED_TIMEOUT_MS) { s.watchedTitles(lib) } }?.getOrNull().orEmpty() }
+            }.awaitAll().flatten()
+        }
+        private const val WATCHED_TIMEOUT_MS = 20_000L
     }
 }
 

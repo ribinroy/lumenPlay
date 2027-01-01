@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.plex
 
+import com.ribin.lumenplay.core.library.Extra
+import com.ribin.lumenplay.core.library.Extras
 import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
@@ -59,6 +61,10 @@ object PlexParser {
     }
 
     /** /library/sections/{id}/genre → genre title → filter key (insertion order kept). */
+    /** A section's filter values by name ("PG-13", "gb/12A"). */
+    fun filterTitles(json: String): List<String> =
+        Js.parseObject(json).obj("MediaContainer")?.arr("Directory")?.objects().orEmpty().mapNotNull { it.str("title")?.trim()?.takeIf(String::isNotEmpty) }
+
     fun genres(json: String): Map<String, String> {
         val dirs = Js.parseObject(json).obj("MediaContainer")?.arr("Directory") ?: return emptyMap()
         val out = LinkedHashMap<String, String>()
@@ -97,6 +103,13 @@ object PlexParser {
         Js.parseObject(json).obj("MediaContainer")?.arr("Metadata")?.objects().orEmpty()
             .firstOrNull { it.int("extraType") == EXTRA_TRAILER || it.str("subtype") == "trailer" }
             ?.str("ratingKey")
+
+    /** `/library/metadata/{id}/extras` of the title [of]; entries without a file are dropped. */
+    fun extras(json: String, of: MediaItem): List<Extra> =
+        Js.parseObject(json).obj("MediaContainer")?.arr("Metadata")?.objects().orEmpty().mapNotNull { o ->
+            val e = item(o, of.server)?.takeIf { it.versions.isNotEmpty() } ?: return@mapNotNull null
+            Extras.of(e, Extras.plexKind(o.str("subtype"), o.int("extraType")), of)
+        }
 
     /** Plex's extraType of a trailer. */
     const val EXTRA_TRAILER = 1
@@ -169,6 +182,7 @@ object PlexParser {
                 MediaType.SERIES, MediaType.SEASON -> o.int("leafCount")?.let { it - (o.int("viewedLeafCount") ?: 0) }?.coerceAtLeast(0)
                 else -> null
             },
+            started = type == MediaType.SERIES && (o.int("viewedLeafCount") ?: 0) > 0,
             sortTitle = o.str("titleSort"),
             rating = (o.double("audienceRating") ?: o.double("rating"))?.takeIf { it > 0.0 },
             childCount = if (type == MediaType.COLLECTION) o.int("childCount") else null,

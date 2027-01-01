@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.plex
 
 import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.library.Extra
 import com.ribin.lumenplay.core.library.SearchHits
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
@@ -110,6 +111,10 @@ class PlexClient(
     suspend fun genres(session: PlexSession, sectionId: String): Result<Map<String, String>> =
         get(url(session, "library/sections/$sectionId/genre"), session.token) { PlexParser.genres(it) }
 
+    /** GET /library/sections/{id}/contentRating → the age ratings its titles carry. */
+    suspend fun contentRatings(session: PlexSession, sectionId: String): Result<List<String>> =
+        get(url(session, "library/sections/$sectionId/contentRating"), session.token) { PlexParser.filterTitles(it) }
+
     /**
      * GET /hubs/search?query=… → movies, shows, episodes and people matching [query]
      * ([limit] per hub). The query travels in the URL (it is not a secret); the token in a header.
@@ -156,6 +161,12 @@ class PlexClient(
         url(session, "library/metadata/$ratingKey/extras"),
         session.token,
     ) { PlexParser.trailerExtraId(it) }
+
+    /** GET /library/metadata/{id}/extras → everything PMS keeps with the title [of], in its order. Read-only. */
+    suspend fun extras(session: PlexSession, of: MediaItem): Result<List<Extra>> = get(
+        url(session, "library/metadata/${of.id}/extras"),
+        session.token,
+    ) { PlexParser.extras(it, of) }
 
     /**
      * GET /library/metadata/{id}/similar → PMS's "more like this": titles of the user's own

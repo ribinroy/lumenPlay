@@ -2,6 +2,7 @@ package com.ribin.lumenplay.core.kids
 
 import com.ribin.lumenplay.core.library.BrowseQuery
 import com.ribin.lumenplay.core.library.BrowseSort
+import com.ribin.lumenplay.core.library.Extra
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.PersonDetails
@@ -100,6 +101,12 @@ class KidsLibrarySource(
         return inner.trailer(item).onSuccess { id -> if (id != null) gate.vouchTrailer(item, id) }
     }
 
+    /** Like the trailer: an allowed title's extras (unrated on the servers) may be shown and played. */
+    override suspend fun extras(item: MediaItem): Result<List<Extra>> {
+        ok(item) ?: return Result.success(emptyList())
+        return inner.extras(item).onSuccess { l -> l.forEach { gate.vouchTrailer(item, it.item.id) } }
+    }
+
     override suspend fun similar(item: MediaItem, limit: Int) = inner.similar(item, (limit * 3).coerceAtMost(MAX_ASK)).filtered(limit)
 
     override suspend fun genres(library: Library): Result<List<String>> = inner.genres(library)
@@ -108,6 +115,8 @@ class KidsLibrarySource(
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> =
         inner.browse(library, query, start, (size * 2).coerceIn(size, maxOf(size, MAX_ASK)))
             .mapSuspendCatching { Page(ok(it.items), it.start, it.total, scanned = it.scanned) }
+
+    override suspend fun watchedTitles(library: Library) = inner.watchedTitles(library).filtered()
 
     override suspend fun search(query: String, limit: Int): Result<SearchHits> =
         inner.search(query, (limit * 3).coerceAtMost(MAX_ASK)).mapSuspendCatching { SearchHits(ok(it.items).take(limit * 2), it.people.take(limit)) }

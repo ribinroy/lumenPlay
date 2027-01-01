@@ -119,7 +119,7 @@ html.m .det-cast-track > * + * { margin-left: 6px; }
 html.m .person { width: 84px; scroll-snap-align: start; }
 
 /* "More like this" (PhoneDetails.Similar): Home's phone posters, landscape with Card artwork */
-html.m .det-similar { margin-top: 22px; }
+html.m .det-similar, html.m .det-extras { margin-top: 22px; }
 html.m .det-similar-track { padding: 10px 0 10px var(--m-gutter); }
 html.m .det-similar-track .pcard { width: var(--m-pw) !important; height: var(--m-ph) !important; }
 html.m .det-similar-track.land .pcard { width: var(--m-lw) !important; height: var(--m-lh) !important; }

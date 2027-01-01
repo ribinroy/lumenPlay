@@ -14,7 +14,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import com.ribin.lumenplay.ui.components.drawPeople
 
 /** Player glyphs, drawn from the mock's 24×24 SVG paths (no icon fonts / vector assets). */
-enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH, SPEED, CLOCK, MINUS, PLUS, PEOPLE }
+enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH, SPEED, CLOCK, MINUS, PLUS, PEOPLE, QUALITY }
+
+/** Quality: two sliders (24-unit square). */
+fun DrawScope.drawSliders(c: Color) {
+    val s = size.width / 24f
+    val st = Stroke(2.2f * s, cap = StrokeCap.Round)
+    fun line(x0: Float, x1: Float, y: Float) = drawLine(c, Offset(x0 * s, y * s), Offset(x1 * s, y * s), st.width, StrokeCap.Round)
+    line(3.5f, 11f, 7.5f); line(17f, 20.5f, 7.5f)
+    line(3.5f, 7f, 16.5f); line(13f, 20.5f, 16.5f)
+    drawCircle(c, 3f * s, Offset(14f * s, 7.5f * s), style = st)
+    drawCircle(c, 3f * s, Offset(10f * s, 16.5f * s), style = st)
+}
 
 fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
     val s = size.width / 24f
@@ -54,6 +65,7 @@ fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
             style = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
         PlayerGlyph.PEOPLE -> drawPeople(c)
+        PlayerGlyph.QUALITY -> drawSliders(c)
         // crescent: a disc with an offset disc cut out
         PlayerGlyph.MOON -> {
             val disc = Path().apply { addOval(Rect(Offset(12f * s, 12.5f * s), 8.5f * s)) }

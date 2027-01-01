@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.data.demo
 
 import com.ribin.lumenplay.core.library.BrowseQuery
+import com.ribin.lumenplay.core.library.LetterJump
+import com.ribin.lumenplay.core.library.LibraryFilters
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.RowSort
@@ -72,7 +74,7 @@ internal class DemoSource(
      * demo), so Details shows its progress, Resume and Play from start.
      */
     override suspend fun details(id: String): Result<MediaItem> {
-        val item = data.byId[id] ?: return Result.failure(NoSuchElementException(id))
+        val item = data.byId[id] ?: data.byId[id.substringBeforeLast("-x")]?.let { of -> DemoCatalog.extras(of).firstOrNull { it.item.id == id }?.item } ?: return Result.failure(NoSuchElementException(id))
         return answer { w(resumed(item)) }
     }
 
@@ -102,6 +104,8 @@ internal class DemoSource(
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(null)
 
+    override suspend fun extras(item: MediaItem) = answer { DemoCatalog.extras(data.byId[item.id] ?: item) }
+
     /**
      * "More like this" in demo mode: this server's titles of the same kind sharing a genre, most
      * shared genres first, then catalogue order (tv/web/src/demo.ts demoSimilar: the same rule).
@@ -130,9 +134,13 @@ internal class DemoSource(
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int) = answer {
         val all = itemsOf(library)
             .filter { query.genre == null || it.genres.any { g -> g.equals(query.genre, ignoreCase = true) } }
+            .map(::w)
+            .filter { t -> query.filters.matches(t) && query.from.let { it == null || !LetterJump.before(t, it) } }
             .sortedWith(query.sort.comparator)
-        Page(all.drop(start).take(size).map(::w), start, all.size)
+        Page(all.drop(start).take(size), start, all.size)
     }
+
+    override suspend fun watchedTitles(library: Library) = answer { itemsOf(library).map(::w).filter(LibraryFilters::isWatched) }
 
     override suspend fun search(query: String, limit: Int) = answer {
         val q = query.trim().lowercase()

@@ -12,12 +12,14 @@ import { classifyApprove, normalizeApproveCode, type ApproveResult } from "../qu
 import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import { sameCut, nextFiles } from "../playableFiles";
 import { embyMarkers, jellyfinSegments, type Marker } from "../skip";
+import { asExtra, jellyfinExtraKind, type Extra, type ExtraKind } from "../extras";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import type { KnownSeason, MissingEpisode } from "../missingEpisodes";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
 import { jellyfinLogo, LOGO_MAX_H, LOGO_MAX_W } from "../titleLogo";
 import type { ReportStreams, StreamOptions, PlayMethod } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
+import { allRows, FilteredPages, filtersKey, isWatchedTitle, jellyfinFilterParams, matchesFilters, pictureUnknown, ratingsFor, type BrowseMore } from "../libraryFilters";
 import type { PersonRef, SearchHits } from "../search";
 import type { PersonDetails } from "../person";
 import type { JellyfinLikeConfig } from "../store";
@@ -272,6 +274,26 @@ export class JellyfinApi implements MediaServerApi {
     return it ? { ...it, type: "other" } : null;
   }
 
+  /**
+   * GET /Users/{uid}/Items/{id}/SpecialFeatures (Jellyfin and Emby; without samples and themes) and
+   * the local trailers; one list failing still leaves the other.
+   */
+  async extras(item: MediaItem): Promise<Extra[]> {
+    const ask = async (path: string): Promise<Record<string, unknown>[]> => {
+      const o = await this.get<unknown>(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(item.id)}/${path}`, { Fields: FIELDS });
+      return (Array.isArray(o) ? o : ((o as Record<string, unknown>).Items ?? [])) as Record<string, unknown>[];
+    };
+    const [own, trailers] = await Promise.all(["SpecialFeatures", "LocalTrailers"].map((p) => ask(p).catch(() => null)));
+    const out: Extra[] = [];
+    const add = (o: Record<string, unknown>, kind: ExtraKind | null): void => {
+      const it = kind ? parseItem({ ...o, Type: "Movie" }, this.cfg) : null;
+      if (it && kind) out.push(asExtra(it, kind, item));
+    };
+    (own ?? []).forEach((o) => add(o, jellyfinExtraKind(o.ExtraType)));
+    (trailers ?? []).forEach((o) => add(o, "trailer"));
+    return out;
+  }
+
   /** A show: its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);
@@ -336,13 +358,71 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   /** One grid page of a library, server-side sorted (BrowseSort → SortBy), optional genre. */
-  async browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
+  async browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number, more?: BrowseMore): Promise<Page> {
+    const f = more ? more.filters : {};
+    const shows = lib.type === "shows", emby = this.kind === "emby";
+    if (shows && pictureUnknown(f, this.kind)) return { items: [], total: 0 };
+    const uhd = shows && f.uhd ? this.uhdShows[lib.id] ?? (this.uhdShows[lib.id] = await this.findUhdShows(lib)) : null;
+    // the ratings can't be listed: the answer is checked anyway, it only takes more pages
+    let labels: string[] | null = null;
+    if (f.maxAge != null) {
+      const all = this.ratingLabels[lib.id] ?? (await this.officialRatings(lib).catch(() => null));
+      if (all) { this.ratingLabels[lib.id] = all; labels = ratingsFor(f, all); }
+      if (labels && !labels.length) return { items: [], total: 0 };
+    }
+    const extra: Record<string, string> = jellyfinFilterParams(f, shows, emby);
+    if (labels) extra.OfficialRatings = labels.join("|");
+    // what is in no filter of the server's is read from each title's files
+    const byFile = !shows && (!!f.hdr || (!!f.uhd && emby));
+    const picky = byFile || !!uhd || (shows && !!f.watch) || (f.maxAge != null && !labels);
+    const letter = more && sort === "title" ? more.letter : null;
+    return this.pages.page([lib.id, genre, filtersKey(f), letter].join("|"), letter, start, picky ? Math.max(size, 120) : size,
+      (i) => (!uhd || uhd[i.id] === true) && matchesFilters(f, i, byFile),
+      (s, n) => this.browsePage(lib, sort, genre, s, n, extra, shows && f.watch === "in_progress" ? ",RecursiveItemCount" : ""));
+  }
+  private pages = new FilteredPages();
+  private ratingLabels: Record<string, string[]> = {};
+  private uhdShows: Record<string, Record<string, true>> = {};
+
+  /** GET /Items/Filters → the age ratings used in a library. */
+  private async officialRatings(lib: Library): Promise<string[]> {
+    const o = await this.get<Record<string, unknown>>("Items/Filters", { UserId: this.cfg.userId, ParentId: lib.id, IncludeItemTypes: lib.type === "shows" ? "Series" : "Movie" });
+    return ((o.OfficialRatings ?? []) as unknown[]).map(String).filter(Boolean);
+  }
+
+  /** The shows with a 4K episode (Jellyfin only: Emby has no such filter). */
+  private async findUhdShows(lib: Library): Promise<Record<string, true>> {
+    const out: Record<string, true> = {};
+    await allRows(async (start, size) => {
+      const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
+        ParentId: lib.id, Recursive: true, IncludeItemTypes: "Episode", Is4K: true, EnableImages: false, EnableUserData: false, SortBy: "SortName", StartIndex: start, Limit: size,
+      });
+      const rows = (o.Items ?? []) as Record<string, unknown>[];
+      for (const r of rows) if (r.SeriesId) out[String(r.SeriesId)] = true;
+      return { items: [], total: Number(o.TotalRecordCount ?? rows.length), scanned: rows.length };
+    });
+    return out;
+  }
+
+  /** Every title of a library that is watched here (LibraryPager's `watched`): ids, name, year. */
+  async watchedTitles(lib: Library): Promise<MediaItem[]> {
+    return (await allRows(async (start, size) => {
+      const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
+        ParentId: lib.id, Recursive: true, CollapseBoxSetItems: false, IncludeItemTypes: lib.type === "shows" ? "Series" : "Movie", IsPlayed: true,
+        Fields: "ProviderIds,ProductionYear,OfficialRating", EnableImages: false, SortBy: "SortName", StartIndex: start, Limit: size,
+      });
+      const scanned = ((o.Items as unknown[]) ?? []).length;
+      return { items: this.items(o), total: Number(o.TotalRecordCount ?? scanned), scanned };
+    })).filter(isWatchedTitle);
+  }
+
+  private async browsePage(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number, filters: Record<string, string>, fields: string): Promise<Page> {
     const [sortBy, desc] = JF_SORT[sort];
     const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       // CollapseBoxSetItems=false: a user's "group movies into collections" never folds the grid
       ParentId: lib.id, Genres: genre ?? undefined, Recursive: true, CollapseBoxSetItems: false,
       IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
-      Fields: FIELDS + ",SortName", SortBy: sortBy, SortOrder: desc ? "Descending" : "Ascending",
+      Fields: FIELDS + ",SortName" + fields, ...filters, SortBy: sortBy, SortOrder: desc ? "Descending" : "Ascending",
       StartIndex: Math.max(0, start), Limit: Math.max(1, Math.min(500, size)),
     });
     const items = this.items(o);
@@ -779,6 +859,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     blurHash,
     releaseDate: typeof o.PremiereDate === "string" && o.PremiereDate.length >= 10 ? o.PremiereDate.slice(0, 10) : undefined,
     unwatched: type === "show" && user.UnplayedItemCount != null ? Number(user.UnplayedItemCount) : undefined,
+    started: type === "show" && user.UnplayedItemCount != null && Number(o.RecursiveItemCount ?? 0) > Number(user.UnplayedItemCount) ? true : undefined,
     childCount: type === "collection" && o.ChildCount != null ? Number(o.ChildCount) : undefined,
     score: Number(o.CommunityRating ?? 0) > 0 ? Number(o.CommunityRating) : undefined,
     sortTitle: (o.SortName as string | undefined) || undefined,

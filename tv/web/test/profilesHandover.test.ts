@@ -15,6 +15,7 @@ import { Profiles, useProfileServers } from "../src/profileManager";
 import { activeProfile, OWNER, setActiveProfile, setProfileCount } from "../src/profileScope";
 import { PlexSignInGone, profileServers, WrongPin, type ProfileServers } from "../src/profileServers";
 import { PROFILE_COPY } from "../src/profiles";
+import { browseScreen } from "../src/screens/browse";
 import { startProfiles, whoIsWatchingScreen } from "../src/screens/whoIsWatching";
 import { resetAuth, signedOutKeys } from "../src/serverAuth";
 import { configKey, Store, type JellyfinLikeConfig, type PlexConfig } from "../src/store";
@@ -44,6 +45,7 @@ function answer(url: string, token: string): unknown {
   const owner = token.indexOf("OWNER") >= 0;
   if (/\/Users\/\w+$/.test(url)) return { Policy: { IsAdministrator: owner, EnableLiveTvAccess: true } };
   if (/LiveTv\/Channels$/.test(url)) return { Items: [{ Id: "c1", Name: owner ? "Owner's" : "Theirs", ChannelNumber: "1" }], TotalRecordCount: 1 };
+  if (/Views$/.test(url)) return { Items: [{ Id: "lib", Name: "Movies", CollectionType: "movies" }], TotalRecordCount: 1 };
   return { Items: [], TotalRecordCount: 0 };
 }
 beforeEach(async () => {
@@ -117,6 +119,25 @@ describe("caches that hold a sign-in", () => {
     saw(ref, true, readStarts());
     expect(hearted(ref)).toBe(true);
   });
+});
+
+it("Movies: genre, filters and letter of the last person are gone for the next one", async () => {
+  const open = async () => { app.push(browseScreen(app, "movies")); await flush(); };
+  const chip = (name: string) => Array.from(app.top!.el.querySelectorAll(".bchips .fchip, .fchip")).filter((c) => c.textContent!.indexOf(name) === 0)[0] as HTMLElement;
+  await open();
+  app.click(chip("Filter"));
+  app.click(chip("Unwatched"));
+  app.click(chip("Done"));
+  expect(chip("Filter").textContent).toContain("Unwatched");
+  app.pop();
+  await open();
+  expect(chip("Filter").textContent).toContain("Unwatched"); // (still the same person)
+  app.pop();
+  sent = [];
+  await toSam();
+  await open();
+  expect(chip("Filter").textContent).not.toContain("Unwatched");
+  expect(lan(/IsUnplayed|IsPlayed=false|OWNER/)).toEqual([]);
 });
 
 /** Reading the channels (not: is there any). */

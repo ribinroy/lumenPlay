@@ -1,0 +1,107 @@
+{
+  "_comment": "Movies / Shows filters. filters: watch (unwatched | in_progress), uhd, hdr, decade (0 = before 1950), year, maxAge. One copy of a title meets all of them; watched on any server = watched, so the title is in neither Unwatched nor In progress. Ratings of any country count by their age, unrated titles never match an age.",
+  "matches": [
+    { "name": "no filter: everything", "filters": {}, "item": {}, "matches": true },
+    { "name": "unwatched film", "filters": { "watch": "unwatched" }, "item": {}, "matches": true },
+    { "name": "an unwatched film with a resume point is unwatched too", "filters": { "watch": "unwatched" }, "item": { "resumeMs": 60000 }, "matches": true },
+    { "name": "watched film", "filters": { "watch": "unwatched" }, "item": { "played": true }, "matches": false },
+    { "name": "film in progress", "filters": { "watch": "in_progress" }, "item": { "resumeMs": 60000 }, "matches": true },
+    { "name": "film not started", "filters": { "watch": "in_progress" }, "item": {}, "matches": false },
+    { "name": "a show with episodes left is unwatched", "filters": { "watch": "unwatched" }, "item": { "type": "show", "unwatched": 3, "started": true }, "matches": true },
+    { "name": "a show with none left is watched", "filters": { "watch": "unwatched" }, "item": { "type": "show", "unwatched": 0, "started": true }, "matches": false },
+    { "name": "a show whose server marks it played while episodes are left isn't watched", "filters": { "watch": "unwatched" }, "item": { "type": "show", "unwatched": 2, "played": true }, "matches": true },
+    { "name": "a started show is in progress", "filters": { "watch": "in_progress" }, "item": { "type": "show", "unwatched": 3, "started": true }, "matches": true },
+    { "name": "a show never started isn't", "filters": { "watch": "in_progress" }, "item": { "type": "show", "unwatched": 3 }, "matches": false },
+    { "name": "decade, first year", "filters": { "decade": 2010 }, "item": { "year": 2010 }, "matches": true },
+    { "name": "decade, last year", "filters": { "decade": 2010 }, "item": { "year": 2019 }, "matches": true },
+    { "name": "decade, next one", "filters": { "decade": 2010 }, "item": { "year": 2020 }, "matches": false },
+    { "name": "one year of a decade", "filters": { "decade": 2010, "year": 2014 }, "item": { "year": 2015 }, "matches": false },
+    { "name": "before 1950", "filters": { "decade": 0 }, "item": { "year": 1949 }, "matches": true },
+    { "name": "no year: in no decade", "filters": { "decade": 2010 }, "item": {}, "matches": false },
+    { "name": "FSK 12 is up to 12", "filters": { "maxAge": 12 }, "item": { "rating": "de/12" }, "matches": true },
+    { "name": "PG (10) is up to 12", "filters": { "maxAge": 12 }, "item": { "rating": "PG" }, "matches": true },
+    { "name": "PG-13 isn't", "filters": { "maxAge": 12 }, "item": { "rating": "PG-13" }, "matches": false },
+    { "name": "unrated isn't", "filters": { "maxAge": 16 }, "item": {}, "matches": false },
+    { "name": "an unknown label isn't", "filters": { "maxAge": 16 }, "item": { "rating": "Approved" }, "matches": false },
+    { "name": "4K", "filters": { "uhd": true }, "item": { "version": { "resolution": "4K" } }, "matches": true },
+    { "name": "1080p isn't 4K", "filters": { "uhd": true }, "item": { "version": { "resolution": "1080p" } }, "matches": false },
+    { "name": "HDR of any kind", "filters": { "hdr": true }, "item": { "version": { "resolution": "1080p", "hdr": "HLG" } }, "matches": true },
+    { "name": "4K and HDR: both", "filters": { "uhd": true, "hdr": true }, "item": { "version": { "resolution": "4K" } }, "matches": false },
+    { "name": "all combine", "filters": { "watch": "unwatched", "uhd": true, "decade": 2020, "maxAge": 12 }, "item": { "year": 2021, "rating": "PG", "version": { "resolution": "4K" } }, "matches": true }
+  ],
+  "merged": [
+    { "name": "watched on Plex: Jellyfin's unwatched copy doesn't bring it back", "filters": { "watch": "unwatched" },
+      "watched": [{ "ref": "p1", "server": "plex:p", "title": "Dune", "year": 2021, "ids": { "imdb": "tt1" } }],
+      "streams": [[], [{ "ref": "j1", "server": "jellyfin:j", "title": "Dune", "year": 2021, "ids": { "imdb": "tt1" } }, { "ref": "j2", "server": "jellyfin:j", "title": "Heat", "year": 1995, "ids": { "imdb": "tt2" } }]],
+      "expect": [["j2"]] },
+    { "name": "same title and year without a shared id", "filters": { "watch": "unwatched" },
+      "watched": [{ "ref": "p1", "server": "plex:p", "title": "Dune", "year": 2021 }],
+      "streams": [[], [{ "ref": "j1", "server": "jellyfin:j", "title": "Dune", "year": 2021 }]],
+      "expect": [] },
+    { "name": "unwatched on both: one card with both copies", "filters": { "watch": "unwatched" }, "watched": [],
+      "streams": [[{ "ref": "p1", "server": "plex:p", "title": "Dune", "year": 2021, "ids": { "imdb": "tt1" } }], [{ "ref": "j1", "server": "jellyfin:j", "title": "Dune", "year": 2021, "ids": { "imdb": "tt1" } }]],
+      "expect": [["p1", "j1"]] },
+    { "name": "in progress here, watched there: not in progress", "filters": { "watch": "in_progress" },
+      "watched": [{ "ref": "j1", "server": "jellyfin:j", "title": "Dune", "year": 2021, "ids": { "imdb": "tt1" } }],
+      "streams": [[{ "ref": "p1", "server": "plex:p", "title": "Dune", "year": 2021, "ids": { "imdb": "tt1" }, "resumeMs": 5 }], []],
+      "expect": [] },
+    { "name": "a copy that joins a watched title to another hides both", "filters": { "watch": "unwatched" },
+      "watched": [{ "ref": "p1", "server": "plex:p", "title": "Dune", "year": 2021, "ids": { "imdb": "tt1" } }],
+      "streams": [[{ "ref": "p2", "server": "plex:p", "title": "Dune Part One", "year": 2021, "ids": { "tmdb": "9" } }], [{ "ref": "j1", "server": "jellyfin:j", "title": "Dune: Part One", "year": 2021, "ids": { "imdb": "tt1", "tmdb": "9" } }]],
+      "expect": [] }
+  ],
+  "params": [
+    { "filters": { "watch": "unwatched" }, "shows": false, "plex": { "unwatched": "1" }, "jellyfin": { "IsPlayed": "false" }, "emby": { "IsPlayed": "false" } },
+    { "filters": { "watch": "unwatched" }, "shows": true, "plex": { "episode.unwatched": "1" }, "jellyfin": {}, "emby": {} },
+    { "filters": { "watch": "in_progress" }, "shows": false, "plex": { "inProgress": "1" }, "jellyfin": { "Filters": "IsResumable" }, "emby": { "Filters": "IsResumable" } },
+    { "filters": { "watch": "in_progress" }, "shows": true, "plex": { "episode.unwatched": "1" }, "jellyfin": {}, "emby": {} },
+    { "filters": { "uhd": true, "hdr": true }, "shows": false, "plex": { "resolution": "4k", "hdr": "1" }, "jellyfin": { "Is4K": "true" }, "emby": {} },
+    { "filters": { "uhd": true, "hdr": true }, "shows": true, "plex": { "episode.resolution": "4k", "episode.hdr": "1" }, "jellyfin": {}, "emby": {} },
+    { "filters": { "decade": 2010 }, "shows": false, "plex": { "decade": "2010" }, "jellyfin": { "Years": "2010,2011,2012,2013,2014,2015,2016,2017,2018,2019" }, "emby": { "Years": "2010,2011,2012,2013,2014,2015,2016,2017,2018,2019" } },
+    { "filters": { "decade": 2010, "year": 2014 }, "shows": true, "plex": { "year": "2014" }, "jellyfin": { "Years": "2014" }, "emby": { "Years": "2014" } }
+  ],
+  "ratings": [
+    { "maxAge": 12, "labels": ["PG", "PG-13", "de/12", "FSK-16", "gb/12A", "NR", "TV-G"], "expect": ["PG", "de/12", "gb/12A", "TV-G"] },
+    { "maxAge": 0, "labels": ["PG", "R"], "expect": [] }
+  ],
+  "notes": [
+    { "filters": { "hdr": true }, "shows": true, "servers": ["jellyfin", "plex", "emby"], "expect": "Jellyfin and Emby can't tell which shows are in HDR, so their shows are left out." },
+    { "filters": { "uhd": true }, "shows": true, "servers": ["jellyfin", "emby"], "expect": "Emby can't tell which shows are in 4K, so their shows are left out." },
+    { "filters": { "hdr": true }, "shows": false, "servers": ["jellyfin"], "expect": null },
+    { "filters": { "hdr": true }, "shows": true, "servers": ["plex"], "expect": null }
+  ],
+  "texts": [
+    { "filters": {}, "genre": null, "letter": null, "count": 12, "exhausted": true, "noun": "films", "chip": "All", "label": "12 films", "empty": null },
+    { "filters": { "watch": "unwatched" }, "genre": "Action", "letter": null, "count": 54, "exhausted": false, "noun": "films", "chip": "Unwatched", "label": "54+ Action films · Unwatched", "empty": "No films match Action · Unwatched" },
+    { "filters": { "watch": "in_progress", "uhd": true, "hdr": true, "decade": 2010, "maxAge": 12 }, "genre": null, "letter": "M", "count": 1, "exhausted": true, "noun": "shows", "chip": "5 on", "label": "1 show · In progress · 4K · HDR · 2010s · Up to 12 · from M", "empty": "No shows from M on match In progress · 4K · HDR · 2010s · Up to 12" },
+    { "filters": { "decade": 2010, "year": 2014 }, "genre": null, "letter": null, "count": 2, "exhausted": true, "noun": "films", "chip": "2014", "label": "2 films · 2014", "empty": "No films match 2014" },
+    { "filters": { "decade": 0 }, "genre": null, "letter": null, "count": 0, "exhausted": true, "noun": "films", "chip": "Before 1950", "label": null, "empty": "No films match Before 1950" },
+    { "filters": {}, "genre": null, "letter": "X", "count": 0, "exhausted": true, "noun": "films", "chip": "All", "label": null, "empty": "No films from X on" }
+  ],
+  "picks": [
+    { "name": "on", "from": {}, "id": "watch:unwatched", "expect": { "watch": "unwatched" } },
+    { "name": "again = off", "from": { "watch": "unwatched" }, "id": "watch:unwatched", "expect": {} },
+    { "name": "the other one", "from": { "watch": "unwatched" }, "id": "watch:in_progress", "expect": { "watch": "in_progress" } },
+    { "name": "4K and HDR go together", "from": { "uhd": true }, "id": "picture:hdr", "expect": { "uhd": true, "hdr": true } },
+    { "name": "any picture", "from": { "uhd": true, "hdr": true }, "id": "picture:", "expect": {} },
+    { "name": "another decade drops the year", "from": { "decade": 2010, "year": 2014 }, "id": "decade:1990", "expect": { "decade": 1990 } },
+    { "name": "before 1950", "from": {}, "id": "decade:0", "expect": { "decade": 0 } },
+    { "name": "a year", "from": { "decade": 2010 }, "id": "year:2014", "expect": { "decade": 2010, "year": 2014 } },
+    { "name": "any year of the decade", "from": { "decade": 2010, "year": 2014 }, "id": "year:", "expect": { "decade": 2010 } },
+    { "name": "age 0", "from": {}, "id": "age:0", "expect": { "maxAge": 0 } }
+  ],
+  "sections": [
+    { "filters": {}, "thisYear": 2026, "titles": ["Watched", "Picture", "Year", "Age rating"], "year": ["All", "2020s", "2010s", "2000s", "1990s", "1980s", "1970s", "1960s", "1950s", "Before 1950"] },
+    { "filters": { "decade": 2020, "year": 2024 }, "thisYear": 2026, "titles": ["Watched", "Picture", "Year", "2020s", "Age rating"], "year": ["All", "2020s", "2010s", "2000s", "1990s", "1980s", "1970s", "1960s", "1950s", "Before 1950"], "years": ["All", "2020", "2021", "2022", "2023", "2024", "2025", "2026"] }
+  ],
+  "letters": [
+    { "name": "articles don't count", "titles": ["Alien", "The Matrix", "Memento", "Up"], "letter": "M", "start": 1 },
+    { "name": "accents don't count", "titles": ["Alien", "Élite", "Fargo"], "letter": "E", "start": 1 },
+    { "name": "digits come first", "titles": ["12 Monkeys", "300", "Alien"], "letter": "A", "start": 2 },
+    { "name": "none with the letter: the next one", "titles": ["Alien", "Zodiac"], "letter": "Q", "start": 1 },
+    { "name": "past the end", "titles": ["Alien", "Brazil"], "letter": "X", "start": 2 },
+    { "name": "from the first one", "titles": ["Brazil", "Casino"], "letter": "B", "start": 0 },
+    { "name": "a long library", "generate": 2000, "letter": "N", "start": 1000 },
+    { "name": "an empty one", "titles": [], "letter": "N", "start": 0 }
+  ]
+}

@@ -8,6 +8,7 @@
  */
 import { BROWSER_OR_TEST } from "./buildTarget";
 import type { BrowseSort, Library, Page } from "./browse";
+import type { Extra } from "./extras";
 import { filterAllows, inheritsRating, KIDS_COPY, minAge, type KidsFilter } from "./kids";
 import type { Api, WatchlistEntry } from "./library";
 import { REQUEST_SERVER, type MediaItem } from "./model";
@@ -101,7 +102,7 @@ const PASS = ["kind", "cfg", "id", "accountToken", "libraries", "genres", "genre
   "subtitleHeaders", "image", "setPlayed", "setFavorite", "setWatchlisted"];
 /** Lists of titles: argument index of a limit to raise (more is asked for, the answer is cut back) or -1. */
 const LISTS: Record<string, number> = {
-  onDeck: 0, resume: 0, nextUp: 0, children: -1, episodes: -1, shelfEpisodes: -1, similar: 1, personTitles: -1,
+  watchedTitles: -1, onDeck: 0, resume: 0, nextUp: 0, children: -1, episodes: -1, shelfEpisodes: -1, similar: 1, personTitles: -1,
   byGuids: -1, byAnyProviderIds: -1, byTitle: -1, files: -1, following: -1, favorites: -1, favourites: -1, movies: 0, collectionItems: -1, boxSetItems: -1,
 };
 /** The most rows asked of a server at once. */
@@ -177,6 +178,13 @@ export function guardApi<A extends Api>(api: A, gate: KidsGate, clock: () => num
       if (t) gate.vouchTrailer(t);
       return t;
     },
+    // an allowed title's extras (unrated on the servers) may be shown and played, like its trailer
+    async extras(item) {
+      if (!await one(item as MediaItem)) return [];
+      const list = await call<Extra[]>("extras", item);
+      list.forEach((e) => gate.vouchTrailer(e.item));
+      return list;
+    },
     firstEpisode: async (s) => { const eps = await ok(await call<MediaItem[]>("episodes", s)); return eps.filter((e) => !e.played)[0] ?? eps[0] ?? null; },
     nextEpisode: async (...a) => one(await call<MediaItem | null>("nextEpisode", ...a)),
     recentlyAdded: (n) => recent("recentlyAdded", (n as number) || 30),
@@ -239,5 +247,5 @@ export function guardApi<A extends Api>(api: A, gate: KidsGate, clock: () => num
 
 /** Tests: every method of an API has a rule here. */
 export function guardedMethods(): string[] {
-  return PASS.concat(Object.keys(LISTS), ["item", "trailer", "firstEpisode", "nextEpisode", "recentlyAdded", "latest", "libraryItems", "libraryRow", "browse", "randomItems", "search", "collections", "boxSets", "watchlist", "directUrl", "hlsUrl", "missingEpisodes", "knownSeasons"]);
+  return PASS.concat(Object.keys(LISTS), ["item", "trailer", "extras", "firstEpisode", "nextEpisode", "recentlyAdded", "latest", "libraryItems", "libraryRow", "browse", "randomItems", "search", "collections", "boxSets", "watchlist", "directUrl", "hlsUrl", "missingEpisodes", "knownSeasons"]);
 }

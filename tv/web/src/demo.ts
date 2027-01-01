@@ -7,6 +7,7 @@
  * (app DemoSpecExportTest) and test/demoParity.test.ts holds this copy to them.
  */
 import type { MissingEpisode, MissingSource } from "./missingEpisodes";
+import { asExtra, type Extra, type ExtraKind } from "./extras";
 import { kidsGate } from "./kidsState";
 import { dedupe, type Row } from "./library";
 import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
@@ -224,7 +225,7 @@ function build(kind: "plex" | "jellyfin", now: number, gated = true) {
       plexGuid: kind === "plex" ? `plex://show/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
       addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
-      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20, kind),
+      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, started: true, people: people(i + 20, kind),
     };
     shows.push(sh);
     seasons.forEach((n, si) => {
@@ -398,6 +399,26 @@ export function demoSimilar(item: MediaItem, limit: number): MediaItem[] {
     .sort((a, b) => b.n - a.n || a.i - b.i)
     .slice(0, limit)
     .map((x) => x.m);
+}
+
+/** Demo extras per slug (Android DemoCatalog.EXTRAS, the same): name, kind, seconds, servers. */
+const EXTRAS: Record<string, Array<[string, ExtraKind, number, string]>> = {
+  "glass-orchard": [
+    ["Building the Greenhouse", "behind", 744, "pj"], ["Glass and Light", "featurette", 333, "j"], ["The Letters We Cut", "deleted", 161, "p"],
+    ["A Conversation in the Orchard", "interview", 487, "j"], ["Official Trailer", "trailer", 125, "pj"], ["Teaser", "trailer", 58, "j"],
+  ],
+  "northern-static": [["Inside the Station", "behind", 552, "pj"], ["The Missing Hour", "deleted", 200, "j"]],
+};
+
+/** What a demo server keeps with [item]; the title is allowed, so in Kids they are too. */
+export function demoExtras(item: MediaItem): Extra[] {
+  const slug = (item.poster ?? "").replace("demo:poster/", "");
+  const list = (EXTRAS[slug] ?? []).map(([title, kind, sec], i): Extra => asExtra({
+    ...item, id: `${item.id}-x${i + 1}`, key: `${item.key}-x${i + 1}`, title, overview: undefined, durationMs: sec * 1000, poster: undefined,
+    thumb: `demo:still/${slug}-9-${i + 1}`, versions: undefined, alsoOn: undefined, files: undefined,
+  }, kind, item)).filter((_, i) => EXTRAS[slug][i][3].indexOf(item.kind === "plex" ? "p" : "j") >= 0);
+  list.forEach((e) => kidsGate()?.vouchTrailer(e.item));
+  return list;
 }
 
 /**

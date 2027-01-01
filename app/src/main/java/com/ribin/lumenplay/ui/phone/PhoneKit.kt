@@ -64,6 +64,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.drawPeople
+import com.ribin.lumenplay.ui.player.drawSliders
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
@@ -235,7 +236,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
 }
 
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
-enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, CHEVRON_UP, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, SPEED, ZOOM, STACK, CAST, CAST_ON, STOP, MINUS, PLUS, PEOPLE }
+enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, CHEVRON_UP, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, SPEED, ZOOM, STACK, CAST, CAST_ON, STOP, MINUS, PLUS, PEOPLE, QUALITY }
 
 private fun DrawScope.drawPlay(color: Color) {
     val u = size.width / 24f
@@ -302,6 +303,7 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
             }
             Glyph.ZOOM -> { line(4f, 9f, 4f, 4f, 9f, 4f); line(15f, 4f, 20f, 4f, 20f, 9f); line(20f, 15f, 20f, 20f, 15f, 20f); line(9f, 20f, 4f, 20f, 4f, 15f) }
             Glyph.PEOPLE -> drawPeople(color)
+            Glyph.QUALITY -> drawSliders(color)
             Glyph.STACK -> {
                 drawRoundRect(color, Offset(3f * u, 8f * u), Size(14f * u, 11f * u), CornerRadius(2.2f * u), style = st)
                 line(7f, 5f, 19.5f, 5f, 21f, 6.5f, 21f, 15f)

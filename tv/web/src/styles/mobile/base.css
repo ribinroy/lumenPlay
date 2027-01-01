@@ -133,6 +133,16 @@ html.m .osheet-clip { height: auto !important; max-height: 60vh; overflow-y: aut
 html.m .osheet-list { transform: none !important; }
 html.m .osheet-row { height: 50px; padding: 0 14px; border-radius: 14px; font-size: 16px; }
 html.m .osheet-row span { padding-right: 36px; }
+html.m .csheet { padding: 16px 16px calc(12px + var(--m-safe-b)); }
+html.m .csheet .osheet-title { padding-left: 0; }
+html.m .csheet-body { max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+html.m .csheet-group { display: block; padding: 6px 0; }
+html.m .csheet-label { width: auto; line-height: 26px; font-size: 13px; }
+html.m .csheet-chips { margin: -4px; }
+html.m .csheet-chips > .fchip { margin: 4px; min-width: 44px; padding: 0 14px; height: 40px; }
+html.m .csheet-note { padding: 8px 0 0; font-size: 13px; line-height: 18px; }
+html.m .csheet-foot { padding-top: 14px; }
+html.m .csheet-foot > .fchip { flex: 1; justify-content: center; }
 html.m .osheet-row small { padding-right: 36px; font-size: 12px; }
 html.m .osheet-check { right: 14px; top: 14px; width: 22px; height: 22px; }
 html.m .osheet-check-glyph { width: 13px; height: 13px; }

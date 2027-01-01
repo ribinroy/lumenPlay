@@ -4,13 +4,15 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.Marker
+import com.ribin.lumenplay.core.playback.PlayerQuality
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.core.subtitles.SearchLanguages
 
-enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
+/** [STILL_WATCHING]: paused between two episodes, asking ([PlayerUi.stillNext] plays on Continue). */
+enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, STILL_WATCHING, ERROR, ENDED }
 
 data class UpNextUi(val item: MediaItem, val totalMs: Long, val remainingMs: Long, val counting: Boolean)
 
@@ -53,6 +55,8 @@ data class PlayerUi(
     val skip: Marker? = null,
     val skipInWindow: Boolean = false,
     val upNext: UpNextUi? = null,
+    /** "Still watching?": the episode Continue starts. */
+    val stillNext: MediaItem? = null,
     val error: String? = null,
     /** Transient one-line message (auto-skip, fallback switch). [noticeId] changes per message. */
     val notice: String? = null,
@@ -74,6 +78,8 @@ data class PlayerUi(
     val speedOffered: Boolean = true,
     /** Why the speed can't change with the audio playing (null = it can). */
     val speedBlocked: String? = null,
+    /** OSD → Quality: the picks and what plays now (null = no control: trailers, conversion off). */
+    val quality: PlayerQuality.Ui? = null,
     /** Open "Search online" subtitle sheet (null = closed). */
     val subSearch: SubtitleSearchUi? = null,
     /** Who "Search online…" asks: the playing version's server ("Plex", "Jellyfin", "Emby"). */

@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.jellyfin
 
 import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.library.Extra
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
@@ -77,6 +78,10 @@ class JellyfinClient(
         types: String = "Movie,Series",
         /** Only items of this genre (by name). */
         genres: String? = null,
+        /** More of the server's own filters ([com.ribin.lumenplay.core.library.LibraryFilters.jellyfinParams]). */
+        filters: Map<String, String> = emptyMap(),
+        /** More Fields ("MediaSources"). */
+        extraFields: String? = null,
     ): Result<Page<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items") {
             addQueryParameter("ParentId", parentId)
@@ -85,7 +90,8 @@ class JellyfinClient(
             // a user's "group movies into collections" must never fold the grid into box sets
             addQueryParameter("CollapseBoxSetItems", "false")
             addQueryParameter("IncludeItemTypes", types)
-            addQueryParameter("Fields", FIELDS)
+            addQueryParameter("Fields", listOfNotNull(FIELDS, extraFields).joinToString(","))
+            filters.forEach { (k, v) -> addQueryParameter(k, v) }
             addQueryParameter("SortBy", sortBy)
             addQueryParameter("SortOrder", if (descending) "Descending" else "Ascending")
             addQueryParameter("StartIndex", start.coerceAtLeast(0).toString())
@@ -114,6 +120,49 @@ class JellyfinClient(
         },
         session,
     ) { JellyfinParser.items(it, session.server) }
+
+    /** A page of the titles of a library the user has watched: what tells copies apart, nothing else. */
+    suspend fun watchedItems(session: JellyfinSession, parentId: String, types: String, start: Int, limit: Int): Result<Page<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("ParentId", parentId)
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("CollapseBoxSetItems", "false")
+            addQueryParameter("IncludeItemTypes", types)
+            addQueryParameter("IsPlayed", "true")
+            addQueryParameter("Fields", "ProviderIds,ProductionYear")
+            addQueryParameter("EnableImages", "false")
+            addQueryParameter("SortBy", "SortName")
+            addQueryParameter("StartIndex", start.toString())
+            addQueryParameter("Limit", limit.toString())
+        },
+        session,
+    ) { JellyfinParser.items(it, session.server, start) }
+
+    /** GET /Items/Filters → the age ratings used in a library. */
+    suspend fun officialRatings(session: JellyfinSession, parentId: String, types: String): Result<List<String>> = get(
+        url(session, "Items/Filters") {
+            addQueryParameter("UserId", session.userId)
+            addQueryParameter("ParentId", parentId)
+            addQueryParameter("IncludeItemTypes", types)
+        },
+        session,
+    ) { JellyfinParser.officialRatings(it) }
+
+    /** A page of a library's 4K episodes → their shows' ids (Jellyfin only: Emby has no such filter). */
+    suspend fun uhdShows(session: JellyfinSession, parentId: String, start: Int, limit: Int): Result<Page<String>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("ParentId", parentId)
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("IncludeItemTypes", "Episode")
+            addQueryParameter("Is4K", "true")
+            addQueryParameter("EnableImages", "false")
+            addQueryParameter("EnableUserData", "false")
+            addQueryParameter("SortBy", "SortName")
+            addQueryParameter("StartIndex", start.toString())
+            addQueryParameter("Limit", limit.toString())
+        },
+        session,
+    ) { JellyfinParser.seriesIds(it) }
 
     /** GET /Genres → genre names used in a library (movies + series). */
     suspend fun genres(session: JellyfinSession, parentId: String): Result<List<String>> = get(
@@ -391,6 +440,12 @@ class JellyfinClient(
         url(session, "Users/${session.userId}/Items/$itemId/LocalTrailers"),
         session,
     ) { JellyfinParser.itemArray(it, session.server) }
+
+    /** GET /Users/{uid}/Items/{id}/SpecialFeatures → the extras of the title [of] (Jellyfin and Emby). */
+    suspend fun specialFeatures(session: JellyfinSession, of: MediaItem): Result<List<Extra>> = get(
+        url(session, "Users/${session.userId}/Items/${of.id}/SpecialFeatures"),
+        session,
+    ) { JellyfinParser.specialFeatures(it, of) }
 
     /** GET /Users/{uid}/Items/{id} → item details (with versions, people, trailers). */
     suspend fun item(session: JellyfinSession, itemId: String): Result<MediaItem> = get(
