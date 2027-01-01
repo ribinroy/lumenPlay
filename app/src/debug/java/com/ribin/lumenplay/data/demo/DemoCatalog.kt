@@ -310,7 +310,7 @@ internal object DemoCatalog {
         libraryId = libraries.getValue(kind)[1].id,
         people = people(i + 20, kind),
         rating = t.rating,
-        unwatchedCount = t.seasons.sum() - 3,
+        unwatchedCount = t.seasons.sum() - 3, started = true,
         childCount = t.seasons.size,
     )
 

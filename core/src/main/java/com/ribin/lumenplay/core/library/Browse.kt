@@ -47,11 +47,19 @@ enum class BrowseSort(val label: String) {
     }
 }
 
-/** What a Movies / Shows grid asks for: a sort and an optional genre (by name, case-insensitive). */
+/**
+ * What a Movies / Shows grid asks for: a sort, an optional genre (by name, case-insensitive), the
+ * other [filters], and with [BrowseSort.TITLE] the [letter] ("M") the listing starts at.
+ */
 data class BrowseQuery(
     val sort: BrowseSort = BrowseSort.ADDED,
     val genre: String? = null,
-)
+    val filters: LibraryFilters = LibraryFilters.NONE,
+    val letter: String? = null,
+) {
+    /** [letter], where it means something. */
+    val from: String? get() = letter?.takeIf { sort == BrowseSort.TITLE }
+}
 
 /**
  * A person result (cast / crew) on one server. [photoUrl] is a public https image (Plex

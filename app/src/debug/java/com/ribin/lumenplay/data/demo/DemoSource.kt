@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.data.demo
 
 import com.ribin.lumenplay.core.library.BrowseQuery
+import com.ribin.lumenplay.core.library.LetterJump
+import com.ribin.lumenplay.core.library.LibraryFilters
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.RowSort
@@ -130,9 +132,13 @@ internal class DemoSource(
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int) = answer {
         val all = itemsOf(library)
             .filter { query.genre == null || it.genres.any { g -> g.equals(query.genre, ignoreCase = true) } }
+            .map(::w)
+            .filter { t -> query.filters.matches(t) && query.from.let { it == null || !LetterJump.before(t, it) } }
             .sortedWith(query.sort.comparator)
-        Page(all.drop(start).take(size).map(::w), start, all.size)
+        Page(all.drop(start).take(size), start, all.size)
     }
+
+    override suspend fun watchedTitles(library: Library) = answer { itemsOf(library).map(::w).filter(LibraryFilters::isWatched) }
 
     override suspend fun search(query: String, limit: Int) = answer {
         val q = query.trim().lowercase()

@@ -49,6 +49,16 @@ object JellyfinParser {
     }
 
     /** /Genres → names. */
+    /** /Items/Filters → the age ratings used in a library. */
+    fun officialRatings(json: String): List<String> =
+        (Js.parseObject(json).arr("OfficialRatings") ?: emptyList()).mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf(String::isNotBlank) }
+
+    /** Episodes → the ids of their shows. */
+    fun seriesIds(json: String): Page<String> = Js.parseObject(json).let { o ->
+        val rows = o.arr("Items")?.objects().orEmpty()
+        Page(rows.mapNotNull { it.str("SeriesId") }.distinct(), 0, o.int("TotalRecordCount") ?: rows.size, scanned = rows.size)
+    }
+
     fun genres(json: String): List<String> =
         Js.parseObject(json).arr("Items")?.objects().orEmpty().mapNotNull { it.str("Name")?.trim()?.takeIf { n -> n.isNotEmpty() } }.distinct()
 
@@ -178,6 +188,7 @@ object JellyfinParser {
                 RemoteTrailer.ranked(list.map { RemoteTrailer.Entry(it.str("Name"), it.str("Url")) })
             }.orEmpty(),
             unwatchedCount = if (type == MediaType.SERIES || type == MediaType.SEASON) user?.int("UnplayedItemCount") else null,
+            started = type == MediaType.SERIES && (o.int("RecursiveItemCount") ?: 0) > (user?.int("UnplayedItemCount") ?: Int.MAX_VALUE),
             sortTitle = o.str("SortName"),
             rating = o.double("CommunityRating")?.takeIf { it > 0.0 },
             childCount = if (type == MediaType.COLLECTION) o.int("ChildCount") else null,

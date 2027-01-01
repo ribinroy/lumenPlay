@@ -12,6 +12,7 @@ import type { PlexConfig } from "../store";
 import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
 import { finished, plexState } from "../policies";
 import type { BrowseSort, Library, Page } from "../browse";
+import { allRows, FilteredPages, filtersKey, isWatchedTitle, matchesFilters, plexFilterParams, ratingsFor, type BrowseMore } from "../libraryFilters";
 import type { PersonRef, SearchHits } from "../search";
 import type { PersonDetails } from "../person";
 import type { Identity } from "./jellyfin";
@@ -294,15 +295,34 @@ export class PlexApi implements MediaServerApi {
   async genres(sectionId: string): Promise<string[]> { return Object.keys(await this.genreMap(sectionId)); }
 
   /** One grid page: a genre the section doesn't have → nothing (not "everything"). */
-  async browse(sectionId: string, sort: BrowseSort, genre: string | null, start: number, size: number, libType?: Library["type"]): Promise<Page> {
-    let filters: Record<string, string> = plexTypeFilter(libType);
+  async browse(sectionId: string, sort: BrowseSort, genre: string | null, start: number, size: number, libType?: Library["type"], more?: BrowseMore): Promise<Page> {
+    const f = more ? more.filters : {};
+    let filters: Record<string, string> = { ...plexTypeFilter(libType), ...plexFilterParams(f, libType === "shows") };
+    if (f.maxAge != null) {
+      const labels = ratingsFor(f, this.ratingLabels[sectionId] ?? (this.ratingLabels[sectionId] = parsePlexFilterTitles(await this.get(`/library/sections/${encodeURIComponent(sectionId)}/contentRating`))));
+      if (!labels.length) return { items: [], total: 0 };
+      filters.contentRating = labels.join(",");
+    }
     if (genre) {
       const keys = await this.genreMap(sectionId);
       const k = Object.keys(keys).filter((t) => t.toLowerCase() === genre.toLowerCase())[0];
       if (!k) return { items: [], total: 0 };
       filters = { ...filters, genre: keys[k] };
     }
-    return this.libraryItems(sectionId, start, size, PLEX_SORT[sort], filters);
+    const letter = more && sort === "title" ? more.letter : null;
+    // (4K / HDR are the server's word: its listing doesn't say them)
+    return this.pages.page([sectionId, genre, filtersKey(f), letter].join("|"), letter, start, size, (i) => matchesFilters(f, i, false),
+      (s, n) => this.libraryItems(sectionId, s, n, PLEX_SORT[sort], filters));
+  }
+  /** Section → the age ratings its titles carry. */
+  private ratingLabels: Record<string, string[]> = {};
+  private pages = new FilteredPages();
+
+  /** Every title of a section that is watched here (LibraryPager's `watched`). Shows have no such filter: all are read, the watched ones kept. */
+  async watchedTitles(lib: Library): Promise<MediaItem[]> {
+    const filters: Record<string, string> = { ...plexTypeFilter(lib.type) };
+    if (lib.type !== "shows") filters.unwatched = "0";
+    return (await allRows((s, n) => this.libraryItems(lib.id, s, n, "titleSort", filters))).filter(isWatchedTitle);
   }
 
   /** GET /hubs/search → movies, shows, episodes and people (actor / director hubs). */
@@ -580,6 +600,12 @@ export function parseSections(o: unknown, cfg: Pick<PlexConfig, "machineId" | "s
   }));
 }
 
+/** A section's filter values by name ("PG-13", "gb/12A"). */
+export function parsePlexFilterTitles(body: unknown): string[] {
+  const mc = ((body as Record<string, unknown>).MediaContainer ?? {}) as Record<string, unknown>;
+  return ((mc.Directory ?? []) as Record<string, unknown>[]).map((d) => String(d.title ?? "").trim()).filter(Boolean);
+}
+
 /** /library/sections/{id}/genre → genre title → filter key (a bare tag id). Pure: unit-tested. */
 export function parsePlexGenres(o: unknown): Record<string, string> {
   const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
@@ -670,6 +696,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     providerIds: providers,
     releaseDate: typeof m.originallyAvailableAt === "string" ? m.originallyAvailableAt.slice(0, 10) : undefined,
     unwatched: (type === "show" || isSeason) && m.leafCount != null ? Math.max(0, Number(m.leafCount) - Number(m.viewedLeafCount ?? 0)) : undefined,
+    started: type === "show" && Number(m.viewedLeafCount ?? 0) > 0 ? true : undefined,
     childCount: type === "collection" && m.childCount != null ? Number(m.childCount) : undefined,
     score: Number(m.audienceRating ?? m.rating ?? 0) > 0 ? Number(m.audienceRating ?? m.rating) : undefined,
     sortTitle: (m.titleSort as string | undefined) || undefined,

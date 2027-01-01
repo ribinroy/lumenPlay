@@ -16,7 +16,6 @@ import { describe, expect, it, vi } from "vitest";
 import { jellyfinSongId, plexThemePath, themeKey } from "../src/api/themeSongs";
 import { metNoCode, parseCurrent, parseGeojs, parseIpwho, parseLocation, parseMetNo, parsePlaces, parseWttr, placeRow, samePlace, WEATHER_LOCATION, weatherLocationValue, weatherSearchStatus, wttrCode, type Place, type WeatherNow } from "../src/weather";
 import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, HOME_VOLUME, LEAVE_GRACE_MS, SETTLE_MS, STEP_MS, TARGET_VOLUME, ThemeMusic } from "../src/themeMusic";
-import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
 import { expandFiles, fileChoice, fileLabels, fileName, nextFiles, pairEpisodes, pickFile, preferredEntry, shownEpisode, startedEntry, sameCut, seriesChoice, seriesChoiceKey, withinCap } from "../src/playableFiles";
@@ -49,13 +48,15 @@ import { mergeNextEpisodes } from "../src/homeRows";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
 import { APPROVE_COPY, approveHint, approveMessage, classifyApprove, normalizeApproveCode, type ApproveOutcome } from "../src/quickConnectApproval";
 import { filesNote, copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
+import { filterChipValue, filterEmptyText, filterNote, filterSections, filterWords, jellyfinFilterParams, letterStart, matchesFilters, pickFilter, plexFilterParams, ratingsFor } from "../src/libraryFilters";
+import { countLabel, LibraryPager, listStream } from "../src/browse";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "library-filters", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -89,6 +90,8 @@ function item(o: J): MediaItem {
   if (o.plexGuid != null) it.plexGuid = o.plexGuid;
   if (o.sortTitle != null) it.sortTitle = o.sortTitle;
   if (o.unwatched != null) it.unwatched = o.unwatched;
+  if (o.started) it.started = true;
+  if (o.rating != null) it.rating = o.rating;
   return it;
 }
 const items = (a: J[]): MediaItem[] => a.map(item);
@@ -131,6 +134,50 @@ function drawMany(libraries: J, slides: number, overlap: boolean): { share: Reco
 describe("shared spec cases (spec/cases, Android is the reference)", () => {
   it("every topic has a runner", () => {
     expect(readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).filter((t) => PENDING.indexOf(t) < 0).sort()).toEqual(TOPICS);
+  });
+
+  describe("library-filters", () => {
+    const c = load("library-filters");
+    for (const k of c.matches) it(`matches: ${k.name}`, () => { expect(matchesFilters(k.filters, item({ ref: "x", server: "plex:p", title: "T", ...k.item }))).toBe(k.matches); });
+    for (const k of c.merged) it(`merged: ${k.name}`, async () => {
+      const streams = k.streams.map((s: J[], i: number) => listStream(`s${i}`, items(s).filter((x) => matchesFilters(k.filters, x))));
+      const pager = new LibraryPager(streams, () => 0, 60, 1000, () => Promise.resolve(items(k.watched)));
+      expect(groups(await pager.loadMore())).toEqual(k.expect);
+    });
+    it("params", () => {
+      for (const k of c.params) {
+        expect(plexFilterParams(k.filters, k.shows)).toEqual(k.plex);
+        expect(jellyfinFilterParams(k.filters, k.shows, false)).toEqual(k.jellyfin);
+        expect(jellyfinFilterParams(k.filters, k.shows, true)).toEqual(k.emby);
+      }
+    });
+    it("ratings", () => { for (const k of c.ratings) expect(ratingsFor({ maxAge: k.maxAge }, k.labels)).toEqual(k.expect); });
+    it("notes", () => { for (const k of c.notes) expect(filterNote(k.filters, k.shows, k.servers)).toBe(k.expect); });
+    it("texts", () => {
+      for (const k of c.texts) {
+        expect(filterChipValue(k.filters)).toBe(k.chip);
+        expect(countLabel(k.count, k.exhausted, k.genre, k.noun, filterWords(k.filters).concat(k.letter ? [`from ${k.letter}`] : []))).toBe(k.label);
+        expect(filterEmptyText(k.noun, k.genre, k.filters, k.letter)).toBe(k.empty);
+      }
+    });
+    const lean = (f: J): J => JSON.parse(JSON.stringify(f, (_, v) => (v === false ? undefined : v)));
+    for (const k of c.picks) it(`pick: ${k.name}`, () => { expect(lean(pickFilter(k.from, k.id))).toEqual(k.expect); });
+    it("sections", () => {
+      for (const k of c.sections) {
+        const s = filterSections(k.filters, k.thisYear);
+        const labels = (i: number) => s[i].options.map((o) => o.label);
+        expect(s.map((x) => x.title)).toEqual(k.titles);
+        expect(labels(2)).toEqual(k.year);
+        if (k.years) expect(labels(3)).toEqual(k.years);
+      }
+    });
+    for (const k of c.letters) it(`letter: ${k.name}`, async () => {
+      const titles: string[] = k.titles ?? Array.from({ length: k.generate }, (_, n) => String.fromCharCode(65 + Math.floor((n * 26) / k.generate)) + n);
+      const all = titles.map((title, n) => item({ ref: `${n}`, server: "plex:p", title }));
+      let calls = 0;
+      expect(await letterStart(k.letter, (start, size) => { calls++; return Promise.resolve({ items: all.slice(start, start + size), total: all.length }); })).toBe(k.start);
+      expect(calls).toBeLessThan(20);
+    });
   });
 
   describe("screensaver", () => {

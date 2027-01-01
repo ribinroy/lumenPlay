@@ -53,13 +53,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.core.library.BrowseSort
 import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.LibraryFilters
+import androidx.compose.foundation.layout.FlowRow
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.browse.BrowseUiState
 import com.ribin.lumenplay.ui.browse.BrowseViewModel
+import com.ribin.lumenplay.ui.browse.BrowseKind
 import com.ribin.lumenplay.ui.browse.countLabel
+import com.ribin.lumenplay.ui.browse.emptyText
+import com.ribin.lumenplay.ui.browse.letterSections
+import com.ribin.lumenplay.ui.browse.thisYear
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.MenuPlace
@@ -137,8 +143,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                                     ui.kind.isList -> FavoritesPlan.EMPTY
                                     ui.offline -> "Can't reach your servers right now"
                                     ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers"
-                                    ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here"
-                                    else -> "Nothing here yet"
+                                    else -> emptyText(ui)
                                 },
                                 PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2,
                             )
@@ -154,6 +159,24 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
             PhoneSheet(sheet == "genre", "Genre", { sheet = null }) {
                 SheetOption("All genres", selected = ui.genre == null) { vm.setGenre(null); sheet = null }
                 ui.genres.forEach { g -> SheetOption(g, selected = g.equals(ui.genre, ignoreCase = true)) { vm.setGenre(g); sheet = null } }
+            }
+            // (kept while the sheet slides away; taken over when it closes, however it does)
+            var draft by remember { mutableStateOf(ui.filters) }
+            LaunchedEffect(sheet == "filter") { if (sheet == "filter") draft = ui.filters }
+            val take = { sheet = null; vm.setFilters(draft) }
+            PhoneSheet(sheet == "filter", "Filter ${ui.kind.title}", take) {
+                LibraryFilters.sections(draft, remember { thisYear() }).forEach { s ->
+                    Txt(s.title, PT.Small, Modifier.padding(top = 12.dp, bottom = 6.dp))
+                    ChipOptions(s) { draft = LibraryFilters.pick(draft, it) }
+                }
+                LibraryFilters.note(draft, ui.kind == BrowseKind.SHOWS, ui.shownServers)?.let { Txt(it, PT.Small, Modifier.padding(top = 12.dp), maxLines = 3) }
+                Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!draft.isEmpty) FilterPill("Clear") { draft = LibraryFilters.NONE }
+                    FilterPill("Done", selected = true, onClick = take)
+                }
+            }
+            PhoneSheet(sheet == "letter", "Jump to", { sheet = null }) {
+                letterSections(ui.letter).forEach { s -> ChipOptions(s) { sheet = null; vm.setLetter(it.ifEmpty { null }) } }
             }
             PhoneCardMenu(menu, MenuPlace.GRID, onPlay = onPlay, onOpen = { TitleIndex.put(it); onOpen(it.primary) })
         }
@@ -177,7 +200,15 @@ private fun Head(ui: BrowseUiState) {
     }
 }
 
-/** The TV filter bar as a swipeable row: All · each library (with its mark) | Sort ▾ · Genre ▾. */
+/** One group of a chip sheet, wrapping. */
+@Composable
+private fun ChipOptions(s: LibraryFilters.Companion.Section, onPick: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        s.options.forEach { o -> FilterPill(o.label, selected = o.on) { onPick(o.id) } }
+    }
+}
+
+/** The TV filter bar as a swipeable row: All · each library (with its mark) | Sort ▾ · Genre ▾ · Filter ▾ (· From ▾ · Clear). */
 @Composable
 private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, gutter: Dp, onSheet: (String) -> Unit) {
     // a plain scrolling Row: a lazy row would keep "Sort" anchored at the start when the
@@ -207,6 +238,11 @@ private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, gutter: Dp, onSheet: (
         }
         FilterPill("Sort", value = ui.sort.label) { onSheet("sort") }
         if (ui.genres.isNotEmpty() || ui.genre != null) FilterPill("Genre", value = ui.genre ?: "All", selected = ui.genre != null) { onSheet("genre") }
+        if (!ui.kind.isList && ui.libraries.isNotEmpty()) {
+            FilterPill("Filter", value = LibraryFilters.chipValue(ui.filters), selected = !ui.filters.isEmpty) { onSheet("filter") }
+            if (ui.sort == BrowseSort.TITLE) FilterPill("From", value = ui.letter ?: "A–Z", selected = ui.letter != null) { onSheet("letter") }
+            if (ui.narrowed) FilterPill("Clear") { vm.clearFilters() }
+        }
     }
 }
 

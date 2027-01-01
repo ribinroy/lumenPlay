@@ -224,7 +224,7 @@ function build(kind: "plex" | "jellyfin", now: number, gated = true) {
       plexGuid: kind === "plex" ? `plex://show/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
       addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
-      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20, kind),
+      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, started: true, people: people(i + 20, kind),
     };
     shows.push(sh);
     seasons.forEach((n, si) => {

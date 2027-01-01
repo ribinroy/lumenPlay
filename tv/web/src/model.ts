@@ -58,6 +58,8 @@ export interface MediaItem {
   chips?: string[];
   /** Shows: unwatched episodes. */
   unwatched?: number;
+  /** Shows: an episode is watched, when the listing says (libraryFilters.ts). */
+  started?: boolean;
   /** Collections: how many titles they hold ("Collection · 4 titles"). */
   childCount?: number;
   /** Community / audience rating 0–10 (Movies / Shows "Rating" sort). */

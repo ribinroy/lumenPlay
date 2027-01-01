@@ -17,6 +17,8 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,6 +67,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ribin.lumenplay.core.library.BrowseSort
 import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.LibraryFilters
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
@@ -146,9 +151,11 @@ private fun gridSpec(art: CardArt, scale: Float): GridSpec {
     return GridSpec(cols, w.dp, h.dp, (h + gapY).dp, if (landscape) CardStyle.LANDSCAPE else CardStyle.PORTRAIT)
 }
 private val CHIPS_Y = 184.dp
+/** Room the count line needs at the right of the chips. */
+private val COUNT_W = 110.dp
 private const val GRID_ART_WARMUP_MS = 1200L
 
-private enum class Sheet { SORT, GENRE }
+private enum class Sheet { SORT, GENRE, FILTER, LETTER }
 
 /**
  * Movies / Shows (same family as Home): header + top nav · the details block following the
@@ -251,6 +258,11 @@ fun BrowseScreen(
         if (showLibraryChips) { add(CHIP_ALL); ui.libraries.forEach { add(BrowseViewModel.libraryKey(it)) } }
         add(CHIP_SORT)
         if (ui.genres.isNotEmpty()) add(CHIP_GENRE)
+        if (!ui.kind.isList && ui.libraries.isNotEmpty()) {
+            add(CHIP_FILTER)
+            if (ui.sort == BrowseSort.TITLE) add(CHIP_LETTER)
+            if (ui.narrowed) add(CHIP_CLEAR)
+        }
     }
     fun defaultChip() = when {
         lastChip != null && lastChip in chipKeys -> lastChip!!
@@ -365,10 +377,16 @@ fun BrowseScreen(
             placeholder = { Summary(ui) },
         )
 
-        // ---- chips: library filter · sort · genre -----------------------------------------
+        // ---- chips: library filter · sort · genre · filter · from a letter -----------------
+        var chipsEnd by remember { mutableIntStateOf(0) }
         Row(
             Modifier
-                .padding(start = Grid.EdgeX, top = CHIPS_Y)
+                .padding(top = CHIPS_Y)
+                .widthIn(max = Grid.W)
+                // more chips than fit: the row scrolls with the focus
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = Grid.EdgeX)
+                .onSizeChanged { chipsEnd = it.width }
                 .onFocusChanged { chipsHaveFocus = it.hasFocus; if (it.hasFocus) focusInGrid = false }
                 .onPreviewKeyEvent { e ->
                     val ev = e.nativeKeyEvent
@@ -407,8 +425,24 @@ fun BrowseScreen(
                 FilterChip("Genre", Modifier.focusRequester(chipReq(CHIP_GENRE)), value = ui.genre ?: "All", selected = ui.genre != null,
                     onFocused = { lastChip = CHIP_GENRE }) { sheetFrom = CHIP_GENRE; sheet = Sheet.GENRE }
             }
+            if (CHIP_FILTER in chipKeys) {
+                FilterChip("Filter", Modifier.focusRequester(chipReq(CHIP_FILTER)), value = LibraryFilters.chipValue(ui.filters), selected = !ui.filters.isEmpty,
+                    onFocused = { lastChip = CHIP_FILTER }) { sheetFrom = CHIP_FILTER; sheet = Sheet.FILTER }
+            }
+            if (CHIP_LETTER in chipKeys) {
+                FilterChip("From", Modifier.focusRequester(chipReq(CHIP_LETTER)), value = ui.letter ?: "A–Z", selected = ui.letter != null,
+                    onFocused = { lastChip = CHIP_LETTER }) { sheetFrom = CHIP_LETTER; sheet = Sheet.LETTER }
+            }
+            if (CHIP_CLEAR in chipKeys) {
+                FilterChip("Clear", Modifier.focusRequester(chipReq(CHIP_CLEAR)), onFocused = { lastChip = CHIP_CLEAR }) {
+                    // the chip goes with what it clears: the focus first
+                    runCatching { chipReq(CHIP_FILTER).requestFocus() }
+                    vm.clearFilters()
+                }
+            }
         }
-        countLabel(ui)?.let {
+        // (the count beside the chips, while they leave it room; the summary says what is on)
+        countLabel(ui, full = false)?.takeIf { with(density) { chipsEnd.toDp() } < Grid.W - Grid.EdgeX * 2 - COUNT_W }?.let {
             Txt(it, LumenType.style(10.5.sp, FontWeight.SemiBold, Color(0x99AEB6C4), letterSpacing = 0.2.sp),
                 Modifier.align(Alignment.TopEnd).padding(end = Grid.EdgeX, top = CHIPS_Y + 4.dp))
         }
@@ -546,6 +580,26 @@ fun BrowseScreen(
                     onDismiss = { sheet = null },
                 )
             }
+            Sheet.FILTER -> {
+                // the choices are taken over when the sheet closes
+                var draft by remember { mutableStateOf(ui.filters) }
+                val take = { sheet = null; vm.setFilters(draft) }
+                ChipSheet(
+                    title = "Filter ${ui.kind.title}",
+                    sections = LibraryFilters.sections(draft, remember { thisYear() }),
+                    onPick = { draft = LibraryFilters.pick(draft, it) },
+                    onDismiss = take,
+                    note = LibraryFilters.note(draft, ui.kind == BrowseKind.SHOWS, ui.shownServers),
+                    onClear = if (draft.isEmpty) null else ({ draft = LibraryFilters.NONE }),
+                    onDone = take,
+                )
+            }
+            Sheet.LETTER -> ChipSheet(
+                title = "Jump to",
+                sections = letterSections(ui.letter),
+                onPick = { sheet = null; vm.setLetter(it.ifEmpty { null }) },
+                onDismiss = { sheet = null },
+            )
             null -> Unit
         }
     }
@@ -554,6 +608,9 @@ fun BrowseScreen(
 private const val CHIP_ALL = "chip:all"
 private const val CHIP_SORT = "chip:sort"
 private const val CHIP_GENRE = "chip:genre"
+private const val CHIP_FILTER = "chip:filter"
+private const val CHIP_LETTER = "chip:letter"
+private const val CHIP_CLEAR = "chip:clear"
 
 /** One grid row in its own recomposition scope; positioned once, moved by translation. */
 @Composable
@@ -624,8 +681,7 @@ private fun EmptyGrid(ui: BrowseUiState) {
         ui.kind.isList -> FavoritesPlan.EMPTY
         ui.offline -> "Can't reach your servers right now"
         ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers"
-        ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here"
-        else -> "Nothing here yet"
+        else -> emptyText(ui)
     }
     Box(Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
         Txt(text, LumenType.style(13.sp, FontWeight.SemiBold, LumenColors.Muted))

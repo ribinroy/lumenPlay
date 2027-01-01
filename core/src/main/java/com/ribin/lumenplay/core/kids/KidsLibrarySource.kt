@@ -109,6 +109,8 @@ class KidsLibrarySource(
         inner.browse(library, query, start, (size * 2).coerceIn(size, maxOf(size, MAX_ASK)))
             .mapSuspendCatching { Page(ok(it.items), it.start, it.total, scanned = it.scanned) }
 
+    override suspend fun watchedTitles(library: Library) = inner.watchedTitles(library).filtered()
+
     override suspend fun search(query: String, limit: Int): Result<SearchHits> =
         inner.search(query, (limit * 3).coerceAtMost(MAX_ASK)).mapSuspendCatching { SearchHits(ok(it.items).take(limit * 2), it.people.take(limit)) }
 

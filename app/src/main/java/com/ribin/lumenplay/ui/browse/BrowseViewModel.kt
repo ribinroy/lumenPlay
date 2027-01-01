@@ -11,6 +11,7 @@ import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.BrowseQuery
 import com.ribin.lumenplay.core.library.BrowseSort
+import com.ribin.lumenplay.core.library.LibraryFilters
 import com.ribin.lumenplay.core.library.LibraryPager
 import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.LibrarySource
@@ -20,6 +21,7 @@ import com.ribin.lumenplay.core.library.mergeGenres
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.resume.ResumeBook
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import com.ribin.lumenplay.core.store.StoredServers
@@ -66,6 +68,9 @@ data class BrowseUiState(
     val sort: BrowseSort = BrowseSort.ADDED,
     val genre: String? = null,
     val genres: List<String> = emptyList(),
+    val filters: LibraryFilters = LibraryFilters.NONE,
+    /** Where the A–Z listing starts ("M"); kept, but without effect, while sorted another way. */
+    val letter: String? = null,
     val titles: List<MergedTitle> = emptyList(),
     val loading: Boolean = true,
     val exhausted: Boolean = false,
@@ -75,7 +80,13 @@ data class BrowseUiState(
     val generation: Int = 0,
     val users: List<HeaderUser> = emptyList(),
     val writable: Set<String> = emptySet(),
-)
+) {
+    val from: String? get() = letter?.takeIf { sort == BrowseSort.TITLE && !kind.isList }
+    /** The servers of the library (or libraries) shown. */
+    val shownServers: List<ServerKind> get() = libraries.filter { filter == null || BrowseViewModel.libraryKey(it) == filter }.map { it.server.kind }
+    /** Something "Clear" would undo. */
+    val narrowed: Boolean get() = genre != null || !filters.isEmpty || from != null
+}
 
 /**
  * Movies / Shows: one merged grid over every library of the kind on every server (or one
@@ -172,7 +183,9 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             // + the profile (as Home's tag): a cached pager holds the sessions (tokens) it was made
             // with, so another "Who's watching?" profile must never get it
             serversTag = sources.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + servers.profileId
-            _state.update { it.copy(users = users(servers), writable = writable(servers)) }
+            // genre, filters and letter as this tab was left, for the same servers and profile
+            val last = BrowseCache.lastAsked[kind]?.takeIf { it.first == serversTag }?.second
+            _state.update { it.copy(users = users(servers), writable = writable(servers), genre = last?.genre, filters = last?.filters ?: LibraryFilters.NONE, letter = last?.letter) }
             val libs = libraries()
             _state.update { it.copy(libraries = libs) }
             if (libs.isEmpty()) { _state.update { it.copy(loading = false, exhausted = true) }; return@launch }
@@ -233,6 +246,26 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         apply(reset = true)
     }
 
+    /** The Filter sheet closed with [filters]. */
+    fun setFilters(filters: LibraryFilters) {
+        if (filters == _state.value.filters) return
+        _state.update { it.copy(filters = filters) }
+        apply(reset = true)
+    }
+
+    /** Jump to [letter] in the A–Z listing; null = from the start. */
+    fun setLetter(letter: String?) {
+        if (letter == _state.value.letter) return
+        _state.update { it.copy(letter = letter) }
+        apply(reset = true)
+    }
+
+    /** "Clear": genre, filters and letter; the library and the sort stay. */
+    fun clearFilters() {
+        _state.update { it.copy(genre = null, filters = LibraryFilters.NONE, letter = null) }
+        apply(reset = true)
+    }
+
     /** The focused grid index moved: prefetch when it nears the loaded end. */
     fun onFocus(index: Int) {
         focusedIndex = index
@@ -269,10 +302,14 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private fun apply(reset: Boolean) {
         val s = _state.value
-        val query = BrowseQuery(s.sort, s.genre)
+        val query = BrowseQuery(s.sort, s.genre, s.filters, s.letter)
+        BrowseCache.lastAsked[kind] = serversTag to query
         val libs = selected()
-        val key = listOf(serversTag, kind.name, s.filter ?: "*", s.sort.name, s.genre?.lowercase() ?: "*").joinToString("|")
-        val p = BrowseCache.get(key) { LibraryPager(sources, libs, query) }
+        val key = listOf(serversTag, kind.name, s.filter ?: "*", s.sort.name, s.genre?.lowercase() ?: "*", s.filters.toString(), s.from ?: "*").joinToString("|")
+        val p = BrowseCache.get(key) {
+            // watched to the end here while the server doesn't know (progress sync off) counts too
+            LibraryPager(sources, libs, query, all = s.libraries, hide = { graph.resume.book.value[it.key]?.finished == true })
+        }
         pager = p
         loadJob?.cancel()
         loadJob = null
@@ -322,7 +359,12 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 withTimeoutOrNull(15_000) { src.genres(lib) }?.getOrNull()?.let { genreCache[libraryKey(lib)] = it }
             }
         }.awaitAll()
-        _state.update { it.copy(genres = genresFor(selected())) }
+        val genres = genresFor(selected())
+        val g = _state.value.genre
+        // (a remembered genre that is gone from the libraries)
+        val gone = g != null && genres.isNotEmpty() && genres.none { it.equals(g, ignoreCase = true) }
+        _state.update { it.copy(genres = genres, genre = if (gone) null else it.genre) }
+        if (gone) apply(reset = true)
     }
 
     private fun genresFor(libs: List<Library>): List<String> = mergeGenres(libs.mapNotNull { genreCache[libraryKey(it)] })
@@ -343,13 +385,13 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 }
 
-/** The grid's count line (TV and phone): "33 films" / "120+ films" / "12 Action films". */
-fun countLabel(ui: BrowseUiState): String? {
-    if (ui.titles.isEmpty()) return null
-    val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
-    val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
-    return listOfNotNull(n, ui.genre, noun).joinToString(" ")
-}
+/** The grid's count line (TV and phone): "33 films" / "12 Action films · Unwatched · 4K"; [full] = false: without the filters. */
+fun countLabel(ui: BrowseUiState, full: Boolean = true): String? =
+    LibraryFilters.countLabel(ui.titles.size, ui.exhausted, ui.kind.noun, ui.genre, if (full) ui.filters else LibraryFilters.NONE, ui.from.takeIf { full })
+
+/** An empty Movies / Shows grid: what was asked for, or that there is nothing. */
+fun emptyText(ui: BrowseUiState): String =
+    LibraryFilters.emptyText(ui.kind.noun, ui.genre, ui.filters, ui.from) ?: "Nothing here yet"
 
 /**
  * Process-wide pager cache (LRU, 8 queries, 10 min): re-opening a tab or switching back to
@@ -365,6 +407,8 @@ object BrowseCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?) = size > MAX
     }
     val lastSort = HashMap<BrowseKind, BrowseSort>()
+    /** What each tab last asked for, with the servers + profile it was for. */
+    val lastAsked = HashMap<BrowseKind, Pair<String, BrowseQuery>>()
 
     @Synchronized
     fun get(key: String, create: () -> LibraryPager): LibraryPager {
