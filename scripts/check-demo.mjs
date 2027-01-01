@@ -18,6 +18,7 @@ export const MARKERS = [
   "The Glass Orchard", "greenhouse her grandmother built", "Paper Lanterns", "Saltwater Hymn", "Starfall Academy", "The Harbor Line", // titles
   "Night Radio TV", // Live TV
   "Building the Greenhouse", // extras
+  "Oslo Hours", // music
   "Cloud Library", // the sign-in's recent servers
   "Four shy accountants", // the request server
 ];

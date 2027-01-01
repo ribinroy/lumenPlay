@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.ui.music.barRoom
 import com.ribin.lumenplay.core.kids.KidsCopy
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -244,7 +245,8 @@ fun DetailsScreen(
         // under the header on open). Rows inside keep the platform default.
         val rowsSpec = LocalBringIntoViewSpec.current
         val density = LocalDensity.current
-        val onlyIfNeeded = remember(density) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = 24.dp.toPx()) } }
+        val foot = 24.dp + barRoom()
+        val onlyIfNeeded = remember(density, foot) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = foot.toPx()) } }
         CompositionLocalProvider(LocalBringIntoViewSpec provides onlyIfNeeded) {
         Column(
             Modifier
@@ -268,7 +270,7 @@ fun DetailsScreen(
                     }
                 }
                 .verticalScroll(scroll)
-                .padding(top = 66.dp, bottom = 24.dp),
+                .padding(top = 66.dp, bottom = foot),
         ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) { ProvideSwitch(ui.switchSeq, ui.switchDir) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
                 // no server line above the title (the title / logo gets the room): the servers are

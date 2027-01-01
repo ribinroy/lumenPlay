@@ -5,7 +5,11 @@ import com.ribin.lumenplay.core.player.PlaybackSession
 import com.ribin.lumenplay.core.player.ProgressReporter
 import com.ribin.lumenplay.core.player.PlayerUi
 import com.ribin.lumenplay.core.player.PlayerLog
+import android.os.Bundle
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
+import com.ribin.lumenplay.core.prefs.VideoQuality
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.MediaItem
@@ -261,6 +265,97 @@ class StreamOpenerTest {
         assertEquals(1, r.audioIndex)
         opener.switchedServer()
         assertNull(opener.report("ps", 0L, paused = false))
+    }
+
+    // ---- another quality (OSD → Quality) ----
+
+    private fun waitFor(what: String, ok: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (!ok() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertTrue(what, ok())
+    }
+    private fun ended() = synchronized(requests) { requests.filter { it.method == "DELETE" && it.url.encodedPath.endsWith("/Videos/ActiveEncodings") }.map { it.url.queryParameter("PlaySessionId") } }
+    private fun query(o: Opened, name: String) = o.spec.url.toHttpUrl().queryParameter(name)
+    private fun decodeError() = object : PlaybackException("no picture", null, ERROR_CODE_DECODING_FAILED, Bundle.EMPTY, 0L) {} // (the plain one reads Android's clock)
+
+    @Test fun `a lower quality converts the same file from where it is, and the old conversion ends`() {
+        jellyfin()
+        now.source = now.source!!.copy(bitrateKbps = 9_400)
+        opener.play(0L)
+        settle()
+        val e = engines.single()
+        assertEquals("Original · 1080p", ui.value.quality!!.state)
+        opener.onReady()
+
+        e.playWhenReady = false
+        opener.setQuality(e, 90_000L, VideoQuality.HD_4)
+        settle()
+        val o = e.opens[1]
+        assertEquals(PlayMethod.TRANSCODE, o.spec.method)
+        assertEquals(90_000L, o.positionMs)
+        assertEquals("a paused film stays paused", false, o.playWhenReady)
+        assertEquals(listOf("src1", "4000000", "720", "1"), listOf("MediaSourceId", "MaxStreamingBitrate", "MaxHeight", "AudioStreamIndex").map { query(o, it) })
+        assertEquals("Converted · 720p 4 Mbps", ui.value.quality!!.state)
+        assertEquals(VideoQuality.HD_4, ui.value.quality!!.let { it.rows[it.selected].pick })
+        opener.onReady()
+
+        opener.setQuality(e, 95_000L, VideoQuality.SD_1_5)
+        settle()
+        waitFor("the 720p conversion is ended") { ended() == listOf(o.spec.sessionId) }
+
+        opener.onReady()
+        opener.setQuality(e, 99_000L, null)
+        settle()
+        assertEquals(PlayMethod.DIRECT_PLAY, e.opens[3].spec.method)
+        waitFor("and the 480p one") { ended() == listOf(o.spec.sessionId, e.opens[2].spec.sessionId) }
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun `a conversion that breaks before it plays goes back to what played`() {
+        jellyfin()
+        opener.play(0L)
+        settle()
+        opener.onReady()
+        val e = engines.single()
+        opener.setQuality(e, 90_000L, VideoQuality.HD_4)
+        settle()
+        opener.handleError(decodeError(), 90_000L, playWhenReady = true)
+        settle()
+        assertEquals(listOf(PlayMethod.DIRECT_PLAY, PlayMethod.TRANSCODE, PlayMethod.DIRECT_PLAY), e.opens.map { it.spec.method })
+        assertEquals(90_000L, e.opens[2].positionMs)
+        assertNull(now.quality)
+        assertEquals(listOf("The server can't convert this to 720p · 4 Mbps. Back to: Original · 1080p"), notices)
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test fun `a server that refuses - the stream that plays is left alone`() {
+        plexConverting()
+        now.source = now.source!!.copy(partKey = "/library/parts/1/file.mkv")
+        opener.play(0L)
+        settle()
+        opener.onReady()
+        answer = { DECISION_REFUSED }
+        val e = engines.single()
+        opener.setQuality(e, 90_000L, VideoQuality.HD_4)
+        settle()
+        assertEquals("never reopened", 1, e.opens.size)
+        assertEquals(PlayMethod.DIRECT_PLAY, opener.spec!!.method)
+        assertEquals("Original · 1080p", ui.value.quality!!.state)
+        assertEquals(false, ui.value.buffering)
+        assertEquals(1, notices.size)
+    }
+
+    @Test fun `no control for trailers, nor with conversion off in Settings`() {
+        jellyfin()
+        now.offersQuality = false
+        opener.play(0L)
+        settle()
+        assertNull(ui.value.quality)
+        now.offersQuality = true
+        now.settings = now.settings.copy(playback = now.settings.playback.copy(allowTranscode = false))
+        opener.play(0L)
+        settle()
+        assertNull(ui.value.quality)
     }
 
     private companion object {

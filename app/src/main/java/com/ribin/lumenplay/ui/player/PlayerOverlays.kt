@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.playback.StillWatching
 import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.ui.components.Format
@@ -343,21 +344,34 @@ private fun TrackColumn(
 
 /** Resume prompt (Settings → Resume = Ask): "Resume from 37:57" / "Start from the beginning". */
 @Composable
-fun BoxScope.ResumePrompt(title: String, resumeMs: Long?, row: Int, pressed: Boolean) {
-    val p by animateFloatAsState(if (resumeMs != null) 1f else 0f, tween(Motion.T_UI, easing = Motion.EaseOut), label = "resume")
+fun BoxScope.ResumePrompt(title: String, resumeMs: Long?, row: Int, pressed: Boolean) =
+    Prompt(resumeMs, { title }, { "You were part-way through" }, { listOf("Resume from ${clockTime(it)}", "Start from the beginning") }, row, pressed)
+
+/** "Still watching?" before [next] would start by itself: Continue / Stop. */
+@Composable
+fun BoxScope.StillWatchingPrompt(next: MediaItem?, row: Int, pressed: Boolean) =
+    Prompt(next, { StillWatching.TITLE }, { stillNextLine(it) }, { listOf(StillWatching.CONTINUE, StillWatching.STOP) }, row, pressed)
+
+/** "Next: S1 · E5 · Low Tide". */
+fun stillNextLine(next: MediaItem): String = "Next: ${PlayerText.subtitle(next) ?: next.title}"
+
+/** A question in the middle of the screen while [about] is set (its last value draws the fade-out). */
+@Composable
+private fun <T : Any> BoxScope.Prompt(about: T?, title: (T) -> String, sub: (T) -> String, answers: (T) -> List<String>, row: Int, pressed: Boolean) {
+    val p by animateFloatAsState(if (about != null) 1f else 0f, tween(Motion.T_UI, easing = Motion.EaseOut), label = "prompt")
     if (p <= 0.001f) return
-    val ms = remember { longArrayOf(0L) }
-    if (resumeMs != null) ms[0] = resumeMs
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (about != null) last[0] = about
+    @Suppress("UNCHECKED_CAST") val t = last[0] as T? ?: return
     Column(
         Modifier.align(Alignment.Center).width(320.dp)
             .graphicsLayer { alpha = p; val s = 0.96f + 0.04f * p; scaleX = s; scaleY = s }
             .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
-        Txt(title, LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 2.dp))
-        Txt("You were part-way through", LumenType.style(11.sp, FontWeight.Medium, Color(0xFF9AA3B2)), Modifier.padding(start = 8.dp, bottom = 12.dp))
-        SheetRow("Resume from ${clockTime(ms[0])}", focused = row == 0, pressed = pressed && row == 0)
-        SheetRow("Start from the beginning", focused = row == 1, pressed = pressed && row == 1)
+        Txt(title(t), LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 2.dp))
+        Txt(sub(t), LumenType.style(11.sp, FontWeight.Medium, Color(0xFF9AA3B2)), Modifier.padding(start = 8.dp, bottom = 12.dp))
+        answers(t).forEachIndexed { i, a -> SheetRow(a, focused = row == i, pressed = pressed && row == i) }
     }
 }
 
@@ -414,9 +428,9 @@ fun BoxScope.ReconnectingPill(show: Boolean) {
     }
 }
 
-/** Sleep timer sheet (OSD → Sleep), and the speeds (OSD → Speed) under their [title]: same glass sheet + rows as the track picker, rising from the chip row. */
+/** Sleep timer sheet (OSD → Sleep), and the speeds / qualities (OSD → Speed, Quality) under their [title], [notes] below the rows: same glass sheet + rows as the track picker, rising from the chip row. */
 @Composable
-fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean, title: String = "SLEEP TIMER") {
+fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean, title: String = "SLEEP TIMER", tags: List<String?> = emptyList(), notes: List<String> = emptyList()) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "sleepPanel")
     if (p <= 0.001f) return
     Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
@@ -429,8 +443,9 @@ fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: I
     ) {
         Txt(title, LumenType.Label, Modifier.padding(start = 8.dp, bottom = 8.dp))
         rows.forEachIndexed { i, label ->
-            SheetRow(label, focused = i == row, selected = i == selected, pressed = pressed && i == row)
+            SheetRow(label, tags.getOrNull(i), focused = i == row, selected = i == selected, pressed = pressed && i == row)
         }
+        notes.forEachIndexed { i, n -> Txt(n, LumenType.style(10.sp, FontWeight.Medium, LumenColors.Muted), Modifier.padding(start = 8.dp, top = if (i == 0) 8.dp else 0.dp)) }
     }
 }
 

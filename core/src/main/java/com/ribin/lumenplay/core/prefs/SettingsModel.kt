@@ -117,6 +117,8 @@ data class PlaybackSettings(
     val buffer: BufferSize = BufferSize.NORMAL,
     val autoPlayNext: Boolean = true,
     val autoPlayCountdownSec: Int = 10,
+    /** "Still watching?" after this many episodes that started by themselves, untouched (0 = never). */
+    val stillWatchingAfter: Int = 3,
     val skipIntro: SkipMode = SkipMode.BUTTON,
     val skipCredits: SkipMode = SkipMode.BUTTON,
     val skipRecap: SkipMode = SkipMode.BUTTON,
@@ -312,6 +314,8 @@ data class DisplaySettings(
     val lightweightMode: Boolean = false,
     /** Ambient screensaver (backdrops from your libraries + clock); never during playback. */
     val screensaver: ScreensaverDelay = ScreensaverDelay.MIN_5,
+    /** A card under the header when a new version is out (core.update.UpdateNotice). */
+    val updateNotice: Boolean = true,
 )
 
 data class HomeSettings(

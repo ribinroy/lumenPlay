@@ -1,0 +1,34 @@
+{
+  "topic": "player-quality",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/PlayerQuality.kt",
+  "about": "Quality in the player: the rows for the file that plays (the file itself, then the steps of Settings -> Quality below it, never above what Settings allow), the chip, the line that says what plays, and the message when the server couldn't convert. lines = 2160 / 1080 / 720 / 480; limits are Settings' (rows) or Settings' and the pick's together (chip, state). null = not known / no limit.",
+  "rows": [
+    {"name": "a 4K film", "lines": 2160, "kbps": 58000, "limitKbps": null, "limitLines": null, "first": ["Original", "4K · 58 Mbps"], "picks": ["2160p-40", "1080p-20", "1080p-12", "1080p-8", "720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "a 1080p file: only steps below its own bitrate", "lines": 1080, "kbps": 9400, "limitKbps": null, "limitLines": null, "first": ["Original", "1080p · 9.4 Mbps"], "picks": ["1080p-8", "720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "a step at the file's own bitrate and size isn't lower", "lines": 1080, "kbps": 8000, "limitKbps": null, "limitLines": null, "first": ["Original", "1080p · 8 Mbps"], "picks": ["720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "a small 4K file: no step above its bitrate", "lines": 2160, "kbps": 15000, "limitKbps": null, "limitLines": null, "first": ["Original", "4K · 15 Mbps"], "picks": ["1080p-12", "1080p-8", "720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "720p is never scaled up", "lines": 720, "kbps": 12500, "limitKbps": null, "limitLines": null, "first": ["Original", "720p · 13 Mbps"], "picks": ["720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "bitrate not known: lower resolutions", "lines": 1080, "kbps": null, "limitKbps": null, "limitLines": null, "first": ["Original", "1080p"], "picks": ["720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "nothing known: no control", "lines": null, "kbps": null, "limitKbps": null, "limitLines": null, "first": null, "picks": []},
+    {"name": "a file below every step: no control", "lines": 480, "kbps": 600, "limitKbps": null, "limitLines": null, "first": null, "picks": []},
+    {"name": "Settings' remote quality stays the top", "lines": 2160, "kbps": 58000, "limitKbps": 8000, "limitLines": 1080, "first": ["Settings limit", "1080p · 8 Mbps"], "picks": ["720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "a Settings limit the file is within", "lines": 1080, "kbps": 9400, "limitKbps": 20000, "limitLines": 1080, "first": ["Original", "1080p · 9.4 Mbps"], "picks": ["1080p-8", "720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "only a resolution limit", "lines": 2160, "kbps": 58000, "limitKbps": null, "limitLines": 1080, "first": ["Settings limit", "1080p"], "picks": ["1080p-20", "1080p-12", "1080p-8", "720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "the device takes 1080p at most when converted", "lines": 2160, "kbps": 58000, "limitKbps": null, "limitLines": null, "maxLines": 1080, "first": ["Original", "4K · 58 Mbps"], "picks": ["1080p-20", "1080p-12", "1080p-8", "720p-4", "720p-2", "480p-1.5", "480p-0.7"]},
+    {"name": "SD", "lines": 480, "kbps": 1800, "limitKbps": null, "limitLines": null, "first": ["Original", "SD · 1.8 Mbps"], "picks": ["480p-1.5", "480p-0.7"]}
+  ],
+  "now": [
+    {"name": "the file", "converted": false, "lines": 2160, "kbps": 58000, "limitKbps": null, "limitLines": null, "chip": "4K", "state": "Original · 4K"},
+    {"name": "the file, SD", "converted": false, "lines": 480, "kbps": 1800, "limitKbps": null, "limitLines": null, "chip": "SD", "state": "Original · SD"},
+    {"name": "the file, nothing known", "converted": false, "lines": null, "kbps": null, "limitKbps": null, "limitLines": null, "chip": "Quality", "state": "Original"},
+    {"name": "converted down", "converted": true, "lines": 2160, "kbps": 58000, "limitKbps": 8000, "limitLines": 1080, "chip": "1080p", "state": "Converted · 1080p 8 Mbps"},
+    {"name": "converted to the lowest", "converted": true, "lines": 2160, "kbps": 58000, "limitKbps": 720, "limitLines": 480, "chip": "480p", "state": "Converted · 480p 0.7 Mbps"},
+    {"name": "converted for its codec, no limit", "converted": true, "lines": 1080, "kbps": 9400, "limitKbps": null, "limitLines": null, "chip": "1080p", "state": "Converted · 1080p"},
+    {"name": "a limit above the file's bitrate isn't named", "converted": true, "lines": 1080, "kbps": 9400, "limitKbps": 20000, "limitLines": 1080, "chip": "1080p", "state": "Converted · 1080p"},
+    {"name": "converted, never scaled up", "converted": true, "lines": 720, "kbps": 12500, "limitKbps": 8000, "limitLines": 1080, "chip": "720p", "state": "Converted · 720p 8 Mbps"}
+  ],
+  "refused": [
+    {"pick": "1080p-8", "back": "Original · 4K", "expect": "The server can't convert this to 1080p · 8 Mbps. Back to: Original · 4K"},
+    {"pick": null, "back": "Converted · 1080p 8 Mbps", "expect": "The original can't play here. Back to: Converted · 1080p 8 Mbps"}
+  ]
+}

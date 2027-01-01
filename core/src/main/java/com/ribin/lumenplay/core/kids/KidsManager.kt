@@ -43,6 +43,10 @@ class KidsManager(@Volatile private var store: KidsStore, private val clock: () 
     private val _liveTv = MutableStateFlow(false)
     val liveTv: StateFlow<Boolean> = _liveTv.asStateFlow()
 
+    /** Whether there is music at all: songs carry no rating to go by, so Kids has none; nor before the setup is read. */
+    private val _music = MutableStateFlow(false)
+    val music: StateFlow<Boolean> = _music.asStateFlow()
+
     /** The PIN was given for Settings; [lockSettings] takes it back (left Settings, app in the background). */
     private val _settingsOpen = MutableStateFlow(false)
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
@@ -67,6 +71,7 @@ class KidsManager(@Volatile private var store: KidsStore, private val clock: () 
         val filter = s.config?.filter?.takeIf { s.active }
         gate = if (filter == null) null else gate?.takeIf { it.filter == filter } ?: KidsGate(filter)
         _liveTv.value = !s.active
+        _music.value = !s.active
         _state.value = s
     }
 

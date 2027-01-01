@@ -7,6 +7,7 @@ import com.ribin.lumenplay.core.prefs.HdrMode
 import com.ribin.lumenplay.core.prefs.PassthroughMode
 import com.ribin.lumenplay.core.prefs.PlaybackSettings
 import com.ribin.lumenplay.core.prefs.SubtitleSettings
+import com.ribin.lumenplay.core.prefs.VideoQuality
 import java.util.Locale
 
 /** Everything the decision depends on. */
@@ -21,6 +22,8 @@ data class DecisionInput(
     val subtitlePrefs: SubtitleSettings = SubtitleSettings(),
     /** The server is on the LAN (quality: "Home network" vs "Remote"). */
     val isLocal: Boolean = true,
+    /** Picked in the player (OSD → Quality): a further limit under Settings'. */
+    val pick: VideoQuality? = null,
 )
 
 /** What to ask the server for when it has to convert (stream / transcode). */
@@ -183,12 +186,12 @@ object PlaybackDecider {
 
     fun maxBitrateKbps(input: DecisionInput): Int? {
         val q = if (input.isLocal) input.playback.qualityLocal else input.playback.qualityRemote
-        return q.maxBitrateKbps
+        return listOfNotNull(q.maxBitrateKbps, input.pick?.maxBitrateKbps).minOrNull()
     }
 
     fun maxHeight(input: DecisionInput): Int? {
         val q = if (input.isLocal) input.playback.qualityLocal else input.playback.qualityRemote
-        return listOfNotNull(q.maxHeight, input.playback.maxResolution.maxHeight).minOrNull()
+        return listOfNotNull(q.maxHeight, input.pick?.maxHeight, input.playback.maxResolution.maxHeight).minOrNull()
     }
 
     // ── container ─────────────────────────────────────────────────────────────────────
@@ -265,15 +268,20 @@ object PlaybackDecider {
 
     // ── transcode target ──────────────────────────────────────────────────────────────
 
+    /** The tallest converted picture this device decodes (in the codec asked for). */
+    fun convertedMaxHeight(input: DecisionInput): Int {
+        val hevc = input.caps.decoder("hevc")?.takeIf { input.playback.preferHevc }
+        return (hevc ?: input.caps.decoder("h264"))?.maxHeight ?: 1080
+    }
+
     fun target(input: DecisionInput, toneMap: Boolean): TranscodeTarget {
         val caps = input.caps
         val hevc = caps.decoder("hevc")
+        val decoderMaxH = convertedMaxHeight(input)
         val videoCodecs = buildList {
             if (input.playback.preferHevc && hevc != null) add("hevc")
             add("h264")
         }
-        val h264 = caps.decoder("h264")
-        val decoderMaxH = (if (input.playback.preferHevc && hevc != null) hevc.maxHeight else h264?.maxHeight) ?: 1080
         val srcH = input.source.video?.height ?: 1080
         val capH = listOfNotNull(maxHeight(input), decoderMaxH, srcH.coerceAtLeast(480)).min()
         val maxH = capH.coerceAtLeast(360)

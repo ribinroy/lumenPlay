@@ -26,7 +26,7 @@ location ^~ /lumenplay/seerr/api/v1/ {
 EOF
 fi
 esc() { printf '%s' "$1" | tr -d '\r\n' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-printf 'window.LUMENPLAY_CONFIG = { servers: "%s", jellyfinUrl: "%s", requestsUrl: "%s" };\n' \
+printf 'window.LUMENPLAY_CONFIG = { docker: true, servers: "%s", jellyfinUrl: "%s", requestsUrl: "%s" };\n' \
   "$(esc "${LUMENPLAY_SERVERS:-}")" "$(esc "${JELLYFIN_URL:-}")" "${seerr:+/lumenplay/seerr}" > /usr/share/nginx/html/config.js
 printf 'lumenplay: servers=%s jellyfin=%s requests=%s\n' "${LUMENPLAY_SERVERS:-all}" "${JELLYFIN_URL:-any}" "${seerr:-off}"
 printf 'lumenplay: open http://<this-host>:<mapped-port>/ (container port 80). Options: docker run --rm ghcr.io/ribinroy/lumenplay-web help\n'

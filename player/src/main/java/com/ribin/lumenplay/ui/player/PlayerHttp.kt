@@ -9,7 +9,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** The player's stream HTTP helpers (headers on stream requests, ending a Plex transcode). */
+/** The player's stream HTTP helpers (headers on stream requests, ending a server's conversion). */
 object PlayerHttp {
     /**
      * Adds [headers] (read per request: they change per stream) to requests that go to the
@@ -30,9 +30,19 @@ object PlayerHttp {
         if (s.server.kind != ServerKind.PLEX) return
         val url = s.baseUrl.toHttpUrlOrNull()?.newBuilder()?.addPathSegments("video/:/transcode/universal/stop")
             ?.addQueryParameter("session", sessionId)?.build() ?: return
-        // (process scope: also sent from onCleared, when viewModelScope is already cancelled)
-        PlayerBackground.scope.launch {
-            runCatching { client.newCall(Request.Builder().url(url).get().build()).execute().close() }
-        }
+        send(client, Request.Builder().url(url).get().build())
+    }
+
+    /** Jellyfin / Emby: end the conversion [playSessionId] of this device (DELETE /Videos/ActiveEncodings). */
+    fun endEncoding(client: OkHttpClient, s: ServerSession, deviceId: String, playSessionId: String) {
+        if (s.server.kind == ServerKind.PLEX) return
+        val url = s.baseUrl.toHttpUrlOrNull()?.newBuilder()?.addPathSegments("Videos/ActiveEncodings")
+            ?.addQueryParameter("DeviceId", deviceId)?.addQueryParameter("PlaySessionId", playSessionId)?.build() ?: return
+        send(client, Request.Builder().url(url).delete().build())
+    }
+
+    /** (process scope: also sent from onCleared, when viewModelScope is already cancelled) */
+    private fun send(client: OkHttpClient, request: Request) {
+        PlayerBackground.scope.launch { runCatching { client.newCall(request).execute().close() } }
     }
 }

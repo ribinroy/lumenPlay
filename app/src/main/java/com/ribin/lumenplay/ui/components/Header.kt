@@ -2,6 +2,14 @@ package com.ribin.lumenplay.ui.components
 
 import androidx.compose.runtime.compositionLocalOf
 import android.content.Context
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.layout
+import androidx.compose.animation.core.snap
+import android.os.SystemClock
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.view.KeyEvent
@@ -74,6 +82,7 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.prefs.ClockFormat
+import com.ribin.lumenplay.ui.update.leadsToUpdate
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -132,6 +141,10 @@ fun BoxScope.HeaderLogo() {
  */
 object HeaderChrome {
     var modal by mutableIntStateOf(0)
+        internal set
+
+    /** Home's own notices up at the top right ([HomeBanner]): the update card waits for the place. */
+    var banner by mutableIntStateOf(0)
         internal set
 
     /** The status cluster's measured width (px): a pushed page's [HeaderTabs] sit just left of it. */
@@ -209,6 +222,7 @@ private fun SwitchableChips(users: List<HeaderUser>, switch: ProfileSwitch) {
     Row(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .leadsToUpdate(down = true)
             .focusRequester(switch.focus)
             .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, switch.open) }
@@ -289,7 +303,12 @@ fun WifiIcon(status: NetStatus, modifier: Modifier = Modifier) {
     }
 }
 
-enum class NavTab(val label: String?) { HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), LIVE("Live TV"), FAVORITES("Favorites"), SEARCH(null), SETTINGS(null) }
+enum class NavTab(val label: String) {
+    HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), LIVE("Live TV"), MUSIC("Music"), FAVORITES("Favorites"), SEARCH("Search"), SETTINGS("Settings");
+
+    /** The current one's name stands beside its icon; search and settings stay icons. */
+    val named: Boolean get() = this != SEARCH && this != SETTINGS
+}
 
 /**
  * The nav items shown (TV top nav, phone tab bar): Favorites only while a server takes part
@@ -297,14 +316,34 @@ enum class NavTab(val label: String?) { HOME("Home"), MOVIES("Movies"), SHOWS("S
  */
 val LocalNavTabs = compositionLocalOf { navTabs(false) }
 
-/** [LocalNavTabs] for whether favorites are [active] and a server offers Live TV ([live]). */
-fun navTabs(active: Boolean, live: Boolean = false): List<NavTab> =
-    NavTab.entries.filter { (it != NavTab.FAVORITES || active) && (it != NavTab.LIVE || live) }
+/** [LocalNavTabs] for whether favorites are [active], and a server offers Live TV ([live]) and [music]. */
+fun navTabs(active: Boolean, live: Boolean = false, music: Boolean = false): List<NavTab> =
+    NavTab.entries.filter { (it != NavTab.FAVORITES || active) && (it != NavTab.LIVE || live) && (it != NavTab.MUSIC || music) }
+
+/** The tab whose name stood open last: a new page's nav takes over from there (it folds as the new one opens). */
+private var lastNamed: NavTab? = null
+
+/** The name of the icon the focus rests on, in a small label under it: after a moment, at once when coming from another. */
+private class NavTip {
+    var on by mutableStateOf<NavTab?>(null)
+    private var goneAt = 0L
+    suspend fun show(tab: NavTab?) {
+        val warm = on != null || SystemClock.uptimeMillis() - goneAt < TIP_WARM_MS
+        if (on != null) goneAt = SystemClock.uptimeMillis()
+        on = null
+        if (tab == null) return
+        if (!warm) delay(TIP_WAIT_MS)
+        on = tab
+    }
+}
+private const val TIP_WAIT_MS = 280L
+private const val TIP_WARM_MS = 400L
 
 /**
- * Top nav (mock `.nav`): Home · Movies · Shows · search · settings, centred at y = 22.
- * The active tab is white with a 4 dp accent dot under it; others 48 %. Focus: pill fills
- * white, text near-black, 1.06× springPress (§8). Down returns to the content via [onDown].
+ * Top nav: an icon per tab, the current one's name beside it (white, with a 4 dp accent dot under it;
+ * the others 48 %), any other's in a label under it while it has the focus. Focus: the pill fills white,
+ * 1.06× springPress (§8). It hangs on its right end, so a name that opens moves only the icons before it.
+ * Down returns to the content via [onDown].
  */
 @Composable
 fun BoxScope.TopNav(
@@ -315,23 +354,40 @@ fun BoxScope.TopNav(
     onFocused: () -> Unit,
 ) {
     val sound = LocalNavSound.current
+    val tabs = LocalNavTabs.current
+    // the avatars, where they can be focused, are the header's last stop
+    val toNotice = LocalProfileSwitch.current == null
+    val tip = remember { NavTip() }
+    var focused by remember { mutableStateOf<NavTab?>(null) }
+    LaunchedEffect(focused) { tip.show(focused?.takeIf { it != active || !it.named }) }
+    val light = LocalLightweight.current
+    var named by remember { mutableStateOf(lastNamed.takeIf { !light } ?: active) }
+    LaunchedEffect(active) { named = active; lastNamed = active }
+    val half = (NavPillW * tabs.size + 4.dp * (tabs.size - 1) + NavNameW) / 2
     Row(
-        Modifier.align(Alignment.TopCenter).padding(top = Grid.HeaderTop).height(26.dp),
+        Modifier.align(Alignment.TopCenter).zIndex(1f).width(half * 2).padding(top = Grid.HeaderTop).height(26.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
     ) {
-        LocalNavTabs.current.forEach { tab ->
+        tabs.forEach { tab ->
             NavPill(
                 tab = tab,
                 active = tab == active,
-                modifier = if (tab == active) Modifier.focusRequester(firstFocus) else Modifier,
+                named = tab == named && tab.named,
+                tip = tip.on == tab,
+                modifier = (if (tab == active) Modifier.focusRequester(firstFocus) else Modifier)
+                    .then(if (toNotice && tab == tabs.last()) Modifier.leadsToUpdate() else Modifier),
                 onFocused = { sound.play(); onFocused() },
+                onFocusChange = { f -> if (f) focused = tab else if (focused == tab) focused = null },
                 onClick = { onSelect(tab) },
                 onDown = onDown,
             )
         }
     }
 }
+private val NavPillW = 34.dp
+/** What the names take, about: the nav is centred with one of them open. */
+private val NavNameW = 50.dp
 
 /**
  * Opens search / settings from a pushed page's [HeaderTabs] — on top of that page, so Back
@@ -359,16 +415,20 @@ fun BoxScope.HeaderTabs(downTo: FocusRequester? = null) {
     val statusW = with(LocalDensity.current) { HeaderChrome.statusWidth.toDp() }
     // dims with a full-screen overlay (card menu, sheet), like the status cluster beside it
     val dim by animateFloatAsState(if (HeaderChrome.modal > 0) 0.3f else 1f, tween(Motion.T_DIM), label = "headerTabsDim")
+    val tip = remember { NavTip() }
+    var focused by remember { mutableStateOf<NavTab?>(null) }
+    LaunchedEffect(focused) { tip.show(focused) }
     Row(
-        Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide + statusW + 8.dp, top = Grid.HeaderTop).height(26.dp)
+        Modifier.align(Alignment.TopEnd).zIndex(1f).padding(end = Grid.HeaderSide + statusW + 8.dp, top = Grid.HeaderTop).height(26.dp)
             .graphicsLayer { alpha = dim },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         HeaderTabList.forEach { tab ->
             NavPill(
-                tab = tab, active = false, modifier = Modifier,
+                tab = tab, active = false, named = false, tip = tip.on == tab, modifier = Modifier,
                 onFocused = { sound.play() },
+                onFocusChange = { f -> if (f) focused = tab else if (focused == tab) focused = null },
                 onClick = { open(tab) },
                 onDown = { if (downTo == null || runCatching { downTo.requestFocus() }.isFailure) focus.moveFocus(FocusDirection.Down) },
                 rest = HeaderTabRest,
@@ -382,26 +442,29 @@ private val HeaderTabRest = LumenColors.Text2.copy(alpha = 0.72f)
 
 @Composable
 private fun NavPill(
-    tab: NavTab, active: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit, onDown: () -> Unit,
+    tab: NavTab, active: Boolean, named: Boolean, tip: Boolean, modifier: Modifier,
+    onFocused: () -> Unit, onFocusChange: (Boolean) -> Unit, onClick: () -> Unit, onDown: () -> Unit,
     rest: Color = LumenColors.Text2.copy(alpha = 0x7A / 255f),
 ) {
     var focused by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "navFill")
-    val scale by animateFloatAsState(if (focused) 1.06f else 1f, Motion.springPress(), label = "navScale")
+    val scale by animateFloatAsState(if (focused && !named) 1.06f else 1f, Motion.springPress(), label = "navScale")
     val fg by animateColorAsState(
         when { focused -> LumenColors.OnLight; active -> Color.White; else -> rest }, tween(110), label = "navFg",
     )
+    val open = animateFloatAsState(if (named) 1f else 0f, tween(if (LocalLightweight.current) Motion.T_FAST else 260, easing = Motion.EaseOut), label = "navName")
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .onFocusChanged { val f = it.isFocused; if (f && !focused) onFocused(); focused = f }
+            .onFocusChanged { val f = it.isFocused; if (f != focused) { if (f) onFocused(); onFocusChange(f) }; focused = f }
             .onKeyEvent { e ->
                 val ev = e.nativeKeyEvent
                 if (ev.action == KeyEvent.ACTION_DOWN && ev.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) { onDown(); true }
                 else keys.handle(ev, onClick)
             }
             .focusable()
+            .semantics { contentDescription = tab.label }
             .background(Color.White.copy(alpha = 0.94f * fill), RoundedCornerShape(99.dp))
             // fixed pill height; the label's line box is trimmed to the glyphs (no font padding),
             // so the word sits on the pill's optical centre instead of riding high
@@ -409,22 +472,42 @@ private fun NavPill(
             .padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (tab.label != null) Txt(tab.label, NavLabel.copy(color = fg))
-        else Canvas(Modifier.size(12.dp)) {
-            val s = size.width / 24f
-            val stroke = Stroke(width = 2.3f * s, cap = StrokeCap.Round)
-            if (tab == NavTab.SEARCH) {
-                drawCircle(fg, radius = 6.5f * s, center = Offset(10.5f * s, 10.5f * s), style = stroke)
-                drawLine(fg, Offset(15.4f * s, 15.4f * s), Offset(20f * s, 20f * s), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
-            } else {
-                drawGear(fg, s)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(12.dp)) { navIcon(tab, fg) }
+            // 7 dp between the drawn shapes: the note leaves more of its box free than the others
+            if (tab.named) Txt(
+                tab.label, NavLabel.copy(color = fg),
+                Modifier.graphicsLayer { alpha = open.value; clip = open.value < 1f }.layout { m, c ->
+                    val p = m.measure(c)
+                    layout((p.width * open.value).roundToInt(), p.height) { p.place(0, 0) }
+                }.padding(start = if (tab == NavTab.MUSIC) 5.dp else 6.dp),
+            )
         }
         if (active) {
             // the dot sits 3 dp under the pill (outside it; the pill isn't clipped)
             Box(Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(4.dp).graphicsLayer { alpha = 1f - fill }.background(LumenColors.Accent, CircleShape))
         }
+        NavTipLabel(tab.label, tip, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+/** [name] under its icon; it takes no room and no focus. */
+@Composable
+private fun NavTipLabel(name: String, on: Boolean, modifier: Modifier) {
+    val light = LocalLightweight.current
+    val a by animateFloatAsState(if (on) 1f else 0f, if (light || !on) snap() else tween(200, easing = Motion.EaseOut), label = "navTip")
+    if (!on && a == 0f) return
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier.layout { m, _ ->
+            val p = m.measure(Constraints())
+            layout(0, 0) { p.place(-p.width / 2, (5 + 3 * (1f - a)).dp.roundToPx()) }
+        }
+            .graphicsLayer { alpha = a }
+            .background(Color(0xFF171D2A), shape).border(1.dp, Color(0x21FFFFFF), shape)
+            .height(20.dp).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Txt(name, LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Text, letterSpacing = 0.1.sp)) }
 }
 
 /** Nav label: line box trimmed to the cap/descender area and centred (Manrope's padding is uneven). */

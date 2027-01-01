@@ -528,6 +528,34 @@
             ]
         },
         {
+            "id": "playback.still_watching",
+            "type": "int",
+            "default": 3,
+            "label": "Ask “Still watching?”",
+            "summary": "Pauses when episodes keep playing and nobody presses anything.",
+            "section": "playback",
+            "group": "Episodes",
+            "order": 13,
+            "values": [
+                {
+                    "id": 0,
+                    "label": "Off"
+                },
+                {
+                    "id": 2,
+                    "label": "After 2 episodes"
+                },
+                {
+                    "id": 3,
+                    "label": "After 3 episodes"
+                },
+                {
+                    "id": 4,
+                    "label": "After 4 episodes"
+                }
+            ]
+        },
+        {
             "id": "playback.skip_intro",
             "type": "choice",
             "default": "button",
@@ -535,7 +563,7 @@
             "summary": null,
             "section": "playback",
             "group": "Episodes",
-            "order": 13,
+            "order": 14,
             "values": [
                 {
                     "id": "auto",
@@ -559,7 +587,7 @@
             "summary": null,
             "section": "playback",
             "group": "Episodes",
-            "order": 14,
+            "order": 15,
             "values": [
                 {
                     "id": "auto",
@@ -583,7 +611,7 @@
             "summary": "Uses Jellyfin media segments when available.",
             "section": "playback",
             "group": "Episodes",
-            "order": 15,
+            "order": 16,
             "values": [
                 {
                     "id": "auto",
@@ -607,7 +635,7 @@
             "summary": "What Play does on a partly watched title.",
             "section": "playback",
             "group": "Controls",
-            "order": 16,
+            "order": 17,
             "values": [
                 {
                     "id": "ask",
@@ -631,7 +659,7 @@
             "summary": null,
             "section": "playback",
             "group": "Controls",
-            "order": 17,
+            "order": 18,
             "values": [
                 {
                     "id": 5,
@@ -663,7 +691,7 @@
             "summary": null,
             "section": "playback",
             "group": "Controls",
-            "order": 18,
+            "order": 19,
             "values": [
                 {
                     "id": 10,
@@ -695,7 +723,7 @@
             "summary": "Codec, bitrate and dropped frames while playing.",
             "section": "playback",
             "group": "Controls",
-            "order": 19
+            "order": 20
         },
         {
             "id": "audio.passthrough",
@@ -1282,6 +1310,16 @@
                     "label": "After 10 minutes"
                 }
             ]
+        },
+        {
+            "id": "display.update_notice",
+            "type": "bool",
+            "default": true,
+            "label": "Tell me about updates",
+            "summary": "A small card under the menu when a new version is out. Off: look in About.",
+            "section": "display",
+            "group": "Extras",
+            "order": 13
         },
         {
             "id": "sound.nav",

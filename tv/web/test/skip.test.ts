@@ -113,7 +113,7 @@ describe("skip timing and modes (SkipPlanner)", () => {
     expect(labelOf(base, P.AUTO_PLAY_COUNTDOWN)).toBe("10 s");
     const titles = CATALOG.playback.map((i) => (i.type === "header" || i.type === "setting" ? i.title : ""));
     expect(titles.slice(titles.indexOf("Episodes"), titles.indexOf("Controls"))).toEqual([
-      "Episodes", "Play next episode automatically", "Next episode countdown", "Skip intro", "Skip credits", "Skip recap & preview",
+      "Episodes", "Play next episode automatically", "Next episode countdown", "Ask “Still watching?”", "Skip intro", "Skip credits", "Skip recap & preview",
     ]);
   });
 });

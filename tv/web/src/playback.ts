@@ -156,6 +156,7 @@ export class PlaybackSession {
       this.id = `${this.o.sessionId ?? Math.random().toString(36).slice(2)}-${++this.reopens}`;
     }
     this.o.burnSubtitle = burnSubtitle;
+    this.held = Math.max(0, atMs);
     this.triedHls = false;
     this.triedDirect = false;
     this.burned = false;
@@ -164,12 +165,31 @@ export class PlaybackSession {
     this.open(atMs);
   }
 
+  /**
+   * Another quality (OSD → Quality): the title again at [atMs], [capReasons] = why the file itself is
+   * over the limits now (none: it plays). [refused]: the server couldn't convert it (before its first
+   * frames) — the caller goes back to what played.
+   */
+  switchQuality(atMs: number, burnSubtitle: string | undefined, capReasons: string[], refused?: () => void): void {
+    this.o.capReasons = capReasons;
+    this.trial = refused ?? null;
+    this.reopen(atMs, burnSubtitle);
+  }
+  private trial: (() => void) | null = null;
+
+  /** Another stream of the title is opening: where it will start (the engine reads 0 until then); null otherwise. */
+  get reopeningAt(): number | null { return this.held; }
+  private held: number | null = null;
+  /** The user seeked: a stream still opening starts there. */
+  seeked(ms: number): void { if (this.held !== null) this.held = ms; }
+
   /** The demo: no media, playing from the start. */
   markStarted(): void { this.started = true; }
 
   /** The TV couldn't open the stream: the server's HLS transcode, once. */
   fallback(): void {
     const api = this.o.api;
+    if (this.triedHls && this.trial) { const back = this.trial; this.trial = null; back(); return; }
     if (this.triedHls && !this.triedDirect && api && this.o.directPlay) {
       // the conversion failed (it was tried first because of the quality caps): the file itself
       const direct = api.directUrl(this.o.item);
@@ -198,6 +218,8 @@ export class PlaybackSession {
   playing(): boolean {
     if (this.destroyed) return false;
     this.o.say("");
+    this.trial = null;
+    this.held = null;
     if (this.started) return false;
     this.started = true;
     this.report("start");

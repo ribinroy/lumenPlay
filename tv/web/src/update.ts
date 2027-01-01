@@ -38,6 +38,18 @@ export function pickRelease(json: unknown, ext: string): TvRelease | null {
   return null;
 }
 
+/** The newer release the last check found: known after a restart without asking again (About, the update card). */
+const KEY_FOUND = "lumenplay.updateFound";
+export function keepFound(r: TvRelease | null): void {
+  try { if (r) localStorage.setItem(KEY_FOUND, JSON.stringify(r)); else localStorage.removeItem(KEY_FOUND); } catch { /* private */ }
+}
+export function readFound(current: string): TvRelease | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(KEY_FOUND) || "null") as TvRelease | null;
+    return r && typeof r.version === "string" && r.asset && typeof r.asset.url === "string" && isNewer(r.version, current) ? r : null;
+  } catch { return null; }
+}
+
 export type UpdateState =
   | { kind: "idle" }
   | { kind: "checking" }

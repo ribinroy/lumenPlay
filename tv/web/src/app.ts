@@ -249,9 +249,9 @@ export class App {
   }
 
   private docked: HTMLElement | null = null;
-  /** [el] stays on the stage whatever screen is shown, over it (the now-playing bar). */
-  dock(el: HTMLElement): void { this.docked = el; this.root.appendChild(el); }
-  /** Where the focus is: in the docked bar, else in the screen on top. */
+  /** [el] stays on the stage whatever screen is shown, over it (the now-playing bar, the update card). */
+  dock(el: HTMLElement): void { if (!this.docked) this.root.appendChild(this.docked = document.createElement("div")); this.docked.appendChild(el); }
+  /** Where the focus is: in what is docked, else in the screen on top. */
   get inHand(): HTMLElement | null { return this.docked && this.docked.querySelector(".focused") ? this.docked : this.top ? this.top.el : null; }
   /** The docked bar's keys while it has the focus; false = the screen's. */
   dockKeys?: (a: Action) => boolean;

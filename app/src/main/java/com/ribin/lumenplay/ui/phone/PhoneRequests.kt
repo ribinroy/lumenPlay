@@ -95,7 +95,7 @@ fun PhoneRequestTitle(vm: RequestTitleViewModel, onOpenOwned: (MergedTitle) -> U
                         }
                         item(key = "actions") { RequestActions(ui, dims, vm, onOpenOwned, onOpenRequests) { picking = it } }
                         if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) {} }
-                        item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
+                        item(key = "bottom") { Spacer(Modifier.pageFoot()) }
                     }
                 }
             }
@@ -241,7 +241,7 @@ fun PhoneRequests(vm: RequestsViewModel, onOpen: (MediaItem) -> Unit) {
                             }
                         }
                     }
-                    item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
+                    item(key = "bottom") { Spacer(Modifier.pageFoot()) }
                 }
             }
             PhoneHeaderTabs()

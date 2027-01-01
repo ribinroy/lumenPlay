@@ -1,0 +1,160 @@
+package com.ribin.lumenplay.core.music
+
+import com.ribin.lumenplay.core.model.ServerKind
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+
+/** `spec/cases/music-*.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
+class MusicSpecCasesTest {
+    private val zero: () -> Double = { 0.0 }
+
+    // ---- merge ----
+    private val merge = load("music-merge")
+
+    private fun ref(s: String) = MusicRef(kind(s.substringBefore(':')), "s", s.substringAfter(':'))
+    private fun kind(s: String) = ServerKind.valueOf(s.uppercase())
+    private fun item(o: JsonObject): MusicItem {
+        val refs = listOf(ref(o.s("ref")!!))
+        val title = o.s("title")!!
+        return when (o.s("type") ?: "album") {
+            "artist" -> Artist(refs, title)
+            "playlist" -> Playlist(refs, title)
+            else -> Album(refs, title, o.s("artist").orEmpty(), year = o.i("year"), tracks = o.i("tracks"))
+        }
+    }
+
+    @Test fun same() = each(merge, "same") { k ->
+        val a = item(k.o("a")); val b = item(k.o("b"))
+        assertEquals(k.name, List(2) { k.getValue("expect").jsonPrimitive.boolean }, listOf(MusicMerge.same(a, b), MusicMerge.same(b, a)))
+    }
+
+    @Test fun songs() = each(merge, "songs") { k ->
+        val got = MusicMerge.songs(k.a("songs").map { it.jsonArray }.map { song(it[1].s()!!, listOf(ref(it[0].s()!!)), it[2].jsonPrimitive.long) })
+        assertEquals(k.name, k.a("expect").map { it.s() }, got.map { "${it.title}:${it.refs.size}" })
+    }
+
+    @Test fun pair() = each(merge, "pair") { k ->
+        fun t(a: JsonArray) = song(a[0].s()!!, ms = a[1].jsonPrimitive.long).copy(disc = a[2].jsonPrimitive.intOrNull, index = a[3].jsonPrimitive.intOrNull)
+        val other = k.a("other").map { t(it.jsonArray) }
+        assertEquals(k.name, k.i("expect"), MusicMerge.pairOf(t(k.a("song")), other)?.let { hit -> other.indexOfFirst { it === hit } })
+    }
+
+    @Test fun sortName() = merge.a("sortName").map { it.jsonArray }.forEach { assertEquals(it[1].s(), MusicMerge.sortName(it[0].s()!!)) }
+
+    @Test fun list() = each(merge, "list") { k ->
+        val size = k.i("size")!!
+        val l = MergedList(k.a("servers").mapIndexed { i, all ->
+            { start: Int, n: Int ->
+                if (all is JsonNull) throw IOException("down")
+                val t = all.jsonArray.map { it.s()!! }
+                MusicPage(t.drop(start).take(n).map { Album(listOf(MusicRef(ServerKind.entries[i], "s", it)), it, "N") }, (start + n).takeIf { it < t.size })
+            }
+        }, size)
+        val got = ArrayList<String>()
+        runTest { while (!l.done) { l.more(); got += l.items.joinToString("") { it.title } } }
+        assertEquals(k.name, k.a("expect").map { it.s() }, got)
+        assertEquals(k.name, k.a("copies").map { it.jsonPrimitive.int }, l.items.map { it.refs.size })
+        assertEquals(k.name, k["failed"]?.jsonPrimitive?.boolean ?: false, l.failed)
+    }
+
+    // ---- queue ----
+    @Test fun queue() = each(load("music-queue"), "cases") { k ->
+        var q = PlayQueue()
+        for (step in k.a("steps").map { it.jsonArray }) {
+            val a = step.getOrNull(1)
+            val b = step.getOrNull(2)
+            q = when (val op = step[0].s()) {
+                "load" -> q.load(songsOf(a!!.s()!!), b!!.jsonPrimitive.intOrNull, step[3].jsonPrimitive.boolean, rnd = zero)
+                "shuffle" -> q.withShuffle(a!!.jsonPrimitive.boolean, zero)
+                "repeat" -> q.cycleRepeat()
+                "insert" -> q.insert(songsOf(a!!.s()!!), b!!.jsonPrimitive.boolean)
+                "move" -> q.move(a!!.jsonPrimitive.int, b!!.jsonPrimitive.int)
+                "next" -> q.move(a!!.jsonPrimitive.int, q.afterCurrent(a.jsonPrimitive.int))
+                "remove" -> q.remove(a!!.jsonPrimitive.int)
+                "only" -> q.keepOnly { it.id in a!!.s()!! }?.queue ?: PlayQueue()
+                else -> error("$op")
+            }
+        }
+        assertEquals(k.name, "${k.s("expect")}@${k.i("at")}", "${names(q)}@${q.at}")
+        if ("ended" in k) assertEquals(k.name, k.i("ended"), q.nextAt(true))
+        if ("after" in k) assertEquals(k.name, k.i("after"), q.nextAt(false))
+        if ("before" in k) assertEquals(k.name, k.i("before"), q.prevAt())
+    }
+
+    // ---- lyrics ----
+    private val lyrics = load("music-lyrics")
+    private fun flat(l: Lyrics?) = if (l == null) "none" else "${if (l.timed) "timed" else "plain"} ${l.lines.joinToString("|") { "${it.at}:${it.text}" }}"
+
+    @Test fun lyricsText() = each(lyrics, "text") { k -> assertEquals(k.name, k.s("expect"), flat(LyricsParser.fromText(k.s("in")!!))) }
+    @Test fun lyricsJellyfin() = each(lyrics, "jellyfin") { k -> assertEquals(k.name, k.s("expect"), flat(LyricsParser.fromJellyfin(k.o("in").toString()))) }
+    @Test fun lyricsPlex() = each(lyrics, "plex") { k -> assertEquals(k.name, k.s("expect"), flat(LyricsParser.fromPlex(k.s("in")!!))) }
+    @Test fun lyricsFollow() = each(lyrics, "follow") { k ->
+        val l = LyricsParser.fromText(k.s("text")!!)!!
+        val at = k.a("at").map { it.jsonPrimitive.long }
+        assertEquals(k.name, k.a("line").map { it.jsonPrimitive.int }, at.map(l::lineAt))
+        assertEquals(k.name, k.a("next").map { it.jsonPrimitive.longOrNull }, at.map(l::untilNext))
+    }
+
+    // ---- saved ----
+    private fun owners(o: JsonObject) = listOf("plex", "jellyfin").mapNotNull { k -> o.s(k)?.let { MusicOwner(kind(k), "s", it) } }
+    private val both = listOf(MusicOwner(ServerKind.PLEX, "s", "ann"), MusicOwner(ServerKind.JELLYFIN, "s", "ann"))
+
+    @Test fun saved() = each(load("music-saved"), "cases") { k ->
+        val q = PlayQueue().load(songsOf(k.s("songs")!!), k.i("at"), k["shuffled"] != null, rnd = zero)
+        val place = (k["place"] as? JsonArray)?.let { SavedQueue.writePlace(if (it[0].jsonPrimitive.boolean) "S" else "other", it[1].jsonPrimitive.int, it[2].jsonPrimitive.long) }
+        val r = SavedQueue.read(SavedQueue.write(q, k.i("ms")!!.toLong(), "S", both), place, (k["users"] as? JsonObject)?.let(::owners) ?: both)
+        if (k["expect"] is JsonNull) return@each assertNull(k.name, r)
+        assertEquals(k.name, "${k.s("expect")}@${k.i("backAt")} ${k.i("backMs")} ${k["dropped"]}", r?.let { "${names(it.queue)}@${it.queue.at} ${it.positionMs} ${it.dropped}" })
+        k.s("unshuffled")?.let { assertEquals(k.name, it, names(r!!.queue.withShuffle(false))) }
+    }
+
+    @Test fun savedCut() = load("music-saved").a("cut").map { c -> c.jsonArray.map { it.jsonPrimitive.int } }.forEach { (all, at, first) ->
+        val r = SavedQueue.read(SavedQueue.write(PlayQueue().load(List(all) { song("t$it") }, at), 0, "S", both), null, both)!!
+        assertEquals("$all/$at", listOf("t$first", minOf(all, 500), at - first), listOf(r.queue.entries[0].track.title, r.queue.entries.size, r.queue.at))
+    }
+
+    // ---- contrast ----
+    @Test fun contrast() = load("music-contrast").a("cases").map { it.jsonObject }.forEach { k ->
+        fun hex(key: String) = k.s(key)!!.drop(1).toInt(16)
+        assertEquals(k.s("cover"), listOf(hex("glow"), hex("bar")).map(Int::toHexString), listOf(CoverContrast.tame(hex("cover"), CoverContrast.GLOW), CoverContrast.tame(hex("cover"), CoverContrast.BAR)).map(Int::toHexString))
+        assertTrue(CoverContrast.onGround(hex("glow"), CoverContrast.GLOW) > 4.5 && CoverContrast.onGround(hex("bar"), CoverContrast.BAR) > 4.5)
+    }
+
+    private fun song(title: String, refs: List<MusicRef> = listOf(MusicRef(if (title[0].isUpperCase()) ServerKind.JELLYFIN else ServerKind.PLEX, "s", title)), ms: Long = 100_000) =
+        Track(refs, title, "A", "B", ms)
+    private fun songsOf(s: String) = s.map { song(it.toString()) }
+    private fun names(q: PlayQueue) = q.entries.joinToString("") { it.track.title }
+
+    private fun each(o: JsonObject, section: String, run: (JsonObject) -> Unit) = o.a(section).forEach { run(it.jsonObject) }
+    private val JsonObject.name get() = s("name")
+    private fun JsonObject.o(k: String) = getValue(k).jsonObject
+    private fun JsonObject.a(k: String) = getValue(k).jsonArray
+    private fun JsonObject.s(k: String) = this[k]?.s()
+    private fun JsonObject.i(k: String) = this[k]?.jsonPrimitive?.intOrNull
+    private fun JsonElement.s() = jsonPrimitive.contentOrNull
+
+    private fun load(topic: String): JsonObject {
+        var d: File? = File("").absoluteFile
+        while (d != null && !File(d, "settings.gradle.kts").exists()) d = d.parentFile
+        return Json.parseToJsonElement(File(d, "spec/cases/$topic.json").readText()).jsonObject
+    }
+}

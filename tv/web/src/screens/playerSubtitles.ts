@@ -2,7 +2,8 @@
  * The player's subtitles (split out of player.ts): the server's own subtitle streams as picker
  * rows ("srv:<id>", fetched as text and drawn by the app, or burned in by a conversion), the
  * pipeline's tracks, subtitle files earlier versions downloaded to this TV, and the user's pick
- * (remembered per title, restored next time; Settings decide otherwise — core TrackPicker).
+ * (remembered per title, restored next time; its language per show, showLanguage.ts; Settings
+ * decide otherwise — core TrackPicker).
  * Also the server's subtitle download (Plex, Jellyfin / Emby) and the subtitle index for reports.
  */
 import type { App } from "../app";
@@ -11,7 +12,8 @@ import type { Engine, Track } from "../engine";
 import type { MediaItem, ServerSubtitle, ServerAudio } from "../model";
 import type { PlaybackSession } from "../playback";
 import { needsBurn } from "../policies";
-import { burnInPolicy, choiceOf, getBool, getLangs, getStr, langName, normalizeLang, P, pickSubtitle, restoreSubtitleOn } from "../prefs";
+import { burnInPolicy, choiceOf, getBool, getLangs, getStr, langName, normalizeLang, P, pickSubtitle, restoreSubtitleOn, subtitleByPickOn, subtitlePickOf } from "../prefs";
+import { pickedLanguages, rememberLanguage } from "../showLanguage";
 import { rememberChoice, savedChoice, savedFor } from "../savedSubtitles";
 import { awaitNewServerSubtitle, loadCues, SERVER_TRACK_PREFIX, serverTrackLabel, subtitleSearchText, textUrl, type OnlineSubtitle } from "../serverSubtitles";
 import type { Settings } from "../store";
@@ -54,6 +56,9 @@ export function playerSubtitles(host: SubtitleHost) {
   // the subtitle picked for this title last time (off included): restored before Settings decide
   const choiceSource = item.mediaSourceId ?? item.partKey ?? null;
   const savedSub = app.demo ? null : savedChoice(item.key, choiceSource);
+  /** The language (or off) picked for this show or movie: for titles without a choice of their own. */
+  const keepsLanguage = !app.demo && item.type !== "other";
+  const picked = keepsLanguage ? pickedLanguages(item).subtitle : undefined;
   /** The user picked a subtitle in this session (a late restore never overrides it). */
   let userPicked = false;
   /** The track prefs ran (first frames) but the saved track wasn't there yet (server sidecars still loading). */
@@ -82,6 +87,8 @@ export function playerSubtitles(host: SubtitleHost) {
    */
   const listed = (s: ServerSubtitle, pipelineOwn: boolean) => {
     if (app.demo) return false;
+    if (s.id === srvSel) return true; // on screen
+    if (!useServerSubs && session.method !== "DirectPlay" && api) return true; // AVPlay: a conversion carries none of the file's own
     if (s.external) return useServerSubs || drawable(s);
     return useServerSubs && (!pipelineOwn || isImageCodec(s.codec));
   };
@@ -97,15 +104,15 @@ export function playerSubtitles(host: SubtitleHost) {
 
   /**
    * The subtitle the server must draw (PlaybackDecider.needsBurn): the initial pick from the
-   * server's own stream list (the title's saved choice, else TrackPicker), when Settings → Burn
-   * in or the format asks for it. (The saved ids are the player's: matched by language / flags.)
+   * server's own stream list (the title's saved choice, its show's language, else Settings), when
+   * Settings → Burn in or the format asks for it. (The saved ids are the player's: matched by language / flags.)
    */
   function burnTarget(): string | undefined {
     const subs = serverSubs;
     if (!subs.length) return undefined;
     // the same ids and labels as the picker rows (srv:<id>), so a saved choice matches exactly
-    const pick = initialSubtitleTrack(subs.map((s) => ({ ...s, id: SERVER_TRACK_PREFIX + s.id, s, title: serverTrackLabel(s).label, isImage: isImageCodec(s.codec) })), audioLanguage,
-      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language, savedSub);
+    const pick = initialSubtitleTrack(subs.map((s) => ({ ...s, id: SERVER_TRACK_PREFIX + s.id, s, title: serverTrackLabel(s).label, name: s.title, isImage: isImageCodec(s.codec) })), audioLanguage,
+      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language, savedSub, picked);
     if (!pick) return undefined;
     return needsBurn(pick.s, burnInPolicy(prefs), useServerSubs ? drawable(pick.s) : !isImageCodec(pick.s.codec)) ? pick.s.id : undefined;
   }
@@ -118,7 +125,7 @@ export function playerSubtitles(host: SubtitleHost) {
       const { label, tag } = serverTrackLabel(s);
       const canDraw = drawable(s);
       return {
-        id: SERVER_TRACK_PREFIX + s.id, label, tag: tag || undefined, lang: s.language,
+        id: SERVER_TRACK_PREFIX + s.id, label, name: s.title, tag: tag || undefined, lang: s.language,
         selected: canDraw ? srvSel === s.id : burned === s.id,
         isDefault: !!s.isDefault, isForced: !!s.isForced, isHearingImpaired: !!s.isHearingImpaired, isImage: isImageCodec(s.codec),
       };
@@ -165,6 +172,39 @@ export function playerSubtitles(host: SubtitleHost) {
     extSel = null;
     cues.set(null);
     engine.selectTrack("text", null);
+  }
+
+  /** The file's own track a conversion had to burn in ([keepForReopen]): the file shows it by itself again. */
+  let handed: string | null = null;
+  /**
+   * The title opens again in another quality: what the server must burn in so that the subtitle
+   * shown stays. A conversion drops the file's own tracks: the one on screen goes on as the
+   * server's stream, drawn by the app where the server hands it out as text. [toFile]: the file
+   * itself opens ([reopened] then goes back to its own track).
+   */
+  function keepForReopen(toFile: boolean): string | undefined {
+    const burned = session.burnedSubtitle;
+    if (burned !== undefined) return toFile && handed === burned ? undefined : burned;
+    if (toFile || session.method !== "DirectPlay" || drawing()) return undefined;
+    const at = subtitleIndex();
+    const s = at === undefined || at < 0 ? undefined : serverSubs.filter((x) => x.id === String(at))[0];
+    if (!s) return undefined;
+    handed = s.id;
+    if (!drawable(s)) return s.id;
+    selectServer(s.id, true);
+    syncOffset();
+    return undefined;
+  }
+  /** First frames after a reopen: the file plays itself again, with the track that was handed over. */
+  function reopened(): void {
+    if (handed === null || session.method !== "DirectPlay") return;
+    const embedded = serverSubs.filter((s) => !s.external);
+    const own = engine.tracks("text").filter((t) => !online.some((o) => o.engineId === t.id));
+    const at = embedded.findIndex((s) => s.id === handed);
+    handed = null;
+    if (at < 0 || own.length !== embedded.length) return;
+    selectText(own[at].id, true);
+    syncOffset();
   }
 
   /** [loadServerSubs] got the server's list just now (no refresh needed). */
@@ -241,12 +281,14 @@ export function playerSubtitles(host: SubtitleHost) {
   function choose(id: string | null): void {
     // not applied (a subtitle that needs the conversion, which is off): nothing changed, nothing remembered
     if (!selectText(id)) { paintChips(); return; }
+    handed = null;
     userPicked = true;
     restorePending = false;
     syncOffset();
     const ids = textTracks().map((t) => t.id);
     const t = id === null ? null : choiceTracks()[ids.indexOf(id)] ?? null;
     remember(t);
+    if (keepsLanguage) rememberLanguage(item, { subtitle: subtitlePickOf(t) });
     if (session.started) session.report("progress");
   }
 
@@ -323,10 +365,13 @@ export function playerSubtitles(host: SubtitleHost) {
     return own.length === embedded.length && at >= 0 && !isNaN(Number(embedded[at].id)) ? Number(embedded[at].id) : undefined;
   }
 
+  /** What the user asked for on [list]: this title's saved choice, else its show's language (null: neither is there). */
+  const pickedOn = (list: Track[]) => restoreSubtitleOn(list, savedSub) ?? subtitleByPickOn(list, picked);
+
   /** The saved choice once late tracks arrived (server sidecars): if the user hasn't picked one meanwhile. */
   function retryRestore(): void {
     if (!restorePending || userPicked || session.burned) return;
-    const r = restoreSubtitleOn(choiceTracks(), savedSub);
+    const r = pickedOn(choiceTracks());
     if (!r || !("track" in r)) return;
     restorePending = false;
     // not [auto]: a saved subtitle the server must burn in may start that conversion
@@ -401,15 +446,15 @@ export function playerSubtitles(host: SubtitleHost) {
       });
   }
 
-  /** First frames: the subtitle saved for this title, else the one Settings ask for (core TrackPicker); [audioLang] = the audio picked. */
+  /** First frames: the subtitle saved for this title, else its show's language, else the one Settings ask for (core TrackPicker); [audioLang] = the audio picked. */
   function applyPrefs(audioLang: string | null): void {
     const tv = navigator.language;
     const list = choiceTracks();
     // a saved track that isn't listed yet (a stream the server lists only now) is tried again when it comes
-    restorePending = !userPicked && !!savedSub && !savedSub.choice.off && restoreSubtitleOn(list, savedSub) === null;
-    // saved choice > Settings ("Show subtitles automatically") > none; [auto]: never a new conversion
+    restorePending = !userPicked && (savedSub ? !savedSub.choice.off && restoreSubtitleOn(list, savedSub) === null : !!picked && subtitleByPickOn(list, picked) === null);
+    // saved choice > the show's language > Settings ("Show subtitles automatically") > none; [auto]: never a new conversion
     // (a subtitle the server must burn in was decided before opening: burnTarget)
-    const sub = userPicked ? null : pickSubtitle(list, audioLang, prefs, tv, savedSub);
+    const sub = userPicked ? null : pickSubtitle(list, audioLang, prefs, tv, savedSub, picked);
     if (userPicked) { /* picked before the first frames: keep it */ }
     else if (session.burned) { if (engine.tracks("text").some((t) => t.selected)) engine.selectTrack("text", null); } // burned in: already in the picture
     else if (sub === null) { if (textTracks().some((t) => t.selected)) selectText(null, true); }
@@ -418,7 +463,7 @@ export function playerSubtitles(host: SubtitleHost) {
   }
 
   return {
-    textTracks, choose, demoAdded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
+    textTracks, choose, keepForReopen, reopened, demoAdded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
     drawing, cuePos, offset: () => offsetMs, setOffset, flushOffset, timing,
     /** The server subtitle shown now (drawn by the app or burned in), for a Cast hand-over; null = none. */
     serverShown: (): ServerSubtitle | null => {

@@ -10,6 +10,7 @@ import com.ribin.lumenplay.core.store.KidsStore
 import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.RecentServersStore
 import com.ribin.lumenplay.core.store.ServerStore
+import com.ribin.lumenplay.core.store.ShowLanguageStore
 import com.ribin.lumenplay.core.store.SubtitleChoiceStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,9 @@ object AndroidStores {
         HomeRowsStore(DataStoreKeyValueStore(context.applicationContext.homeRowsDataStore), profile)
 
     fun subtitleChoices(context: Context) = SubtitleChoiceStore(DataStoreKeyValueStore(context.applicationContext.subtitleDataStore))
+
+    fun showLanguages(context: Context, profile: StateFlow<String> = MutableStateFlow(Profile.OWNER)) =
+        ShowLanguageStore(DataStoreKeyValueStore(context.applicationContext.subtitleDataStore), profile)
 
     fun requests(context: Context, profile: StateFlow<String> = MutableStateFlow(Profile.OWNER), owner: (String) -> String = { it }) =
         RequestStore(DataStoreKeyValueStore(context.applicationContext.requestsDataStore), SecretBox, profile, owner)

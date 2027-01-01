@@ -88,6 +88,10 @@ internal class KeyHandler(
             return code in NavInput.NAV_KEYS
         }
         if (e.action != KeyEvent.ACTION_DOWN) return false
+        if (ui.phase == PlayerPhase.STILL_WATCHING) when (code) { // Play / Next go on
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_NEXT -> { vm.keepWatching(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> return true
+        }
         when (code) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { toggle(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (!playWhenReady) toggle(); return true }
@@ -99,7 +103,7 @@ internal class KeyHandler(
         }
         if (code !in NavInput.NAV_KEYS) return false
         when (ui.phase) {
-            PlayerPhase.ASK_RESUME -> {
+            PlayerPhase.ASK_RESUME, PlayerPhase.STILL_WATCHING -> {
                 if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
                     val n = if (code == KeyEvent.KEYCODE_DPAD_UP) 0 else 1
                     if (n != osd.promptRow) { osd.promptRow = n; chime() }
@@ -131,6 +135,13 @@ internal class KeyHandler(
             when (code) {
                 KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.speedRow = r - 1; chime() }
                 KeyEvent.KEYCODE_DPAD_DOWN -> if (r < PlaybackSpeed.OPTIONS.lastIndex) { osd.speedRow = r + 1; chime() }
+            }
+            return true
+        }
+        osd.qualityRow?.let { r ->
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.qualityRow = r - 1; chime() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (r < (ui.quality?.rows?.lastIndex ?: 0)) { osd.qualityRow = r + 1; chime() }
             }
             return true
         }
@@ -166,7 +177,7 @@ internal class KeyHandler(
                 KeyEvent.KEYCODE_DPAD_UP -> hide()
             }
             else -> {
-                val row = listOfNotNull(Slot.SLEEP, Slot.SPEED.takeIf { ui.speedOffered }, Slot.TOGETHER.takeIf { togetherRows().isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
+                val row = listOfNotNull(Slot.SLEEP, Slot.SPEED.takeIf { ui.speedOffered }, Slot.QUALITY.takeIf { ui.quality != null }, Slot.TOGETHER.takeIf { togetherRows().isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
                 val i = row.indexOf(osd.slot).coerceAtLeast(0)
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
@@ -223,7 +234,7 @@ internal class KeyHandler(
 
     private fun pressedTarget(): Slot? = when {
         ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
-        osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.togetherRow != null || osd.searchRow != null || osd.timingRow != null -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.qualityRow != null || osd.togetherRow != null || osd.searchRow != null || osd.timingRow != null -> Slot.PLAY
         osd.visible -> osd.slot
         else -> null
     }
@@ -335,6 +346,7 @@ internal class KeyHandler(
     private fun select() {
         when (ui.phase) {
             PlayerPhase.ASK_RESUME -> { vm.answerResume(osd.promptRow == 0); return }
+            PlayerPhase.STILL_WATCHING -> { if (osd.promptRow == 0) vm.keepWatching() else exit(); return }
             PlayerPhase.ERROR, PlayerPhase.ENDED -> { exit(); return }
             PlayerPhase.LOADING -> return
             PlayerPhase.PLAYING -> Unit
@@ -358,6 +370,12 @@ internal class KeyHandler(
         osd.speedRow?.let { r ->
             vm.setSpeed(PlaybackSpeed.OPTIONS[r])
             scope.launch { delay(320); osd.speedRow = null; osd.touch() }
+            return
+        }
+        osd.qualityRow?.let { r ->
+            vm.setQuality(r)
+            osd.qualityRow = null
+            osd.touch()
             return
         }
         osd.shelf?.let { i ->
@@ -385,6 +403,7 @@ internal class KeyHandler(
             Slot.SLEEP -> { osd.sleepRow = SLEEP_OPTIONS.indexOf(ui.sleep).coerceAtLeast(0); chime() }
             Slot.TOGETHER -> { osd.togetherRow = 0; scope.launch { vm.together.refresh() }; chime() }
             Slot.SPEED -> if (!vm.speedRefused()) { osd.speedRow = PlaybackSpeed.OPTIONS.indexOf(ui.speed).coerceAtLeast(0); chime() }
+            Slot.QUALITY -> ui.quality?.let { osd.qualityRow = it.selected; chime() }
             Slot.PLAY -> toggle()
             Slot.BACK, Slot.FWD -> {
                 val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
@@ -423,7 +442,7 @@ internal class KeyHandler(
 
     fun back() {
         when {
-            ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
+            ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.STILL_WATCHING || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
             osd.languageRow != null -> { osd.languageRow = null; osd.searchRow = LANGUAGE_CONTROL }
             osd.searchRow != null -> closeSearch()
             osd.timingRow != null -> closeTiming()
@@ -431,6 +450,7 @@ internal class KeyHandler(
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
             osd.togetherRow != null -> { osd.togetherRow = null; osd.touch() }
             osd.speedRow != null -> { osd.speedRow = null; osd.touch() }
+            osd.qualityRow != null -> { osd.qualityRow = null; osd.touch() }
             osd.shelf != null -> closeShelf()
             osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
             // Back cancels Up Next first (even with the controls up): no auto-play into the next episode

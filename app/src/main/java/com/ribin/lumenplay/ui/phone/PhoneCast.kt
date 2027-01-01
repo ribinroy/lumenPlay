@@ -161,7 +161,7 @@ private fun MiniBar(n: CastNowPlaying, device: String, backSec: Int, fwdSec: Int
                 contentAlignment = Alignment.Center,
             ) {
                 if (n.buffering) Spinner(size = 18.dp)
-                else GlyphIcon(if (n.playing) Glyph.PAUSE else Glyph.PLAY, LumenColors.OnLight, size = 18.dp)
+                else PlayPauseIcon(n.playing, LumenColors.OnLight, 18.dp)
             }
             MiniBtn(Glyph.FWD30, "Forward $fwdSec seconds") { CastHub.seekBy(fwdSec * 1000L) }
             MiniBtn(Glyph.STOP, "Stop casting") { CastHub.disconnect() }

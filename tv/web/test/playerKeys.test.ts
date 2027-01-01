@@ -149,7 +149,7 @@ describe("player keys (Android KeyHandler)", () => {
     const t = mount("paper-lanterns", 0);
     const video = t.root.querySelector("video") as HTMLVideoElement;
     // Sleep chip → the sheet → "30 minutes"
-    for (let i = 0; i < 3; i++) t.app.dispatch("left", false); // Play → ⏪ → Speed → Sleep
+    for (let i = 0; i < 4; i++) t.app.dispatch("left", false); // Play → ⏪ → Quality → Speed → Sleep
     expect(t.focused()).toBe("sleep");
     t.app.dispatch("ok", false);
     t.app.dispatch("down", false);
@@ -166,6 +166,35 @@ describe("player keys (Android KeyHandler)", () => {
   });
 });
 
+describe("quality (OSD → Quality)", () => {
+  afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
+
+  it("the chip opens the sheet on the file; a lower step shows on the chip and the tech line, Original goes back", () => {
+    const t = mount("paper-lanterns", 0);
+    const chip = t.root.querySelector('[data-slot="quality"]') as HTMLElement;
+    const label = () => chip.querySelector(".pc-label")!.textContent;
+    const file = label();
+    for (let i = 0; i < 2; i++) t.app.dispatch("left", false); // Play → ⏪ → Quality
+    expect(t.focused()).toBe("quality");
+    t.app.dispatch("ok", false);
+    const rows = Array.from(t.root.querySelectorAll(".sleep-panel .sheet-row"));
+    expect(rows[0].textContent).toContain("Original");
+    expect(rows.map((r) => !!r.querySelector(".sr-check.on")).indexOf(true)).toBe(0);
+    expect(t.root.querySelector(".sleep-panel .wt-hint")!.textContent).toBe(`Now: Original · ${file}Only for this title and its next episodes`);
+    for (let i = 1; i < rows.length; i++) t.app.dispatch("down", false);
+    t.app.dispatch("ok", false);
+    expect([label(), chip.classList.contains("accent")]).toEqual(["480p", true]);
+    expect(t.root.querySelector(".osd-tech")!.textContent).toContain("Transcode");
+    vi.advanceTimersByTime(300);
+    t.app.dispatch("ok", false); // the sheet again, on the pick
+    t.app.dispatch("up", true);
+    for (let i = 1; i < rows.length; i++) t.app.dispatch("up", false);
+    t.app.dispatch("ok", false);
+    expect([label(), chip.classList.contains("accent")]).toEqual([file, false]);
+    t.app.pop();
+  });
+});
+
 describe("playback speed (OSD → Speed)", () => {
   afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
   const chip = (t: ReturnType<typeof mount>) => t.root.querySelector('[data-slot="speed"]') as HTMLElement;
@@ -175,7 +204,7 @@ describe("playback speed (OSD → Speed)", () => {
     const t = mount("paper-lanterns", 0);
     expect(label(t)).toBe("1×");
     expect(chip(t).classList.contains("accent")).toBe(false);
-    for (let i = 0; i < 2; i++) t.app.dispatch("left", false); // Play → ⏪ → Speed
+    for (let i = 0; i < 3; i++) t.app.dispatch("left", false); // Play → ⏪ → Quality → Speed
     expect(t.focused()).toBe("speed");
     t.app.dispatch("ok", false);
     const rows = Array.from(t.root.querySelectorAll(".sleep-panel .sheet-row"));
@@ -207,7 +236,7 @@ describe("playback speed (OSD → Speed)", () => {
     const t = mount("paper-lanterns", 0);
     for (let i = 0; i < 4; i++) t.app.dispatch("faster", false); // 2×
     expect(label(t)).toBe("2×");
-    for (let i = 0; i < 3; i++) t.app.dispatch("left", false);
+    for (let i = 0; i < 4; i++) t.app.dispatch("left", false);
     t.app.dispatch("ok", false);
     for (let i = 0; i < 6; i++) t.app.dispatch("down", false); // the last row: end of this title
     t.app.dispatch("ok", false);

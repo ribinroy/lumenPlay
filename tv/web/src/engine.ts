@@ -84,6 +84,8 @@ export interface Track {
   /** Language tag, when the pipeline gives one (Settings language preferences). */ lang?: string;
   /** Subtitle flags, when known (the server's stream list): the initial pick reads them. */
   isDefault?: boolean; isForced?: boolean; isHearingImpaired?: boolean; isImage?: boolean;
+  /** The server's own name for it ("Signs & Songs"), when [label] is its language. */
+  name?: string;
 }
 
 type VideoWithTracks = HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { id: string; label: string; language: string; enabled: boolean } } };

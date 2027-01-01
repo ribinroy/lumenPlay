@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,6 +102,7 @@ fun HomeBanner(
     onDown: (() -> Boolean)? = null,
     onClick: () -> Unit,
 ) {
+    DisposableEffect(Unit) { HeaderChrome.banner++; onDispose { HeaderChrome.banner-- } }
     Row(
         modifier
             .widthIn(max = if (touch) Dp.Unspecified else 460.dp)
@@ -124,7 +126,7 @@ fun HomeBanner(
 }
 
 @Composable
-private fun BannerButton(text: String, modifier: Modifier, touch: Boolean, onUp: (() -> Boolean)?, onDown: (() -> Boolean)?, onClick: () -> Unit) {
+internal fun BannerButton(text: String, modifier: Modifier, touch: Boolean, onUp: (() -> Boolean)?, onDown: (() -> Boolean)?, onClick: () -> Unit) {
     val sound = LocalNavSound.current
     var focused by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
@@ -154,7 +156,7 @@ private fun BannerButton(text: String, modifier: Modifier, touch: Boolean, onUp:
 }
 
 /** Dark glass behind the banner (readable over a bright backdrop): rgba(11, 15, 24, .85). */
-private val BannerBg = Color(0xD90B0F18)
+internal val BannerBg = Color(0xD90B0F18)
 
 private fun com.ribin.lumenplay.core.model.ServerKind.label(): String = when (this) {
     com.ribin.lumenplay.core.model.ServerKind.PLEX -> "Plex"

@@ -5,6 +5,8 @@ import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.music.MusicRef
+import com.ribin.lumenplay.core.music.MusicType
 
 /**
  * Navigation routes (single activity, Compose navigation). A server is addressed as
@@ -30,6 +32,10 @@ object Routes {
     /** Live TV (Jellyfin / Emby): channels + guide, and the player for one channel. */
     const val LIVE = "live"
     const val LIVE_PLAYER = "live/{server}/{id}"
+    /** Music (Jellyfin / Emby / Plex libraries): the tab, an album / artist / playlist ([musicItem]), what plays now. */
+    const val MUSIC = "music"
+    const val MUSIC_ITEM = "music/{kind}/{server}/{id}"
+    const val MUSIC_PLAYING = "music/playing?queue={queue}"
     /** A title the user's servers don't have, from the request server ([ARG_ID] = "movie:603" / "tv:1399"). */
     const val REQUEST_TITLE = "request/{id}"
     /** The user's own requests. */
@@ -46,8 +52,12 @@ object Routes {
     const val ARG_KIND = "kind"
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"
+    const val ARG_QUEUE = "queue"
 
     fun requestTitle(item: MediaItem) = "request/${Uri.encode(item.id)}"
+
+    fun musicItem(type: MusicType, ref: MusicRef) = "music/${type.name.lowercase()}/${Uri.encode(ref.serverKey)}/${Uri.encode(ref.id)}"
+    fun musicPlaying(queue: Boolean) = "music/playing?queue=$queue"
 
     fun serverKey(server: Server) = server.key
 
