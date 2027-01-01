@@ -1,10 +1,11 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.Edition
+import com.ribin.lumenplay.edition
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.ui.kids.KidsPinTouch
 import com.ribin.lumenplay.ui.kids.PhoneKidsRows
 import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
-import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -100,8 +101,8 @@ import kotlinx.coroutines.delay
 /** The section list (web `Settings` page). */
 @Composable
 fun PhoneSettingsList(onSection: (SettingsSection) -> Unit) {
-    Page(title = "Settings", subtitle = "LumenPlay preferences") {
-        items(PhoneSettingsRules.sections()) { s ->
+    Page(title = "Settings", subtitle = "${edition.name} preferences") {
+        items(edition.settings.sections()) { s ->
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f) { onSection(s) }.height(TvScale.dp(44f))
                     .glass(TvScale.dp(14f), base = LumenColors.Card).padding(horizontal = 16.dp),
@@ -112,7 +113,7 @@ fun PhoneSettingsList(onSection: (SettingsSection) -> Unit) {
                 GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 18.dp)
             }
         }
-        item(key = "version") { Txt("LumenPlay ${BuildConfig.VERSION_NAME}", PT.Small, Modifier.padding(start = 6.dp, top = 20.dp)) }
+        item(key = "version") { Txt("${edition.name} ${BuildConfig.VERSION_NAME}", PT.Small, Modifier.padding(start = 6.dp, top = 20.dp)) }
     }
 }
 
@@ -139,13 +140,13 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
     // "Profiles" only when there is more than one ("Who's watching?" is invisible otherwise, as on the TV)
     val profiles by vm.graph.profiles.profiles.collectAsState()
     val multi = profiles.size > 1
-    val items = remember(section, multi) { PhoneSettingsRules.items(section, multi) }
+    val items = remember(section, multi) { edition.settings.items(section, multi) }
     Box(Modifier.fillMaxSize()) {
-        Page(title = section.title, subtitle = section.subtitle) {
+        Page(title = section.title, subtitle = edition.settings.subtitle(section)) {
             when (section) {
-                SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer, openSheet = { request = it }); PhoneRequestsRow(vm, { request = it }, onOpenRequests) }
+                SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer, openSheet = { request = it }); if (Edition.REQUESTS) PhoneRequestsRow(vm, { request = it }, onOpenRequests) }
                 SettingsSection.HOME -> item(key = "rows") { HomeRows(vm) }
-                SettingsSection.KIDS -> item(key = "kids") { PhoneKidsRows(vm, openSheet = { request = it }) }
+                SettingsSection.KIDS -> if (Edition.KIDS) item(key = "kids") { PhoneKidsRows(vm, openSheet = { request = it }) }
                 SettingsSection.ABOUT -> item(key = "about") { PhoneAbout(openSheet = { request = it }) }
                 else -> Unit
             }
@@ -154,7 +155,7 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
                 else Item(it, settings, onPick = { p -> sheet = p }, onToggle = { p, v -> vm.set(p, v) })
             }
             // under "Profiles": who is watching now; a tap opens the picker
-            if (section == SettingsSection.HOME && multi) item(key = "switchProfile") {
+            if (section == edition.settings.profilesIn && multi) item(key = "switchProfile") {
                 val who = vm.graph.profiles.active?.name ?: profiles.firstOrNull()?.name.orEmpty()
                 Row(
                     Modifier.padding(top = 10.dp).fillMaxWidth().press(0.985f) { vm.graph.profiles.openPicker() }
@@ -163,7 +164,7 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Txt("Who's watching?", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
+                        Txt(edition.words.profiles, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
                         Txt("Switch to another person's profile.", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 4)
                     }
                     ValuePill(who)
@@ -325,7 +326,7 @@ private fun ZoneChoices(pref: ZonePref, s: AppSettings, onPick: (String) -> Unit
 }
 
 private fun titleOf(p: Pref<*>): String =
-    SettingsSection.entries.flatMap { SettingsCatalog.items(it) }.filterIsInstance<SettingItem.Setting>().firstOrNull { it.pref.key == p.key }?.title ?: ""
+    SettingsSection.entries.flatMap { edition.settings.items(it, multiProfile = true) }.filterIsInstance<SettingItem.Setting>().firstOrNull { it.pref.key == p.key }?.title ?: ""
 
 // ── Servers ────────────────────────────────────────────────────────────────────────────
 
@@ -377,7 +378,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit, openSheet: (
                 }
             }
             if (cfg == null) {
-                Txt("Not connected. Sign in to add its libraries to Home.", PT.Body, Modifier.padding(top = 12.dp), maxLines = 2)
+                Txt(edition.words.notConnected, PT.Body, Modifier.padding(top = 12.dp), maxLines = 2)
                 PillBtn("Connect ${kind.label()}", Modifier.padding(top = 12.dp), primary = true, onClick = onAddServer)
             } else {
                 Row(Modifier.padding(top = 12.dp).fillMaxWidth().glass(12.dp, base = LumenColors.Glass).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -398,21 +399,21 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit, openSheet: (
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Txt("Show in LumenPlay", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
-                        Txt("On Home, in Movies, Shows and Search.", PT.Small.copy(color = LumenColors.Muted))
+                        Txt("Show in ${edition.name}", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
+                        Txt(edition.words.shownIn, PT.Small.copy(color = LumenColors.Muted))
                     }
                     BigToggle(visible, !visible || canHide)
                 }
                 // "Use favorites": this server's favorites (Plex: its Watchlist) for the ♡
                 val favOn = stored?.usesFavorites(kind) != false
-                Row(
+                if (edition.settings.favorites(kind)) Row(
                     Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f) { toggleTick(); vm.setServerFavorites(kind, !favOn) }
                         .glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Txt("Use favorites", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
-                        Txt(FavoritesPlan.switchSummary(kind, favOn), PT.Small.copy(color = LumenColors.Muted))
+                        Txt(edition.settings.favoritesSummary(kind, favOn), PT.Small.copy(color = LumenColors.Muted))
                     }
                     BigToggle(favOn, true)
                 }

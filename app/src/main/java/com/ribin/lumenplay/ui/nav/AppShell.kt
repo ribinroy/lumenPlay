@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.edition
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import android.app.Activity
@@ -172,13 +173,13 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
      * switching tabs saves the one being left and restores the one opened (focus memory).
      */
     val openTab: (NavTab) -> Unit = { tab ->
-        fun tabRoute(route: String) = nav.navigate(route) {
-            popUpTo(Routes.HOME) { saveState = true }
+        fun tabRoute(route: String): Any = if (route == edition.home) nav.popBackStack(route, inclusive = false) else nav.navigate(route) {
+            popUpTo(edition.home) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
         when (tab) {
-            NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
+            NavTab.HOME -> tabRoute(Routes.HOME)
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
             NavTab.LIVE -> tabRoute(Routes.LIVE)
@@ -210,7 +211,7 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
     }
 
     /** Onboarding done: Home replaces it. */
-    val onboardingDone: () -> Unit = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }
+    val onboardingDone: () -> Unit = { nav.navigate(edition.home) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }
 }
 
 @Composable
@@ -222,7 +223,7 @@ fun rememberAppNavActions(nav: NavHostController, settingsTab: Boolean): AppNavA
 /** Where the navigation starts: Onboarding with no server (or forced in test builds), else Home. */
 @Composable
 fun rememberStartRoute(configured: Boolean, forceOnboarding: Boolean): String =
-    remember { if (!configured || forceOnboarding) Routes.ONBOARDING else Routes.HOME }
+    remember { if (!configured || forceOnboarding) Routes.ONBOARDING else edition.home }
 
 /**
  * The navigation effects both layouts share: every server removed / signed out → back to
@@ -267,7 +268,7 @@ fun MusicOnly(graph: AppGraph, nav: NavHostController, content: @Composable () -
     val allowed by graph.music.allowed.collectAsState()
     if (allowed) content()
     else LaunchedEffect(kids != null) {
-        if (kids != null && !nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+        if (kids != null && !nav.popBackStack(edition.home, inclusive = false)) nav.navigate(edition.home) { popUpTo(0) { inclusive = true } }
     }
 }
 

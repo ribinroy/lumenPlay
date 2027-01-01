@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.update
 
+import com.ribin.lumenplay.edition
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -47,7 +48,7 @@ object Updater {
     private const val NOT_NEWER = "Already up to date"
     /** Android's question was answered with no. */
     const val CANCELLED = "Update cancelled"
-    private const val ACTION_INSTALL_RESULT = "com.ribin.lumenplay.UPDATE_INSTALL_RESULT"
+    private const val ACTION_INSTALL_RESULT = BuildConfig.APPLICATION_ID + ".UPDATE_INSTALL_RESULT"
     private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
     data class Release(val versionName: String, val apkUrl: String, val sizeBytes: Long)
@@ -169,10 +170,10 @@ object Updater {
         return code > installed
     }
 
-    /** The newest release with an .apk, or null. */
+    /** This app's newest release with its .apk, or null. */
     private fun fetchLatest(): Release? {
-        val r = ReleaseFeed.latest(Http.client, BuildConfig.UPDATE_FEED) ?: return null
-        val apk = pickApkAsset(r.assets, BuildConfig.UPDATE_FEED.substringBefore("://")) ?: return null
+        val line = edition.releases
+        val (r, apk) = line.newest(ReleaseFeed.read(Http.client, BuildConfig.UPDATE_FEED, line.tag), BuildConfig.UPDATE_FEED.substringBefore("://")) ?: return null
         return Release(r.version, apk.url, apk.size)
     }
 
@@ -378,7 +379,7 @@ object Updater {
         runCatching { context.startActivity(i) }.onFailure {
             // some TV builds lack the per-app screen: fall back to the general security settings
             runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            _state.value = State.Failed("Allow “Install unknown apps” for LumenPlay in Settings")
+            _state.value = State.Failed("Allow “Install unknown apps” for ${edition.name} in Settings")
         }
     }
 
@@ -391,7 +392,7 @@ object Updater {
         is State.Downloading -> "Downloading ${s.release.versionName}… ${(s.progress * 100).toInt()}%"
         is State.Waiting -> "Version ${s.release.versionName} is ready — it installs when the video ends"
         State.Installing -> "Installing…"
-        is State.NeedsPermission -> "Allow “Install unknown apps” for LumenPlay, then try again"
+        is State.NeedsPermission -> "Allow “Install unknown apps” for ${edition.name}, then try again"
         is State.Failed -> s.message
     }
 

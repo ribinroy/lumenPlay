@@ -75,8 +75,12 @@ object Licences {
         Component("Firebase Data Transport", "Used by the Cast SDK", Text.APACHE_2, "Google LLC", listOf("com.google.android.datatransport", "com.google.firebase")),
     )
 
-    /** The licence texts in display order: the ones [COMPONENTS] use. */
-    val TEXTS: List<Text> = Text.entries.filter { t -> COMPONENTS.any { it.licence == t } }
+    /** [COMPONENTS] in an app built without the libraries of [leftOut] (groups; [com.ribin.lumenplay.Edition.leftOut]). */
+    fun shipped(leftOut: Set<String>): List<Component> = COMPONENTS.filterNot { c -> c.groups.any { it in leftOut } }
+
+    /** The licence texts in display order: the ones [of] use. */
+    fun texts(of: List<Component>): List<Text> = Text.entries.filter { t -> of.any { it.licence == t } }
+    val TEXTS: List<Text> = texts(COMPONENTS)
 
     /** One line per component for the list: "<licence> · <holder> — <what>". */
     fun summary(c: Component): String = "${c.licence.title} · ${c.holder} — ${c.what}"
@@ -90,8 +94,8 @@ object Licences {
             .map { p -> p.lines().joinToString(" ") { it.trim() }.trim() }
             .filter { it.isNotEmpty() }
 
-    suspend fun load(context: Context): List<Pair<Text, List<String>>> = withContext(Dispatchers.IO) {
-        TEXTS.map { t ->
+    suspend fun load(context: Context, of: List<Component> = COMPONENTS): List<Pair<Text, List<String>>> = withContext(Dispatchers.IO) {
+        texts(of).map { t ->
             t to runCatching { paragraphs(context.assets.open(t.asset).bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
         }
     }

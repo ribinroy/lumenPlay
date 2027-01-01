@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.data
 
+import com.ribin.lumenplay.Edition
 import com.ribin.lumenplay.core.kids.KidsFilter
 import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.kids.KidsCopy
@@ -245,7 +246,7 @@ class ProfileManager(context: Context, val graph: AppGraph, private val scope: C
         kids.setActive(true) // first: nothing of the new screens may load unfiltered
         // the owner's servers as they are, or the base person's (a server they have no user on stays hidden)
         activate(ProfileOverlay(Profile.KIDS, plex = plex, hidePlex = !owner && plex == null, jellyfin = jf, hideJellyfin = !owner && jf == null))
-        CastHub.kidsStarted()
+        if (Edition.CAST) CastHub.kidsStarted()
     }
 
     /** Settings → Kids → "Switch to Kids". */
