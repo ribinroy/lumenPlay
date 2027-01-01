@@ -46,6 +46,13 @@ class UpdateCardStateTest {
         assertTrue(card.okCounts(100_100, false))
     }
 
+    @Test fun `a page knows that the focus is only coming back`() {
+        var seen = false
+        card.take { seen = card.giving }
+        card.leave()
+        assertEquals(listOf(true, false), listOf(seen, card.giving))
+    }
+
     @Test fun `another page with the focus gets nothing taken away`() {
         offer(); card.drop(); card.leave()
         assertEquals(listOf(false, 0), listOf(card.held, given))

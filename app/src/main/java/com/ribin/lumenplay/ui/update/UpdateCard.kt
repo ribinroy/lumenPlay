@@ -103,6 +103,9 @@ class UpdateCardState {
     private var back: () -> Unit = {}
     /** When it took the focus by itself (0: it was led here). */
     private var tookAt = 0L
+    /** The focus goes back to exactly where it was just now: a page doesn't send it to its own first choice. */
+    var giving = false
+        private set
     /** The version it had the focus for. */
     internal var had by mutableStateOf<String?>(null)
 
@@ -115,7 +118,7 @@ class UpdateCardState {
         return true
     }
     internal fun okCounts(now: Long, repeat: Boolean) = UpdateNotice.okCounts(now - tookAt, repeat)
-    internal fun leave() { val b = back; if (held) { drop(); runCatching { b() } } }
+    internal fun leave() { val b = back; if (held) { drop(); giving = true; runCatching { b() }; giving = false } }
     /** Something else has the focus now. */
     internal fun drop() { held = false; back = {} }
 }
