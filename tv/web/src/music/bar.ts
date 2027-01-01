@@ -67,13 +67,21 @@ export function seekLine(app: App, row: string): { el: HTMLElement; sync(): void
   const p = music(app).player;
   const now = h("span", { class: "mu-time" }), all = h("span", { class: "mu-time end" });
   const s = slider({ row, label: "Seek", cls: "seek", set: (v) => p.seek(v * p.durationMs), moving: (v) => { now.textContent = clock(v * p.durationMs); } });
+  let song = -1, was = 0, sought = 0;
   return {
     el: h("div", { class: "mu-seek" }, now, s.el, all), slide: s.el,
     sync() {
       const d = p.durationMs, at = Math.min(p.positionMs, d || Infinity);
       if (!s.dragging) now.textContent = clock(at);
       all.textContent = clock(d);
-      s.show(d ? at / d : 0);
+      const e = p.queue.entries[p.queue.at], same = !!e && e.id === song, off = Math.abs(at - was) > 1500;
+      if (p.sliding) sought = Date.now();
+      // a chosen place; or it landed elsewhere than asked. Another song, or this one over again: at once
+      const glide = same && (p.sliding || off && Date.now() - sought < 5000 && !(at < 1500 && was > d - 3000));
+      if (!same || off && !glide) s.settle();
+      song = e ? e.id : -1;
+      was = at;
+      s.show(d ? at / d : 0, glide);
     },
     step(dir) { p.seek(p.positionMs + dir * SEEK_MS); },
   };

@@ -104,7 +104,7 @@ export class MusicPlayer {
   next(): void { const i = nextAt(this.queue, false); if (i !== null) this.jump(i, 1); }
   prev(): void {
     const i = this.positionMs > RESTART_MS ? null : prevAt(this.queue);
-    if (i === null) { this.seek(0); return; }
+    if (i === null) { this.seek(0, false); return; }
     this.jump(i, -1);
   }
   add(tracks: Track[], next: boolean): void {
@@ -136,7 +136,11 @@ export class MusicPlayer {
     this.start(this.deck);
     this.report("progress");
   }
-  seek(ms: number): void {
+  /** Told of right now: a place someone chose, not one playback reached (the seek lines glide to it). */
+  sliding = false;
+  /** [glide]: false = a start over, not a place on the line. */
+  seek(ms: number, glide = true): void { this.sliding = glide; try { this.seekTo(ms); } finally { this.sliding = false; } }
+  private seekTo(ms: number): void {
     const at = Math.max(0, Math.min(ms, Math.max(0, this.durationMs - 250)));
     const d = this.deck;
     if (!d) { this.heldMs = at; this.tell("time"); this.tell("seek"); return; }

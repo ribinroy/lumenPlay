@@ -202,6 +202,9 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-slide { position: relative; flex: 1; height: 28px; margin: 0 16px; touch-action: none; }
 .mu-rule { position: absolute; left: 0; right: 0; top: 11px; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .2); }
 .mu-fill { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; transform: scaleX(0); transform-origin: 0 50%; }
+/* carries the knob: as wide as the line, moved by its own width */
+.mu-run { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.mu-slide.glide .mu-fill, .mu-slide.glide .mu-run { transition: transform .18s cubic-bezier(.2, .7, .3, 1); }
 .mu-slide.hover .mu-fill, .mu-slide.drag .mu-fill, .mu-slide.focused .mu-fill { background: var(--accent); }
 .mu-knob { position: absolute; left: 0; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); transform: scale(0); transition: transform .16s var(--ease); }
 .mu-slide.hover .mu-knob, .mu-slide.drag .mu-knob { transform: none; }
