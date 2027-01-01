@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.data.demo
 
+import com.ribin.lumenplay.core.library.Extra
+import com.ribin.lumenplay.core.library.ExtraKind
+import com.ribin.lumenplay.core.library.Extras
 import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.model.Artwork
@@ -357,6 +360,27 @@ internal object DemoCatalog {
         "a deal is struck that will cost more than anyone admits.",
         "the town gathers for a festival while something waits offshore.",
     )
+
+    private class DemoExtra(val name: String, val kind: ExtraKind, val seconds: Int, val on: String)
+
+    /** Extras per slug (web: demo.ts EXTRAS, the same). */
+    private val EXTRAS = mapOf(
+        "glass-orchard" to listOf(
+            DemoExtra("Building the Greenhouse", ExtraKind.BEHIND_THE_SCENES, 744, "pj"), DemoExtra("Glass and Light", ExtraKind.FEATURETTE, 333, "j"),
+            DemoExtra("The Letters We Cut", ExtraKind.DELETED_SCENE, 161, "p"), DemoExtra("A Conversation in the Orchard", ExtraKind.INTERVIEW, 487, "j"),
+            DemoExtra("Official Trailer", ExtraKind.TRAILER, 125, "pj"), DemoExtra("Teaser", ExtraKind.TRAILER, 58, "j"),
+        ),
+        "northern-static" to listOf(DemoExtra("Inside the Station", ExtraKind.BEHIND_THE_SCENES, 552, "pj"), DemoExtra("The Missing Hour", ExtraKind.DELETED_SCENE, 200, "j")),
+    )
+
+    /** What [of]'s demo server keeps with it. */
+    fun extras(of: MediaItem): List<Extra> {
+        val slug = of.poster?.path?.substringAfterLast('/')
+        return EXTRAS[slug].orEmpty().mapIndexedNotNull { i, x ->
+            if (code(of.server.kind) !in x.on) null
+            else Extras.of(of.copy(id = "${of.id}-x${i + 1}", title = x.name, overview = null, durationMs = x.seconds * 1000L, poster = art("still", "$slug-9-${i + 1}")), x.kind, of)
+        }
+    }
 
     // ------------------------------------------------------------------ per server
 

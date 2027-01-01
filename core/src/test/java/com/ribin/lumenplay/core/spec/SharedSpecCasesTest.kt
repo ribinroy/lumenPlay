@@ -31,6 +31,9 @@ import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.EpisodeCell
+import com.ribin.lumenplay.core.library.Extra
+import com.ribin.lumenplay.core.library.ExtraKind
+import com.ribin.lumenplay.core.library.Extras
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.MissingEpisodes
@@ -831,6 +834,20 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun extras() = topic("extras") { c, fail ->
+        fun str(s: String?) = s?.let { JsonPrimitive(it) } ?: JsonNull
+        fun extra(o: JsonObject) = Extra(items(JsonArray(listOf(o))).single(), ExtraKind.entries.first { it.label == o.s("kind") })
+        check(fail, "order", c["order"], JsonArray(ExtraKind.entries.map { str(it.label) }))
+        c.list("plexKind").forEach { k -> check(fail, "plexKind/$k", k["expect"], str(Extras.plexKind(k.s("subtype"), k.l("extraType")?.toInt()).label)) }
+        c.list("jellyfinKind").forEach { k -> check(fail, "jellyfinKind/$k", k["expect"], str(Extras.jellyfinKind(k.s("extraType"))?.label)) }
+        c.list("length").forEach { k -> check(fail, "length/$k", k["expect"], str(Extras.length(k.l("ms")))) }
+        c.list("texts").forEach { k -> extra(k.o("extra")).let { e -> check(fail, "texts/${k.s("name")}", k["expect"], JsonArray(listOf(str(e.title), str(e.line)))) } }
+        c.list("build").forEach { k ->
+            val got = Extras.build(k.a("perServer").map { l -> l.jsonArray.map { extra(it as JsonObject) } }, k.l("limit")?.toInt() ?: Extras.LIMIT)
+            check(fail, "build/${k.s("name")}", k["expect"], JsonArray(got.map { JsonArray(listOf(str(it.item.id), str(it.kind.label))) }))
+        }
+    }
+
     @Test fun homeLoadWindow() = topic("home-load-window") { c, fail ->
         val k = c.o("constants")
         check(fail, "constants/ahead", k["ahead"], JsonPrimitive(HomeLoadWindow.AHEAD))
@@ -1245,7 +1262,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver", "seek-glide")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "extras", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver", "seek-glide")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

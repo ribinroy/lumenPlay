@@ -8,6 +8,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.Extra
+import com.ribin.lumenplay.core.library.ExtrasRepository
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.ui.player.TitleResolver
@@ -96,6 +98,8 @@ data class DetailsUiState(
     val episodeWatchedOn: Map<String, List<ServerKind>> = emptyMap(),
     /** Every copy of the title was deleted (Details closes once the result is read). */
     val gone: Boolean = false,
+    /** Behind the scenes, deleted scenes, … (movies / shows), merged across servers; loaded with [similar]. Empty = no row. */
+    val extras: List<Extra> = emptyList(),
     /**
      * "More like this" (movies / shows): every server's similar titles, merged across servers;
      * loaded after the rest of the page. Empty = no row (also while it loads).
@@ -150,6 +154,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     /** The last match fix of this title: Home's merge predates it, so its copies come from here. */
     private var fixed: MatchChange? = null
     private val similarRepo = SimilarRepository()
+    private val extrasRepo = ExtrasRepository()
     /** Where the row's seasons come from (the opened copy's server) and the item they belong to. */
     private var episodesFrom: Pair<LibrarySource, MediaItem>? = null
     /** Seasons already loaded: switching back to one is instant. */
@@ -300,16 +305,18 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         loadTrailer()
         _state.update { it.copy(loading = false) }
         // last, once the page is complete: it never slows the rest down
-        loadSimilar()
+        loadLastRows()
     }
 
-    /** "More like this": asked of every server that has the title (GETs); nothing back → no row. */
-    private suspend fun loadSimilar() {
+    /** Extras and "More like this", shown together (Extras never pushes the other row down): asked of every server that has the title (GETs); nothing back → no row. */
+    private suspend fun loadLastRows() {
         val versions = _state.value.versions
         if (versions.isEmpty() || !SimilarTitles.supports(versions.first().type)) return
+        val more = viewModelScope.async { extrasRepo.extras(versions, sources) }
         val found = similarRepo.similar(versions, sources)
-        _state.update { it.copy(similar = DeleteEdit.applyAll(graph.mediaDeletes.gone.value, found)) }
-        if (BuildConfig.DEV_LOGS) Log.i("LumenDetails", "similar=${found.size}")
+        val extras = more.await()
+        _state.update { it.copy(extras = extras, similar = DeleteEdit.applyAll(graph.mediaDeletes.gone.value, found)) }
+        if (BuildConfig.DEV_LOGS) Log.i("LumenDetails", "similar=${found.size} extras=${extras.size}")
     }
 
     private suspend fun loadEpisodes(src: LibrarySource, item: MediaItem) {

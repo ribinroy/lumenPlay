@@ -531,6 +531,7 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .det-episodes.tabbed .det-track { padding-top: 24px; }
 .det-cast-track { padding: 20px var(--s-edge-x) 12px; }
 .det-cast-track > * + * { margin-left: 20px; }
+.det-extras { margin-top: 28px; }
 /* "More like this" (DetailsScreen.Similar: 14 dp above, 14 / 16 dp around the cards for the 1.1× zoom) */
 .det-similar { margin-top: 28px; }
 .det-similar-track { padding: 28px var(--s-edge-x) 32px; }

@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.plex
 
+import com.ribin.lumenplay.core.library.Extra
+import com.ribin.lumenplay.core.library.Extras
 import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
@@ -97,6 +99,13 @@ object PlexParser {
         Js.parseObject(json).obj("MediaContainer")?.arr("Metadata")?.objects().orEmpty()
             .firstOrNull { it.int("extraType") == EXTRA_TRAILER || it.str("subtype") == "trailer" }
             ?.str("ratingKey")
+
+    /** `/library/metadata/{id}/extras` of the title [of]; entries without a file are dropped. */
+    fun extras(json: String, of: MediaItem): List<Extra> =
+        Js.parseObject(json).obj("MediaContainer")?.arr("Metadata")?.objects().orEmpty().mapNotNull { o ->
+            val e = item(o, of.server)?.takeIf { it.versions.isNotEmpty() } ?: return@mapNotNull null
+            Extras.of(e, Extras.plexKind(o.str("subtype"), o.int("extraType")), of)
+        }
 
     /** Plex's extraType of a trailer. */
     const val EXTRA_TRAILER = 1
