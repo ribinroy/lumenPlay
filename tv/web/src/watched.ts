@@ -20,9 +20,9 @@ const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machin
  * (the caller refreshes its rows); false = at least one refused (the others still changed).
  */
 export async function setWatched(app: App, item: MediaItem, played: boolean): Promise<boolean> {
+  const apis = app.demo ? [] : app.apis(); // before anything is awaited: it is this person's mark
   const copies = await copiesOf(app, item).catch(() => [item]);
   if (app.demo) { copies.forEach((c) => demoSetWatched(c, played)); return true; }
-  const apis = app.apis();
   const results = await Promise.all(copies.map(async (c) => {
     const api = apis.filter((a) => cfgServer(a.cfg as ServerConfig) === serverOf(c))[0];
     try {

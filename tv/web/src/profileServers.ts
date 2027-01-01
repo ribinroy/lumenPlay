@@ -18,10 +18,14 @@ const CHECK_MS = 8000;
 export class WrongPin extends Error {
   constructor() { super("Wrong PIN"); Object.setPrototypeOf(this, WrongPin.prototype); }
 }
+/** plex.tv refuses the sign-in itself, whatever the PIN. */
+export class PlexSignInGone extends Error {
+  constructor() { super("Plex needs a new sign-in"); Object.setPrototypeOf(this, PlexSignInGone.prototype); }
+}
 export interface PlexHome { uuid: string; users: ProfileUser[]; usernames: Record<string, string> }
 export interface ProfileServers {
   plexHome(c: PlexConfig): Promise<PlexHome>;
-  /** Become [u]; throws [WrongPin], or an [HttpError] with plex.tv's answer. */
+  /** Become [u]; throws [WrongPin], [PlexSignInGone], or an [HttpError] with plex.tv's answer. */
   plexSwitch(c: PlexConfig, u: ProfileUser, pin?: string): Promise<PlexAs>;
   publicUsers(c: JellyfinLikeConfig): Promise<ProfileUser[]>;
   /** "no": the server refuses it. No answer isn't a refusal. */
@@ -48,7 +52,13 @@ export function profileServers(id: Identity): ProfileServers {
       const r = await jsonStatus<{ authToken?: unknown }>(`${PLEX_TV}/api/v2/home/users/${encodeURIComponent(u.id)}/switch`, {
         method: "POST", headers, body: pin ? `pin=${encodeURIComponent(pin)}` : undefined, secret: true, timeoutMs: ASK_MS,
       });
-      if (pin && (r.status === 401 || r.status === 403 || r.status === 422)) throw new WrongPin();
+      const refused = r.status === 401 || r.status === 403;
+      if (refused) {
+        // the same answer for a wrong PIN and a sign-in that ran out: ask plex.tv who this is
+        const me = await request(`${PLEX_TV}/api/v2/user`, { headers: plexHeaders(id, account(c)), timeoutMs: ASK_MS }).then((x) => { try { void x.body?.cancel(); } catch { /* */ } return x.status; }, () => 0);
+        if (me === 401 || me === 403) throw new PlexSignInGone();
+      }
+      if (pin && (refused || r.status === 422)) throw new WrongPin();
       const token = r.data && r.data.authToken;
       if (!r.ok || typeof token !== "string" || !token) throw new HttpError(r.status, "switch");
       // the server may have a token of its own for this user; without one it takes the user's

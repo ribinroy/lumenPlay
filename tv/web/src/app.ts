@@ -196,6 +196,9 @@ export class App {
   /** Kids is watching: the API answers with allowed titles only (kidsGate.ts, the one place this is decided). */
   private apiOf(c: ServerConfig): Api { const g = kidsGate(), a = apiFor(c, this.identity); return g ? guardApi(a, g) : a; }
 
+  /** "Who's watching?" comes before Home (also under its PIN or sign-in page). */
+  get gated(): boolean { const s = this.stackView()[0]; return !!s && s.gates === true; }
+
   get configured(): boolean { return this.demo || this.store.servers().length > 0; }
 
   get top(): Screen | undefined { return this.stack[this.stack.length - 1]; }

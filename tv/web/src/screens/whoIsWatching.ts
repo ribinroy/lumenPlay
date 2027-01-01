@@ -89,7 +89,7 @@ export function whoIsWatchingScreen(app: App, launch = false): Screen {
       grid.querySelectorAll(".who-tile")[picks.size - 1].setAttribute("aria-label", `${p.name}, ${kinds.map((k) => KIND_LABEL[k]).join(", ")}${locked ? ", PIN" : ""}`);
     }
     if (cfg) tile(KIDS, h("div", { class: "who-face kids" }, svg("0 0 16 16", "who-kids", ICONS.kids)), KIDS_COPY.NAME, [h("span", { text: ageLabel(cfg.filter.maxAge) })], on, () => {
-      if (on) { app.pop(); return; }
+      if (on && !launch) { app.pop(); return; }
       const error = switchKids(app, true);
       if (error) say(error, true);
     });
@@ -138,7 +138,7 @@ export function whoIsWatchingScreen(app: App, launch = false): Screen {
     const cfg = people.owners().filter((c): c is JellyfinLikeConfig => c.kind === r.kind)[0];
     const goOn = async (next: Promise<SelectResult>): Promise<void> => { const n = await next; if (n.t === "gone") return; back(); follow(p, o, n); };
     app.push(profileSignInScreen(app, {
-      cfg, user: r.user, onCancel: quit,
+      cfg, user: r.user, onCancel: quit, onOther: (s) => people.renew(r.kind, s),
       onDone: async (s) => { await goOn(people.signedIn(r.kind, s)); return null; },
       onSkip: people.canSkip() ? () => void goOn(people.skip(r.kind)) : undefined,
     }));
@@ -167,7 +167,7 @@ export function whoIsWatchingScreen(app: App, launch = false): Screen {
 /** Once, at boot: who watches first. True = [whoIsWatchingScreen] comes before Home. */
 export function startProfiles(app: App, remember: boolean): boolean {
   const people = profilesOf(app);
-  people.onGone = () => { favoritesChanged(app); app.reset(homeScreen(app)); };
+  people.onGone = () => { favoritesChanged(app); app.reset(kidsActive() ? whoIsWatchingScreen(app, true) : homeScreen(app)); };
   const ask = app.configured && people.start(remember);
   void people.refresh();
   return ask;

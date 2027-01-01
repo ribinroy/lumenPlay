@@ -45,6 +45,7 @@ import { openTab } from "./tabs";
 import { liveActive } from "../live/store";
 import { musicActive } from "../music/store";
 import { onLibraryChanged, onServersChanged } from "../libraryEvents";
+import { profileSuffix } from "../profileScope";
 import { hideDeleted } from "../mediaDelete";
 import { FAV_EMPTY, sortFavorites } from "../favorites";
 import { favoriteServers, favoritesActive, favoritesBook, loadFavorites, onFavorites } from "../favoritesStore";
@@ -88,6 +89,8 @@ function cachedPager(key: string, create: () => LibraryPager): LibraryPager {
   return pager;
 }
 const genreCache: Record<string, string[]> = {};
+/** (another person may see other titles) */
+const genreKey = (lib: Library): string => libraryKey(lib) + profileSuffix();
 // a title was re-matched: the grids load again (its copies merge or split)
 onLibraryChanged(() => { pagerCache.length = 0; });
 // another sign-in / a server hidden (the key has the addresses and offline servers, not the user)
@@ -403,7 +406,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
 
   // ── state changes (BrowseViewModel) ───────────────────────────────────────────────────
   function selected(): Library[] { return filter === null ? libraries : libraries.filter((l) => libraryKey(l) === filter); }
-  function genresFor(libs: Library[]): string[] { return mergeGenres(libs.map((l) => genreCache[libraryKey(l)]).filter((x): x is string[] => !!x)); }
+  function genresFor(libs: Library[]): string[] { return mergeGenres(libs.map((l) => genreCache[genreKey(l)]).filter((x): x is string[] => !!x)); }
 
   function setFilter(key: string | null): void {
     if (key === filter) return;
@@ -669,8 +672,8 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     apply(false);
     if (titles.length && navAuto) focusCell(focusedIndex);
     // genres per library, then the chip appears
-    await Promise.all(libraries.map((lib) => genreCache[libraryKey(lib)] ? Promise.resolve() :
-      src.genres(lib).then((gs) => { genreCache[libraryKey(lib)] = gs; }).catch(() => undefined)));
+    await Promise.all(libraries.map((lib) => genreCache[genreKey(lib)] ? Promise.resolve() :
+      src.genres(lib).then((gs) => { if (alive) genreCache[genreKey(lib)] = gs; }).catch(() => undefined)));
     if (!alive) return;
     genres = genresFor(selected());
     renderChips();

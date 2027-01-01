@@ -13,8 +13,8 @@ import type { KV } from "./store";
 
 export interface PlexAs { token: string; accountToken?: string; userName: string }
 export interface LikeAs { token: string; userId: string; userName: string }
-/** One person's sign-ins; a kind left out: no user there (or none signed in). */
-export interface SignIns { plex?: PlexAs; jellyfin?: LikeAs; emby?: LikeAs }
+/** One person's sign-ins, each with the server it is for ([configKey]); a kind left out: no user there (or none signed in). */
+export interface SignIns { plex?: PlexAs & { server: string }; jellyfin?: LikeAs & { server: string }; emby?: LikeAs & { server: string } }
 /** The signed-in server per kind ([configKey]). */
 export type ServerKeys = Partial<Record<ServerKind, string>>;
 
@@ -60,9 +60,9 @@ export class ProfileStore {
     for (const k of Object.keys(kept) as ServerKind[]) {
       const s = kept[k];
       if (!s || typeof s.token !== "string" || !servers[k] || s.server !== servers[k]) continue;
-      if (k !== "plex") { if (s.userId) out[k] = { token: s.token, userId: s.userId, userName: s.userName }; continue; }
+      if (k !== "plex") { if (s.userId) out[k] = { token: s.token, userId: s.userId, userName: s.userName, server: s.server }; continue; }
       const account = this.session ? this.session.getItem(profileKey(ACCOUNT, id)) : s.accountToken;
-      out.plex = { token: s.token, userName: s.userName, ...(account ? { accountToken: account } : {}) };
+      out.plex = { token: s.token, userName: s.userName, server: s.server, ...(account ? { accountToken: account } : {}) };
     }
     return out;
   }

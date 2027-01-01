@@ -4,7 +4,7 @@
  * Emby users of the same name are one person. The web app also lists Emby users.
  */
 import type { ServerKind } from "./model";
-import { OWNER } from "./profileScope";
+import { notLetters, OWNER } from "./profileScope";
 
 export interface ProfileUser {
   kind: ServerKind; id: string; name: string;
@@ -21,7 +21,8 @@ export const LIKE: LikeKind[] = ["jellyfin", "emby"];
 export const usersOf = (p: Profile): ProfileUser[] => [p.plex, p.jellyfin, p.emby].filter((u): u is ProfileUser => !!u);
 export const needsPin = (p: Profile): boolean => p.id !== OWNER && !!p.plex && !!p.plex.needsPin;
 
-const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const NOT_IN_NAMES = notLetters();
+export const norm = (s: string): string => s.toLowerCase().replace(NOT_IN_NAMES, "");
 const others = (list: ProfileUser[], own?: ProfileUser): ProfileUser[] => list.filter((u, i) => u.id !== (own && own.id) && list.findIndex((x) => x.id === u.id) === i);
 
 /** The signed-in users ([owner]) and everyone else their servers know. */
@@ -118,6 +119,7 @@ export const PROFILE_COPY = {
   otherUser: (by: string, wanted: string): string => `You signed in as ${by}. Sign in as ${wanted}.`,
   noServer: (name: string): string => `${name} has no other server to use.`,
   KIDS_BASE: "Kids uses another profile's servers. Choose that profile first, then Kids.",
+  KIDS_GONE: "The profile Kids used isn't here any more. Choose another profile with the Kids PIN, then Kids.",
   KIDS_PIN_PROFILE: "Kids can't be set up from a profile with its own PIN. Switch to another profile first.",
   kidsUses: (name: string): string => `Kids uses ${name}'s servers. Turn Kids off first.`,
 };

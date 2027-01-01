@@ -88,7 +88,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
   let pending: Route | null = null;
 
   /** "Who's watching?" before Home: what was asked for opens once somebody is picked. */
-  const gated = (): boolean => { const s = app.stackView()[0]; return !!s && s.gates === true; };
+  const gated = (): boolean => app.gated;
 
   const effective = (stack: readonly Screen[], i: number): string => {
     for (let j = i; j >= 0; j--) { const r = stack[j].route; if (r != null) return r; }

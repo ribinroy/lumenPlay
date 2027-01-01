@@ -106,6 +106,15 @@ registerMediaKeys();
 // browser: no focus highlight until the user navigates with the keyboard (ui/focus.ts)
 if (BROWSER_BUILD) enableHighlightGate();
 const app = new App(root);
+const params = new URLSearchParams(location.search);
+{ // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
+  // + the prefs schema (prefs.ts migratePrefs: an old Subtitles "Always" → Preferred language)
+  const s = app.store.settings(), m = migratePrefs(migrateHomeRows(s));
+  if (m !== s) app.store.setSettings(m);
+}
+if (app.demo) demoKids(params);
+// several people: who is it? (Settings → Home screen → On launch). Before anything asks the servers: it is theirs then
+const ask = startProfiles(app, getStr(app.store.settings(), P.PROFILE_ON_LAUNCH) === "remember") && !(app.demo && params.has("screen"));
 // Live TV: asks the servers whether they offer it; the nav tab follows
 installLiveTv(app, syncNavLive);
 // Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
@@ -122,7 +131,7 @@ document.addEventListener("click", (e) => {
   if (!t || !t.closest(".hdr-logo")) return;
   e.stopPropagation();
   e.preventDefault();
-  if (!app.configured || (app.top && app.top.gates)) return; // first run: there is no Home yet
+  if (!app.configured || app.gated) return; // first run: there is no Home yet
   if (app.depth === 1 && app.top && app.top.el.classList.contains("home")) return; // already Home
   app.reset(homeScreen(app));
 }, true);
@@ -131,11 +140,6 @@ document.addEventListener("click", (e) => {
 if (BROWSER_BUILD) setWebPointer();
 installPointer(app);
 installScreensaver(app, root);
-{ // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
-  // + the prefs schema (prefs.ts migratePrefs: an old Subtitles "Always" → Preferred language)
-  const s = app.store.settings(), m = migratePrefs(migrateHomeRows(s));
-  if (m !== s) app.store.setSettings(m);
-}
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
 // browser: a computer keyboard — in the player ← / → seek even with the controls up (platform.ts)
@@ -195,13 +199,9 @@ document.addEventListener("visibilitychange", () => {
 // a TV app by unloading its page): the player's stop report goes, not just a progress report
 window.addEventListener("pagehide", (e) => { if ((e as PageTransitionEvent).persisted) app.backgrounded(); else app.closing(); });
 
-const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state
 if (params.has("still")) document.documentElement.classList.add("still");
-if (app.demo) demoKids(params);
 installKids(app);
-// several people: who is it? (Settings → Home screen → On launch)
-const ask = startProfiles(app, getStr(app.store.settings(), P.PROFILE_ON_LAUNCH) === "remember") && !(app.demo && params.has("screen"));
 app.reset(!app.configured || params.get("screen") === "welcome" ? welcomeScreen(app) : ask ? whoIsWatchingScreen(app, true) : homeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section (`&tab=jellyfin`: Servers on that tab)
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined, (params.get("tab") as ServerKind | null) ?? undefined));

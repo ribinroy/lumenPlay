@@ -10,6 +10,7 @@ import type { MediaServerApi } from "./api/server";
 import type { App } from "./app";
 import { serverKey, type MediaItem } from "./model";
 import { chooseFile, copiesOfEntries, expandFiles, fileChoice, nextFiles, pairEpisodes, pickFile, preferredEntry, sameNumber, seriesChoice, seriesChoiceKey, startedEntry, withinCap } from "./playableFiles";
+import { onServersChanged } from "./libraryEvents";
 import { versionTitleKey } from "./policies";
 import { conversionCaps, isLanUrl, preferredSource } from "./prefs";
 import { isOffline } from "./serverOffline";
@@ -113,8 +114,9 @@ export function otherShows(app: App, api: Api, seriesId: string): Promise<MediaI
   }
   return otherShowsOf[key].catch(() => []);
 }
-/** Tests: forget what was asked. */
+/** Forget what was asked: another user may see other copies. */
 export function resetTitleFiles(): void { for (const k of Object.keys(otherShowsOf)) delete otherShowsOf[k]; }
+onServersChanged(resetTitleFiles);
 
 /** The episodes of the show's other copies on its server, one list per copy. */
 export async function twinEpisodes(app: App, seriesId: string | undefined, of: MediaItem): Promise<MediaItem[][]> {

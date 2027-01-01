@@ -60,7 +60,11 @@ export class LiveTv {
   /** Every server seen, also one that left meanwhile: its stream still has to be closed. */
   private byServer: Record<string, LiveTvApi> = {};
   private listeners: Array<(e: LiveEvent) => void> = [];
+  /** Who opened each stream: it is reported and closed in their name. */
+  private openers = new WeakMap<LiveStream, LiveTvApi>();
   private loading = false;
+  /** The read of the channels under way. */
+  private reading: object | null = null;
   private loadedAt = 0;
   private generation = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -69,7 +73,7 @@ export class LiveTv {
 
   constructor(private app: App, private demo: boolean = app.demo) {
     this.guide = new GuideStore(Date.now, (rows, from, to) => this.loadWindow(rows, from, to), () => this.tell("guide"));
-    this.tuner = new LiveTuner<LiveChannel, LiveStream>((c) => this.openStream(c), (s) => this.api(s.channel)!.release(s), () => this.tell("tuner"));
+    this.tuner = new LiveTuner<LiveChannel, LiveStream>((c) => this.openStream(c), (s) => this.opener(s)!.release(s), () => this.tell("tuner"));
   }
 
   /** What was last told of [active]. */
@@ -84,6 +88,12 @@ export class LiveTv {
   private tell(e: LiveEvent): void { for (const f of this.listeners.slice()) f(e); }
 
   private api(c: LiveChannel): LiveTvApi | undefined { return this.byServer[serverOf(c)]; }
+
+  private opener(s: LiveStream): LiveTvApi | undefined { return this.openers.get(s) || this.api(s.channel); }
+  private opened(api: LiveTvApi, s: LiveStream): LiveStream { this.openers.set(s, api); return s; }
+
+  /** Someone else is about to watch: the tuner goes back, and nothing of who leaves is remembered. */
+  handOver(): void { this.generation++; this.reading = null; this.loading = false; this.shut(); }
 
   // ── who offers it ──
 
@@ -157,9 +167,11 @@ export class LiveTv {
     if (!from.length) return;
     this.loading = true;
     this.failed = false;
+    const asked = this.reading = {};
     const lists = Promise.all(from.map((a) => a.channels().then((x): LiveChannel[] | null => x, () => null)));
     const ends = Promise.all(from.map((a) => a.guideEnd()));
     void Promise.all([lists, ends]).then(([ls, es]) => {
+      if (asked !== this.reading) return; // somebody else is watching by now
       this.loading = false;
       if (liveTvBlocked()) return;
       const known = es.filter((x): x is number => x !== null);
@@ -231,24 +243,25 @@ export class LiveTv {
 
   private openStream(c: LiveChannel): Promise<LiveStream> {
     const api = liveTvBlocked() ? undefined : this.api(c);
-    return api ? api.open(c) : Promise.reject(new Error("This server isn't set up any more."));
+    return api ? api.open(c).then((s) => this.opened(api, s)) : Promise.reject(new Error("This server isn't set up any more."));
   }
 
   /** The server's sign of life while a stream is watched. */
-  progress(s: LiveStream): void { const a = this.api(s.channel); if (a) void a.progress(s); }
+  progress(s: LiveStream): void { const a = this.opener(s); if (a) void a.progress(s); }
 
   switchTracks(s: LiveStream, audioId: string | undefined, subtitleId: string | undefined, session: string): Promise<LiveStream> {
-    return this.api(s.channel)!.switchTracks(s, audioId, subtitleId, session);
+    const a = this.opener(s)!;
+    return a.switchTracks(s, audioId, subtitleId, session).then((next) => this.opened(a, next));
   }
 
   /** End the conversion of a playlist that was replaced. */
-  endEncoding(s: LiveStream): void { const a = this.api(s.channel); if (a) void a.endEncoding(s); }
+  endEncoding(s: LiveStream): void { const a = this.opener(s); if (a) void a.endEncoding(s); }
 
   /** The page is going: the tuner is given back with a request that outlives it. */
   closing(): void {
     this.owner = null;
     const s = this.tuner.drop();
-    const a = s ? this.api(s.channel) : undefined;
+    const a = s ? this.opener(s) : undefined;
     if (s && a) a.closing(s);
   }
 }

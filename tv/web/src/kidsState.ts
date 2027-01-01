@@ -100,6 +100,8 @@ export async function setUpKids(filter: KidsFilter, pin: string, base: string = 
   settingsOpen = true;
   save({ filter, pin: record, base }, active);
 }
+/** Kids shows [base]'s servers from now (the profile it was set up from is gone). */
+export function setKidsBase(base: string): void { const c = kidsConfig(); if (c && !c.broken) save({ ...c, base }, active); }
 export function setKidsFilter(filter: KidsFilter): void {
   const c = kidsConfig();
   if (!c || c.broken || same(c.filter, filter)) return;

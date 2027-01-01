@@ -10,14 +10,16 @@ import { DEMO_BUILD } from "./buildTarget";
 import { forgetFavorites } from "./favoritesStore";
 import { clearHomeCache } from "./homeCache";
 import { HttpError } from "./http";
-import { kidsActive, kidsBase, kidsConfig, setKidsActive } from "./kidsState";
+import { resetMatchCaps } from "./identify";
+import { kidsActive, kidsBase, kidsConfig, setKidsActive, setKidsBase } from "./kidsState";
 import { onServersChanged, serversChanged } from "./libraryEvents";
 import { forgetDeleteAccess } from "./mediaDelete";
 import type { ServerKind } from "./model";
+import { liveTv } from "./live/store";
 import { music } from "./music/store";
 import { activeProfile, OWNER, setActiveProfile, setProfileCount } from "./profileScope";
-import { buildProfiles, LIKE, needsPin, PROFILE_COPY, usersOf, type Household, type LikeKind, type Profile, type ProfileUser } from "./profiles";
-import { profileServers, WrongPin, type ProfileServers } from "./profileServers";
+import { buildProfiles, LIKE, needsPin, norm, PROFILE_COPY, usersOf, type Household, type LikeKind, type Profile, type ProfileUser } from "./profiles";
+import { PlexSignInGone, profileServers, WrongPin, type ProfileServers } from "./profileServers";
 import { ProfileStore, type LikeAs, type ServerKeys, type SignIns } from "./profileStore";
 import { requestsHub } from "./requests/hub";
 import { isSignedOut } from "./serverAuth";
@@ -47,9 +49,11 @@ export class Profiles {
   private asked = 0;
   private askedAt = 0;
   private pending: Pending | null = null;
+  /** The sign-ins in use (null: the owner's). */
+  private as: SignIns | null = null;
   private signature: string;
   private listeners: Array<() => void> = [];
-  /** Who was watching isn't in the household any more: the owner is. */
+  /** Who was watching (or whose servers Kids showed) isn't in the household any more: the owner is, or Kids waits for its PIN. */
   onGone?: () => void;
 
   constructor(private app: App, servers?: ProfileServers) {
@@ -85,28 +89,39 @@ export class Profiles {
 
   /** At launch, from what is kept (nothing is asked). True = "Who's watching?" comes before Home. */
   start(remember: boolean): boolean {
-    // Kids was on: straight back into it, with the servers it was set up with
-    if (kidsActive()) { if (!this.restore(kidsBase())) this.become(OWNER, null); return false; }
+    // Kids was on: straight back into it, with the servers it was set up with. Can't they be used: the
+    // picker, where anybody else takes the Kids PIN
+    if (kidsActive()) return !this.goOn(kidsBase());
     if (!this.several) return false;
     // a reload of the browser's tab isn't a launch
     const last = this.store.last(true) || (remember ? this.store.last() || OWNER : null);
-    return !(last && this.restore(last));
+    return !(last && this.goOn(last));
+  }
+  /** [restore], and whoever holds servers already takes theirs. */
+  private goOn(id: string): boolean {
+    const ok = this.restore(id);
+    if (ok && id !== OWNER) serversChanged();
+    return ok;
   }
   /** Back to [id] with the sign-ins kept; false: some person's PIN or sign-in is needed. */
   private restore(id: string): boolean {
     if (id === OWNER) { this.become(OWNER, null); return true; }
+    if (!this.canRestore(id)) return false;
+    this.become(id, this.store.signIns(id, this.keys()));
+    return true;
+  }
+  private canRestore(id: string): boolean {
+    if (id === OWNER) return true;
     const p = this.find(id);
     if (!p || needsPin(p)) return false;
     const as = this.store.signIns(id, this.keys());
-    if (p.plex && this.config("plex") && !as.plex) return false;
-    if (!Object.keys(as).length) return false;
-    this.become(id, as);
-    return true;
+    return !(p.plex && this.config("plex") && !as.plex) && Object.keys(as).length > 0;
   }
   /** Whose sign-ins and saved things are in use, from now. */
   private become(id: string, as: SignIns | null): void {
     setActiveProfile(id);
     this.store.remember(id);
+    this.as = as;
     if (!this.app.demo) this.app.store.watchAs(as);
   }
 
@@ -125,10 +140,10 @@ export class Profiles {
       as.plex = needsPin(p) || stale ? undefined : kept.plex;
       if (!as.plex) {
         if (needsPin(p) && !o.pin) return { t: "pin", wrong: false };
-        try { as.plex = await this.servers.plexSwitch(plex, p.plex, needsPin(p) ? o.pin : undefined); } catch (e) {
+        try { as.plex = { ...await this.servers.plexSwitch(plex, p.plex, needsPin(p) ? o.pin : undefined), server: configKey(plex) }; } catch (e) {
           if (run !== this.run) return { t: "gone" };
           if (e instanceof WrongPin) return { t: "pin", wrong: true };
-          const lapsed = e instanceof HttpError && (e.status === 401 || e.status === 403) && !plex.accountToken;
+          const lapsed = e instanceof PlexSignInGone || (e instanceof HttpError && (e.status === 401 || e.status === 403) && !plex.accountToken);
           return { t: "failed", message: `${PROFILE_COPY.cantSwitch(p.name)}${lapsed ? " " + PROFILE_COPY.PLEX_AGAIN : ""}` };
         }
         if (run !== this.run) return { t: "gone" };
@@ -159,11 +174,28 @@ export class Profiles {
   signedIn(kind: LikeKind, s: LikeAs): Promise<SelectResult> {
     const q = this.pending, c = this.config(kind), user = q && q.p[kind];
     if (!q || !c || !user) return Promise.resolve({ t: "gone" });
-    const as = { token: s.token, userId: s.userId, userName: s.userName };
+    const as = { token: s.token, userId: s.userId, userName: s.userName, server: configKey(c) };
     this.store.save(q.p.id, kind, configKey(c), as);
     this.store.add({ ...user, name: s.userName || user.name }, configKey(c));
     q.as[kind] = as;
     return this.next(this.run);
+  }
+  /**
+   * Somebody signed in on [kind] who wasn't asked for. Jellyfin ends a user's older sign-in on this
+   * device then, so for the owner and anyone kept here the new one takes its place; else it is dropped.
+   */
+  renew(kind: LikeKind, s: LikeAs): void {
+    const c = this.config(kind) as JellyfinLikeConfig | undefined;
+    if (!c || this.app.demo) return;
+    if (c.userId === s.userId) { this.app.store.save({ ...c, token: s.token, userName: s.userName || c.userName }); return; }
+    const p = this.list.filter((x) => x.id !== OWNER && x[kind] && x[kind]!.id === s.userId)[0];
+    if (!p || !this.store.signIns(p.id, this.keys())[kind]) return;
+    const as = { token: s.token, userId: s.userId, userName: s.userName };
+    this.store.save(p.id, kind, configKey(c), as);
+    if (p.id !== activeProfile() || !this.as) return;
+    this.as = { ...this.as, [kind]: { ...as, server: configKey(c) } };
+    this.app.store.watchAs(this.as);
+    serversChanged();
   }
   /** "Continue without Jellyfin": only for now, and only with another server to use. */
   canSkip(): boolean { const q = this.pending; return !!q && (Object.keys(q.as).length > 0 || usersOf(q.p).filter((u) => u.kind !== "plex" && !!this.config(u.kind) && q.skipped.indexOf(u.kind as LikeKind) < 0).length > 1); }
@@ -179,12 +211,14 @@ export class Profiles {
   /** Everything of who was watching goes from memory; [change] is the moment it is someone else. */
   private handOver(change: () => void): void {
     music(this.app).handOver();
+    liveTv(this.app).handOver();
     const group = togetherOf(this.app);
     if (group.active) group.leave(null, true);
     change();
     clearHomeCache();
     forgetFavorites();
     forgetDeleteAccess();
+    resetMatchCaps();
     requestsHub(this.app).personChanged();
     serversChanged();
   }
@@ -193,11 +227,18 @@ export class Profiles {
 
   /** Kids starts, with the servers of the profile it was set up from. An error, or null. */
   toKids(): string | null {
-    const base = kidsBase();
+    let base = kidsBase();
+    if (base !== OWNER && !this.find(base)) {
+      // that profile is gone: Kids goes on with the one that is watching, which took the PIN if Kids was on
+      if (kidsActive()) return PROFILE_COPY.KIDS_GONE;
+      const no = this.noKids();
+      if (no) return no;
+      base = activeProfile();
+      setKidsBase(base);
+    }
     if (base !== activeProfile()) {
-      let ok = false;
-      this.handOver(() => { ok = this.restore(base); if (ok) setKidsActive(true); });
-      if (!ok) return PROFILE_COPY.KIDS_BASE;
+      if (!this.canRestore(base)) return PROFILE_COPY.KIDS_BASE;
+      this.handOver(() => { this.restore(base); setKidsActive(true); });
     }
     setKidsActive(true);
     return null;
@@ -228,7 +269,7 @@ export class Profiles {
         jellyfin: mine("jellyfin"), emby: mine("emby"),
       },
       home: !plex ? [] : home ? home.users : was("plex"),
-      usernames: home ? home.usernames : {},
+      usernames: home ? home.usernames : this.knownAs(before),
       jellyfin: this.with("jellyfin", jellyfin || was("jellyfin")), emby: this.with("emby", emby || was("emby")),
     };
     const next = buildProfiles(h);
@@ -237,6 +278,12 @@ export class Profiles {
     const gone = activeProfile() !== OWNER && !next.some((p) => p.id === activeProfile());
     if (JSON.stringify(next) !== JSON.stringify(before)) this.show(next);
     if (gone) { this.handOver(() => this.become(OWNER, null)); if (this.onGone) this.onGone(); }
+  }
+  /** plex.tv didn't answer: by what other name each Plex user was found on the other servers. */
+  private knownAs(list: Profile[]): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const p of list) if (p.plex) for (const k of LIKE) { const u = p[k]; if (u && norm(u.name) !== norm(p.plex.name)) out[p.plex.id] = u.name; }
+    return out;
   }
   /** [list] and who signed in here by hand (a server may not list everybody). */
   private with(kind: LikeKind, list: ProfileUser[]): ProfileUser[] {
@@ -248,7 +295,7 @@ export class Profiles {
   async add(kind: LikeKind, s: LikeAs): Promise<string | null> {
     const c = this.config(kind) as JellyfinLikeConfig | undefined;
     if (!c) return "That server isn't signed in.";
-    if (c.userId === s.userId) return `${s.userName} is signed in here already.`;
+    if (c.userId === s.userId) { this.renew(kind, s); return `${s.userName} is signed in here already.`; }
     const user: ProfileUser = { kind, id: s.userId, name: s.userName };
     let p = this.list.filter((x) => x[kind] && x[kind]!.id === s.userId)[0];
     if (!p) {
@@ -259,6 +306,7 @@ export class Profiles {
     }
     this.store.add(user, configKey(c));
     this.store.save(p.id, kind, configKey(c), { token: s.token, userId: s.userId, userName: s.userName });
+    this.renew(kind, s);
     return null;
   }
   /** [p]'s sign-ins and everything kept for them go from this device. An error, or null. */

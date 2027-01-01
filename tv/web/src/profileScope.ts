@@ -6,6 +6,15 @@
  */
 export const OWNER = "owner";
 
+/**
+ * Everything but letters, digits and [also], as a pattern. Built when the page loads, never written as
+ * a literal: Samsung's 2019 TVs (Chrome 63) can't read `\p{…}`; there Latin letters are letters.
+ */
+export function notLetters(also = ""): RegExp {
+  try { return new RegExp(`[^\\p{L}\\p{N}${also}]`, "gu"); } catch { return new RegExp(`[^a-z0-9À-ɏ${also}]`, "gi"); }
+}
+const NOT_IN_KEYS = notLetters("-");
+
 let active = OWNER;
 let count = 1;
 
@@ -19,7 +28,7 @@ export function setProfileCount(n: number): void { count = n; }
 
 /** [id] as the end of a storage key ("" for the owner). */
 export function profileSuffix(id: string = active): string {
-  return id === OWNER ? "" : `@${id.replace(/[^\p{L}\p{N}-]/gu, "_").slice(0, 80)}`;
+  return id === OWNER ? "" : `@${id.replace(NOT_IN_KEYS, "_").slice(0, 80)}`;
 }
 /** Where [base] is kept for [id] (default: who is watching). For anything one person chose or did. */
 export function profileKey(base: string, id: string = active): string { return base + profileSuffix(id); }

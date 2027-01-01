@@ -12,7 +12,7 @@ import { serversChanged } from "./libraryEvents";
 import { invalidateServerMarks } from "./serverMarks";
 import { serverKey, type ServerKind } from "./model";
 import { activeProfile, OWNER, profileKey } from "./profileScope";
-import { ProfileStore, type LikeAs, type PlexAs, type ServerKeys, type SignIns } from "./profileStore";
+import { ProfileStore, type ServerKeys, type SignIns } from "./profileStore";
 import { addRecent, decodeRecent, removeRecent, type RecentServer } from "./recentServers";
 
 export interface PlexConfig {
@@ -25,6 +25,9 @@ export type ServerConfig = PlexConfig | JellyfinLikeConfig;
 
 /** A signed-in server's [serverKey] ("kind:id": Plex machine id, Jellyfin / Emby server id). */
 export function configKey(c: ServerConfig): string { return serverKey(c.kind, c.kind === "plex" ? c.machineId : c.serverId); }
+
+/** The sign-in itself, for what is kept in memory per user: server, address, user and token. */
+export function signInKey(c: ServerConfig): string { return `${configKey(c)}@${c.baseUrl}#${c.kind === "plex" ? "" : c.userId}#${c.token}`; }
 
 export interface Settings {
   /** Report progress / watched back to Plex, Jellyfin and Emby (Settings → Sync progress). */
@@ -92,8 +95,10 @@ export class Store {
     if (!as) return list;
     const out: ServerConfig[] = [];
     for (const c of list) {
-      if (c.kind === "plex") { const me: PlexAs | undefined = as.plex; if (me) { const p: PlexConfig = { ...c, ...me }; if (!me.accountToken) delete p.accountToken; out.push(p); } }
-      else { const me: LikeAs | undefined = as[c.kind]; if (me) out.push({ ...c, ...me }); }
+      const me = as[c.kind];
+      if (!me || me.server !== configKey(c)) continue; // (another tab signed in to another server)
+      if (c.kind === "plex") { const p: PlexConfig = { ...c, token: me.token, userName: me.userName, accountToken: as.plex!.accountToken }; if (!p.accountToken) delete p.accountToken; out.push(p); }
+      else { const u = as[c.kind]!; out.push({ ...c, token: u.token, userId: u.userId, userName: u.userName }); }
     }
     return out;
   }

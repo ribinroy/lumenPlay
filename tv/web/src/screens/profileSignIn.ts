@@ -29,6 +29,8 @@ export interface SignInAs {
   user: ProfileUser | null;
   /** Signed in, as the right person. An error to show, or null. */
   onDone(s: jf.SignIn): Promise<string | null>;
+  /** Somebody else signed in. */
+  onOther?(s: jf.SignIn): void;
   onCancel(): void;
   /** "Continue without …" (none: there is nothing to go on with). */
   onSkip?(): void;
@@ -93,6 +95,7 @@ export function profileSignInScreen(app: App, o: SignInAs): Screen {
 
   /** The right person? Then [SignInAs.onDone]. An error, or null. */
   async function take(s: jf.SignIn, viaCode: boolean): Promise<string | null> {
+    if (o.user && s.userId !== o.user.id && o.onOther) o.onOther(s);
     if (o.user && s.userId !== o.user.id) return (viaCode ? PROFILE_COPY.otherApproved : PROFILE_COPY.otherUser)(s.userName, o.user.name);
     return o.onDone(s);
   }

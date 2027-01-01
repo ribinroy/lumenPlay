@@ -210,7 +210,7 @@ describe("what is whose", () => {
     const kv = memoryKV(), session = memoryKV(), s = new ProfileStore(kv, session);
     s.save("p:a", "plex", "plex:pm", { token: "S", accountToken: "ACCOUNT", userName: "A" });
     expect(kv.getItem("lumenplay.profileSignIns.v1@p_a")).not.toContain("ACCOUNT");
-    expect(s.signIns("p:a", { plex: "plex:pm" }).plex).toEqual({ token: "S", accountToken: "ACCOUNT", userName: "A" });
+    expect(s.signIns("p:a", { plex: "plex:pm" }).plex).toEqual({ token: "S", accountToken: "ACCOUNT", userName: "A", server: "plex:pm" });
     expect(s.signIns("p:a", { plex: "plex:else" })).toEqual({});
     s.forget("p:a");
     expect(session.getItem("lumenplay.plexAccountToken@p_a")).toBeNull();
@@ -307,7 +307,7 @@ describe("the screens", () => {
   it("a first Jellyfin sign-in with a code: only that person's approval counts", async () => {
     m(jf.quickConnectInitiate).mockResolvedValue({ secret: "s", code: "123456" });
     m(jf.quickConnectApproved).mockResolvedValue(true);
-    m(jf.authenticateWithQuickConnect).mockResolvedValueOnce({ token: "WRONG", userId: "jalex", userName: "alex", serverId: "js" }).mockResolvedValue({ token: "RAVI-JF", userId: "jravi", userName: "Ravi", serverId: "js" });
+    m(jf.authenticateWithQuickConnect).mockResolvedValueOnce({ token: "OWNER-NEW", userId: "jalex", userName: "alex", serverId: "js" }).mockResolvedValue({ token: "RAVI-JF", userId: "jravi", userName: "Ravi", serverId: "js" });
     app.reset(whoIsWatchingScreen(app, true));
     app.click(tile("Ravi"));
     await flush();
@@ -315,7 +315,7 @@ describe("the screens", () => {
     expect(text(app)).toContain("123456");
     expect(text(app)).not.toContain("Continue without");
     await vi.waitFor(() => expect(text(app)).toContain(PROFILE_COPY.otherApproved("alex", "Ravi")), { timeout: 4000 });
-    expect(everything()).not.toContain("WRONG");
+    expect(app.store.ownerServers()[1].token).toBe("OWNER-NEW"); // (Jellyfin ended the one before)
     app.click(app.top!.el.querySelector('[data-role="again"]'));
     await vi.waitFor(() => expect(activeProfile()).toBe("j:jravi"), { timeout: 4000 });
     expect(app.top!.el.classList.contains("home")).toBe(true);
@@ -347,7 +347,7 @@ describe("the requests (plex.tv and the servers)", () => {
     for (const [u] of calls()) expect(u).not.toMatch(/1234|NEW|OWNER/);
   });
   it("a refused PIN is a wrong PIN; the list takes https pictures only", async () => {
-    answer(() => [403, {}]);
+    answer((u) => [/switch$/.test(u) ? 403 : 200, {}]);
     await expect(real.plexSwitch(PLEX, { kind: "plex", id: "u3", name: "Mia" }, "1")).rejects.toBeInstanceOf(WrongPin);
     await expect(real.plexSwitch(PLEX, { kind: "plex", id: "u2", name: "Sam" })).rejects.not.toBeInstanceOf(WrongPin);
     expect(parseHomeUsers({ users: [{ uuid: "a", title: "A", thumb: "http://x/y", protected: true }, { title: "no id" }] }).users).toEqual([{ kind: "plex", id: "a", name: "A", needsPin: true }]);

@@ -207,7 +207,9 @@ generated artwork, so web and Android screenshots compare one to one.
   `.wgt` — TV apps can't install themselves; credit with a QR code).
 - "Who's watching?": everyone in Plex Home and the other Jellyfin / Emby users, one tile per person
   (`src/profileManager.ts`). Anything one person chose or did is stored under `profileKey(base)`
-  (`src/profileScope.ts`): use it for new keys. Demo: `?demo&people` (Mia's PIN is 1234).
+  (`src/profileScope.ts`): use it for new keys. Anything kept in
+  memory per user is dropped in `Profiles.handOver` or on `onServersChanged`, and a write takes its APIs before
+  it waits for anything. Demo: `?demo&people` (Mia's PIN is 1234).
 - Kids profile (Settings → Kids; the face in the nav opens "Who's watching?"): every server API is
   wrapped in one place (`App.apiOf` → `src/kidsGate.ts`), an API method without a rule answers with
   a failure, and Details, collections, the player and casting check once more. The PIN is kept as a
