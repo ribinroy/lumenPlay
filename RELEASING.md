@@ -3,8 +3,8 @@
 Code and releases live in one **public** repo, `ribinroy/lumenPlay`: CI publishes each
 signed APK as a GitHub Release of this repo. The in-app updater (Settings → About → Check for
 updates) reads `https://api.github.com/repos/ribinroy/lumenPlay/releases/latest`
-unauthenticated — no token ever lives on the device. The repo name is one constant:
-`UPDATE_REPO` in [`app/build.gradle.kts`](app/build.gradle.kts).
+unauthenticated — no token ever lives on the device. The address it asks is one constant:
+`UPDATE_FEED` in [`app/build.gradle.kts`](app/build.gradle.kts).
 
 ## TL;DR
 

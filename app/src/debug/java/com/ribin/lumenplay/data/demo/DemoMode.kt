@@ -9,7 +9,12 @@ import com.ribin.lumenplay.core.livetv.LiveChannel
 import com.ribin.lumenplay.core.livetv.LiveProgram
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
+import com.ribin.lumenplay.update.Updater
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import okhttp3.OkHttpClient
+import com.ribin.lumenplay.core.music.HeartBook
+import com.ribin.lumenplay.core.music.MusicSource
 import com.ribin.lumenplay.core.delete.DeleteService
 import com.ribin.lumenplay.core.identify.MatchService
 import com.ribin.lumenplay.core.watch.GroupClient
@@ -55,6 +60,7 @@ import com.ribin.lumenplay.data.AppGraph
  * `demo_together` = a Watch together group with fictional members is open (Home's banner);
  * `demo_requests` false = no request server connected (on by default: [DemoRequests]);
  * `demo_kids` (an age) starts in the Kids profile, PIN 1234 (`demo_kids_picker`: on "Who's watching?" instead);
+ * `demo_update` (a version) = that version is out: the update card, and a pretend download;
  * `demo_signed_out` (plex / jellyfin) shows that server signed out (Home's banner, the header mark, Settings).
  */
 object DemoMode {
@@ -64,6 +70,15 @@ object DemoMode {
     /** Idle time before the screensaver (null = the user's setting). */
     @Volatile var screensaverMs: Long? = null
         private set
+
+    /** `demo_update` (a version): that version is out; "Update now" plays the download and then says it failed. */
+    @Volatile var update: Updater.Release? = null
+        private set
+    suspend fun playUpdate(release: Updater.Release, say: (Updater.State) -> Unit) {
+        for (i in 0..50) { say(Updater.State.Downloading(release, i / 50f)); delay(100) }
+        say(Updater.State.Installing); delay(3000)
+        say(Updater.State.Failed("This is the demo: nothing was installed", release))
+    }
 
     /** `demo_together`: a Watch together group is open (Home offers it). */
     @Volatile var openGroup = false
@@ -81,6 +96,7 @@ object DemoMode {
         intent.getIntExtra("demo_skeleton_s", 0).takeIf { it > 0 }?.let { slowUntil = SystemClock.elapsedRealtime() + it * 1000L }
         intent.getIntExtra("demo_screensaver_s", 0).takeIf { it > 0 }?.let { screensaverMs = it * 1000L }
         openGroup = intent.getBooleanExtra("demo_together", false)
+        update = intent.getStringExtra("demo_update")?.let { Updater.Release(it, "", 26_214_400) }
         graph.serverStore.useInMemory(DemoCatalog.servers)
         graph.homeRowsStore.useInMemory(rowsOf(intent.getStringExtra("demo_rows")))
         graph.resume.useInMemory()
@@ -127,6 +143,10 @@ object DemoMode {
 
     fun deleteService(server: Server): DeleteService = DemoDeleteService(server)
     fun matchService(server: Server): MatchService = DemoMatchService(server)
+
+    // Music: its sources, and what answers for their songs
+    fun musicSource(server: Server, book: HeartBook): MusicSource? = DemoMusic(server, book)
+    val musicClient: OkHttpClient? get() = DemoMusicSound.client
 
     // Watch together
     fun groupClient(scope: CoroutineScope): GroupClient = DemoGroupClient(scope)

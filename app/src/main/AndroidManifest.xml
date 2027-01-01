@@ -8,6 +8,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Music goes on with LumenPlay out of sight or the screen off (music/MusicService, the only
+         foreground service): a foreground service of the media playback type, and Media3's wake and
+         Wi-Fi locks while it plays. The media notification needs no POST_NOTIFICATIONS. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- In-app updater (Settings → About): install a downloaded LumenPlay APK via
          PackageInstaller. The user still has to allow "Install unknown apps" once. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -110,6 +117,13 @@
         <receiver
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
+
+        <!-- The music's notification, lock screen and media keys. Not exported and without an intent
+             filter: no other app can bind to it, the system reaches the media session itself. -->
+        <service
+            android:name=".music.MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Read-only server link for LumenTV (call() only). The gate is in code: the caller
              UID must be exactly com.ribin.lumentv signed with the pinned certificate.

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.Extra
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonPageBuilder
 import com.ribin.lumenplay.core.library.PersonRef
@@ -203,6 +204,38 @@ internal fun Cast(
                     item, p,
                     if (castKey(p) == returnKey) Modifier.focusRequester(returnReq) else Modifier,
                     onOpen = ref?.let { r -> { onOpen(p, r) } },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Extras": behind the scenes, deleted scenes, interviews, … as the episodes' landscape cards (name,
+ * then kind and length). OK plays one from the start, like a trailer: nothing is reported or remembered.
+ */
+@Composable
+internal fun Extras(
+    extras: List<Extra>,
+    /** The card played last (back on this page: focus returns to it) and its requester. */
+    returnKey: String?,
+    returnReq: FocusRequester,
+    onPlay: (Extra) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        SectionLabel("Extras")
+        LazyRow(
+            Modifier.fillMaxWidth().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 20.dp, bottom = 10.dp),
+        ) {
+            items(extras, key = { it.key }) { e ->
+                PosterCard(
+                    item = e.item, style = CardStyle.LANDSCAPE, height = episodeH(), showBadge = false,
+                    modifier = if (e.key == returnKey) Modifier.focusRequester(returnReq) else Modifier,
+                    label = e.title, subLabel = e.line,
+                    onClick = { onPlay(e) },
                 )
             }
         }

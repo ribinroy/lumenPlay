@@ -3,6 +3,8 @@ package com.ribin.lumenplay.core.kids
 import com.ribin.lumenplay.core.kv.InMemoryKeyValueStore
 import com.ribin.lumenplay.core.kv.mutableKvOf
 import com.ribin.lumenplay.core.kv.stringKey
+import com.ribin.lumenplay.core.library.Extra
+import com.ribin.lumenplay.core.library.ExtraKind
 import com.ribin.lumenplay.core.library.BrowseQuery
 import com.ribin.lumenplay.core.library.HomeRepository
 import com.ribin.lumenplay.core.library.HomeRowsConfig
@@ -53,6 +55,7 @@ private open class Mixed(private val rows: List<MediaItem> = MIX) : LibrarySourc
     override suspend fun children(parentId: String) = Result.success(rows)
     override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(rows)
     override suspend fun trailer(item: MediaItem) = Result.success("trailer-${item.id}" as String?)
+    override suspend fun extras(item: MediaItem) = Result.success(listOf(Extra(item("extra-${item.id}", null, MediaType.OTHER), ExtraKind.INTERVIEW)))
     override suspend fun similar(item: MediaItem, limit: Int) = Result.success(rows)
     override suspend fun search(query: String, limit: Int) = Result.success(SearchHits(rows))
     override suspend fun personTitles(person: PersonRef) = Result.success(rows)
@@ -117,6 +120,15 @@ class KidsLibrarySourceTest {
 
     @Test fun collectionsNeedAnAllowedTitle() = runTest {
         assertEquals(listOf("fun"), kids().collections(emptyList()).ids())
+    }
+
+    @Test fun extrasOfAllowedTitlesOnly() = runTest {
+        val gate = KidsGate(KidsFilter(6))
+        val s = kids(gate = gate)
+        assertEquals(emptyList<Extra>(), s.extras(item("bad", "R")).getOrThrow())
+        assertEquals(listOf("extra-good"), s.extras(item("good", "G")).getOrThrow().map { it.item.id })
+        assertTrue(gate.allows(item("extra-good", null, MediaType.OTHER)))
+        assertFalse(gate.allows(item("extra-bad", null, MediaType.OTHER)))
     }
 
     @Test fun trailersOfAllowedTitlesOnly() = runTest {

@@ -3,6 +3,7 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import { checkDue, noticeShows } from "../src/updateNotice";
 import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
 import { searchLanguages } from "../src/searchLanguages";
@@ -22,11 +23,14 @@ import { expandFiles, fileChoice, fileLabels, fileName, nextFiles, pairEpisodes,
 import { finished, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import { GLIDE_MS, JUMP_MS, SeekGlide, WINDOW_MS } from "../src/seekGlide";
 import type { ResumeMode } from "../src/prefs";
+import { STILL_CLOSE_MS, stillWatchingNext } from "../src/stillWatching";
 import { carrySpeed, mediaMs, SPEEDS, speedLabel, speedRowLabel, speedStep, wallMs } from "../src/playbackSpeed";
+import { qualityChip, qualityRefused, qualityRows, qualityState } from "../src/playerQuality";
 import { buttonVisible, upNextAt } from "../src/skip";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameOnServer, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
 import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
+import { audioPick, languageKey, subtitlePick } from "../src/showLanguage";
 import { initialSubtitleTrack, isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
 import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
 import { parsePlexMatches } from "../src/api/plexMatch";
@@ -43,6 +47,7 @@ import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, S
 import { airOf, episodeCells, selectMissing, withMissingSeasons, type MissingEpisode } from "../src/missingEpisodes";
 import { initialTab, playTarget, seasonLabel, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
+import { buildExtras, EXTRAS_LIMIT, EXTRA_KINDS, extraLabel, extraLength, extraLine, extraTitle, jellyfinExtraKind, plexExtraKind, type Extra } from "../src/extras";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { mergeNextEpisodes } from "../src/homeRows";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
@@ -56,7 +61,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "library-filters", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "extras", "favorites", "home-load-window", "home-rows", "kids", "library-filters", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "player-quality", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "still-watching", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -399,6 +404,23 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
   });
 
+  describe("show-language", () => {
+    const c = load("show-language");
+    for (const k of c.key) it(`key: ${k.name}`, () => { expect(languageKey(item(k.item))).toBe(k.expect); });
+    for (const k of c.remember) it(`remember: ${k.name}`, () => {
+      expect(JSON.parse(JSON.stringify(k.kind === "audio" ? audioPick(k.track) : subtitlePick(k.track)))).toEqual(k.expect);
+    });
+    for (const k of c.audio) it(`audio: ${k.name}`, () => {
+      const t = pickAudioTrack(k.tracks as J[], k.playDefaultTrack, k.languages, k.deviceLanguage, k.pick);
+      expect(t === null ? null : k.tracks.indexOf(t)).toBe(k.expect);
+    });
+    for (const k of c.subtitle) it(`subtitle: ${k.name}`, () => {
+      const tracks = (k.tracks as J[]).map((t, i) => ({ ...t, id: String(i), isImage: isImageCodec(t.codec) }));
+      const t = initialSubtitleTrack(tracks, k.audioLanguage, k.mode as SubtitleMode, k.languages, k.deviceLanguage, k.saved, k.pick);
+      expect(t === null ? null : tracks.indexOf(t)).toBe(k.expect);
+    });
+  });
+
   describe("playable-files", () => {
     const c = load("playable-files");
     const entry = (o: J): MediaItem => {
@@ -575,6 +597,37 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
   });
 
+  describe("player-quality", () => {
+    const c = load("player-quality");
+    const limit = (k: J) => ({ maxKbps: k.limitKbps, maxHeight: k.limitLines });
+    for (const k of c.rows) it(`rows: ${k.name}`, () => {
+      const got = qualityRows(k.lines ?? undefined, k.kbps ?? undefined, limit(k), k.maxLines);
+      expect([got.length ? [got[0].label, got[0].tag] : null, got.slice(1).map((r) => r.pick)]).toEqual([k.first, k.picks]);
+    });
+    for (const k of c.now) it(`now: ${k.name}`, () =>
+      expect([qualityChip(k.converted, k.lines ?? undefined, k.limitLines), qualityState(k.converted, k.lines ?? undefined, k.kbps ?? undefined, limit(k))]).toEqual([k.chip, k.state]));
+    for (const k of c.refused) it(`refused: ${k.pick}`, () => expect(qualityRefused(k.pick, k.back)).toBe(k.expect));
+  });
+
+  describe("still-watching", () => {
+    const c = load("still-watching");
+    it("closes unanswered", () => expect(STILL_CLOSE_MS).toBe(c.closeAfterMs));
+    for (const k of c.cases) it(k.name, () => {
+      let run = 0;
+      expect(k.steps.map((o: J) => {
+        const n = stillWatchingNext({ limit: k.limit, run, touched: !!o.touched, together: !!o.together, timer: !!o.timer });
+        run = n.run;
+        return n.ask ? "ask" : "play";
+      })).toEqual(k.expect);
+    });
+  });
+
+  describe("update-notice", () => {
+    const c = load("update-notice");
+    for (const k of c.checkDue) it(`checkDue: ${k.name}`, () => expect(checkDue(k.on, k.kids, k.lastCheckMs, k.nowMs)).toBe(k.expect));
+    for (const k of c.shows) it(`shows: ${k.name}`, () => expect(noticeShows(k.on, k.kids, k.place, k.version, { version: k.laterVersion, at: k.laterAtMs }, k.nowMs)).toBe(k.expect));
+  });
+
   describe("playback-speed", () => {
     const c = load("playback-speed");
     it("options", () => expect(SPEEDS).toEqual(c.options.map((k: J) => k.speed)));
@@ -693,6 +746,19 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("similar", () => {
     const c = load("similar");
     for (const k of c.build) it(`build: ${k.name}`, () => expect(groups(buildSimilar(items(k.versions), perServer(k.perServer), k.limit ?? SIMILAR_LIMIT))).toEqual(k.expect));
+  });
+
+  describe("extras", () => {
+    const c = load("extras");
+    const kindOf = (label: string) => EXTRA_KINDS.filter((k) => extraLabel(k) === label)[0];
+    const extra = (o: J): Extra => ({ item: item({ type: "other", ...o }), kind: kindOf(o.kind) });
+    it("order", () => expect(EXTRA_KINDS.map(extraLabel)).toEqual(c.order));
+    for (const k of c.plexKind) it(`plexKind: ${k.subtype} / ${k.extraType}`, () => expect(extraLabel(plexExtraKind(k.subtype, k.extraType))).toBe(k.expect));
+    for (const k of c.jellyfinKind) it(`jellyfinKind: ${k.extraType}`, () => { const g = jellyfinExtraKind(k.extraType); expect(g && extraLabel(g)).toBe(k.expect); });
+    for (const k of c.length) it(`length: ${k.ms}`, () => expect(extraLength(k.ms)).toBe(k.expect));
+    for (const k of c.texts) it(`texts: ${k.name}`, () => { const e = extra(k.extra); expect([extraTitle(e), extraLine(e)]).toEqual(k.expect); });
+    for (const k of c.build) it(`build: ${k.name}`, () =>
+      expect(buildExtras(k.perServer.map((l: J[]) => l.map(extra)), k.limit ?? EXTRAS_LIMIT).map((e) => [e.item.id, extraLabel(e.kind)])).toEqual(k.expect));
   });
 
   describe("home-rows", () => {

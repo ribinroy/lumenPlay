@@ -85,6 +85,9 @@ interface LibrarySource {
     /** A playable trailer item id for [item], if any. */
     suspend fun trailer(item: MediaItem): Result<String?>
 
+    /** What the server keeps with [item] (a movie / show of this server): Details' row ([ExtrasRepository]). */
+    suspend fun extras(item: MediaItem): Result<List<Extra>> = Result.success(emptyList())
+
     /**
      * The server's "more like this" for [item] (a movie / show of this server): its own order,
      * library items only. Details' row ([SimilarRepository]); a server without it → empty.
@@ -340,6 +343,9 @@ class PlexLibrarySource(
         else -> client.trailerExtra(session, item.id)
     }
 
+    override suspend fun extras(item: MediaItem): Result<List<Extra>> =
+        if (!Extras.supports(item.type) || item.server != server) Result.success(emptyList()) else client.extras(session, item)
+
     /** PMS's similar titles; movies / shows only (it may mix in other types on some versions). */
     override suspend fun similar(item: MediaItem, limit: Int): Result<List<MediaItem>> {
         if (!SimilarTitles.supports(item.type) || item.server != server) return Result.success(emptyList())
@@ -582,6 +588,15 @@ class JellyfinLibrarySource(
     override suspend fun trailer(item: MediaItem): Result<String?> =
         if (!item.hasLocalTrailer) Result.success(null)
         else client.localTrailers(session, item.id).map { it.firstOrNull()?.id }
+
+    /** Special features, and the local trailers (one list failing still leaves the other). */
+    override suspend fun extras(item: MediaItem): Result<List<Extra>> {
+        if (!Extras.supports(item.type) || item.server != server) return Result.success(emptyList())
+        val features = client.specialFeatures(session, item)
+        if (!item.hasLocalTrailer) return features
+        val trailers = client.localTrailers(session, item.id).map { l -> l.map { Extras.of(it, ExtraKind.TRAILER, item) } }
+        return if (features.isFailure && trailers.isFailure) features else Result.success(features.getOrNull().orEmpty() + trailers.getOrNull().orEmpty())
+    }
 
     /** Jellyfin / Emby `/Items/{id}/Similar`; movies / shows only. */
     override suspend fun similar(item: MediaItem, limit: Int): Result<List<MediaItem>> {

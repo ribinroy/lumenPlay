@@ -74,7 +74,7 @@ internal class DemoSource(
      * demo), so Details shows its progress, Resume and Play from start.
      */
     override suspend fun details(id: String): Result<MediaItem> {
-        val item = data.byId[id] ?: return Result.failure(NoSuchElementException(id))
+        val item = data.byId[id] ?: data.byId[id.substringBeforeLast("-x")]?.let { of -> DemoCatalog.extras(of).firstOrNull { it.item.id == id }?.item } ?: return Result.failure(NoSuchElementException(id))
         return answer { w(resumed(item)) }
     }
 
@@ -103,6 +103,8 @@ internal class DemoSource(
     }
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(null)
+
+    override suspend fun extras(item: MediaItem) = answer { DemoCatalog.extras(data.byId[item.id] ?: item) }
 
     /**
      * "More like this" in demo mode: this server's titles of the same kind sharing a genre, most

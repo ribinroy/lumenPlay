@@ -106,7 +106,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit, together: Boolean 
                     PlayMethod.DIRECT_PLAY, "4K HEVC", "HDR10",
                 ),
                 zoom = zoom,
-                together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active,
+                together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active, quality = "4K",
             ),
             onBack = onExit, onToggle = { if (!hub.toggle()) playing = !playing }, onSeek = { if (!hub.seek(it)) at = it }, onTogether = { groupOpen = true }, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,

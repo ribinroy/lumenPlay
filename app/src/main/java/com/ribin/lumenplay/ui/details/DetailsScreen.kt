@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.ui.music.barRoom
 import com.ribin.lumenplay.core.kids.KidsCopy
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -124,7 +125,10 @@ fun DetailsScreen(
     // Settings → Theme music: the title's (or its show's) theme, quietly, while this page is up
     ThemeMusicEffect(item)
     val theme = (LocalContext.current.applicationContext as LumenPlayApp).graph.themeMusic
-    val play: (MediaItem, Long) -> Unit = remember(onPlay, theme) { { m, pos -> theme.stopForPlayback(block = false); onPlay(m, pos) } }
+    // an extra played: back here, focus returns to its card (anything else opened after it: not anymore)
+    var extraReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val extraReturn = remember { FocusRequester() }
+    val play: (MediaItem, Long) -> Unit = remember(onPlay, theme) { { m, pos -> extraReturnKey = null; theme.stopForPlayback(block = false); onPlay(m, pos) } }
     val light = LocalLightweight.current
     val display = LocalAppSettings.current.display
     val primaryFocus = remember { FocusRequester() }
@@ -150,11 +154,11 @@ fun DetailsScreen(
     var similarMenu by remember { mutableStateOf<MergedTitle?>(null) }
     // Identify… / Delete… picked on a similar card: focus returns to that card, not to "More"
     var sheetFromCard by remember { mutableStateOf(false) }
-    val onSimilarOpen: (MergedTitle) -> Unit = remember(onOpen) { { t -> similarReturnKey = t.key; onOpen(t) } }
+    val onSimilarOpen: (MergedTitle) -> Unit = remember(onOpen) { { t -> extraReturnKey = null; similarReturnKey = t.key; onOpen(t) } }
     // a cast tile opens the person's page; back here, focus returns to that tile
     var castReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
     val castReturn = remember { FocusRequester() }
-    val onCastOpen: (Person, PersonRef) -> Unit = remember(onOpenPerson) { { p, ref -> castReturnKey = castKey(p); onOpenPerson(ref) } }
+    val onCastOpen: (Person, PersonRef) -> Unit = remember(onOpenPerson) { { p, ref -> extraReturnKey = null; castReturnKey = castKey(p); onOpenPerson(ref) } }
     val onSimilarLongPress = remember { { t: MergedTitle -> menuFromKey = t.key; similarMenu = t } }
     // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
     val fix = rememberFixMatch()
@@ -241,7 +245,8 @@ fun DetailsScreen(
         // under the header on open). Rows inside keep the platform default.
         val rowsSpec = LocalBringIntoViewSpec.current
         val density = LocalDensity.current
-        val onlyIfNeeded = remember(density) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = 24.dp.toPx()) } }
+        val foot = 24.dp + barRoom()
+        val onlyIfNeeded = remember(density, foot) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = foot.toPx()) } }
         CompositionLocalProvider(LocalBringIntoViewSpec provides onlyIfNeeded) {
         Column(
             Modifier
@@ -265,7 +270,7 @@ fun DetailsScreen(
                     }
                 }
                 .verticalScroll(scroll)
-                .padding(top = 66.dp, bottom = 24.dp),
+                .padding(top = 66.dp, bottom = foot),
         ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) { ProvideSwitch(ui.switchSeq, ui.switchDir) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
                 // no server line above the title (the title / logo gets the room): the servers are
@@ -317,6 +322,7 @@ fun DetailsScreen(
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, castReturnKey, castReturn, onCastOpen, Modifier.padding(top = 16.dp))
             else if (ui.loading) CastSkeleton(Modifier.padding(top = 16.dp))
+            if (ui.extras.isNotEmpty()) Extras(ui.extras, extraReturnKey, extraReturn, { e -> play(e.item, 0L); extraReturnKey = e.key }, Modifier.padding(top = 14.dp))
             // loaded after the rest of the page; nothing found → no row at all (no empty header)
             if (ui.similar.isNotEmpty()) Similar(ui.similar, similarReturnKey, similarReturn, menuFromKey, menuReturn, onSimilarOpen, onSimilarLongPress, Modifier.padding(top = 14.dp))
         } } }
@@ -418,6 +424,9 @@ fun DetailsScreen(
     val openedAt = remember { SystemClock.uptimeMillis() }
     LaunchedEffect(item != null, ui.playTarget != null) {
         if (item == null || ui.playTarget == null) return@LaunchedEffect
+        // back from an extra: its card again
+        val extraBack = extraReturnKey
+        if (extraBack != null && ui.extras.any { it.key == extraBack } && extraReturn.requestWhenAttached(frames = 20)) return@LaunchedEffect
         // back from a "More like this" title: its card again (the page and row kept their scroll)
         val back = similarReturnKey
         if (back != null && ui.similar.any { it.key == back } && similarReturn.requestWhenAttached(frames = 20)) return@LaunchedEffect

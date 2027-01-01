@@ -17,10 +17,13 @@ import "./styles/identify.css";
 import "./styles/delete.css";
 import "./styles/live.css";
 import "./styles/music.css";
+import "./styles/update.css";
 import "./styles/requests.css";
 import "./styles/kids.css";
 import "./styles/together.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
+import { installUpdateCard } from "./ui/updateCard";
+import { demoUpdate } from "./demoUpdate";
 import { installMobile, mobileFit } from "./mobile/index";
 import { installPageFullscreen } from "./pageFullscreen";
 import { BASE_STAGE_W, DESKTOP_EDGE, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } from "./ui/stage"; // browser build only (stubbed out of the TV builds)
@@ -113,6 +116,8 @@ const themeMusic = installThemeMusic(app);
 installMusic(app, themeMusic, syncNavMusic);
 installMusicBar(app);
 installMediaSession(app);
+// "a new version is out", under the header
+installUpdateCard(app, app.demo ? demoUpdate(location.search) : null);
 if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); installPageFullscreen(); }
 // the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
 // logo would be; capture phase so it runs before the pointer's click = OK handling

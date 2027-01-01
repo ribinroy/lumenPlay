@@ -133,7 +133,8 @@ generated artwork, so web and Android screenshots compare one to one.
   Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row (with the
   **missing and upcoming episodes** Jellyfin / Emby know about, greyed out: "Not on your server" / "Airs 14 Jan"; OK
   shows their overview, nothing plays or counts them; Settings → Display → Show missing episodes;
-  `src/missingEpisodes.ts`), cast & crew, then **More like this**
+  `src/missingEpisodes.ts`), cast & crew, **Extras** (behind the scenes, deleted
+  scenes, interviews, further trailers: `src/extras.ts`), then **More like this**
   (movies / shows: Plex `/library/metadata/{id}/similar` + Jellyfin / Emby `/Items/{id}/Similar`
   from every server that has the title, merged across servers, loaded after the page, hidden when
   empty; `src/similar.ts`). OK on a card opens it (Back returns to that card); the

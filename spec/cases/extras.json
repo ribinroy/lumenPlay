@@ -1,0 +1,93 @@
+{
+  "topic": "extras",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/Extras.kt",
+  "about": "Details' 'Extras' row of a movie / show. order = the kinds' names in the row's order. plexKind: Plex's subtype (extraType 1 = trailer even without one). jellyfinKind: Jellyfin / Emby ExtraType; null = not shown. length: the length as written. texts: [first line, second line] of a card. build: perServer = each server's extras in its own order, the shown copy's server first; an id counts once; on two servers the same name with about the same length (TitleIdentity.closeLength, or one unknown) is one extra, the first server's, with the clearer kind; sorted by kind (stable), at most 'limit' (default 40); a lone trailer is no row (the Trailer button plays it). expect = [ref, kind].",
+  "order": ["Behind the scenes", "Featurette", "Deleted scene", "Scene", "Interview", "Short", "Clip", "Music video", "Extra", "Trailer"],
+  "plexKind": [
+    {"subtype": "trailer", "extraType": 1, "expect": "Trailer"},
+    {"subtype": null, "extraType": 1, "expect": "Trailer"},
+    {"subtype": "behindTheScenes", "extraType": null, "expect": "Behind the scenes"},
+    {"subtype": "deletedScene", "extraType": null, "expect": "Deleted scene"},
+    {"subtype": "interview", "extraType": null, "expect": "Interview"},
+    {"subtype": "featurette", "extraType": null, "expect": "Featurette"},
+    {"subtype": "sceneOrSample", "extraType": null, "expect": "Scene"},
+    {"subtype": "short", "extraType": null, "expect": "Short"},
+    {"subtype": "musicVideo", "extraType": null, "expect": "Music video"},
+    {"subtype": "somethingNew", "extraType": 99, "expect": "Extra"},
+    {"subtype": null, "extraType": null, "expect": "Extra"}
+  ],
+  "jellyfinKind": [
+    {"extraType": "BehindTheScenes", "expect": "Behind the scenes"},
+    {"extraType": "DeletedScene", "expect": "Deleted scene"},
+    {"extraType": "Interview", "expect": "Interview"},
+    {"extraType": "Featurette", "expect": "Featurette"},
+    {"extraType": "Scene", "expect": "Scene"},
+    {"extraType": "Short", "expect": "Short"},
+    {"extraType": "Clip", "expect": "Clip"},
+    {"extraType": "Trailer", "expect": "Trailer"},
+    {"extraType": "Unknown", "expect": "Extra"},
+    {"extraType": null, "expect": "Extra"},
+    {"extraType": "Sample", "expect": null},
+    {"extraType": "ThemeSong", "expect": null},
+    {"extraType": "ThemeVideo", "expect": null}
+  ],
+  "length": [
+    {"ms": 252000, "expect": "4:12"}, {"ms": 5900, "expect": "0:05"}, {"ms": 3725000, "expect": "1:02:05"},
+    {"ms": 999, "expect": null}, {"ms": 0, "expect": null}, {"ms": null, "expect": null}
+  ],
+  "texts": [
+    {"name": "name, kind and length", "extra": {"ref": "a", "server": "plex:p", "kind": "Featurette", "title": "The Greenhouse", "durationMs": 252000}, "expect": ["The Greenhouse", "Featurette · 4:12"]},
+    {"name": "no length", "extra": {"ref": "a", "server": "plex:p", "kind": "Interview", "title": "The Director"}, "expect": ["The Director", "Interview"]},
+    {"name": "no name: the kind, once", "extra": {"ref": "a", "server": "plex:p", "kind": "Deleted scene", "title": " ", "durationMs": 61000}, "expect": ["Deleted scene", "1:01"]},
+    {"name": "named like its kind", "extra": {"ref": "a", "server": "plex:p", "kind": "Trailer", "title": "Trailer", "durationMs": 61000}, "expect": ["Trailer", "1:01"]}
+  ],
+  "build": [
+    {"name": "by kind, each kind in the server's order",
+     "perServer": [[
+       {"ref": "t", "server": "plex:p", "kind": "Trailer", "title": "Trailer", "durationMs": 120000},
+       {"ref": "d2", "server": "plex:p", "kind": "Deleted scene", "title": "The Pier", "durationMs": 90000},
+       {"ref": "d1", "server": "plex:p", "kind": "Deleted scene", "title": "At Dawn", "durationMs": 80000},
+       {"ref": "b", "server": "plex:p", "kind": "Behind the scenes", "title": "Making Of", "durationMs": 600000}]],
+     "expect": [["b", "Behind the scenes"], ["d2", "Deleted scene"], ["d1", "Deleted scene"], ["t", "Trailer"]]},
+    {"name": "the same one on both servers once, whatever the case and punctuation",
+     "perServer": [
+       [{"ref": "p", "server": "plex:p", "kind": "Behind the scenes", "title": "Making of: The Film", "durationMs": 600000}],
+       [{"ref": "j", "server": "jellyfin:j", "kind": "Behind the scenes", "title": "making of the film", "durationMs": 602500},
+        {"ref": "i", "server": "jellyfin:j", "kind": "Interview", "title": "The Director", "durationMs": 200000}]],
+     "expect": [["p", "Behind the scenes"], ["i", "Interview"]]},
+    {"name": "the same name with another length is another one",
+     "perServer": [
+       [{"ref": "p", "server": "plex:p", "kind": "Deleted scene", "title": "Deleted Scene", "durationMs": 60000}],
+       [{"ref": "j", "server": "jellyfin:j", "kind": "Deleted scene", "title": "Deleted Scene", "durationMs": 95000}]],
+     "expect": [["p", "Deleted scene"], ["j", "Deleted scene"]]},
+    {"name": "a length unknown on one server; the clearer kind wins",
+     "perServer": [
+       [{"ref": "j", "server": "jellyfin:j", "kind": "Extra", "title": "On Set"}],
+       [{"ref": "p", "server": "plex:p", "kind": "Featurette", "title": "On Set", "durationMs": 300000}]],
+     "expect": [["j", "Featurette"]]},
+    {"name": "one server's own two of one name stay two, an id listed twice counts once",
+     "perServer": [[
+       {"ref": "a", "server": "plex:p", "kind": "Deleted scene", "title": "Deleted Scene", "durationMs": 60000},
+       {"ref": "b", "server": "plex:p", "kind": "Deleted scene", "title": "Deleted Scene", "durationMs": 60000},
+       {"ref": "a", "server": "plex:p", "kind": "Deleted scene", "title": "Deleted Scene", "durationMs": 60000}],
+       [{"ref": "x", "server": "emby:e", "kind": "Deleted scene", "title": "Deleted Scene", "durationMs": 60000},
+        {"ref": "y", "server": "emby:e", "kind": "Deleted scene", "title": "Deleted Scene", "durationMs": 60000}]],
+     "expect": [["a", "Deleted scene"], ["b", "Deleted scene"]]},
+    {"name": "a lone trailer (on both servers) is no row",
+     "perServer": [
+       [{"ref": "p", "server": "plex:p", "kind": "Trailer", "title": "Trailer", "durationMs": 120000}],
+       [{"ref": "j", "server": "jellyfin:j", "kind": "Trailer", "title": "Trailer", "durationMs": 120500}]],
+     "expect": []},
+    {"name": "further trailers are a row",
+     "perServer": [[
+       {"ref": "a", "server": "plex:p", "kind": "Trailer", "title": "Teaser", "durationMs": 60000},
+       {"ref": "b", "server": "plex:p", "kind": "Trailer", "title": "Final Trailer", "durationMs": 130000}]],
+     "expect": [["a", "Trailer"], ["b", "Trailer"]]},
+    {"name": "at most the limit", "limit": 1,
+     "perServer": [[
+       {"ref": "a", "server": "plex:p", "kind": "Interview", "title": "One"},
+       {"ref": "b", "server": "plex:p", "kind": "Featurette", "title": "Two"}]],
+     "expect": [["b", "Featurette"]]},
+    {"name": "nothing back: no row", "perServer": [[], []], "expect": []}
+  ]
+}

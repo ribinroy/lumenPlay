@@ -206,7 +206,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit, onO
         state = listState,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = settingsFoot()),
     ) {
         // one tab per server; the selected server's card fills the width below
         item(key = "tabs") {

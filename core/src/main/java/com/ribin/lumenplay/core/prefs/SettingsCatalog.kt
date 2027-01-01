@@ -99,6 +99,9 @@ object SettingsCatalog {
         s(Prefs.AUTO_PLAY_COUNTDOWN, "Next episode countdown", null,
             "Plex “Autoplay countdown” · Jellyfin “Next up timeout”",
             enabledWhen = { it.playback.autoPlayNext }),
+        s(Prefs.STILL_WATCHING, "Ask “Still watching?”", "Pauses when episodes keep playing and nobody presses anything.",
+            "Jellyfin “Still watching”",
+            enabledWhen = { it.playback.autoPlayNext }),
         s(Prefs.SKIP_INTRO, "Skip intro", null, "Plex “Skip Intro” · Jellyfin intro segment action"),
         s(Prefs.SKIP_CREDITS, "Skip credits", null, "Plex “Skip Credits” · Jellyfin outro segment action"),
         s(Prefs.SKIP_RECAP, "Skip recap & preview", "Uses Jellyfin media segments when available.",
@@ -180,6 +183,7 @@ object SettingsCatalog {
         s(Prefs.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
             "Android TV ambient mode"),
         SettingItem.Action(ACTION_WEATHER_LOCATION, WeatherLocationCopy.TITLE, WeatherLocationCopy.SUMMARY),
+        s(Prefs.UPDATE_NOTICE, "Tell me about updates", "A small card under the menu when a new version is out. Off: look in About.", "LumenPlay update card"),
     )
 
     /** Shown under the Home-row editor. */

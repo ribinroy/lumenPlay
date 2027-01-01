@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.plex
 
 import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.library.Extra
 import com.ribin.lumenplay.core.library.SearchHits
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
@@ -160,6 +161,12 @@ class PlexClient(
         url(session, "library/metadata/$ratingKey/extras"),
         session.token,
     ) { PlexParser.trailerExtraId(it) }
+
+    /** GET /library/metadata/{id}/extras → everything PMS keeps with the title [of], in its order. Read-only. */
+    suspend fun extras(session: PlexSession, of: MediaItem): Result<List<Extra>> = get(
+        url(session, "library/metadata/${of.id}/extras"),
+        session.token,
+    ) { PlexParser.extras(it, of) }
 
     /**
      * GET /library/metadata/{id}/similar → PMS's "more like this": titles of the user's own

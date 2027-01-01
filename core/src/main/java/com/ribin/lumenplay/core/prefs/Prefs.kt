@@ -28,6 +28,7 @@ object Prefs {
     val BUFFER = ChoicePref("playback.buffer", BufferSize.entries) { it.playback.buffer }
     val AUTO_PLAY_NEXT = BoolPref("playback.autoplay_next") { it.playback.autoPlayNext }
     val AUTO_PLAY_COUNTDOWN = IntPref("playback.autoplay_countdown", listOf(5, 10, 15, 20, 30), ::sec) { it.playback.autoPlayCountdownSec }
+    val STILL_WATCHING = IntPref("playback.still_watching", listOf(0, 2, 3, 4), { if (it == 0) "Off" else "After $it episodes" }) { it.playback.stillWatchingAfter }
     val SKIP_INTRO = ChoicePref("playback.skip_intro", SkipMode.entries) { it.playback.skipIntro }
     val SKIP_CREDITS = ChoicePref("playback.skip_credits", SkipMode.entries) { it.playback.skipCredits }
     val SKIP_RECAP = ChoicePref("playback.skip_recap", SkipMode.entries) { it.playback.skipRecap }
@@ -74,6 +75,7 @@ object Prefs {
     val CLOCK = ChoicePref("display.clock", ClockFormat.entries) { it.display.clock }
     val LIGHTWEIGHT = BoolPref("display.lightweight") { it.display.lightweightMode }
     val SCREENSAVER = ChoicePref("display.screensaver", ScreensaverDelay.entries) { it.display.screensaver }
+    val UPDATE_NOTICE = BoolPref("display.update_notice") { it.display.updateNotice }
 
     // Home
     val NEXT_IN_CONTINUE = BoolPref("home.next_in_continue") { it.home.nextInContinue }
@@ -99,13 +101,13 @@ object Prefs {
 
     val ALL: List<Pref<*>> = listOf(
         QUALITY_LOCAL, QUALITY_REMOTE, MAX_RESOLUTION, DIRECT_PLAY, DIRECT_STREAM, TRANSCODE, PREFER_HEVC,
-        HDR, FRAME_RATE_MATCH, RESOLUTION_MATCH, BUFFER, AUTO_PLAY_NEXT, AUTO_PLAY_COUNTDOWN,
+        HDR, FRAME_RATE_MATCH, RESOLUTION_MATCH, BUFFER, AUTO_PLAY_NEXT, AUTO_PLAY_COUNTDOWN, STILL_WATCHING,
         SKIP_INTRO, SKIP_CREDITS, SKIP_RECAP, RESUME, SEEK_BACK, SEEK_FORWARD, PLAYBACK_STATS,
         PASSTHROUGH, PT_AC3, PT_EAC3, PT_DTS, PT_DTS_HD, PT_TRUEHD, CHANNELS, AUDIO_LANGUAGES,
         PLAY_DEFAULT_TRACK, NIGHT_MODE, BOOST,
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
         AMBIENT, BACKDROPS, CARD_ART, CARD_SIZE, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, MISSING_EPISODES, THEME_MUSIC,
-        SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
+        SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER, UPDATE_NOTICE,
         NEXT_IN_CONTINUE, NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
         PLEX_CONNECTION, JELLYFIN_CONNECTION, REPORT_PROGRESS, PREFERRED_SOURCE,
@@ -133,6 +135,7 @@ object SettingsCodec {
                 buffer = BUFFER.read(p),
                 autoPlayNext = AUTO_PLAY_NEXT.read(p),
                 autoPlayCountdownSec = AUTO_PLAY_COUNTDOWN.read(p),
+                stillWatchingAfter = STILL_WATCHING.read(p),
                 skipIntro = SKIP_INTRO.read(p),
                 skipCredits = SKIP_CREDITS.read(p),
                 skipRecap = SKIP_RECAP.read(p),
@@ -179,6 +182,7 @@ object SettingsCodec {
                 clock = CLOCK.read(p),
                 lightweightMode = LIGHTWEIGHT.read(p),
                 screensaver = SCREENSAVER.read(p),
+                updateNotice = UPDATE_NOTICE.read(p),
             ),
             home = HomeSettings(
                 nextInContinue = NEXT_IN_CONTINUE.read(p),

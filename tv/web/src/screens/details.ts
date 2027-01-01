@@ -15,12 +15,13 @@ import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { itemTabName, titleRoute } from "../routes";
 import { artUrl } from "../artUrl";
-import { demoEpisodes, demoMissingSources, demoRemoteTrailers, demoSeasons, demoSimilar } from "../demo";
+import { demoEpisodes, demoExtras, demoMissingSources, demoRemoteTrailers, demoSeasons, demoSimilar } from "../demo";
 import { demoUsers } from "../demoHome";
 import { episodeCells, missingCode, missingStatus, missingTitle, MissingLoader, NO_EPISODES, withMissingSeasons, type MissingEpisode, type MissingSource } from "../missingEpisodes";
 import { missingInfo } from "../ui/missingInfo";
 import { rankYouTubeTrailers, type YouTubeTrailer } from "../youtubeTrailer";
 import { youtubeTrailerScreen } from "./youtubeTrailer";
+import { extraLine, extrasSupported, extraTitle, loadExtras, type Extra, type ExtrasSource } from "../extras";
 import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
 import { chipsOf, episodeCode, KIND_LABEL, progress, type MediaItem, type Person } from "../model";
@@ -120,6 +121,8 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   const wantsMissing = () => !kidsGate() && showMissingEpisodes(app.store.settings());
   let missingShown = wantsMissing();
   const missOf = new Map<HTMLElement, MissingEpisode>();
+  /** Behind the scenes, deleted scenes, … (movies / shows), merged over the servers; loaded with [similar]. */
+  let extras: Extra[] = [];
   /** "More like this" (movies / shows): every server's similar titles, merged; loaded after the page. */
   let similar: MediaItem[] = [];
   /** Similar cards → their title (OK opens its Details, hold OK the card menu). */
@@ -266,6 +269,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
     else if (loading && !app.demo && inLibrary(item)) column.appendChild(castSkeleton());
     // nothing found (or not loaded yet) → no row at all, no empty header
+    if (extras.length) column.appendChild(extrasRow());
     if (similar.length) column.appendChild(similarRow());
     focus.remember("seasons", tabIndex); // down from the buttons / up from the episodes: the shown season
     const again = keepRole ? (column.querySelector(`[data-role="${keepRole}"]`) as HTMLElement | null) : null;
@@ -779,6 +783,22 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     return h("div", { class: "det-cast" }, h("div", { class: "det-section", text: "CAST & CREW" }), h("div", { class: "det-track-wrap" }, track));
   }
 
+  // ── "Extras" (DetailsRows.Extras): landscape cards like the episodes'; OK plays one from the start ──
+  function extrasRow(): HTMLElement {
+    const hh = Math.round(EPISODE_H * cardScale), w = Math.round(hh * 16 / 9);
+    const track = h("div", { class: "det-track", "data-x": "0" });
+    extras.forEach((e) => {
+      const art = h("div", { class: "pc-art" });
+      const c = h("div", { class: "pcard", "data-row": "extras", "data-role": `extra:${e.item.key}`, style: `width:${w}px;height:${hh}px` },
+        art, h("div", { class: "pc-scrim" }), h("div", { class: "pc-text" }, h("b", { text: extraTitle(e) }), h("span", { text: extraLine(e) })));
+      const src = artUrl(e.item.thumb, w * 1.1, hh * 1.1);
+      if (src) revealArt(art, src);
+      handlers.set(c, () => play(e.item, 0));
+      track.appendChild(c);
+    });
+    return h("div", { class: "det-extras" }, h("div", { class: "det-section", text: "EXTRAS" }), h("div", { class: "det-track-wrap" }, track));
+  }
+
   // ── "More like this" (DetailsScreen.Similar): Home's poster cards, merged across servers ──
   function similarRow(): HTMLElement {
     const land = cardLook().landscape;
@@ -806,16 +826,33 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   }
 
   /** Every server that has this title, asked once the rest of the page is in (GETs; failures = none). */
-  async function loadSimilarRow(): Promise<void> {
-    if (!similarSupported(item.type) || !inLibrary(item)) return;
+  async function findSimilar(): Promise<MediaItem[]> {
+    if (!similarSupported(item.type) || !inLibrary(item)) return [];
     const sources: SimilarSource[] = app.demo
       ? (["plex", "jellyfin"] as const).map((kind) => ({ kind, similar: (it: MediaItem, n: number) => Promise.resolve(demoSimilar(it, n)) }))
       : app.apis();
-    const found = await loadSimilar(copiesOf(versions), sources);
-    if (!alive || !found.length) return;
-    similar = found;
-    render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+    return loadSimilar(copiesOf(versions), sources);
   }
+
+  async function loadSimilarRow(): Promise<void> {
+    const found = await findSimilar();
+    if (alive && found.length) { similar = found; showLoaded(); }
+  }
+
+  /** The two rows that come after the page, drawn together: Extras never pushes More like this down. */
+  async function loadLastRows(): Promise<void> {
+    const sources: ExtrasSource[] = app.demo
+      ? (["plex", "jellyfin"] as const).map((kind) => ({ kind, extras: (it: MediaItem) => Promise.resolve(demoExtras(it)) }))
+      : app.apis();
+    const more = extrasSupported(item.type) && inLibrary(item) ? loadExtras(copiesOf(versions), sources) : Promise.resolve([]);
+    const [found, own] = await Promise.all([findSimilar(), more]);
+    if (!alive || (!found.length && !own.length)) return;
+    similar = found;
+    extras = own;
+    showLoaded();
+  }
+
+  const showLoaded = (): void => render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
 
   function select(i: number): void {
     if (i === selected) return;
@@ -985,12 +1022,12 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
 
   setBackdrop(item);
   render();
-  // "More like this" last, once the page's own data is in: it never slows the page down
+  // Extras and "More like this" last, once the page's own data is in: it never slows the page down
   void Promise.all([loadDetails(), loadEpisodes()]).then(() => {
     if (!alive) return;
     if (loading) { loading = false; if (column.querySelector(".det-skel")) render(focus.element ? focus.element.getAttribute("data-role") : null); }
     return loadCopies();
-  }).then(() => { if (alive) return loadTrailer(); }).then(() => { if (alive) return loadSimilarRow(); });
+  }).then(() => { if (alive) return loadTrailer(); }).then(() => { if (alive) return loadLastRows(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void together.prime().then(() => {
     if (alive && !column.querySelector('[data-role="together"]') && togetherTarget()) render(moved && focus.element ? focus.element.getAttribute("data-role") : null);

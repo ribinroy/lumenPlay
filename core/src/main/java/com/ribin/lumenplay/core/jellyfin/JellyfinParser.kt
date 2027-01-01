@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.jellyfin
 
+import com.ribin.lumenplay.core.library.Extra
+import com.ribin.lumenplay.core.library.Extras
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.Library
@@ -327,6 +329,12 @@ object JellyfinParser {
     /** A bare BaseItemDto array (e.g. /Users/{uid}/Items/Latest). */
     fun itemArray(json: String, server: Server): List<MediaItem> =
         Js.parseArray(json).objects().mapNotNull { listed(it, server) }
+
+    /** `SpecialFeatures` of the title [of]: videos with their `ExtraType`, without samples and themes. */
+    fun specialFeatures(json: String, of: MediaItem): List<Extra> = Js.parseArray(json).objects().mapNotNull { o ->
+        val kind = Extras.jellyfinKind(o.str("ExtraType")) ?: return@mapNotNull null
+        item(o, of.server)?.let { Extras.of(it, kind, of) }
+    }
 
     /** `ProviderIds` ({"Imdb": "tt…", "Tmdb": "…", "Tvdb": "…"}), keys case-insensitive. */
     fun externalIds(o: JsonObject): ExternalIds {

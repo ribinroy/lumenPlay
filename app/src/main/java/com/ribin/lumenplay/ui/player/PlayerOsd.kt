@@ -63,6 +63,7 @@ import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.scrubberSegments
 import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.PlayPause
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -70,7 +71,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 /** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
-enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, SPEED, TOGETHER, BACK, PLAY, FWD }
+enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, SPEED, QUALITY, TOGETHER, BACK, PLAY, FWD }
 
 /**
  * Bottom control panel (960 × 540 dp canvas): a dark-glass sheet attached to the bottom edge —
@@ -148,6 +149,9 @@ class OsdFrame(
     /** Speed chip (highlighted when not 1×); null = none (trailers). [speedBlocked]: dimmed, the audio can't change speed. */
     val speed: Float? = PlaybackSpeed.NORMAL,
     val speedBlocked: Boolean = false,
+    /** Quality chip ("4K", "1080p"; highlighted while the server converts); null = none. */
+    val quality: String? = null,
+    val qualityOn: Boolean = false,
     /** Watch together chip ("Together", "3 watching"); null = none. Highlighted in a group. */
     val together: String? = null,
     val togetherOn: Boolean = false,
@@ -206,7 +210,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Times(f, bottom)
 
 
-    // controls row: sleep + speed + watch together | transport (always centred) | audio + subtitles — equal side
+    // controls row: sleep + speed + quality + watch together | transport (always centred) | audio + subtitles — equal side
     // zones, so long chip labels shorten instead of running into the transport. The remote's
     // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
@@ -220,6 +224,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
                     Chip(PlayerGlyph.SPEED, PlaybackSpeed.label(it), null, slot == Slot.SPEED, pressed == Slot.SPEED, accent = it != PlaybackSpeed.NORMAL)
                 }
             }
+            f.quality?.let { Chip(PlayerGlyph.QUALITY, it, null, slot == Slot.QUALITY, pressed == Slot.QUALITY, accent = f.qualityOn) }
             f.together?.let { Chip(PlayerGlyph.PEOPLE, it, null, slot == Slot.TOGETHER, pressed == Slot.TOGETHER, accent = f.togetherOn) }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -399,12 +404,8 @@ internal fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focuse
             .then(if (big) Modifier.border(1.dp, lerp(LumenColors.Edge, Color.White, fill), CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        // play/pause morph: cross-fade + 90° rotate (160 ms) — §9
         if (glyph == PlayerGlyph.PLAY || glyph == PlayerGlyph.PAUSE) {
-            val isPause = glyph == PlayerGlyph.PAUSE
-            val m by animateFloatAsState(if (isPause) 1f else 0f, tween(Motion.T_FADE), label = "ppMorph")
-            Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = 90f * (1f - m); alpha = m }) { drawGlyph(PlayerGlyph.PAUSE, fg) }
-            Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = -90f * m; alpha = 1f - m }) { drawGlyph(PlayerGlyph.PLAY, fg) }
+            PlayPause(glyph == PlayerGlyph.PAUSE, 18.dp, play = { drawGlyph(PlayerGlyph.PLAY, fg) }, pause = { drawGlyph(PlayerGlyph.PAUSE, fg) })
         } else {
             Canvas(Modifier.size(20.dp)) { drawGlyph(glyph, fg) }
             if (number != null) Txt(

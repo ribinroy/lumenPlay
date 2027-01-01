@@ -8,6 +8,7 @@ import { ultraBlurList } from "../ambientHints";
 import { allPages, CHILDREN_PAGE, cleartextAllowed, HttpError, json, MAX_CHILDREN, qs, request } from "../http";
 import { SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerAudio, ServerSubtitle } from "../model";
+import { asExtra, plexExtraKind, type Extra } from "../extras";
 import type { PlexConfig } from "../store";
 import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
 import { finished, plexState } from "../policies";
@@ -203,6 +204,18 @@ export class PlexApi implements MediaServerApi {
     const t = (((x.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
     const it = t[0] ? parseMetadata({ ...t[0], type: "movie" }, this.cfg) : null;
     return it ? { ...it, type: "other" } : null;
+  }
+
+  /** GET /library/metadata/{id}/extras → everything PMS keeps with the title, in its order; entries without a file are dropped. */
+  async extras(item: MediaItem): Promise<Extra[]> {
+    const o = await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(item.id)}/extras`);
+    const list = (((o.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+    const out: Extra[] = [];
+    for (const x of list) {
+      const it = parseMetadata({ ...x, type: "movie" }, this.cfg);
+      if (it && it.partKey) out.push(asExtra(it, plexExtraKind(x.subtype, x.extraType), item));
+    }
+    return out;
   }
 
   /** A show (or season): its first unwatched episode (else the first one). */

@@ -28,6 +28,7 @@ import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.StoredServers
+import com.ribin.lumenplay.core.playback.LanguagePick
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
@@ -219,6 +220,20 @@ class AppGraph(context: Context) {
     fun rememberSubtitle(itemKey: String, sourceId: String?, choice: SubtitleChoice) {
         appScope.launch { runSuspendCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
     }
+
+    /** The audio / subtitle language picked per show and movie, per profile. */
+    val showLanguages = AndroidStores.showLanguages(app, profileId)
+
+    /** The user picked an audio track while watching [item]: its show's (or this movie's) language from now on. */
+    fun rememberAudioLanguage(item: MediaItem, pick: LanguagePick) {
+        appScope.launch { runSuspendCatching { showLanguages.rememberAudio(item, pick) } }
+    }
+
+    /** As [rememberAudioLanguage], for a subtitle (or subtitles off). */
+    fun rememberSubtitleLanguage(item: MediaItem, pick: LanguagePick) {
+        appScope.launch { runSuspendCatching { showLanguages.rememberSubtitle(item, pick) } }
+    }
+
     /** Subtitle files earlier versions downloaded to this device (still offered for their titles). */
     val savedSubtitles: SavedSubtitles by lazy { SavedSubtitles(app) }
 
@@ -253,6 +268,12 @@ class AppGraph(context: Context) {
 
     /** Live TV (Jellyfin / Emby): the channels, the guide and the one tuner. */
     val liveTv: LiveTv by lazy { LiveTv(this) }
+
+    /** Music (Plex / Jellyfin / Emby music libraries): the sources, the queue and the one player. Main thread. */
+    private val musicMade = lazy { com.ribin.lumenplay.music.musicOf(this) }
+    val music: com.ribin.lumenplay.music.Music by musicMade
+    /** Null until a screen that has music was there: for keys and the app's comings and goings, which must not start it. */
+    val musicIfMade: com.ribin.lumenplay.music.Music? get() = if (musicMade.isInitialized()) musicMade.value else null
 
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
