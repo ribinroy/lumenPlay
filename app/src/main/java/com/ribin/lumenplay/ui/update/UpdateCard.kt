@@ -1,7 +1,6 @@
 package com.ribin.lumenplay.ui.update
 
 import android.view.KeyEvent
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -85,6 +84,8 @@ class UpdateCardState {
     internal var held by mutableStateOf(false)
     /** "Update now" was pressed here: the card follows the update from then on. */
     internal var started by mutableStateOf(false)
+    /** The version it is about: a failure doesn't always name it. */
+    internal var version: String? = null
     private var back: () -> Unit = {}
 
     fun take(back: () -> Unit): Boolean { if (!shown) return false; this.back = back; held = true; return true }
@@ -116,7 +117,7 @@ private fun words(s: Updater.State, music: Boolean): Words? = when (s) {
     is Updater.State.Waiting -> Words("LumenPlay ${s.release.versionName} is ready", "It installs when the video ends.", "Hide", false)
     Updater.State.Installing -> Words("Installing…", "Android asks you first. LumenPlay then closes; open it again after.", "Hide", false)
     is Updater.State.NeedsPermission -> Words("Android needs your OK", "Allow LumenPlay under “Install unknown apps”, then come back here.", "Open settings", true)
-    is Updater.State.Failed -> Words("The update didn't work", s.message, "Try again", true)
+    is Updater.State.Failed -> if (s.message == Updater.CANCELLED) Words(s.message, "Nothing was installed.", "Try again", true) else Words("The update didn't work", s.message, "Try again", true)
     Updater.State.Checking -> Words("Checking…", "Asking for the newest version.", "Hide", false)
     Updater.State.Idle, Updater.State.UpToDate -> null
 }
@@ -139,8 +140,11 @@ fun BoxScope.UpdateCard(card: UpdateCardState, graph: AppGraph, route: String?, 
     val playing by graph.music.player.state.collectAsState()
     val place = route in UpdateNotice.PLACES
 
-    LaunchedEffect(route) { Updater.videoOn.value = route == Routes.PLAYER || route == Routes.LIVE_PLAYER }
     val owner = LocalLifecycleOwner.current
+    LaunchedEffect(route) {
+        owner.lifecycle.currentStateFlow.collect { Updater.hold.value = !it.isAtLeast(Lifecycle.State.RESUMED) || route == Routes.PLAYER || route == Routes.LIVE_PLAYER }
+    }
+    LaunchedEffect(Unit) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(4000); Updater.unanswered() } }
     LaunchedEffect(on, kids, place) {
         if (on && !kids && place) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(CHECK_AFTER_MS); Updater.startCheck(ctx) }
     }
@@ -155,7 +159,7 @@ fun BoxScope.UpdateCard(card: UpdateCardState, graph: AppGraph, route: String?, 
     val asks = said != null && UpdateNotice.shows(on, kids, route, version, said.version, said.atMs, System.currentTimeMillis())
     val words = words(state, playing == PlayState.PLAYING || playing == PlayState.LOADING)
     val shown = words != null && !away && HeaderChrome.modal == 0 && HeaderChrome.banner == 0 && (asks || card.started && place && !kids)
-    SideEffect { card.shown = shown }
+    SideEffect { card.shown = shown; if (version != null) card.version = version }
     LaunchedEffect(shown) { if (!shown) card.leave() }
     LaunchedEffect(words == null) { if (words == null) card.started = false }
 
@@ -167,12 +171,7 @@ fun BoxScope.UpdateCard(card: UpdateCardState, graph: AppGraph, route: String?, 
 
     /** "Later", and Back: a version that waits is not offered again for some days; an update under way goes on unseen. */
     fun dismiss() {
-        val v = when (val s = state) {
-            is Updater.State.Available -> s.release.versionName
-            is Updater.State.NeedsPermission -> s.release.versionName
-            is Updater.State.Failed -> s.release?.versionName
-            else -> null
-        }
+        val v = card.version.takeIf { state is Updater.State.Available || state is Updater.State.NeedsPermission || state is Updater.State.Failed }
         card.leave()
         card.started = false
         if (v != null) scope.launch { Updater.sayLater(ctx, v) }
@@ -184,7 +183,6 @@ fun BoxScope.UpdateCard(card: UpdateCardState, graph: AppGraph, route: String?, 
     }
 
     val first = remember { FocusRequester() }
-    BackHandler(card.held) { dismiss() }
     LaunchedEffect(card.held, w.main) { if (card.held && !first.requestWhenAttached(20)) card.leave() }
     val place0 = if (phone) Modifier.padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + TOP_BAR_H + 4.dp, start = rememberDims().gutter, end = rememberDims().gutter).widthIn(max = 380.dp).fillMaxWidth()
     else Modifier.padding(top = 58.dp, end = Grid.HeaderSide).width(276.dp)
@@ -201,8 +199,11 @@ fun BoxScope.UpdateCard(card: UpdateCardState, graph: AppGraph, route: String?, 
                     .onPreviewKeyEvent { e ->
                         val ev = e.nativeKeyEvent
                         val out = ev.keyCode == KeyEvent.KEYCODE_DPAD_UP || ev.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                        // (not a BackHandler: a page opened after the card would answer first)
+                        val back = ev.keyCode == KeyEvent.KEYCODE_BACK
                         if (out && ev.action == KeyEvent.ACTION_DOWN) card.leave()
-                        out
+                        if (back && ev.action == KeyEvent.ACTION_UP) dismiss()
+                        out || back
                     }
                     // the page's arrows never come here by themselves, nor do these leave it
                     .focusProperties { canFocus = card.held; onExit = { if (card.held) cancelFocusChange() } }.focusGroup(),

@@ -45,6 +45,8 @@ object Updater {
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     /** [verifyApk]: the downloaded APK isn't newer than the installed app. */
     private const val NOT_NEWER = "Already up to date"
+    /** Android's question was answered with no. */
+    const val CANCELLED = "Update cancelled"
     private const val ACTION_INSTALL_RESULT = "com.ribin.lumenplay.UPDATE_INSTALL_RESULT"
     private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
@@ -121,8 +123,16 @@ object Updater {
     }
     private fun offered(context: Context, r: Release) = isNewerVersion(r.versionName, currentVersion) && installable(context, r)
 
-    /** A video is on screen (the roots tell): an update that is ready waits for its end. */
-    val videoOn = MutableStateFlow(false)
+    /**
+     * A video is on, or the app isn't in front (the roots tell): an update that is ready waits. Android's
+     * question would close the video, and from the background it couldn't be asked at all.
+     */
+    val hold = MutableStateFlow(false)
+
+    /** Android's question was put up. */
+    @Volatile private var asked = false
+    /** The app is in front again and nothing came of the question (left with the Home key: Android says nothing then). */
+    fun unanswered() { if (asked && _state.value == State.Installing) { asked = false; _state.value = State.Failed(CANCELLED) } }
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("lumenplay_updater", Context.MODE_PRIVATE)
@@ -217,10 +227,11 @@ object Updater {
                 _state.value = if (problem == NOT_NEWER) State.UpToDate else State.Failed(problem, release)
                 return
             }
-            if (videoOn.value) {
+            if (hold.value) {
                 _state.value = State.Waiting(release)
-                do { videoOn.first { !it }; delay(1500) } while (videoOn.value) // (not between two episodes)
+                do { hold.first { !it }; delay(1500) } while (hold.value) // (not between two episodes)
             }
+            asked = false
             _state.value = State.Installing
             withContext(Dispatchers.IO) {
                 runCatching { installSession(app, file) }.onSuccess {
@@ -340,6 +351,7 @@ object Updater {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                asked = true
                 if (confirm != null) runCatching {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.onFailure { _state.value = State.Failed("Couldn't open the installer") }
@@ -348,7 +360,7 @@ object Updater {
                 deleteDownloads(context) // usually we're restarted first: cleanUpDownloads then
                 _state.value = State.UpToDate
             }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = State.Failed("Update cancelled")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = State.Failed(CANCELLED)
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
                 _state.value = State.Failed(
                     "Can't update in place — the new build is signed with a different key. " +
