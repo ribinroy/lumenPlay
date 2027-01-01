@@ -31,19 +31,3 @@ export function rollText(el: HTMLElement, text: string, dir: number): void {
   void el.offsetWidth; // from its start, also when one was running
   el.classList.add("mu-rolls");
 }
-
-/** [change] moves [el] sideways: it glides there. */
-export function glide(el: HTMLElement, change: () => void): void {
-  const from = el.getBoundingClientRect();
-  change();
-  if (!from.width || !el.offsetWidth) return;
-  el.style.transition = "none";
-  el.style.transform = "";
-  const to = el.getBoundingClientRect(), dx = (from.left - to.left) / (to.width / el.offsetWidth);
-  if (Math.abs(dx) < 1) { el.style.transition = ""; return; }
-  el.style.transform = `translateX(${dx.toFixed(1)}px)`;
-  void el.offsetWidth;
-  // towards a shorter name only once the old one is nearly gone
-  el.style.transition = dx > 0 ? "transform .3s cubic-bezier(.2, .8, .2, 1) .12s" : "transform .3s cubic-bezier(.2, .8, .2, 1)";
-  el.style.transform = "";
-}

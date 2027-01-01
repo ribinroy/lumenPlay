@@ -6,7 +6,8 @@ import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
 import { kidsBlockedScreen } from "../screens/kids";
 import { h } from "../ui/dom";
-import { controls, seekLine } from "./bar";
+import { controls, musicBar, seekLine, tip } from "./bar";
+import { arrival } from "./arrive";
 import type { MenuRow } from "./acts";
 import type { Lyrics } from "./lyrics";
 import { heart } from "./hearts";
@@ -27,6 +28,7 @@ const SIDE_KEY = "lumenplay.music.side.v1";
 export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   if (musicBlocked()) return kidsBlockedScreen(app);
   const p = music(app).player;
+  const bar = musicBar(app);
   const mobile = (): boolean => BROWSER_BUILD && isMobile();
   const art = cover("np-art", p.track ? p.track.art : undefined, 960);
   const title = h("div", { class: "np-title", "data-row": "np-t" }), artist = h("div", { class: "np-artist", "data-row": "np-a" });
@@ -35,6 +37,8 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   const love = heart(app, h("div", { class: "mu-btn small np-love", "data-row": "np-c", role: "button" }), () => p.track);
   const openQueue = h("div", { class: "mu-btn small np-q", "data-row": "np-c", role: "button", "aria-label": "Queue" }, glyph("queue"));
   const openWords = h("div", { class: "mu-btn small np-w off", "data-row": "np-t", role: "button", "aria-label": "Lyrics" }, glyph("words"));
+  const end = h("div", { class: "mu-btn small np-stop", "data-row": "np-c", role: "button", "aria-label": "Stop" }, glyph("stop"));
+  tip(end);
   const tabs = (["queue", "lyrics"] as Side[]).map((v) => h("div", { class: "np-tab", role: "button", text: v === "queue" ? "Queue" : "Lyrics" }));
   const count = h("span", { class: "np-count" });
   const clearAll = h("div", { class: "np-clear", "data-row": "np-clear", role: "button", text: "Clear" });
@@ -46,6 +50,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   // one row, play in its middle: the heart's place at one end stays when there is none, and so does the volume's
   // at the other on a TV. Phones have the queue there.
   c.el.insertBefore(love, c.el.firstChild);
+  c.el.insertBefore(end, love); // beside the row, away from play
   c.el.appendChild(vol ? vol.el : h("div", { class: "mu-vol" }));
   c.el.appendChild(openQueue);
 
@@ -165,12 +170,13 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
     const el = p.queue.at >= 0 ? list.at(p.queue.at) : null;
     if (el && s.scroller.clientHeight) s.scroller.scrollTop = Math.max(0, el.offsetTop - s.scroller.clientHeight * 0.15);
   }
-  let named = -1;
+  let named = -1, seed: HTMLElement | null = null;
   function sync(): void {
     const t = p.track, e = p.queue.entries[p.queue.at], way = e && named >= 0 && named !== e.id ? p.way : 0;
     named = e ? e.id : -1;
     s.el.classList.toggle("none", !t);
     if (t) {
+      if (way && seed) { if (seed.parentNode) seed.parentNode.removeChild(seed); seed = null; }
       setCover(art, t.art, 960);
       rollText(title, t.title, way);
       rollText(artist, p.state === "failed" ? "This song can't be played" : t.artist, way);
@@ -190,7 +196,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   }
 
   const unlisten = p.listen((e) => {
-    if (!s.el.isConnected) return;
+    if (!s.el.isConnected || bar && bar.stopping) return;
     if (e === "time") { seek.sync(); return; }
     if (e === "seek" || e === "state") text.sync();
     if (e === "state") list.each((i, el) => { if (p.queue.entries[i]) stand(el, p.queue.entries[i]); });
@@ -210,7 +216,9 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   scrim.addEventListener("click", (e) => { e.stopPropagation(); sheet(false); });
   s.act(love, { ok: () => { if (p.track) s.heart(p.track); }, heart: () => { if (p.track) s.heart(p.track); } });
   if (vol) s.act(vol.btn, { ok: vol.toggle });
-  s.act(clearAll, { ok: () => { p.stop(); app.pop(); } });
+  const stop = (): void => { if (bar) bar.stop(); else { p.stop(); app.pop(); } };
+  s.act(end, { ok: stop });
+  s.act(clearAll, { ok: stop });
   const go = (open: (a: App, r: MusicRef) => void, which: "albumRef" | "artistRef") => (): void => { const r = p.track && p.track[which]; if (r) open(app, r); };
   s.act(title, { ok: go(albumPage, "albumRef") });
   s.act(artist, { ok: go(artistPage, "artistRef") });
@@ -252,6 +260,12 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
     return base(a, repeat);
   };
   s.screen.ownsMusic = true;
+  if (bar) {
+    // the bar's small picture is there at once, until the large one is
+    const small = bar.el.querySelector(".mu-bar-art .mu-art.in");
+    if (small && bar.shown) { seed = small.cloneNode(true) as HTMLElement; seed.className = "mu-art np-seed"; art.insertBefore(seed, art.firstChild); }
+    s.screen.over = arrival({ el: s.el, art, spot: bar.spot, lend: (away) => bar.lend(s, away), phone: mobile }, bar.shown);
+  }
   if (BROWSER_OR_TEST) s.screen.route = "music/playing";
   return s.screen;
 }

@@ -1,4 +1,5 @@
 /** Music by keyboard, remote and the system's own media controls, whatever page is open. */
+import { musicBar } from "./bar";
 import type { App } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
 import { KB, KEY } from "../platform";
@@ -23,7 +24,7 @@ export function musicKey(app: App, e: KeyboardEvent): boolean {
     case KEY.PLAY_PAUSE: if (!held) p.toggle(); return true;
     case KEY.PLAY: p.resume(); return true;
     case KEY.PAUSE: p.pause(); return true;
-    case KEY.STOP: p.stop(); return true;
+    case KEY.STOP: if (!held) stopMusic(app); return true;
     case KEY.NEXT_TIZEN: case KEY.NEXT_WEBOS: case KEY.NEXT_KEYBOARD: if (!held) p.next(); return true;
     case KEY.FF: p.seek(p.positionMs + STEP_MS); return true;
     case KEY.RW: p.seek(p.positionMs - STEP_MS); return true;
@@ -43,6 +44,9 @@ export function musicKey(app: App, e: KeyboardEvent): boolean {
   }
 }
 
+/** Stop, wherever it is asked for: with the bar's Undo. */
+function stopMusic(app: App): void { const b = musicBar(app); if (b) b.stop(); else music(app).player.stop(); }
+
 /** The song on the lock screen, in the browser's media hub, and the keys of a headset. */
 export function installMediaSession(app: App): void {
   const ms = (navigator as { mediaSession?: MediaSession }).mediaSession;
@@ -57,13 +61,14 @@ export function installMediaSession(app: App): void {
     on("pause", () => p.pause());
     on("nexttrack", () => p.next());
     on("previoustrack", () => p.prev());
+    on("stop", () => stopMusic(app));
     on("seekto", (d) => { if (d.seekTime !== undefined) p.seek(d.seekTime * 1000); });
   };
   /** A video is up, or nothing is queued: the controls are the page's other media's again. */
   const yieldIt = (): void => {
     if (!ours) return;
     ours = false;
-    (["play", "pause", "nexttrack", "previoustrack", "seekto"] as MediaSessionAction[]).forEach((a) => on(a, null));
+    (["play", "pause", "nexttrack", "previoustrack", "seekto", "stop"] as MediaSessionAction[]).forEach((a) => on(a, null));
     ms.metadata = null;
     ms.playbackState = "none";
   };

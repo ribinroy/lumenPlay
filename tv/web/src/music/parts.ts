@@ -25,6 +25,7 @@ export const GLYPH = {
   words: line("M5 7h14M5 12h9M5 17h11"),
   down: line("M5.5 9 12 15.5 18.5 9", 2.3),
   grip: [7, 12, 17].map((y) => `<circle cx="9" cy="${y}" r="1.55" fill="currentColor"/><circle cx="15" cy="${y}" r="1.55" fill="currentColor"/>`).join(""),
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2.6" fill="currentColor"/>',
   close: line("M6.5 6.5l11 11M17.5 6.5l-11 11", 2.2),
 };
 export type Glyph = keyof typeof GLYPH;

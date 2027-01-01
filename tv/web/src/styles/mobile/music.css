@@ -12,8 +12,17 @@ html.m .mu-bar-art { width: 44px; height: 44px; margin: 0; border-radius: 9px; }
 html.m .mu-bar-text { flex: 1; margin: 0 10px 0 12px; }
 html.m .mu-bar-title { font-size: 15px; line-height: 20px; }
 html.m .mu-bar-artist { font-size: 13px; line-height: 17px; }
-html.m .mu-bar-info .mu-eq, html.m .mu-bar-mid .mu-seek, html.m .mu-bar-end, html.m .mu-bar [data-do="shuffle"], html.m .mu-bar [data-do="repeat"], html.m-phone .mu-bar [data-do="prev"] { display: none; }
+html.m .mu-bar-mid .mu-seek, html.m .mu-bar-end > :not([data-do="stop"]), html.m .mu-bar [data-do="shuffle"], html.m .mu-bar [data-do="repeat"], html.m-phone .mu-bar [data-do="prev"] { display: none; }
 html.m .mu-bar-mid { width: auto; }
+html.m .mu-bar-end { flex: none; }
+html.m .mu-bar .mu-bar-end > [data-do="stop"] { width: 40px; margin: 0; font-size: 24px; }
+html.m .mu-bar { touch-action: none; } /* pulled down: stop */
+html.m .mu-stopped { position: fixed; bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 12px); padding: 5px 5px 5px 20px; border-radius: 24px; font-size: 14.5px; white-space: nowrap; }
+html.m .mu-undo { margin-left: 14px; padding: 0 18px; height: 40px; line-height: 40px; border-radius: 20px; }
+html.m .np-under { position: relative; }
+html.m .np .np-left .mu-controls { position: static; }
+html.m .np .np-left .mu-controls > .np-stop { right: -8px; top: 1px; width: 46px; height: 46px; margin: 0; font-size: 26px; } /* beside the name, with the lyrics */
+html.m .np-sheet { border-radius: 24px 24px 0 0; overflow: hidden; }
 html.m .mu-bar-mid .mu-controls { height: 58px; margin: 0; }
 html.m .mu-bar-mid .mu-controls > * + * { margin-left: 0; }
 html.m .mu-bar .mu-btn, html.m .mu-bar .mu-btn.main { width: 46px; height: 46px; margin: 0; font-size: 28px; }
@@ -132,7 +141,7 @@ html.m .np .np-left .mu-controls > .mu-btn { width: 42px; height: 46px; font-siz
 html.m .np .np-left .mu-controls > .mu-btn.main { width: 70px; height: 70px; font-size: 41px; }
 html.m .np .np-left .np-love .mu-i { font-size: 24px; }
 html.m .np .np-left .mu-controls > .np-q { display: flex; }
-html.m .np-names { position: relative; padding-right: 54px; }
+html.m .np-names { position: relative; padding-right: 98px; }
 /* the queue: a sheet over the page */
 html.m .np-queue { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; top: calc(var(--m-safe-t) + 44px); width: auto; max-width: 640px; margin: 0 auto; border-radius: 24px 24px 0 0; background: #141925; visibility: hidden; transform: translateY(102%); transition: transform .34s var(--spring-row-e), visibility 0s linear .34s; }
 html.m .q-open .np-queue { visibility: visible; transform: none; transition-delay: 0s; }
@@ -149,7 +158,7 @@ html.m .np-words.plain .np-text { padding: 30px 6px 90px; }
 html.m .np-words.plain .np-line { padding: 2px 10px; font-size: 18px; line-height: 27px; }
 html.m:not(.m-kbd) .np-line.focused, html.m:not(.m-kbd) .np-words.focused { background: none; box-shadow: none; }
 html.m:not(.m-kbd) .np-line.focused:not(.on) { color: rgba(255, 255, 255, .5); }
-html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; position: absolute; right: -8px; top: 4px; width: 46px; height: 46px; font-size: 27px; }
+html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; position: absolute; right: 38px; top: 4px; width: 46px; height: 46px; font-size: 27px; }
 html.m .np-count { margin-left: 10px; font-size: 13px; }
 html.m .np-clear { height: 36px; line-height: 36px; padding: 0 12px; font-size: 14px; }
 html.m .np .np-shut { display: flex; width: 44px; height: 44px; font-size: 25px; }
