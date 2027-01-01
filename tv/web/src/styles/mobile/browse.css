@@ -21,8 +21,9 @@ html.m .browse .title-bd { display: none; } /* no focused poster here (a tap ope
 html.m .bchips { position: -webkit-sticky; position: sticky; left: auto; top: var(--m-top); height: auto; z-index: 6;
   overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
   padding: 8px var(--m-gutter) 10px; margin-top: 4px;
-  background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .9) 0, rgba(var(--c-bg-rgb), .82) 70%, rgba(var(--c-bg-rgb), 0) 100%); }
-html.m .browse.m-stuck .bchips { background: rgba(7, 9, 15, .97); box-shadow: 0 calc(-1 * var(--m-top)) 0 6px rgba(7, 9, 15, .97), 0 1px 0 rgba(255, 255, 255, .06); }
+  transition: background-color var(--d-fast) linear, box-shadow var(--d-fast) linear; }
+/* only while posters pass under it: at rest a band would cut through the page's glow */
+html.m .browse.m-stuck .bchips { background-color: rgba(7, 9, 15, .97); box-shadow: 0 calc(-1 * var(--m-top)) 0 6px rgba(7, 9, 15, .97), 0 1px 0 rgba(255, 255, 255, .06); }
 html.m .bchips::-webkit-scrollbar { display: none; }
 html.m .bchips::after { content: ""; flex: none; width: 1px; height: 1px; margin-left: calc(var(--m-gutter) - 1px); } /* end padding a flex scroller would drop */
 html.m .bchips > * + * { margin-left: 8px; }
