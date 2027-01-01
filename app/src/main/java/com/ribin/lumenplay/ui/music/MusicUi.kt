@@ -47,6 +47,7 @@ import com.ribin.lumenplay.music.Music
 import com.ribin.lumenplay.ui.components.MenuOption
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.update.UpdateCardState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -281,6 +282,8 @@ class BarState {
     internal var offerUndo by mutableStateOf(false)
     internal fun leave() { if (!held) return; held = false; val b = back; back = {}; runCatching { b() } }
     internal fun drop() { held = false; back = {} }
+    /** Nothing takes the focus from it, but the update card when that appears ([held] stays: it gets it back). */
+    internal fun keeps(card: UpdateCardState?): Boolean = held && card?.held != true
 
     /** Its cover, and how far down the bar is slid (0 = it stands, 1 = away). */
     internal var art: LayoutCoordinates? = null
