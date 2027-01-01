@@ -14,14 +14,16 @@ import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { itemTabName, titleRoute } from "../routes";
-import { artUrl, demoEpisodes, demoMissingSources, demoRemoteTrailers, demoSimilar } from "../demo";
+import { artUrl } from "../artUrl";
+import { demoEpisodes, demoMissingSources, demoRemoteTrailers, demoSeasons, demoSimilar } from "../demo";
+import { demoUsers } from "../demoHome";
 import { episodeCells, missingCode, missingStatus, missingTitle, MissingLoader, NO_EPISODES, withMissingSeasons, type MissingEpisode, type MissingSource } from "../missingEpisodes";
 import { missingInfo } from "../ui/missingInfo";
 import { rankYouTubeTrailers, type YouTubeTrailer } from "../youtubeTrailer";
 import { youtubeTrailerScreen } from "./youtubeTrailer";
 import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
-import { chipsOf, episodeCode, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
+import { chipsOf, episodeCode, KIND_LABEL, progress, type MediaItem, type Person } from "../model";
 import { offlineKinds, onlineItem } from "../serverOffline";
 import type { Action } from "../platform";
 import { headerLogo, headerStatus, headerTabs } from "../ui/chrome";
@@ -42,8 +44,9 @@ import { runtime } from "./titleText";
 import { cardLook, showMissingEpisodes, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen, START_AUTO } from "./player";
-import { isInProgress, pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
-import { rememberedVersion, rememberVersion } from "../versionChoices";
+import { isInProgress } from "../policies";
+import { entryKey, expandFiles, fileCount, fileCountLabel, fileLabels, pairEpisodes, shownEpisode } from "../playableFiles";
+import { apiOf, copiesOf, copyOf, episodeElsewhere, findCopies, groupFiles, pickEntry, rememberEntry, twinEpisodes } from "../titleFiles";
 import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
 import { heartSvg, toggleFromUi } from "../ui/favoriteUi";
 import { personRef } from "../person";
@@ -72,10 +75,14 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   const opened: MediaItem = shown;
   // copies on a server found offline aren't offered (serverOffline.ts; the opened one stays if it's the only)
   const title = onlineItem(opened, offlineKinds()) ?? opened;
-  const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
-  // the copy picked here last time for this title, else the best one (Android DetailsViewModel.defaultIndex)
-  const choiceKey = versions.length > 1 ? versionTitleKey(versions) : null;
-  let selected = versions.length > 1 ? pickVersion(versions, rememberedVersion(choiceKey, app.demo)) : 0;
+  /** What the picker lists: a movie / an episode by file of every copy (playableFiles.ts), a show by server. */
+  const entriesOf = (copies: MediaItem[]): MediaItem[] => copies[0] && copies[0].type === "show"
+    ? copies.filter((c, i) => copies.findIndex((x) => x.kind === c.kind && x.serverId === c.serverId) === i) : expandFiles(copies);
+  let versions = entriesOf(title.versions && title.versions.length > 1 ? title.versions : [title]);
+  // the file picked here last time for this title, else the best one (Android DetailsViewModel.defaultIndex)
+  let selected = pickEntry(app, versions);
+  /** The user picked a version on this page: what loads later never changes it (its entryKey). */
+  let pickedKey: string | null = null;
   let item: MediaItem = versions[selected];
   let episodes: MediaItem[] = [];
   let playTarget: MediaItem | null = item.type === "show" ? null : item;
@@ -121,6 +128,16 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   let moved = false;
   // a show's every episode (loaded at once) and its seasons: tabs over the row when more than one
   let allEps: MediaItem[] = [];
+  /** The show's own episodes as its server lists them, and those of its other copies there (two libraries). */
+  let rawEps: MediaItem[] = [];
+  let twinEps: MediaItem[][] = [];
+  /** Per episode card (its key): its files when it has several, and which one plays. */
+  let epFiles: Record<string, MediaItem[]> = {};
+  let epPicks: Record<string, number> = {};
+  /** The episode the show page's version row stands for: the focused card's; null = the one Play plays. */
+  let versionEp: string | null = null;
+  /** An episode of the show has several files: the version row stays from then on. */
+  let severalFiles = false;
   let tabs: SeasonTab[] = [];
   let tabIndex = -1;
   /** A focused season tab switches the row after this pause (Android SEASON_SWITCH_DELAY_MS). */
@@ -152,6 +169,8 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   function onFocus(f: HTMLElement): void {
     if (tabTimer) { clearTimeout(tabTimer); tabTimer = null; }
     if (f.getAttribute("data-row") === "episodes") epVisited = true;
+    const ep = epOf.get(f);
+    if (ep || f.getAttribute("data-row") === "actions") followEpisode(ep ? ep.key : null);
     if (f.getAttribute("data-row") === "seasons" && !(BROWSER_BUILD && isMobile())) {
       const i = Number(f.getAttribute("data-tab"));
       if (i !== tabIndex) tabTimer = setTimeout(() => { tabTimer = null; if (alive && focus.element === f) selectSeason(i); }, SEASON_SWITCH_MS);
@@ -173,7 +192,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; scrolled(y); }
     // a carousel row scrolls just enough to show its focused card
     const track = f.parentElement;
-    if (track && track.classList.contains("det-track")) {
+    if (track && (track.classList.contains("det-track") || track.classList.contains("det-versions-row"))) {
       const x = Number(track.getAttribute("data-x") || 0);
       const left = f.offsetLeft, right = left + f.offsetWidth;
       let nx = x;
@@ -239,6 +258,8 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     column.appendChild(text);
     column.appendChild(actions());
     if (versions.length > 1) column.appendChild(versionPicker());
+    const ev = episodeVersions();
+    if (ev) column.appendChild(ev);
     // still loading: skeletons hold the rows' places (Android EpisodesSkeleton / CastSkeleton)
     if (episodes.length || missing.length || (allEps.length && showTabs(tabs))) column.appendChild(episodeRow());
     else if (loading && (item.type === "show" || item.type === "episode") && inLibrary(item)) column.appendChild(episodesSkeleton());
@@ -264,11 +285,11 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     const resumable = isInProgress(target);
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target) ?? ""}`.trim() : "Play";
     const primary = button(label, PLAY_ICON, null, "play"); // a fixed label: the time left sits by the progress bar
-    handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
+    handlers.set(primary, () => play(toPlay(target), resumable ? target.positionMs ?? 0 : 0));
     row.appendChild(primary);
     if (resumable) {
       const fromStart = revealButton("Play from start", RESTART_ICON, "start");
-      handlers.set(fromStart, () => play(target, 0));
+      handlers.set(fromStart, () => play(toPlay(target), 0));
       row.appendChild(fromStart);
     }
     // the selected copy's trailer, once its server has named one (Android DetailsScreen Actions):
@@ -293,9 +314,9 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   let sheet: OptionSheet | null = null;
   /** The Jellyfin copy to play (a show: its episode Play would start), when the user may watch it together. */
   function togetherTarget(): MediaItem | null {
-    const t = playTarget;
+    const t = playTarget && toPlay(playTarget);
     if (!t || t.type === "other" || t.type === "show") return null;
-    const copy = [t].concat(t === item || item.type !== "show" ? versions : t.versions ?? []).filter((v) => v.kind === "jellyfin" && v.type === t.type)[0];
+    const copy = [t].concat(item.type !== "show" ? versions : t.versions ?? []).filter((v) => v.kind === "jellyfin" && v.type === t.type)[0];
     if (!copy) return null;
     const a = together.access(copy.serverId);
     return a.create || (a.join && groupsFor(copy).length) ? copy : null;
@@ -369,13 +390,13 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
 
   // ── "⋯ More": Identify… · Refresh metadata · Unmatch (movies and shows the user may change) ──
   /** The title with every copy: the match actions run on each server that has it. */
-  const merged = (): MediaItem => ({ ...item, versions: versions.length > 1 ? versions.slice() : undefined });
+  const merged = (): MediaItem => { const all = copiesOf(versions); return { ...item, versions: all.length > 1 ? all : undefined }; };
   /** Delete entries (admins only): this title ("Delete show…" / "Delete episode…" / "Delete…") and a show's shown season. */
   function deletes(): Array<{ id: "delete" | "delete-season"; label: string; item: MediaItem }> {
     const out: Array<{ id: "delete" | "delete-season"; label: string; item: MediaItem }> = [];
     const t = merged();
     if (canDeleteTitle(t)) out.push({ id: "delete", label: item.type === "show" ? "Delete show…" : item.type === "episode" ? "Delete episode…" : "Delete…", item: { ...item, versions: t.versions } });
-    const first = item.type === "show" ? episodes.filter((e) => e.kind === item.kind && e.serverId === item.serverId && e.season != null)[0] : undefined;
+    const first = item.type === "show" ? episodes.filter((e) => e.kind === item.kind && e.serverId === item.serverId && e.season != null && (e.seriesId === undefined || e.seriesId === item.id))[0] : undefined;
     const sid = first ? first.seasonId ?? (app.demo ? `${item.id}-s${first.season}` : undefined) : undefined;
     if (first && sid && first.season != null) {
       const s = seasonItem(item, sid, first.season);
@@ -410,11 +431,14 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     if (!alive) return;
     const left = versions.filter((v) => !isGone(gone, v));
     if (!left.length) { app.pop(); return; }
-    if (left.length < versions.length) { app.replaceTop(detailsScreen(app, { ...left[0], versions: left.length > 1 ? left : undefined }, cardScale)); return; }
-    episodes = episodes.filter((e) => !isGone(gone, e));
-    allEps = allEps.filter((e) => !isGone(gone, e));
+    if (left.length < versions.length) { const all = copiesOf(left); app.replaceTop(detailsScreen(app, { ...all[0], versions: all.length > 1 ? all : undefined }, cardScale)); return; }
+    // (an episode's card goes with its last file: another entry of it takes the card over)
+    rawEps = rawEps.filter((e) => !isGone(gone, e));
+    twinEps = twinEps.map((l) => l.filter((e) => !isGone(gone, e)));
+    regroup();
     if (playTarget && isGone(gone, playTarget)) playTarget = episodes[0] ?? null;
     render(null);
+    void loadFiles();
   }
   /** After a match: the title again from every server (its copies merge or split), in place of this page. */
   async function reloadAfterMatch(): Promise<void> {
@@ -424,18 +448,164 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   }
 
   function versionPicker(): HTMLElement {
-    const chips = h("div", { class: "det-versions-row" });
-    versions.forEach((v, i) => {
-      const m = v.media;
-      const sub = [KIND_LABEL[v.kind], m && m.container ? m.container.toUpperCase() : null, formatSize(m && m.sizeBytes)].filter(Boolean).join(" · ");
-      const chip = h("div", { class: `vchip${i === selected ? " selected" : ""}`, "data-row": "versions", "data-role": `v${i}` },
+    return versionRow(`VERSION · ${versions.length} AVAILABLE`, versions, selected, "v", select);
+  }
+
+  /** One title's files as chips ([role] + index); a single one is shown, dimmed, and not picked. */
+  function versionRow(heading: string, files: MediaItem[], on: number, role: string, pick: (i: number) => void): HTMLElement {
+    const chips = h("div", { class: "det-versions-row", "data-x": "0" });
+    const labels = fileLabels(files), several = files.length > 1;
+    files.forEach((v, i) => {
+      const sel = several && i === on;
+      const chip = h("div", { class: `vchip${sel ? " selected" : ""}${several ? "" : " only"}` },
         h("span", { class: "vchip-tile" }, serverGlyph(v.kind, "vchip-glyph")),
-        h("div", { class: "vchip-text" }, h("b", { text: versionTitle(m) }), h("span", { text: sub })),
-        i === selected ? h("span", { class: "vchip-check" }, svg(CHECK_ICON, "vchip-check-glyph")) : null);
-      handlers.set(chip, () => select(i));
+        h("div", { class: "vchip-text" }, h("b", { text: labels[i].title }), h("span", { text: labels[i].sub })),
+        sel ? h("span", { class: "vchip-check" }, svg(CHECK_ICON, "vchip-check-glyph")) : null);
+      if (several) {
+        chip.setAttribute("data-row", role === "v" ? "versions" : "ep-versions");
+        chip.setAttribute("data-role", `${role}${i}`);
+        handlers.set(chip, () => pick(i));
+      }
       chips.appendChild(chip);
     });
-    return h("div", { class: "det-versions" }, h("div", { class: "det-label", text: `VERSION · ${versions.length} AVAILABLE` }), chips);
+    return h("div", { class: `det-versions${role === "v" ? "" : " det-ep-versions"}` }, h("div", { class: "det-label", text: heading }), chips);
+  }
+
+  // ── an episode's files (Android details/EpisodeVersions.kt) ─────────────────────────────
+  const filesOf = (e: MediaItem): MediaItem[] => epFiles[e.key] ?? [e];
+  const countOf = (e: MediaItem): number => epFiles[e.key]?.length ?? fileCount(e);
+  /** What playing [e] plays: an episode card's chosen file (at [e]'s position), else [e] itself. */
+  function toPlay(e: MediaItem): MediaItem {
+    const f = epFiles[e.key]?.[epPicks[e.key] ?? 0];
+    return f ? { ...f, positionMs: e.positionMs, played: e.played } : e;
+  }
+  /**
+   * The show page's version row for one episode: "VERSION · S1 E3 · 2 AVAILABLE". Once an episode of
+   * the show has several files it is always there, also for one with a single file, so moving along
+   * the episodes never moves the page.
+   */
+  function episodeVersions(): HTMLElement | null {
+    if (item.type !== "show") return null;
+    severalFiles = severalFiles || allEps.some((e) => countOf(e) > 1);
+    if (!severalFiles) return null;
+    const e = (versionEp && episodes.filter((x) => x.key === versionEp)[0]) || playTarget;
+    if (!e || e.type !== "episode") return null;
+    const n = countOf(e);
+    const row = versionRow(["VERSION", episodeCode(e), n > 1 ? `${n} AVAILABLE` : "1 FILE"].filter(Boolean).join(" · "), filesOf(e), epPicks[e.key] ?? 0, "ev", (i) => chooseEpisodeFile(e, i));
+    row.setAttribute("data-ep", e.key);
+    return row;
+  }
+  /** The version row alone drawn again (focus moved to another episode; a file was picked). */
+  function redrawEpisodeVersions(): void {
+    const old = column.querySelector(".det-ep-versions") as HTMLElement | null;
+    const next = old && episodeVersions();
+    if (!old || !next) return;
+    const f = focus.element, role = f && old.contains(f) ? f.getAttribute("data-role") : null;
+    Array.prototype.forEach.call(old.querySelectorAll("[data-row]"), (c: HTMLElement) => handlers.delete(c));
+    column.replaceChild(next, old);
+    if (role) focus.set((next.querySelector(`[data-role="${role}"]`) ?? column.querySelector("[data-row]")) as HTMLElement | null);
+  }
+  function followEpisode(key: string | null): void {
+    if (item.type !== "show") return;
+    versionEp = key;
+    const row = column.querySelector(".det-ep-versions");
+    const want = key ?? (playTarget ? playTarget.key : null);
+    if (row && want && row.getAttribute("data-ep") !== want) redrawEpisodeVersions();
+  }
+  /** [e] plays its file [i] from now on, and the show's other episodes follow (titleFiles.rememberEntry). */
+  function chooseEpisodeFile(e: MediaItem, i: number): void {
+    const files = epFiles[e.key];
+    if (!files || !files[i]) return;
+    rememberEntry(app, files, files[i]);
+    pickAll();
+    redrawEpisodeVersions();
+    redrawEpisodes();
+  }
+  function pickAll(): void { epPicks = {}; for (const k of Object.keys(epFiles)) epPicks[k] = pickEntry(app, epFiles[k]); }
+  /** "Choose version…" from an episode card's menu. */
+  function versionSheet(c: HTMLElement, e: MediaItem): void {
+    const files = filesOf(e);
+    c.classList.remove("focused");
+    const back = () => { sheet = null; const at = c.isConnected ? c : column.querySelector(`[data-role="${c.getAttribute("data-role")}"]`) as HTMLElement | null; if (at) { if (focus.element === at) showFocused(at); else focus.set(at); } };
+    sheet = optionSheet(el, ["Version", episodeCode(e)].filter(Boolean).join(" · "), fileLabels(files).map((l) => ({ text: l.title, detail: l.sub })), epPicks[e.key] ?? 0,
+      (i) => { sheet = null; chooseEpisodeFile(e, i); back(); }, back);
+  }
+
+  /** [rawEps] and [twinEps] as one card per episode; the newest played entry says where it is left. */
+  function regroup(): void {
+    const groups = pairEpisodes([rawEps].concat(twinEps)).map((g) => (g.length > 1 && g.some((e) => e.key === item.key) ? g.filter((e) => e.key === item.key).concat(g.filter((e) => e.key !== item.key)) : g));
+    epGroups = groups;
+    allEps = groups.map(shownEpisode);
+    const tab = tabs[tabIndex];
+    episodes = tab ? seasonEpisodes(allEps, tab) : episodes.map((e) => allEps.filter((x) => x.key === e.key)[0]).filter((e) => !!e);
+  }
+  let epGroups: MediaItem[][] = [];
+  /** Every episode's files, once the page's episodes are up: nothing waits for it, the row keeps its place. */
+  async function loadFiles(): Promise<void> {
+    const at = item.key;
+    const files = await groupFiles(app, epGroups);
+    if (!alive || item.key !== at) return;
+    epFiles = files;
+    pickAll();
+    // an episode's own page: its other entries on this server join its picker
+    if (item.type === "episode" && files[item.key]) addCopies(files[item.key]);
+    if (!Object.keys(files).length || item.type !== "show") { if (Object.keys(files).length) redrawEpisodes(); return; }
+    if (column.querySelector(".det-ep-versions")) { redrawEpisodeVersions(); redrawEpisodes(); }
+    else render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+  }
+  /** The show's other copies on its server (the same show in another library): their episodes join the cards. */
+  async function loadTwins(): Promise<void> {
+    const at = item.key;
+    const twins = (await twinEpisodes(app, item.type === "show" ? item.id : item.seriesId, item)).filter((l) => l.length > 0);
+    if (!alive || item.key !== at || !twins.length) return;
+    const own = tabs[tabIndex];
+    const target = playTarget && playTarget.key;
+    twinEps = twins;
+    regroup();
+    // seasons only another copy has join the tabs
+    const all = tabsFromEpisodes(allEps);
+    if (all.length > tabs.length) { tabs = all; tabIndex = own ? all.findIndex((t) => t.number === own.number) : -1; regroup(); }
+    if (item.type === "show" && playTarget) {
+      const k = playTarget.key, t = allEps.filter((e) => e.key === k)[0] ?? playTarget;
+      // (watched in the other copy: Play goes on after it)
+      const regular = allEps.filter((e) => e.season !== 0);
+      playTarget = t.played && !isInProgress(t) ? showPlayTarget(regular.length ? regular : allEps) ?? t : t;
+    }
+    if (playTarget && playTarget.key !== target) render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+    else redrawEpisodes();
+    await loadFiles();
+  }
+
+  // ── every copy of the title ─────────────────────────────────────────────────────────────
+  /** [found] joins the picker: what the user picked stays; the default follows only while they haven't moved. */
+  function addCopies(found: MediaItem[]): void {
+    const fresh = found.filter((f) => versions.every((v) => entryKey(v) !== entryKey(f)) && (f.fileId !== undefined || versions.every((v) => v.key !== f.key)));
+    if (fresh.length) setVersions(versions.concat(fresh));
+  }
+  function setVersions(all: MediaItem[]): void {
+    const was = versions[selected], f = focus.element, role = f ? f.getAttribute("data-role") : null;
+    const onChip = role && f && f.getAttribute("data-row") === "versions" ? entryKey(versions[Number(role.slice(1))]) : null;
+    versions = entriesOf(all);
+    const at = (k: string) => versions.findIndex((v) => entryKey(v) === k);
+    const stay = at(pickedKey ?? entryKey(was));
+    selected = stay >= 0 && (pickedKey || moved || item.type === "show") ? stay : pickEntry(app, versions);
+    const before = item;
+    item = versions[selected];
+    if (item.type !== "show") playTarget = { ...item };
+    if (item.key !== before.key) setBackdrop(item);
+    render(onChip ? `v${Math.max(0, at(onChip))}` : moved ? role : null);
+    if (item.key !== before.key) app.topChanged();
+  }
+  /** Copies the row didn't know: other servers', and further entries on a server that has one (GETs). */
+  async function loadCopies(): Promise<void> {
+    if (app.demo || !inLibrary(item)) return;
+    const of = versions[0];
+    const have = copiesOf(versions);
+    const rows = of.type === "episode" ? await episodeElsewhere(app, of, have).catch(() => []) : await findCopies(app, of).catch(() => []);
+    const fresh = rows.filter((r) => have.every((v) => v.key !== r.key) && (of.type !== "show" || have.every((v) => v.kind !== r.kind || v.serverId !== r.serverId)));
+    if (!alive || !fresh.length) return;
+    const full = await Promise.all(fresh.map((r) => { const a = apiOf(app, r); return a ? a.item(r.id).then((x) => (x ? { ...x, seriesTitle: x.seriesTitle ?? r.seriesTitle } : r), () => r) : Promise.resolve(r); }));
+    if (alive) addCopies(full);
   }
 
   function episodeRow(): HTMLElement {
@@ -451,14 +621,14 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
       const art = h("div", { class: "pc-art" });
       const c = h("div", { class: "pcard", "data-row": "episodes", "data-role": e.key === current.key ? "ep-current" : `ep${i}`, style: `width:${w}px;height:${hh}px` },
         art, h("div", { class: "pc-scrim" }),
-        h("div", { class: "pc-text" }, h("b", { text: e.title || (episodeCode(e) ?? "") }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
+        h("div", { class: "pc-text" }, h("b", { text: e.title || (episodeCode(e) ?? "") }), h("span", { text: [episodeCode(e), runtime(toPlay(e).durationMs ?? e.durationMs), fileCountLabel(countOf(e))].filter(Boolean).join(" · ") })));
       if (progress(e) > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(progress(e) * 100).toFixed(2)}%` }))));
       if (cardLook().watchedBadges) { const b = watchedBadge(e); if (b) c.appendChild(b); }
       if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
       if (src) revealArt(art, src);
       // an episode tile is an implicit "play": Settings → Resume decides (may ask; Android POS_AUTO)
-      handlers.set(c, () => play(e, isInProgress(e) ? START_AUTO : 0));
+      handlers.set(c, () => play(toPlay(e), isInProgress(e) ? START_AUTO : 0));
       epOf.set(c, e);
       track.appendChild(c);
     });
@@ -517,7 +687,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   /** The missing / upcoming episodes, once the page's own are up: the season tabs' first, then the shown season's. */
   async function loadMissing(): Promise<void> {
     missingShown = wantsMissing();
-    const copies = versions.indexOf(item) >= 0 ? versions : [item].concat(versions);
+    const copies = copiesOf([item].concat(versions));
     const from = new MissingLoader(copies, app.demo ? demoMissingSources() : app.apis() as MissingSource[]);
     missingFrom = from;
     if (!missingShown || !allEps.length) {
@@ -641,7 +811,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     const sources: SimilarSource[] = app.demo
       ? (["plex", "jellyfin"] as const).map((kind) => ({ kind, similar: (it: MediaItem, n: number) => Promise.resolve(demoSimilar(it, n)) }))
       : app.apis();
-    const found = await loadSimilar(versions, sources);
+    const found = await loadSimilar(copiesOf(versions), sources);
     if (!alive || !found.length) return;
     similar = found;
     render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
@@ -649,11 +819,16 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
 
   function select(i: number): void {
     if (i === selected) return;
+    const before = item;
     selected = i;
-    rememberVersion(choiceKey, serverChoiceKey(versions[i]), app.demo);
+    pickedKey = entryKey(versions[i]);
+    rememberEntry(app, versions, versions[i]);
     const keep = playTarget;
     item = versions[i];
+    // another file of the same entry: the page stays as it is
+    if (item.key === before.key) { playTarget = { ...item }; render(`v${i}`); return; }
     trailer = null;
+    versionEp = null;
     // the same episode / movie on the other server
     playTarget = item.type === "show" ? (keep && keep.type === "episode" ? keep : null) : item;
     setBackdrop(item);
@@ -665,7 +840,8 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
 
   async function loadEpisodes(): Promise<void> {
     if (item.type !== "show" && item.type !== "episode" || !inLibrary(item)) return;
-    const ver = selected; // another version picked meanwhile: its own load fills the page
+    const ver = item.key; // another version picked meanwhile: its own load fills the page
+    epFiles = {}; epPicks = {}; twinEps = []; // (the picks follow once their files are known)
     let eps: MediaItem[] = [];
     try {
       if (app.demo) eps = demoEpisodes(item);
@@ -674,20 +850,23 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
         if (api) {
           const show = item.type === "show" ? item : { ...item, id: item.seriesId ?? item.id, type: "show" as const };
           const all = await api.episodes(show);
-          if (selected !== ver) return;
-          allEps = all;
+          if (item.key !== ver) return;
+          // (two files of one episode may be two episodes there: one card)
+          rawEps = all.map((e) => (e.seriesTitle || item.type !== "show" ? e : { ...e, seriesTitle: item.title }));
+          tabs = []; tabIndex = -1;
+          regroup();
           // the season the page opens on (core SeasonTabs.initial: an episode's own; a show's first
           // regular season with something left — Specials skipped), and Play's episode in it
-          const t = tabsFromEpisodes(all);
+          const t = tabsFromEpisodes(allEps);
           const at = initialTab(t, item);
-          eps = at >= 0 ? seasonEpisodes(all, t[at]) : item.type === "episode" ? all.filter((e) => e.season === item.season) : all;
+          eps = at >= 0 ? seasonEpisodes(allEps, t[at]) : item.type === "episode" ? allEps.filter((e) => e.season === item.season) : allEps;
           if (item.type === "show") playTarget = showPlayTarget(eps);
         }
       }
     } catch { eps = []; }
-    if (!alive || selected !== ver) return;
+    if (!alive || item.key !== ver) return;
     if (app.demo && item.type === "show") playTarget = showPlayTarget(eps);
-    if (app.demo) allEps = demoSeasons(item);
+    if (app.demo) { rawEps = demoSeasons(item); regroup(); }
     // the seasons as tabs: opened on the season the row starts with (Play's / the episode's own)
     tabs = tabsFromEpisodes(allEps);
     const anchor = eps[0] && eps[0].season != null ? eps[0] : item;
@@ -699,23 +878,26 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     // the primary button appears once a show's episodes are known: it takes focus unless the
     // user has already moved on this page
     render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+    void loadFiles().then(() => { if (alive && !app.demo && item.key === ver) return loadTwins(); });
   }
 
   async function loadDetails(): Promise<void> {
     if (app.demo || !inLibrary(item)) return;
     const api = app.apis().find((a) => a.kind === item.kind);
     if (!api) return;
-    const ver = selected;
+    const ver = item.key;
     try {
       const full = await api.item(item.id);
       // another version picked meanwhile: this copy's details must not land on it
-      if (!full || !alive || selected !== ver) return;
+      if (!full || !alive || item.key !== ver) return;
       // keep what the row knew (resume point, versions); add people, media, overview
-      item = { ...item, people: full.people ?? item.people, media: full.media ?? item.media, overview: item.overview ?? full.overview, genres: item.genres ?? full.genres };
-      if (BROWSER_BUILD) item.youtubeTrailers = full.youtubeTrailers ?? item.youtubeTrailers;
-      versions[selected] = item;
-      if (item.type !== "show") playTarget = { ...item };
-      render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+      const own = { ...copyOf(item), people: full.people ?? item.people, media: full.media ?? item.media, overview: item.overview ?? full.overview, genres: item.genres ?? full.genres,
+        files: full.files ?? item.files, mediaSourceId: full.mediaSourceId ?? item.mediaSourceId, partKey: full.partKey ?? item.partKey, mediaIndex: full.mediaIndex, durationMs: full.durationMs ?? item.durationMs };
+      if (BROWSER_BUILD) own.youtubeTrailers = full.youtubeTrailers ?? item.youtubeTrailers;
+      // every file of this copy, with its details, in place of what the row knew of it
+      const all: MediaItem[] = [];
+      versions.forEach((v) => { if (v.key !== own.key) all.push(v); else if (all.indexOf(own) < 0) all.push(own); });
+      setVersions(all);
     } catch (e) {
       // (the row's data is enough, unless Kids doesn't show the title after all)
       if (isKidsBlocked(e) && alive && app.top === routed) app.replaceTop(kidsBlockedScreen(app));
@@ -730,7 +912,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     if (!api) return;
     let found: MediaItem | null = null;
     try { found = await api.trailer(it); } catch { found = null; }
-    if (!alive || item !== it || !found) return;
+    if (!alive || item.key !== it.key || !found) return;
     trailer = found;
     render(focus.element ? focus.element.getAttribute("data-role") : null);
   }
@@ -754,11 +936,20 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     if (gone) return openMissing(c, gone);
     const e = epOf.get(c);
     if (!e || menu) return false;
+    const entries = copiesOf(filesOf(e));
     menu = openCardMenu({
-      app, host: el, item: e, place: "episodes", card: c,
-      play: (target, startMs) => play(target, startMs),
+      app, host: el, item: entries.length > 1 ? { ...e, versions: entries } : e, place: "episodes", card: c,
+      play: (target, startMs) => play(toPlay(target), startMs),
+      deletes: entries.length > 1 ? { ...copyOf(toPlay(e)), versions: entries } : undefined,
+      versions: countOf(e) > 1 && epFiles[e.key] ? () => versionSheet(c, e) : undefined,
       changed: (updated) => {
         if (!alive) return;
+        // (every entry of it was marked)
+        const keys = [updated.key].concat(filesOf(updated).map((x) => x.key));
+        const mark = (x: MediaItem) => (keys.indexOf(x.key) >= 0 ? { ...x, played: updated.played, positionMs: updated.positionMs } : x);
+        rawEps = rawEps.map(mark);
+        twinEps = twinEps.map((l) => l.map(mark));
+        for (const k of Object.keys(epFiles)) epFiles[k] = epFiles[k].map(mark);
         episodes = episodes.map((x) => (x.key === updated.key ? updated : x));
         allEps = allEps.map((x) => (x.key === updated.key ? updated : x));
         if (playTarget && playTarget.key === updated.key) playTarget = updated;
@@ -798,8 +989,8 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
   void Promise.all([loadDetails(), loadEpisodes()]).then(() => {
     if (!alive) return;
     if (loading) { loading = false; if (column.querySelector(".det-skel")) render(focus.element ? focus.element.getAttribute("data-role") : null); }
-    return loadTrailer();
-  }).then(() => { if (alive) return loadSimilarRow(); });
+    return loadCopies();
+  }).then(() => { if (alive) return loadTrailer(); }).then(() => { if (alive) return loadSimilarRow(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void together.prime().then(() => {
     if (alive && !column.querySelector('[data-role="together"]') && togetherTarget()) render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
@@ -942,24 +1133,3 @@ function watchedOnLine(kinds: MediaItem["kind"][]): HTMLElement {
   });
   return row;
 }
-
-/** Demo: every season's episodes of a show (or of an episode's show) — the season tabs. */
-function demoSeasons(item: MediaItem): MediaItem[] {
-  const seriesId = item.type === "show" ? item.id : item.seriesId;
-  let out: MediaItem[] = [];
-  for (let s = 1; s <= 30; s++) {
-    const eps = demoEpisodes({ ...item, type: "episode", season: s, seriesId });
-    if (!eps.length && s > 1) break;
-    out = out.concat(eps);
-  }
-  return out;
-}
-
-/** The demo's signed-in servers (the header's avatars on Details and the person page). */
-export function demoUsers() {
-  return [
-    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
-    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
-  ];
-}
-

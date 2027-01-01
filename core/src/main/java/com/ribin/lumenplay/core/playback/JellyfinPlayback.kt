@@ -174,7 +174,9 @@ object JellyfinPlaybackParser {
     /** `Trickplay: { "<mediaSourceId>": { "<width>": {…} } }` → the smallest resolution ≥ 240 px. */
     fun trickplay(item: JsonObject, itemId: String, mediaSourceId: String): TrickplayInfo? {
         val tp = item.obj("Trickplay") ?: return null
-        val forSource = tp.obj(mediaSourceId) ?: tp.values.firstOrNull() as? JsonObject ?: return null
+        // (another file's sheets would show another cut's pictures: only a lone file may be keyed differently)
+        val lone = (item.arr("MediaSources")?.size ?: 1) < 2
+        val forSource = tp.obj(mediaSourceId) ?: (if (lone) tp.values.firstOrNull() as? JsonObject else null) ?: return null
         val options = forSource.values.mapNotNull { it as? JsonObject }.mapNotNull { r ->
             val w = r.int("Width") ?: return@mapNotNull null
             TrickplayInfo.JellyfinTiles(
@@ -320,19 +322,30 @@ class JellyfinPlaybackApi(
         withContext(Dispatchers.Default) { JellyfinPlaybackParser.item(itemJson, session.server, segments) } ?: error("item: not found")
     }.onFailure { CoreLog.w(TAG, "load failed", it) }
 
-    suspend fun nextEpisode(session: JellyfinSession, ep: MediaItem): Result<MediaItem?> = runSuspendCatching {
-        if (ep.type != MediaType.EPISODE) return@runSuspendCatching null
-        val seriesId = ep.seriesId ?: return@runSuspendCatching null
+    /**
+     * Chapters and skip markers of [source], a file other than the title's first: the server keeps
+     * them on that file's own entry (Jellyfin: the source's id; Emby: the number in
+     * "mediasource_123"). Null = it has none of its own.
+     */
+    suspend fun fileExtras(session: JellyfinSession, source: PlaybackSource): Result<PlaybackItem?> =
+        load(session, source.id.substringAfter("mediasource_")).map { it.takeIf { f -> f.chapters.isNotEmpty() || f.markers.isNotEmpty() } }
+
+    /** What the server lists after [ep] in its show, a few: the next one may be [ep]'s other file ([PlayableFiles.next]). */
+    suspend fun following(session: JellyfinSession, ep: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
+        if (ep.type != MediaType.EPISODE) return@runSuspendCatching emptyList()
+        val seriesId = ep.seriesId ?: return@runSuspendCatching emptyList()
         val json = get(url(session, "Shows/$seriesId/Episodes") {
             addQueryParameter("UserId", session.userId)
             addQueryParameter("StartItemId", ep.id)
             addQueryParameter("IsMissing", "false") // (the user may display missing episodes)
-            addQueryParameter("Limit", "2")
-            addQueryParameter("Fields", "Overview,PrimaryImageAspectRatio")
+            addQueryParameter("Limit", FOLLOWING.toString())
+            addQueryParameter("Fields", "Overview,PrimaryImageAspectRatio,MediaSourceCount")
         }, session)
-        val items = JellyfinParser.items(json, session.server).items
-        if (items.firstOrNull()?.id == ep.id) items.getOrNull(1) else items.firstOrNull { it.id != ep.id }
-    }.onFailure { CoreLog.w(TAG, "nextEpisode failed", it) }
+        JellyfinParser.items(json, session.server).items.filter { it.id != ep.id }
+    }.onFailure { CoreLog.w(TAG, "following failed", it) }
+
+    suspend fun nextEpisode(session: JellyfinSession, ep: MediaItem): Result<MediaItem?> =
+        following(session, ep).map { PlayableFiles.next(ep, it, emptyList()).firstOrNull() }
 
     /**
      * The episodes around [ep] for the episode shelf ([EpisodeShelf] orders and windows them),
@@ -372,6 +385,8 @@ class JellyfinPlaybackApi(
         http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, session.token, session.server.kind).build()) { it }
 
     private companion object {
+        /** Enough to step over a few files of the same episode. */
+        private const val FOLLOWING = 6
         const val TAG = "JellyfinPlayback"
         const val FIELDS = "MediaSources,MediaStreams,Chapters,Trickplay,ProviderIds,Overview,Genres,OfficialRating," +
             "ParentBackdropItemId,ParentBackdropImageTags,PremiereDate,DateCreated"

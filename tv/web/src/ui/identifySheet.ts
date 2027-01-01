@@ -12,7 +12,7 @@
 import { prefillQuery, type MatchAction, type MatchCandidate } from "../api/match";
 import type { App } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { matchLeadFor, matchTargetsFor, resolveMatchTargets, runMatchFor, searchCandidates } from "../identify";
 import { matchSummary, serverNames, type ServerResult } from "../matchPlan";
 import { applyFieldHints, fieldHints } from "../mobile/settingsNav";

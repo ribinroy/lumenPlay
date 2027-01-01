@@ -12,8 +12,9 @@ import { JellyfinMatchService } from "./api/jellyfinMatch";
 import { errorMessage, isBlankQuery, parseMatchQuery, type MatchAction, type MatchCandidate, type MatchService } from "./api/match";
 import { PlexApi } from "./api/plex";
 import { PlexMatchService } from "./api/plexMatch";
+import { copyOf } from "./titleFiles";
 import type { App } from "./app";
-import { demoLibrary } from "./demo";
+import { DEMO_MATCH_SERVICES, demoMatchTargets, demoTitlesOfAll } from "./demoIdentify";
 import { onAServer } from "./library";
 import { libraryChanged } from "./libraryEvents";
 import { matchLead, matchTargets, planMatch, runMatchPlan, type ServerResult } from "./matchPlan";
@@ -31,7 +32,7 @@ let services: { sig: string; list: MatchService[] } | null = null;
 /** The match services of the signed-in, shown servers (demo: the two fictional servers). Kept while the sign-ins don't change. */
 export function matchServices(app: App): MatchService[] {
   if (kidsActive()) return []; // not in Kids
-  if (app.demo) return DEMO_SERVICES;
+  if (app.demo) return DEMO_MATCH_SERVICES;
   const hidden = app.store.settings().hidden ?? [];
   const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
   const sig = cfgs.map((c) => `${cfgServer(c)}@${c.baseUrl}#${c.token.length}`).join(",");
@@ -143,10 +144,14 @@ export async function resolveMatchTargets(app: App, title: MediaItem): Promise<M
  */
 export async function copiesOf(app: App, item: MediaItem): Promise<MediaItem[]> {
   const own = [item].concat((item.versions ?? []).filter((v) => v.type === item.type && serverOf(v) !== serverOf(item)));
-  const onePerServer = (list: MediaItem[]) => list.filter((x, i) => list.map(serverOf).indexOf(serverOf(x)) === i);
+  // (the entries of one server the title is known to have are all the title: two libraries)
+  const twins = (item.versions ?? []).filter((v) => v.type === item.type).map(copyOf);
+  const onePerServer = (list: MediaItem[]) => {
+    const one = list.filter((x, i) => list.map(serverOf).indexOf(serverOf(x)) === i);
+    return one.concat(twins.filter((v, i) => one.every((x) => x.key !== v.key) && twins.map((x) => x.key).indexOf(v.key) === i));
+  };
   if (app.demo) {
-    const lib = (["plex", "jellyfin"] as const).map((k) => demoLibrary(k)).reduce((a, l) => a.concat(l.movies, l.shows), [] as MediaItem[]);
-    return onePerServer(own.concat(lib.filter((x) => x.type === item.type && own.some((b) => sameTitle(b, x)))));
+    return onePerServer(own.concat(demoTitlesOfAll().filter((x) => x.type === item.type && own.some((b) => sameTitle(b, x)))));
   }
   try {
     const { fresh, found } = await copiesEverywhere(app, own);
@@ -155,13 +160,6 @@ export async function copiesOf(app: App, item: MediaItem): Promise<MediaItem[]> 
   } catch {
     return onePerServer(own);
   }
-}
-
-/** Demo: the same title on the other fictional server (by id, else by title + year). */
-function demoMatchTargets(own: MediaItem[]): MediaItem[] {
-  const all = (["plex", "jellyfin"] as const).map((k) => demoLibrary(k)).reduce((a, l) => a.concat(l.movies, l.shows), [] as MediaItem[]);
-  const base = own.map((t) => all.filter((x) => x.key === t.key)[0] ?? t);
-  return matchTargets(base.concat(all.filter((x) => base.some((b) => sameTitle(b, x)))));
 }
 
 /** [copies] read fresh from their servers, plus what the servers without one have under the same provider ids. */
@@ -183,40 +181,3 @@ async function copiesEverywhere(app: App, copies: MediaItem[]): Promise<{ fresh:
   })));
   return { fresh, found };
 }
-
-// ── ?demo: fictional servers that answer after a short wait ─────────────────────────────────
-
-const DEMO_ALTS: Array<[string, string]> = [
-  ["midnight-atlas", "A paper-folding girl and a clockwork fox follow a star map that only appears on the darkest night of the year."],
-  ["kite-season", "A grandfather and his granddaughter enter the windiest kite festival on the coast with a kite made from old maps."],
-];
-
-/** Demo candidates for [target] and [text] from [server]: the title itself first, then two near misses. */
-export function demoCandidates(target: MediaItem, text: string, server: string): MatchCandidate[] {
-  const q = parseMatchQuery(text);
-  const slug = (target.poster ?? "").replace(/^demo:poster\//, "") || "glass-orchard";
-  const name = q.title || target.title;
-  const year = q.year ?? target.year;
-  const ids: Record<string, string> = { imdb: q.ids.imdb ?? "tt9000101", tmdb: q.ids.tmdb ?? "990101" };
-  const at = (n: number) => (year ? { year: year + n } : {});
-  return [
-    { server, name, ...at(0), overview: target.overview, poster: `demo:poster/${slug}`, ids, source: "TheMovieDb", ref: "demo:1" },
-    { server, name: `${name}: Director's Cut`, ...at(1), overview: DEMO_ALTS[0][1], poster: `demo:poster/${DEMO_ALTS[0][0]}`, ids: { tmdb: "990102" }, source: "TheMovieDb", ref: "demo:2" },
-    { server, name: `The ${name.replace(/^The /, "")} Story`, ...at(-3), overview: DEMO_ALTS[1][1], poster: `demo:poster/${DEMO_ALTS[1][0]}`, ids: { imdb: "tt9000103" }, source: "The Open Movie Database", ref: "demo:3" },
-  ];
-}
-
-function demoService(kind: "plex" | "jellyfin"): MatchService {
-  const wait = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 350));
-  const server = `${kind}:demo-${kind}`;
-  return {
-    kind, server, serverName: kind === "plex" ? "Home Server" : "Media Room",
-    canEdit: () => Promise.resolve(true),
-    search: (t, q) => wait(demoCandidates(t, q.title ? (q.year ? `${q.title} (${q.year})` : q.title) : q.ids.imdb ?? q.ids.tmdb ?? q.ids.tvdb ?? "", server)),
-    apply: () => wait(undefined),
-    refresh: () => wait(undefined),
-    unmatch: () => wait(undefined),
-  };
-}
-
-const DEMO_SERVICES = [demoService("plex"), demoService("jellyfin")];

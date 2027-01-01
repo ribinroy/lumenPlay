@@ -1,8 +1,9 @@
 /**
  * The ambient screensaver, as on Android (ui/screensaver/Screensaver.kt, core
  * library/Screensaver.kt): after Settings → Display → Screensaver of no input on Home (a screen
- * that sets `screensaver: true`; never during playback) it fades in over 1.2 s — backdrops from
- * the signed-in servers' Home rows (demo art in `?demo`), one at a time, cross-fading every
+ * that sets `screensaver: true`; never during playback) it fades in over 1.2 s — backdrops of
+ * every movie and show of the signed-in servers in random order (screensaverFeed.ts; Home's rows
+ * until the first ones are in, or while no server answers), one at a time, cross-fading every
  * 12 s, muted a little; the title alone (or its logo, once loaded — see [Slide]) bottom-left; the clock and the weather top-right.
  * Any key (swallowed: it only wakes), wheel or real pointer move dismisses it (fade out 260 ms).
  *
@@ -14,18 +15,23 @@ import { onServersChanged } from "../libraryEvents";
 import type { App } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
-import { artUrl, demoRows } from "../demo";
+import { artUrl } from "../artUrl";
+import { demoRows } from "../demo";
 import { idleMs, IdleTimer } from "../idle";
-import { homeRows } from "../homeLoad";
+import { readHomeCache } from "../homeCache";
+import { homeCacheTag, homeRows, sourcesFor } from "../homeLoad";
+import { kidsTag } from "../kidsState";
 import type { Row } from "../library";
 import type { MediaItem } from "../model";
-import { nameKey } from "../titleIdentity";
 import { actionOf } from "../platform";
 import { formatTime, getBool, getStr, P } from "../prefs";
+import { slideIdentity, slideOf, type Slide } from "../screensaverDeck";
+import { ScreensaverFeed, ScreensaverSlides, type Now } from "../screensaverFeed";
+import { configKey } from "../store";
 import { h } from "../ui/dom";
 import { STALE_MS } from "../ui/hold";
 import { loadLogo, type LoadedLogo } from "../ui/titleLogo";
-import { fitLogo, pickLogo } from "../titleLogo";
+import { fitLogo } from "../titleLogo";
 import { currentWeather, placeLabel, type Reading, type Sky } from "../weather";
 
 export const SLIDE_MS = 12_000;
@@ -49,15 +55,8 @@ export const SS_LOGO_W = 900;
 export const SS_LOGO_H = 176;
 
 /**
- * One slide (core ScreensaverSlide); its caption is only the title (a show's name for an episode),
- * no line under it. [logo] = the copy whose title logo replaces [title] (`pickLogo` over the
- * versions; null = the name shows). The caption of a slide with a logo waits until the logo has
- * loaded and decoded; a logo that fails falls back to the name.
- */
-export interface Slide { key: string; item: MediaItem; art: string; title: string; logo: MediaItem | null }
-
-/**
- * What the screensaver shows (ScreensaverPlaylist.build): backdrops of Continue Watching and
+ * What the screensaver shows until the first titles of the whole library are in, or while no
+ * server answers (ScreensaverPlaylist.build): backdrops of Continue Watching and
  * Recently Added, interleaved, topped up from the other rows when short; one slide per show;
  * titles without a backdrop are skipped. Pure: unit-tested.
  */
@@ -68,7 +67,7 @@ export function buildPlaylist(rows: Row[], max = MAX_SLIDES): Slide[] {
     if (out.length >= max) return;
     const s = slideOf(it);
     if (!s) return;
-    const id = identity(it);
+    const id = slideIdentity(it);
     if (seen.indexOf(id) >= 0) return;
     seen.push(id);
     out.push(s);
@@ -78,20 +77,6 @@ export function buildPlaylist(rows: Row[], max = MAX_SLIDES): Slide[] {
   for (let i = 0; i < longest; i++) primary.forEach((l) => { if (l[i]) add(l[i]); });
   if (out.length < TOP_UP_BELOW) rows.filter((r) => r.id !== "continue_watching" && r.id !== "recently_added").forEach((r) => r.items.forEach(add));
   return out;
-}
-
-function slideOf(it: MediaItem): Slide | null {
-  const versions = it.versions ?? [it];
-  const v = versions.filter((x) => !!x.backdrop)[0];
-  if (!v || !v.backdrop) return null;
-  const title = v.type === "episode" ? v.seriesTitle ?? v.title : v.title;
-  return { key: v.key, item: v, art: v.backdrop, title, logo: pickLogo(versions) };
-}
-
-function identity(i: MediaItem): string {
-  if (i.type === "episode" && i.seriesId) return `${i.kind}:${i.serverId}:s:${i.seriesId}`;
-  if (i.type === "episode") { const n = nameKey(i.seriesTitle); if (n !== null) return `t:${n}`; }
-  return i.key;
 }
 
 // ── the overlay ─────────────────────────────────────────────────────────────────────────────
@@ -115,7 +100,7 @@ function weatherGlyph(sky: Sky, isDay: boolean): SVGSVGElement {
 interface Layer { el: HTMLElement; caption: HTMLElement }
 
 /** Builds the overlay and runs the slideshow; [stop] fades it out and removes it. */
-function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<Row[]>): { stop(): void } {
+function showScreensaver(app: App, host: HTMLElement, list: ScreensaverSlides): { stop(): void } {
   const s = app.store.settings();
   const slides = h("div", { class: "ss-slides" });
   const time = h("div", { class: "ss-time" });
@@ -214,42 +199,34 @@ function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<R
     later(() => { while (layers.length > 1) { const old = layers.shift(); if (old && old.el.parentNode) old.el.parentNode.removeChild(old.el); } }, CROSSFADE_MS + 50);
   }
 
-  void rowsCache().then(async (rows) => {
-    const list = buildPlaylist(rows);
-    if (!alive || !list.length) return;
-    let i = Math.floor(Date.now() / 1000) % list.length; // start somewhere different each time
-    // a slide's logo loads alongside its backdrop (one slide ahead), and the one after that is
-    // prefetched too (kept decoded by the browser), so a caption rarely waits for its logo
-    const logoOf = (sl: Slide): Promise<LoadedLogo | null> | null => {
-      const url = sl.logo ? artUrl(sl.logo.logo, SS_LOGO_W, SS_LOGO_H) : undefined;
-      return url ? loadLogo(url) : null;
-    };
-    type Ready = [Slide, HTMLImageElement, Promise<LoadedLogo | null> | null];
-    const next = async (): Promise<Ready | null> => {
-      for (let tries = 0; tries < list.length; tries++) {
-        const sl = list[i % list.length];
-        i++;
-        const logo = logoOf(sl); // in parallel with the backdrop
-        const src = artUrl(sl.art, 1920, 1080);
-        const img = src ? await load(src) : null;
-        if (img) {
-          if (list.length > 2) { const after = list[i % list.length]; if (after.logo) void logoOf(after); } // prefetch
-          return [sl, img, logo];
-        }
-      }
-      return null;
-    };
-    let upcoming = await next();
-    const step = async () => {
-      if (!alive || !upcoming) return;
-      present(upcoming[0], upcoming[1], upcoming[2]);
-      const started = Date.now();
-      const again = (u: Ready): Ready => [u[0], u[1].cloneNode() as HTMLImageElement, logoOf(u[0])];
-      upcoming = list.length > 1 ? await next() : upcoming && again(upcoming);
-      later(() => void step(), Math.max(0, SLIDE_MS - (Date.now() - started)));
-    };
-    void step();
-  });
+  // a slide's logo loads alongside its backdrop (one slide ahead), and the one after that is
+  // prefetched too (kept decoded by the browser), so a caption rarely waits for its logo
+  const logoOf = (sl: Slide): Promise<LoadedLogo | null> | null => {
+    const url = sl.logo ? artUrl(sl.logo.logo, SS_LOGO_W, SS_LOGO_H) : undefined;
+    return url ? loadLogo(url) : null;
+  };
+  type Ready = [Slide, HTMLImageElement, Promise<LoadedLogo | null> | null];
+  const next = async (): Promise<Ready | null> => {
+    for (let tries = 0; alive && tries < MAX_SLIDES; tries++) {
+      const sl = await list.next();
+      if (!sl) return null;
+      const logo = logoOf(sl); // in parallel with the backdrop
+      const src = artUrl(sl.art, 1920, 1080);
+      const img = src ? await load(src) : null;
+      if (img) return [sl, img, logo];
+    }
+    return null;
+  };
+  const step = async (ready: Ready | null): Promise<void> => {
+    if (!alive) return;
+    if (!ready) { later(() => void next().then(step), presented ? 5_000 : 1_000); return; } // nothing to show right now
+    present(ready[0], ready[1], ready[2]);
+    const started = Date.now();
+    const upcoming = await next();
+    void list.peek().then((after) => { if (alive && after) void logoOf(after); }); // prefetch
+    later(() => void step(upcoming), Math.max(0, SLIDE_MS - (Date.now() - started)));
+  };
+  void next().then(step);
 
   return {
     stop() {
@@ -306,6 +283,9 @@ export function installScreensaver(app: App, host: HTMLElement): void {
   const idle = new IdleTimer();
   let shown: { stop(): void } | null = null;
   const swallowing = new WakeKeys();
+  // kept while the app runs: the next time goes on with other titles
+  const feed = new ScreensaverFeed();
+  /** Home's rows, loaded: only when neither the library nor the saved Home has anything. */
   let cache: { at: number; rows: Promise<Row[]> } | null = null;
   onServersChanged(() => { cache = null; }); // other servers, Kids on / off: other titles
   const params = new URLSearchParams(location.search);
@@ -316,6 +296,27 @@ export function installScreensaver(app: App, host: HTMLElement): void {
       cache = { at: Date.now(), rows: (app.demo ? Promise.resolve(demoRows()) : homeRows(app.apis())).catch(() => [] as Row[]) };
     }
     return cache.rows;
+  };
+
+  const now = (): Now => {
+    const tag = app.demo ? "demo" : app.store.servers().map((c) => `${configKey(c)}:${c.token}`).join(",");
+    return { tag: tag + kidsTag(), sources: sourcesFor(app) };
+  };
+  /** One run: the rows Home saved last are there at once (homeCache.ts). */
+  const slides = (): ScreensaverSlides => {
+    let own: { tag: string; list: Slide[] } | null = null;
+    return new ScreensaverSlides(feed, now, () => {
+      const tag = now().tag;
+      if (!own || own.tag !== tag) {
+        const tokens: Record<string, string> = {};
+        for (const c of app.store.servers()) tokens[configKey(c)] = c.token;
+        own = { tag, list: buildPlaylist(app.demo ? demoRows() : readHomeCache(homeCacheTag(sourcesFor(app, true)), undefined, tokens) ?? []) };
+      } else if (!own.list.length) {
+        const mine = own;
+        void rows().then((r) => { mine.list = buildPlaylist(r); });
+      }
+      return own.list;
+    });
   };
 
   const wake = (): boolean => {
@@ -351,6 +352,6 @@ export function installScreensaver(app: App, host: HTMLElement): void {
     const delay = idleMs(getStr(app.store.settings(), P.SCREENSAVER), debugSeconds);
     // mobile mode (phones / tablets): no screensaver — the device dims and locks itself
     if (!top || !top.screensaver || delay === null || document.hidden || (BROWSER_BUILD && isMobile())) { if (shown) wake(); else if (!top || !top.screensaver) idle.input(); return; }
-    if (!shown && idle.due(delay)) shown = showScreensaver(app, host, rows);
+    if (!shown && idle.due(delay)) shown = showScreensaver(app, host, slides());
   }, 1000);
 }

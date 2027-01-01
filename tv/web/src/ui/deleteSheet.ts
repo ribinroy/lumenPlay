@@ -11,7 +11,7 @@
  * [done] runs when the sheet closes with the copies that are gone (empty: nothing deleted).
  */
 import type { App } from "../app";
-import { copyLabel, deleteMessage, deleteName, deleteSummary, deleteTotal, type DeleteCopy, type DeleteResult } from "../deletePlan";
+import { filesNote, copyLabel, deleteMessage, deleteName, deleteSummary, deleteTotal, type DeleteCopy, type DeleteResult } from "../deletePlan";
 import { deleteCopiesOf, runDelete } from "../mediaDelete";
 import { KIND_LABEL, type MediaItem } from "../model";
 import { isOkKey } from "./hold";
@@ -188,6 +188,8 @@ export function deleteSheet(app: App, host: HTMLElement, item: MediaItem, done: 
       cleanup = detach;
       on(btn, () => { /* a press is not a hold: nothing */ });
       const hint = h("div", { class: "sheet-hint del-hint", text: document.documentElement.classList.contains("m") ? DELETE_TEXT.holdTouch : DELETE_TEXT.holdTv });
+      const note = filesNote(c.map((x) => x.item), item.versions ?? []);
+      if (note) list.appendChild(h("div", { class: "del-files", text: note }));
       body.append(list, warn, h("div", { class: "sheet-actions end" }, cancel, btn), hint);
       focus.set(cancel);
     }

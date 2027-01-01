@@ -9,11 +9,12 @@ import type { App } from "./app";
 import * as jf from "./api/jellyfin";
 import * as plex from "./api/plex";
 import { BROWSER_BUILD } from "./buildTarget";
+import { DEMO_JF, DEMO_JF_CODE, DEMO_PLEX_CODE, DEMO_RECENTS } from "./demoSignIn";
 import { scanForServers, type Scan } from "./discover";
 import { CLEARTEXT_MESSAGE, CleartextBlocked, cleartextAllowed, normalizeUrl } from "./http";
 import { blockedByPage, blockedReason, pageAwareUrl, plexBlocked, reachableFromPage, type Blocked } from "./mixedContent";
 import { PollFailures } from "./signInPoll";
-import { recentAddress, recentKey, type RecentServer } from "./recentServers";
+import { recentAddress, recentKey } from "./recentServers";
 
 /** One pane's sign-in state (CodeState). */
 export type CodeState =
@@ -38,16 +39,6 @@ export type SignInError = string | { blocked: Blocked } | null;
 export const PIN_LIFETIME_MS = 15 * 60_000;
 export const QC_LIFETIME_MS = 10 * 60_000;
 const POLL_MS = 2000;
-
-/** Demo mode: fictional servers and codes (screenshots), nothing on the network. */
-const DEMO_JF: FoundServer = { name: "Media Room", url: "http://192.168.0.20:8096", address: "192.168.0.20:8096", emby: false };
-/** Demo mode's recent servers (Android JellyfinConnect.DEMO_RECENTS). */
-export const DEMO_RECENTS: RecentServer[] = [
-  { kind: "jellyfin", url: "https://jellyfin.example.com", name: "Cloud Library", id: "demo-cloud" },
-  { kind: "jellyfin", url: "http://192.168.0.31:8096", name: "Grandma's House", id: "demo-grandma" },
-];
-const DEMO_PLEX_CODE = "N687";
-const DEMO_JF_CODE = "427143";
 
 export interface SignInOptions {
   /** What the deployment offers (siteConfig): without Jellyfin / Emby the network isn't searched. */

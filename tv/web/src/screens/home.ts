@@ -13,13 +13,12 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
-import { kidsTag } from "../kidsState";
 import { EDGE, stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { artUrl } from "../demo";
-import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type HomeSource, type LoadGate } from "../homeLoad";
+import { artUrl } from "../artUrl";
+import { homeCacheTag, loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type LoadGate } from "../homeLoad";
 import { IDLE_MS, TV_VISIBLE } from "../homeLoadWindow";
 import { lastInput, noteInput, watchInput } from "../idle";
 import { readHomeCache, writeHomeCache } from "../homeCache";
@@ -28,7 +27,7 @@ import { onSignedOutChange, SIGNED_OUT_BODY, signedOutKinds, signedOutServers, s
 import { welcomeScreen } from "./onboarding";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS, HOME_VOLUME } from "../themeMusic";
-import { applyHomeRows, enabledKeys, K, REQUEST_ROWS } from "../homeRows";
+import { applyHomeRows, enabledKeys, K, mergeNextEpisodes, oneContinueRow, REQUEST_ROWS } from "../homeRows";
 import { requestsHub } from "../requests/hub";
 import { sameHome } from "../homeDiff";
 import { demoReady, demoRowsParam, demoUsers } from "../demoHome";
@@ -81,8 +80,6 @@ export const REFRESH_EVERY_MS = 5 * 60_000;
 /** … unless its rows are younger than this (HomeViewModel.refreshIfStale(60 s)). */
 const REFRESH_MIN_AGE_MS = 60_000;
 
-/** Which servers a Home snapshot came from (the disk cache's tag; Android HomeViewModel.tag). */
-const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + kidsTag();
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
@@ -163,6 +160,8 @@ export function homeScreen(app: App): Screen {
   const holders = new Map<HTMLElement, RowView>();
   /** The last load's rows as loaded (before Display / hidden filters): the next load's `previous`. */
   let rawRows: Row[] = [];
+  /** … and the rows it hadn't loaded yet ([pendingIds] = as drawn: Continue Watching and Up Next may be one). */
+  let rawPending: string[] = [];
   const revealed = new Set<string>();
   let active = 0;
   /** Browser build: the rows area's wheel scroll offset (null = resting on the active row; see wheelRows). */
@@ -177,6 +176,12 @@ export function homeScreen(app: App): Screen {
   const poke = (): void => { if (wakeLoad) wakeLoad(); };
   /** Mobile mode: the skeleton row last scrolled near (the lazy load's focus there). */
   let nearRow: string | null = null;
+  /** … and where the load goes on from: several come near at once, so the first of them still loading that isn't scrolled past. */
+  const near: Record<string, boolean> = {};
+  function nearFocus(): string | null {
+    const v = views.filter((x) => near[x.row.id] && pendingIds.indexOf(x.row.id) >= 0 && x.el.getBoundingClientRect().bottom >= 0)[0];
+    return v ? v.row.id : nearRow;
+  }
   watchInput();  /** Every server failed on the last load (HomeViewModel `offline`). */
   let offline = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -405,7 +410,7 @@ export function homeScreen(app: App): Screen {
   let unobserve: Array<() => void> = [];
   /**
    * First load with nothing cached: skeleton rows at the real rows' places (Android
-   * HomeSkeletonRows: Continue Watching + Up Next thumbs, then a library row as Display → Card
+   * HomeSkeletonRows: Continue Watching thumbs — Up Next too where it is a row of its own —, then library rows as Display → Card
    * artwork draws it); the first real rows replace them (render), fading them out.
    */
   let skel: HTMLElement | null = null;
@@ -413,7 +418,7 @@ export function homeScreen(app: App): Screen {
     if (skel) return;
     skel = h("div", { class: "home-skel" });
     let y = 0;
-    [true, true, cardLook().landscape].forEach((land, r) => {
+    [true, !oneContinueRow(app.store.settings()) || cardLook().landscape, cardLook().landscape].forEach((land, r) => {
       const cardH = (land ? LAND_H : PORT_H) * scale;
       skel!.appendChild(skeletonRow("sk-row", land, r, y));
       y += rowPitch(cardH);
@@ -671,7 +676,7 @@ export function homeScreen(app: App): Screen {
     views.push(view);
     rowsInner.appendChild(rowEl);
     // mobile mode: rows scroll natively, focus doesn't follow — the lazy load follows what nears
-    if (BROWSER_BUILD && isMobile()) unobserve.push(whenNear(rowEl, el, () => { nearRow = row.id; poke(); }));
+    if (BROWSER_BUILD && isMobile()) unobserve.push(whenNear(rowEl, el, () => { nearRow = row.id; near[row.id] = true; poke(); }));
     nextTop = y + rowPitch(cardH);
   }
 
@@ -723,9 +728,18 @@ export function homeScreen(app: App): Screen {
     first = false;
   }
 
+  /** [rs] as Home shows them: Settings → Home's rows and filters, then Up Next inside Continue Watching. */
+  function shownRows(rs: Row[], s: ReturnType<typeof app.store.settings>): Row[] {
+    const two = visibleRows(applyHomeRows(onlineRows(rs), s));
+    return oneContinueRow(s) ? mergeNextEpisodes(two).rows : two;
+  }
+
   /** A step of the load: the rows so far (skeletons for [pending] ones) redrawn when they changed. */
   function showStep(step: Row[], pending: string[], keys: string[], s: ReturnType<typeof app.store.settings>): void {
-    const shown = withSkeletons(visibleRows(applyHomeRows(onlineRows(step), s)), pending, keys);
+    const two = withSkeletons(visibleRows(applyHomeRows(onlineRows(step), s)), pending, keys);
+    const one = oneContinueRow(s) ? mergeNextEpisodes(two, pending) : { rows: two, pending };
+    const shown = one.rows;
+    pending = one.pending;
     if (sameHome(shown, rows) && pending.join("\n") === pendingIds.join("\n") && lookKey() === shownLook) return;
     rows = shown;
     pendingIds = pending;
@@ -758,20 +772,20 @@ export function homeScreen(app: App): Screen {
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
     const requests = requestsHub(app);
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind), liveTv: !liveTvBlocked() }).filter((k) => requests.connected || REQUEST_ROWS.indexOf(k) < 0);
-    const tag = cacheTag(sources);
+    const tag = homeCacheTag(sources);
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {
       cacheTried = true;
       const tokens: Record<string, string> = {};
       for (const c of app.store.servers()) tokens[configKey(c)] = c.token;
       const cached = readHomeCache(tag, undefined, tokens);
-      const shown = cached ? visibleRows(applyHomeRows(onlineRows(cached), s)) : [];
+      const shown = cached ? shownRows(cached, s) : [];
       if (shown.length && cached) { rawRows = cached; rows = shown; render(); first = true; focus.set(views[0].cards[0]); first = false; }
     }
     if (!rows.length) { showDetails(null, [0, 0]); showSkeleton(); }
     // the load follows focus (homeLoadWindow.ts): the rows on screen + 2 first, the rest on idle
     const gate: LoadGate = {
-      focus: () => (BROWSER_BUILD && isMobile() && nearRow) || (views[active] ? views[active].row.id : null),
+      focus: () => (BROWSER_BUILD && isMobile() && nearFocus()) || (views[active] ? views[active].row.id : null),
       visible: () => TV_VISIBLE,
       idle: () => Date.now() - lastInput() >= IDLE_MS,
       changed: () => new Promise<void>((resolve) => {
@@ -782,13 +796,14 @@ export function homeScreen(app: App): Screen {
       cancelled: () => !alive || seq !== loadSeq,
     };
     // the rows on screen stay until each one's refresh lands; skeleton rows stay skeletons
-    const previous = rawRows.filter((r) => pendingIds.indexOf(r.id) < 0);
+    const previous = rawRows.filter((r) => rawPending.indexOf(r.id) < 0);
     let next: Row[] = [];
     try {
       if (app.demo) await demoReady();
-      next = await loadHome(sources, keys, { ...loadOptions(s), requests: requests.connected ? requests : undefined, gate, previous, unknown: pendingIds.slice() }, (step, done, info) => {
+      next = await loadHome(sources, keys, { ...loadOptions(s), requests: requests.connected ? requests : undefined, gate, previous, unknown: rawPending.slice() }, (step, done, info) => {
         if (!alive || seq !== loadSeq) return;
         rawRows = step;
+        rawPending = info ? info.pending : [];
         if (info && info.settled) settled = true;
         // (the card menu stays over the rows as they are; the last step redraws below)
         if (!done && !menu) showStep(step, info ? info.pending : [], keys, s);
@@ -799,6 +814,7 @@ export function homeScreen(app: App): Screen {
     settled = false;
     lastLoadAt = Date.now();
     rawRows = next;
+    rawPending = [];
     // offline when this load began, not listed by it, back now (the probe, meanwhile): once more
     const listed = tracked.listed();
     if (offAtStart.some((k) => !isServerOffline(k) && listed.indexOf(k) < 0)) reload = true;
@@ -809,7 +825,7 @@ export function homeScreen(app: App): Screen {
     if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
     // the next visit starts from these rows (not after every server failed: the old ones stay)
     if (!offline && !app.demo) writeHomeCache(tag, next, app.store.servers().map((c) => c.token));
-    const final = visibleRows(applyHomeRows(onlineRows(next), s));
+    const final = shownRows(next, s);
     const hadSkeletons = pendingIds.length > 0;
     pendingIds = [];
     if (!final.length && !rows.some((r) => r.items.length > 0)) {
@@ -831,9 +847,9 @@ export function homeScreen(app: App): Screen {
   function withVersions(item: MediaItem): MediaItem {
     const all: MediaItem[] = [item];
     for (const r of rows) for (const it of r.items) for (const v of it.versions ?? [it]) {
-      if (sameTitle(item, v) && all.every((x) => x.key !== v.key && x.kind !== v.kind)) all.push(v);
+      if (sameTitle(item, v) && all.every((x) => x.key !== v.key)) all.push(v);
     }
-    return all.length > 1 ? { ...item, versions: all, alsoOn: all.slice(1).map((v) => v.kind) } : item;
+    return all.length > 1 ? { ...item, versions: all, alsoOn: all.map((v) => v.kind).filter((k, i, kinds) => k !== item.kind && kinds.indexOf(k) === i) } : item;
   }
 
   /** OK on a card: a collection opens the collection, anything else its Details. */

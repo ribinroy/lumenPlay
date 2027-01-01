@@ -14,6 +14,7 @@
  */
 import { kidsGateFor } from "./kids";
 import { RECENT_COPY } from "../recentServers";
+import { demoUsers } from "../demoHome";
 import type { App, Screen } from "../app";
 import * as plex from "../api/plex";
 import type { ServerKind } from "../model";
@@ -382,13 +383,6 @@ function welcomeLead(kinds: ServerKind[]): string {
   if (names.length === 3) return "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player.";
   if (names.length === 2) return `Sign in to ${names[0]} or ${names[1]} — or both. Everything lands in one Home, with one player.`;
   return `Sign in to ${names[0]} to see your library here, with one player.`;
-}
-
-function demoUsers() {
-  return [
-    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
-    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
-  ];
 }
 
 function roled<T extends HTMLElement>(e: T, role: string): T { e.setAttribute("data-role", role); return e; }

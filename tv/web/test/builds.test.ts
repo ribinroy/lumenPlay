@@ -10,19 +10,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "acorn";
 import { afterAll, describe, expect, it } from "vitest";
+import { demoProblems } from "../../../scripts/check-demo.mjs";
 
 const KEY = "lp-test-key-must-not-ship-7f3a9c";
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-function build(env: Record<string, string>): { files: string[]; read: (f: string) => string } {
+function build(env: Record<string, string>): { out: string; files: string[]; read: (f: string) => string } {
   const out = mkdtempSync(join(tmpdir(), "lp-build-"));
   dirs.push(out);
   execFileSync(process.execPath, [join("node_modules", "vite", "bin", "vite.js"), "build", "--outDir", out, "--logLevel", "error"], {
     env: { ...process.env, VITE_TARGET: "", ...env },
     stdio: "pipe",
   });
-  return { files: readdirSync(out), read: (f) => readFileSync(join(out, f), "utf8") };
+  return { out, files: readdirSync(out), read: (f) => readFileSync(join(out, f), "utf8") };
 }
 
 describe("builds", () => {
@@ -92,5 +93,17 @@ describe("builds", () => {
     // (Chrome 80), class fields, `??=`, … The build lowers to vite.config.ts build.target; a Vite
     // or esbuild upgrade must not let that drift.
     expect(() => parse(b.read("app.js"), { ecmaVersion: 2017, sourceType: "script" })).not.toThrow();
+  }, 60_000);
+
+  // `?demo`: on the website only (VITE_DEMO=1, pages.yml), by the file rule of vite.config.ts demoOut
+  it("the demo is in the website's build and in no other", () => {
+    for (const env of [{ VITEST: "" }, { VITE_TARGET: "browser" }] as Record<string, string>[]) {
+      const b = build({ VITE_DEMO: "", ...env });
+      expect(demoProblems("out", b.out)).toEqual([]);
+      expect(b.read("app.js")).not.toContain("demo\\b"); // ?demo is not even looked for
+      expect(b.read("app.js")).not.toContain("demo:backdrop");
+      expect(b.read("app.js")).not.toContain("demo-jellyfin");
+    }
+    expect(demoProblems("in", build({ VITE_TARGET: "browser", VITE_DEMO: "1" }).out)).toEqual([]);
   }, 60_000);
 });

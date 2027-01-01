@@ -35,21 +35,8 @@ object VersionRanking {
         return ((res * 10 + hdr) * 10 + audio) * 10_000 + gb
     }
 
-    /** Index of the copy to select: [rememberedServer] ("KIND:id") if present, else the best one (ties → the first). */
-    fun pick(versions: List<MediaItem>, rememberedServer: String?): Int {
-        if (versions.isEmpty()) return 0
-        if (rememberedServer != null) {
-            val i = versions.indexOfFirst { "${it.server.kind}:${it.server.id}" == rememberedServer }
-            if (i >= 0) return i
-        }
-        var best = 0
-        var bestScore = score(versions[0].versions.firstOrNull())
-        for (i in 1 until versions.size) {
-            val sc = score(versions[i].versions.firstOrNull())
-            if (sc > bestScore) { best = i; bestScore = sc }
-        }
-        return best
-    }
+    /** Index of the copy to select by the remembered choice, else the best one ([PlayableFiles.pick]). */
+    fun pick(versions: List<MediaItem>, remembered: String?): Int = PlayableFiles.pick(versions, remembered)
 
     /** A title's identity across servers (provider ids), for remembering the choice. */
     fun titleKey(versions: List<MediaItem>): String? {

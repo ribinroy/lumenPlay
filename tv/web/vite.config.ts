@@ -18,6 +18,41 @@ const BROWSER = process.env.VITE_TARGET === "browser";
 
 const TEST = !!process.env.VITEST;
 
+/**
+ * Builds that carry `?demo` (every src demo*.ts, buildTarget.ts DEMO_BUILD): `VITE_DEMO=1`, set by
+ * the public website's workflow (pages.yml), plus the dev server and the tests. Never a package.
+ */
+const DEMO_ENV = process.env.VITE_DEMO === "1";
+
+/** A demo module: any file under src whose name starts with "demo". */
+export const DEMO_MODULE = /[\\/]src[\\/](?:.*[\\/])?demo[^\\/]*\.ts$/;
+
+/**
+ * Builds without the demo: `app.demo` becomes the constant false, so its branches go, and with them
+ * every use of a demo module; those have no side effects to keep. By rule, not by list: a demo module
+ * something still reaches fails the build, naming it.
+ */
+function demoOut(): Plugin {
+  return {
+    name: "lumenplay-demo-out",
+    apply: "build",
+    enforce: "pre",
+    transform(code, id) {
+      if (DEMO_MODULE.test(id)) return { code, map: null, moduleSideEffects: false };
+      if (!/[\\/]src[\\/].*\.ts$/.test(id) || !/\bapp\.demo\b/.test(code)) return null;
+      return { code: code.replace(/\b(?:this\.)?app\.demo\b/g, "false"), map: null };
+    },
+    generateBundle(_, bundle) {
+      const left: string[] = [];
+      for (const c of Object.values(bundle)) {
+        if (c.type !== "chunk") continue;
+        for (const [id, m] of Object.entries(c.modules)) if (DEMO_MODULE.test(id) && m.renderedLength > 0) left.push(`${id.replace(/^.*[\\/]src[\\/]/, "src/")} (${m.renderedExports.join(", ")})`);
+      }
+      if (left.length) this.error(`demo code in a build without the demo: ${left.join("; ")}. Reach it only inside \`if (app.demo)\` or \`if (DEMO_BUILD && …)\` (src/buildTarget.ts), not after an early return.`);
+    },
+  };
+}
+
 // The app's version is the latest release tag (vX.Y.Z), as for the Android app (app/build.gradle.kts):
 // nobody bumps a file by hand. Without git history (the Docker build) it is package.json's, which
 // that build sets from the tag. app.ts gets it here; the webOS / Tizen manifests from dist/version.txt
@@ -161,30 +196,34 @@ function browserOnlyStubs(): Plugin {
   };
 }
 
-export default defineConfig({
-  base: "./", // relative paths: file:// inside the TV package, any sub-path on GitHub Pages
-  plugins: BROWSER ? [browserPage(), hoverLooksFocused(), versionFile()] : [classicScript(), browserOnlyStubs(), versionFile()],
-  define: {
-    __LP_BROWSER__: JSON.stringify(BROWSER),
-    __LP_VERSION__: JSON.stringify(VERSION),
-    __LP_TEST__: JSON.stringify(TEST), // browser-only code paths that tests cover too (buildTarget.ts BROWSER_OR_TEST)
-  },
-  build: {
-    // pinned: Vite's default target changes between majors. webOS 5+ (Chromium 68) / Tizen 5+
-    // (Chromium 63); webOS 6 is Chrome 79 (no ?. / ??). test/builds.test.ts parses app.js as ES2017.
-    target: "es2017",
-    outDir: "dist",
-    emptyOutDir: true,
-    assetsInlineLimit: 0,
-    modulePreload: false,
-    cssCodeSplit: false, // one style.css, linked from index.html
-    cssTarget: "chrome61", // lowers `inset` etc. for the TV browsers (webOS 5+ Chrome 68, Tizen 5+ Chrome 63)
-    rollupOptions: {
-      output: BROWSER
-        ? { format: "es", entryFileNames: "app.js", chunkFileNames: "[name]-[hash].js", assetFileNames: "[name][extname]" }
-        : { format: "iife", inlineDynamicImports: true, entryFileNames: "app.js", assetFileNames: "[name][extname]" },
+export default defineConfig(({ command, isPreview }) => {
+  const demo = DEMO_ENV || (command === "serve" && !isPreview);
+  return {
+    base: "./", // relative paths: file:// inside the TV package, any sub-path on GitHub Pages
+    plugins: (BROWSER ? [browserPage(), hoverLooksFocused(), versionFile()] : [classicScript(), browserOnlyStubs(), versionFile()]).concat(demo ? [] : [demoOut()]),
+    define: {
+      __LP_BROWSER__: JSON.stringify(BROWSER),
+      __LP_VERSION__: JSON.stringify(VERSION),
+      __LP_DEMO__: JSON.stringify(demo),
+      __LP_TEST__: JSON.stringify(TEST), // browser-only code paths that tests cover too (buildTarget.ts BROWSER_OR_TEST)
     },
-  },
-  // 15 s per test: the screen tests wait on real timers and some CI runners are slow
-  test: { environment: "jsdom", testTimeout: 15_000 },
+    build: {
+      // pinned: Vite's default target changes between majors. webOS 5+ (Chromium 68) / Tizen 5+
+      // (Chromium 63); webOS 6 is Chrome 79 (no ?. / ??). test/builds.test.ts parses app.js as ES2017.
+      target: "es2017",
+      outDir: "dist",
+      emptyOutDir: true,
+      assetsInlineLimit: 0,
+      modulePreload: false,
+      cssCodeSplit: false, // one style.css, linked from index.html
+      cssTarget: "chrome61", // lowers `inset` etc. for the TV browsers (webOS 5+ Chrome 68, Tizen 5+ Chrome 63)
+      rollupOptions: {
+        output: BROWSER
+          ? { format: "es", entryFileNames: "app.js", chunkFileNames: "[name]-[hash].js", assetFileNames: "[name][extname]" }
+          : { format: "iife", inlineDynamicImports: true, entryFileNames: "app.js", assetFileNames: "[name][extname]" },
+      },
+    },
+    // 15 s per test: the screen tests wait on real timers and some CI runners are slow
+    test: { environment: "jsdom", testTimeout: 15_000 },
+  };
 });

@@ -127,18 +127,31 @@ fun LumenButton(
             // reveal: (38 − 15) / 2 each side, so the collapsed button is exactly square
             .padding(horizontal = if (reveal) 11.5.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (reveal) Arrangement.Start else Arrangement.spacedBy(8.dp),
+        horizontalArrangement = if (reveal) Arrangement.Start else Arrangement.spacedBy(7.dp),
     ) {
-        if (icon != null) Canvas(Modifier.size(if (reveal) 15.dp else 13.dp)) { drawIcon(icon, fg) }
+        if (icon != null) { if (reveal) Canvas(Modifier.size(15.dp)) { drawIcon(icon, fg) } else TrimmedIcon(icon, 15.dp) { fg } }
         if (!reveal) Txt(text, LumenType.Button.copy(color = fg))
         else AnimatedVisibility(
             visible = focused,
             enter = expandHorizontally(tween(220, easing = Motion.EaseOut), expandFrom = Alignment.Start) + fadeIn(tween(160, delayMillis = 60)),
             exit = shrinkHorizontally(tween(180, easing = Motion.EaseOut), shrinkTowards = Alignment.Start) + fadeOut(tween(90)),
         ) {
-            Txt(text, LumenType.Button.copy(color = fg), Modifier.padding(start = 8.dp, end = 6.5.dp))
+            Txt(text, LumenType.Button.copy(color = fg), Modifier.padding(start = 5.dp, end = 6.5.dp))
         }
         if (sub != null) Txt("· $sub", LumenType.Button.copy(color = fg.copy(alpha = 0.6f), fontWeight = FontWeight.SemiBold))
+    }
+}
+
+/**
+ * An icon beside a label. The play triangle fills only 7–20 of its 24 wide box; the empty sides are
+ * left out, so the gap to the label is the one the button sets (web styles.css `.with-icon`).
+ */
+@Composable
+fun TrimmedIcon(icon: ButtonIcon, size: Dp, color: () -> Color) {
+    if (icon != ButtonIcon.PLAY) { Canvas(Modifier.size(size)) { drawIcon(icon, color()) }; return }
+    Canvas(Modifier.size(size * (13f / 24f), size)) {
+        val s = this.size.height / 24f
+        drawPath(Path().apply { moveTo(0f, 4.5f * s); lineTo(0f, 19.5f * s); lineTo(13f * s, 12f * s); close() }, color())
     }
 }
 
@@ -189,7 +202,7 @@ fun ReadOnlyHint(title: String, reason: String, modifier: Modifier = Modifier) {
 @Composable
 fun VersionChip(
     kind: ServerKind, title: String, sub: String, selected: Boolean,
-    modifier: Modifier = Modifier, onClick: () -> Unit,
+    modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit,
 ) {
     val sound = LocalNavSound.current
     var focused by remember { mutableStateOf(false) }
@@ -207,7 +220,7 @@ fun VersionChip(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
-            .focusable()
+            .focusable(enabled)
             .height(40.dp)
             .background(if (selected) LumenColors.Accent.copy(alpha = 0x1A / 255f) else Color(0x0DFFFFFF), shape)
             .border((1f + ring).dp, border, shape)

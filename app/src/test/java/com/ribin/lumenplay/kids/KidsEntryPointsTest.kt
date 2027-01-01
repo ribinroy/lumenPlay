@@ -17,6 +17,7 @@ class KidsEntryPointsTest {
         File(d!!, "app/src/main/java/com/ribin/lumenplay")
     }
     private fun src(path: String) = File(root, path).readText()
+    private fun debugSrc(path: String) = File(root, "../../../../../debug/java/com/ribin/lumenplay/$path").readText()
     private fun filesWith(text: String) = root.walkTopDown().filter { it.isFile && text in it.readText() }.map { it.relativeTo(root).path }.sorted().toList()
 
     /** Home, grids, search, voice, Details, person, collection, similar, trailers, favorites, links: all get their sources here. */
@@ -37,11 +38,13 @@ class KidsEntryPointsTest {
 
     @Test fun titlesThatDoNotComeFromASourceAreChecked() {
         assertTrue("saved Home, resume memory, screensaver", "gateNow()?.home(it, r.pending)" in src("ui/home/HomeViewModel.kt"))
+        assertTrue("the screensaver: filtered sources, Home's rows checked again", "sources(servers))" in src("data/AppGraph.kt").substringAfter("suspend fun screensaverNow") &&
+            "gate?.home(it)" in src("ui/screensaver/Screensaver.kt"))
         assertTrue("LumenTV's Home link", "awaitGate()?.home(it)" in src("link/ServerLinkProvider.kt"))
         assertTrue("Details from a stale card / link", "g.title(t)" in src("ui/details/DetailsViewModel.kt"))
         assertTrue("theme music", "gateNow()?.allows(item) == false" in src("data/ThemeMusic.kt"))
         assertTrue("a title left on a Cast receiver", "!shown() -> null" in src("cast/CastHub.kt"))
-        assertTrue("demo players", "gateNow()?.allows" in src("ui/player/DemoTvPlayer.kt") && "gateNow()?.allows" in src("ui/phone/PhoneRoot.kt"))
+        assertTrue("demo players", listOf("ui/player/DemoTvPlayer.kt", "ui/phone/DemoPhone.kt").all { "gateNow()?.allows" in debugSrc(it) })
         assertTrue("recent searches", "kids = graph.kids.active" in src("ui/search/SearchViewModel.kt"))
     }
 

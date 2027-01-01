@@ -87,15 +87,15 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 }
 
 /**
- * Skeleton of Home's first three rows: Continue Watching + Up Next (landscape thumbs, the
- * default first two rows), then a library row (posters, or thumbs with Settings → Display →
+ * Skeleton of Home's first three rows: Continue Watching (landscape thumbs; [oneContinueRow] false:
+ * Up Next under it, the same), then library rows (posters, or thumbs with Settings → Display →
  * Card artwork = landscape), at CARD_HEIGHT.
  */
 @Composable
-internal fun HomeSkeletonRows(art: CardArt) {
-    val styles = List(3) { r -> if (r <= 1 || art == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT }
+internal fun HomeSkeletonRows(art: CardArt, oneContinueRow: Boolean) {
+    val styles = List(3) { r -> if (r == 0 || (r == 1 && !oneContinueRow) || art == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT }
     val scale = cardScale()
-    val tops = remember(art, scale) { rowTops(styles, scale) }
+    val tops = remember(art, oneContinueRow, scale) { rowTops(styles, scale) }
     styles.forEachIndexed { r, style ->
         val landscape = style == CardStyle.LANDSCAPE
         val h = cardHeight(style, scale)

@@ -94,6 +94,27 @@ class JellyfinClient(
         session,
     ) { JellyfinParser.items(it, session.server, start) }
 
+    /**
+     * [limit] movies / series of a library that have a backdrop, in random order (`SortBy=Random`:
+     * shuffled anew by the server on every call), with only what a backdrop slide needs.
+     */
+    suspend fun randomItems(session: JellyfinSession, parentId: String, limit: Int, types: String): Result<Page<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("ParentId", parentId)
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("CollapseBoxSetItems", "false")
+            addQueryParameter("IncludeItemTypes", types)
+            addQueryParameter("ImageTypes", "Backdrop")
+            addQueryParameter("SortBy", "Random")
+            addQueryParameter("Fields", "ProviderIds,OfficialRating,ProductionYear")
+            addQueryParameter("EnableImageTypes", "Backdrop,Logo")
+            addQueryParameter("ImageTypeLimit", "1")
+            addQueryParameter("EnableUserData", "false")
+            addQueryParameter("Limit", limit.coerceIn(1, 500).toString())
+        },
+        session,
+    ) { JellyfinParser.items(it, session.server) }
+
     /** GET /Genres → genre names used in a library (movies + series). */
     suspend fun genres(session: JellyfinSession, parentId: String): Result<List<String>> = get(
         url(session, "Genres") {
@@ -201,13 +222,26 @@ class JellyfinClient(
             get(
                 url(session, "Users/${session.userId}/Items") {
                     addQueryParameter("ParentId", parentId)
-                    addQueryParameter("Fields", FIELDS)
+                    addQueryParameter("Fields", "$FIELDS,MediaSourceCount") // (how many files; which ones: [files])
                     addQueryParameter("SortBy", "SortName")
                     addQueryParameter("StartIndex", start.toString())
                     addQueryParameter("Limit", size.toString())
                 },
                 session,
             ) { JellyfinParser.items(it, session.server, start) }.getOrThrow()
+        }
+    }
+
+    /** [ids] with every file of each (MediaSources), which listings leave out; a few at a time. */
+    suspend fun files(session: JellyfinSession, ids: List<String>): Result<List<MediaItem>> = runSuspendCatching {
+        ids.chunked(FILES_PAGE).flatMap { some ->
+            get(
+                url(session, "Users/${session.userId}/Items") {
+                    addQueryParameter("Ids", some.joinToString(","))
+                    addQueryParameter("Fields", "$FIELDS,MediaSources")
+                },
+                session,
+            ) { JellyfinParser.items(it, session.server).items }.getOrThrow()
         }
     }
 
@@ -414,6 +448,7 @@ class JellyfinClient(
         /** A listing stops here (no real season / show has more). */
         const val MAX_CHILDREN = 5_000
 
+        private const val FILES_PAGE = 40
         private const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
             "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
         private const val MISSING_FIELDS = "Overview,PremiereDate,ParentBackdropItemId,ParentBackdropImageTags"

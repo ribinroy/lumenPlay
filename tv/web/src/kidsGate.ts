@@ -102,7 +102,7 @@ const PASS = ["kind", "cfg", "id", "accountToken", "libraries", "genres", "genre
 /** Lists of titles: argument index of a limit to raise (more is asked for, the answer is cut back) or -1. */
 const LISTS: Record<string, number> = {
   onDeck: 0, resume: 0, nextUp: 0, children: -1, episodes: -1, shelfEpisodes: -1, similar: 1, personTitles: -1,
-  byGuids: -1, byAnyProviderIds: -1, favorites: -1, favourites: -1, movies: 0, collectionItems: -1, boxSetItems: -1,
+  byGuids: -1, byAnyProviderIds: -1, byTitle: -1, files: -1, following: -1, favorites: -1, favourites: -1, movies: 0, collectionItems: -1, boxSetItems: -1,
 };
 /** The most rows asked of a server at once. */
 const MAX_ASK = 200;
@@ -195,6 +195,11 @@ export function guardApi<A extends Api>(api: A, gate: KidsGate, clock: () => num
       const p = await call<Page>("browse", ...a);
       return { items: await ok(p.items), total: p.total, scanned: p.scanned ?? p.items.length };
     },
+    /** Asks for more at once: most may go. scanned / total stay the server's. */
+    async randomItems(lib, size, start) {
+      const p = await call<Page>("randomItems", lib, Math.max(MAX_ASK, size as number), start);
+      return { items: await ok(p.items), total: p.total, scanned: p.scanned ?? p.items.length };
+    },
     async search(q, limit) {
       const n = (limit as number) || 20;
       const h = await call<SearchHits>("search", q, Math.min(100, n * 3));
@@ -234,5 +239,5 @@ export function guardApi<A extends Api>(api: A, gate: KidsGate, clock: () => num
 
 /** Tests: every method of an API has a rule here. */
 export function guardedMethods(): string[] {
-  return PASS.concat(Object.keys(LISTS), ["item", "trailer", "firstEpisode", "nextEpisode", "recentlyAdded", "latest", "libraryItems", "libraryRow", "browse", "search", "collections", "boxSets", "watchlist", "directUrl", "hlsUrl", "missingEpisodes", "knownSeasons"]);
+  return PASS.concat(Object.keys(LISTS), ["item", "trailer", "firstEpisode", "nextEpisode", "recentlyAdded", "latest", "libraryItems", "libraryRow", "browse", "randomItems", "search", "collections", "boxSets", "watchlist", "directUrl", "hlsUrl", "missingEpisodes", "knownSeasons"]);
 }

@@ -1,11 +1,11 @@
 /**
  * The poster / landscape card every grid and row uses (Android components/PosterCard.kt):
- * artwork (shimmer while loading, gradient without), NEW tag or watched badge, ♡, title + second
- * line, source marks, progress bar. Home, Browse, Search, Collection, Person, Details and the
+ * artwork (shimmer while loading, gradient without), NEW tag or watched badge, source marks, ♡,
+ * title + second line, progress bar. Home, Browse, Search, Collection, Person, Details and the
  * player's shelf build their cards here.
  */
 import type { App } from "../app";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { progress, type MediaItem, type ServerKind } from "../model";
 import { cardLook, spoilerArt } from "../prefs";
 import { serverMarks } from "../serverMarks";
@@ -42,11 +42,14 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
   else c.classList.add("pc-fallback");
   if (src && deferArt) c.setAttribute("data-art", src);
   else if (src) revealArt(art, src, (img) => artSettled(c, img, land));
-  if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
-  else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
+  // the top line (styles/browse.css): NEW / watched left; the source marks, then ♡ in the right corner
+  const top = h("div", { class: "pc-top" });
+  if (isNew(item)) top.appendChild(h("div", { class: "pc-new", text: "NEW" }));
+  else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) top.appendChild(b); }
+  if (!fromRequests(item)) { const b = sourceBadges(item.kind, item.alsoOn ?? []); if (b) top.appendChild(b); }
+  c.appendChild(top);
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
-  if (!fromRequests(item)) c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
-  favoriteBadge(c, item); // ♡ top-left, after the NEW tag / watched badge
+  favoriteBadge(c, item);
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
   return c;
@@ -132,8 +135,8 @@ function artSettled(c: HTMLElement, img: HTMLImageElement | null, land: boolean)
 }
 
 /** Source marks, alphabetical (Emby, Jellyfin, Plex), fanned like a stack when there are several. */
-function sourceBadges(primary: ServerKind, others: ServerKind[]): HTMLElement {
-  if (!serverMarks()) return h("div", { class: "pc-badges" }); // one server: no mark
+function sourceBadges(primary: ServerKind, others: ServerKind[]): HTMLElement | null {
+  if (!serverMarks()) return null; // one server: no mark
   const kinds = others.concat(primary).filter((k, i, a) => a.indexOf(k) === i).sort();
   if (kinds.length === 1) return h("div", { class: "pc-badges" }, h("span", { class: "pc-badge single" }, serverGlyph(primary)));
   const wrap = h("div", { class: "pc-badges", style: `width:${(26 + 18.72 * (kinds.length - 1)).toFixed(1)}px` });

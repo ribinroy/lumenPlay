@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.imageLoader
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.ContinueRow
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.RowSetting
@@ -71,6 +72,8 @@ data class HomeRowItem(
     val enabled: Boolean,
     /** Mini-preview tile shape. */
     val landscape: Boolean,
+    /** False = Home shows it inside another row (Up Next in Continue Watching): not in the preview. */
+    val ownRow: Boolean = true,
 )
 
 /**
@@ -331,6 +334,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private fun offered(key: String) = (key != HomeRowKeys.ON_NOW || graph.liveTv.active.value) && (requestsOn || !HomeRowKeys.isRequests(key))
 
     init { viewModelScope.launch { graph.liveTv.active.collect { publishRows() } } }
+    init { viewModelScope.launch { store.state.map { it.home.nextInContinue }.distinctUntilChanged().drop(1).collect { publishRows() } } }
 
     private fun publishRows() {
         val libs = _libraries.value
@@ -341,10 +345,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             kinds.size == 2 -> "Both servers"
             else -> kinds.firstOrNull()?.label() ?: "Your servers"
         }
+        val oneRow = ContinueRow.applies(store.state.value.home.nextInContinue, working.filter { it.enabled }.map { it.key })
         _homeRows.value = working.filter { offered(it.key) }.map { r ->
             when (r.key) {
                 HomeRowKeys.CONTINUE_WATCHING -> HomeRowItem(r.key, "Continue Watching", both, kinds, r.enabled, true)
-                HomeRowKeys.UP_NEXT -> HomeRowItem(r.key, "Up Next", "Next episodes", kinds, r.enabled, true)
+                HomeRowKeys.UP_NEXT -> HomeRowItem(r.key, "Up Next", if (oneRow) ContinueRow.SHOWN_IN else "Next episodes", kinds, r.enabled, true, ownRow = !oneRow)
                 HomeRowKeys.RECENTLY_ADDED -> HomeRowItem(r.key, "Recently Added", both, kinds, r.enabled, false)
                 HomeRowKeys.MOVIES -> HomeRowItem(r.key, "Movies", if (kinds.size > 1) "Merged" else "All movie libraries", kinds, r.enabled, false)
                 HomeRowKeys.SHOWS -> HomeRowItem(r.key, "Shows", if (kinds.size > 1) "Merged" else "All show libraries", kinds, r.enabled, false)

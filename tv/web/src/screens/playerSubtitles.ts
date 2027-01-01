@@ -18,6 +18,7 @@ import type { Settings } from "../store";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { initialSubtitleTrack, isImageCodec, type SubtitleMode } from "../trackPicker";
 import { findOffset, timingBlocked, withOffset, type OffsetTrack, type SubtitleOffset } from "../subtitleTiming";
+import { sameFile } from "../titleFiles";
 import type { OsdView } from "./playerOsd";
 
 /** A subtitle file of this TV (an earlier version's download; the demo's). The server's own streams: serverTracks. */
@@ -175,10 +176,10 @@ export function playerSubtitles(host: SubtitleHost) {
     const m0 = item.media;
     if (app.demo || !api || !api.item || (m0 && (m0.subtitles !== undefined || (!useServerSubs && m0.audioStreams !== undefined)))) return Promise.resolve();
     const get = api.item(item.id).then((full) => {
-      const m = full && full.media;
-      if (!full || !m) return;
-      // the same file: Jellyfin / Emby list per media source (Plex: the item's first part)
-      if (item.mediaSourceId && full.mediaSourceId && full.mediaSourceId !== item.mediaSourceId) return;
+      // the file that plays: each has its own streams
+      const file = full && sameFile(full, item);
+      const m = file && file.media;
+      if (!m) return;
       serverSubs = m.subtitles || [];
       host.gotAudio(m.audioStreams);
       freshList = true;

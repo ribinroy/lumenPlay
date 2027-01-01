@@ -46,8 +46,8 @@ web app does and its known gaps.
 - Hold OK on any card for a menu: play from start, details, **mark as watched / unwatched** (Jellyfin / Emby).
 
 **Home**
-- Separate rows for **Continue Watching** (movies in progress), **Up Next** (one card per show: the episode in
-  progress, else the next one), Recently Added, Movies, Shows, per-library and genre rows,
+- **Continue Watching**: every movie and episode in progress, then the next episode of the shows you follow (or a
+  separate **Up Next** row: Settings → Home → Next episodes in Continue Watching). Then Recently Added, Movies, Shows, per-library and genre rows,
   plus opt-in **Collections**, Plex **Watchlist** and Jellyfin **Favourites** — choose and order them in Settings.
 - **Missing and upcoming episodes** on a show's page (Jellyfin / Emby): greyed out among the real ones, "Not on your server"
   or "Airs 14 Jan"; never played, counted or marked. Settings → Display → Show missing episodes.

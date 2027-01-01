@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.search
 
 import com.ribin.lumenplay.ui.components.LocalServerMarks
+import com.ribin.lumenplay.ui.components.versionChoices
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.rememberScrollState
@@ -560,6 +561,7 @@ fun SearchScreen(
         Notice(notice)
 
         // long press on a result: the card menu (as on the grids: only movies / episodes play)
+        val choices = versionChoices()
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = Routes.serverKey(item.server) in ui.writable
@@ -567,7 +569,8 @@ fun SearchScreen(
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> { vm.commitRecent(); onPlay(item, item.resumePositionMs) }
-                    MenuId.PLAY, MenuId.START -> { vm.commitRecent(); onPlay(item, 0L) }
+                    MenuId.PLAY, MenuId.START -> { vm.commitRecent(); onPlay(choices.cardCopy(t), 0L) }
+                    MenuId.VERSION -> Unit // (Details' episode cards only)
                     MenuId.DETAILS, MenuId.OPEN -> onOpenTitle(t)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }

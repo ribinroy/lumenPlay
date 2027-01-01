@@ -1,6 +1,6 @@
 /**
- * The ♡ on screen: the heart glyph (Details button, card menu), the card badge (top-left, after
- * the NEW tag / watched badge; kept in step with the favorites book on every card in the DOM)
+ * The ♡ on screen: the heart glyph (Details button, card menu), the card badge (top right corner,
+ * the source marks left of it; kept in step with the favorites book on every card in the DOM)
  * and the toggle with its failure notice.
  */
 import type { App } from "../app";
@@ -57,33 +57,33 @@ export function syncFavoriteBadges(root: ParentNode): void {
   }
 }
 
+/**
+ * The ♡ goes in and out of the card's top right corner. On a card already on screen it fades in
+ * and the source marks slide to their new place beside (or, on a narrow card, under) it.
+ */
 function paint(c: HTMLElement, item: MediaItem): void {
   const on = isFavorite(item);
-  const has = !!c.querySelector(".pc-fav");
-  if (on === has) return;
-  const tl = c.querySelector(".pc-tl");
-  if (tl) {
-    // unwrap: the NEW tag / watched badge goes back to its own place
-    while (tl.firstChild) {
-      const x = tl.firstChild as HTMLElement;
-      if (x.classList && x.classList.contains("pc-fav")) tl.removeChild(x);
-      else c.insertBefore(x, tl);
-    }
-    c.removeChild(tl);
+  const has = c.querySelector(".pc-fav");
+  const top = c.querySelector(".pc-top");
+  if (on === !!has || !top) return;
+  const marks = top.querySelector(".pc-badges") as HTMLElement | null;
+  const live = document.body.contains(c) && !document.documentElement.classList.contains("lite");
+  const from = live && marks ? [marks.offsetLeft, marks.offsetTop] : null;
+  if (has) top.removeChild(has);
+  else {
+    const heart = h("div", { class: `pc-fav${live ? " pc-fav-in" : ""}` });
+    heart.innerHTML = `<svg viewBox="0 0 24 24">${heartSvg(true)}</svg>`;
+    top.insertBefore(heart, marks); // floats right: the first one takes the corner
   }
-  if (!on) return;
-  const heart = h("div", { class: "pc-fav" });
-  heart.innerHTML = `<svg viewBox="0 0 24 24">${heartSvg(true)}</svg>`;
-  let lead: HTMLElement | null = null;
-  for (let i = 0; i < c.children.length; i++) {
-    const x = c.children[i] as HTMLElement;
-    if (x.classList.contains("pc-new") || x.classList.contains("pc-watched") || x.classList.contains("pc-count")) { lead = x; break; }
-  }
-  const wrap = h("div", { class: "pc-tl" });
-  const text = c.querySelector(".pc-text");
-  if (lead) c.insertBefore(wrap, lead);
-  else if (text) c.insertBefore(wrap, text);
-  else c.appendChild(wrap);
-  if (lead) wrap.appendChild(lead);
-  wrap.appendChild(heart);
+  if (from && marks) slideFrom(marks, from[0] - marks.offsetLeft, from[1] - marks.offsetTop);
+}
+
+/** [el] glides from ([dx], [dy]) off its place to its place. */
+function slideFrom(el: HTMLElement, dx: number, dy: number): void {
+  if (!dx && !dy) return;
+  el.classList.remove("pc-slide");
+  el.style.transform = `translate(${dx}px, ${dy}px)`;
+  void el.offsetWidth;
+  el.classList.add("pc-slide");
+  el.style.transform = "";
 }

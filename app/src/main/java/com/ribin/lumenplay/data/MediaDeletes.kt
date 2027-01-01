@@ -9,6 +9,7 @@ import com.ribin.lumenplay.core.delete.DeleteCopy
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.delete.DeleteOutcome
 import com.ribin.lumenplay.core.delete.DeletePlanner
+import com.ribin.lumenplay.core.delete.DeleteReason
 import com.ribin.lumenplay.core.delete.DeleteService
 import com.ribin.lumenplay.core.delete.JellyfinDeleteService
 import com.ribin.lumenplay.core.delete.PlexDeleteService
@@ -20,7 +21,6 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.runSuspendCatching
-import com.ribin.lumenplay.data.demo.DemoDeleteService
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +87,7 @@ class MediaDeletes(private val graph: AppGraph) {
             withContext(Dispatchers.IO) {
                 DeleteCopies(graph.homeRepository).resolve(item, known, graph.sources(graph.serverStore.read()))
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(item)
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(DeleteCopy(item, DeleteReason.UNREAD))
         return CrossServerDelete(all::get).check(copies)
     }
 
@@ -122,7 +122,7 @@ class MediaDeletes(private val graph: AppGraph) {
             sessions.associate { s ->
                 s.server to services.getOrPut(s) {
                     // demo mode: fake servers that never touch the network or a disk (debug builds only)
-                    if (DemoMode.active) DemoDeleteService(s.server)
+                    if (DemoMode.active) DemoMode.deleteService(s.server)
                     else when (s) {
                         is PlexSession -> PlexDeleteService(identity, s, plex)
                         is JellyfinSession -> JellyfinDeleteService(identity, s)

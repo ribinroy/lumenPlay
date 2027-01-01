@@ -114,7 +114,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     // debug demo mode: fictional codes and server (no plex.tv, no LAN discovery, no Quick Connect)
-    init { if (DemoMode.active) jellyfin.demo(DEMO_JF) else jellyfin.discover(autoStart = false) }
+    init { if (DemoMode.active) jellyfin.demo(DemoMode.JELLYFIN_CODE) else jellyfin.discover(autoStart = false) }
 
     /** The newest recent Emby server's address ("" = none): pre-fills the Emby form. */
     fun lastEmbyAddress(): String = if (DemoMode.active) "" else EmbyConnect.lastAddress(graph)
@@ -130,7 +130,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Fresh codes for every pane that isn't signed in yet. */
     fun newCodes() {
-        if (DemoMode.active) { plex.demo(DEMO_PLEX); jellyfin.demo(DEMO_JF); return }
+        if (DemoMode.active) { plex.demo(DemoMode.PLEX_CODE); jellyfin.demo(DemoMode.JELLYFIN_CODE); return }
         if (plex.state.value !is CodeState.Success) plex.start()
         if (jellyfin.state.value !is CodeState.Success) {
             val sel = jellyfin.discovery.value.selected
@@ -144,9 +144,6 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
         if (jellyfin.state.value !is CodeState.Success) jellyfin.cancel()
     }
 }
-
-private const val DEMO_PLEX = "N687"
-private const val DEMO_JF = "427143"
 
 private enum class OnbSheet { SERVERS, ADDRESS, EMBY, JF_PASSWORD, FORGET }
 

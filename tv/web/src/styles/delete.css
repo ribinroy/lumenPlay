@@ -23,6 +23,7 @@
 
 .del-chosen-row { display: flex; align-items: center; margin-top: 12px; font-size: 24px; font-weight: 600; color: var(--c-text2); }
 .del-chosen-row > span + span { margin-left: 18px; }
+.del-files { margin-top: 20px; font-size: 24px; font-weight: 600; line-height: 34px; color: var(--muted); white-space: pre-line; }
 .del-warning { margin-top: 26px; font-size: 25px; font-weight: 700; line-height: 36px; color: var(--c-danger); }
 .pill-btn.del-hold { position: relative; overflow: hidden; color: var(--c-text); background: rgba(var(--c-danger-rgb), .12); box-shadow: inset 0 0 0 2px rgba(var(--c-danger-rgb), .55); }
 .pill-btn.del-hold.focused { background: rgba(var(--c-danger-rgb), .22); color: var(--c-text); box-shadow: inset 0 0 0 3px var(--c-danger); }

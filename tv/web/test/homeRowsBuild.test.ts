@@ -185,6 +185,7 @@ function fake(kind: ServerKind, data: Partial<{ watching: Watching; recent: Medi
     watching: (o) => ans(`watching:${o.maxDays ?? 0}:${o.rewatching ? 1 : 0}`, () => data.watching ?? { cw: [], next: [] }),
     recentlyAdded: () => ans("recently_added", () => data.recent ?? []),
     libraryItems: (l, sort) => ans(`items:${l.id}:${sort}`, () => (data.items ?? {})[l.id] ?? []),
+    randomItems: () => ans("random", () => ({ items: [], total: 0 })),
     genres: () => ans("genres", () => []),
     genreItems: (l, g) => ans(`genre:${l.id}:${g}`, () => ((data.items ?? {})[l.id] ?? []).filter((i) => (i.genres ?? []).indexOf(g) >= 0)),
     collections: () => ans("collections", () => data.cols ?? []),

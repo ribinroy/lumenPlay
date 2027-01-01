@@ -1,6 +1,19 @@
 package com.ribin.lumenplay.data.demo
 
 import kotlinx.coroutines.runBlocking
+import android.content.Context
+import coil3.Uri
+import coil3.fetch.Fetcher
+import com.ribin.lumenplay.cast.CastTarget
+import com.ribin.lumenplay.core.livetv.LiveChannel
+import com.ribin.lumenplay.core.livetv.LiveProgram
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.ui.settings.connect.ServerChoice
+import kotlinx.coroutines.CoroutineScope
+import com.ribin.lumenplay.core.delete.DeleteService
+import com.ribin.lumenplay.core.identify.MatchService
+import com.ribin.lumenplay.core.watch.GroupClient
+import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.KidsStore
 import com.ribin.lumenplay.core.store.KidsConfig
 import com.ribin.lumenplay.core.security.Secrets
@@ -15,13 +28,17 @@ import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.RowSetting
+import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.data.AppGraph
 
 /**
  * DEBUG-ONLY demo mode, for README screenshots without real titles, artwork, addresses or
- * names. Release builds compile [BuildConfig.DEMO_MODE] = false, so none of this can start.
+ * names. This folder (and the demo players in ui/) is in the `debug` source set only: a release has the
+ * empty DemoMode of `src/release`, with the same members, and none of the titles or art
+ * (scripts/check-demo.mjs looks in the finished APK). The app reaches the demo only through [DemoMode],
+ * DemoTvPlayer, DemoPhonePlayer and demoSignIn: a member added here is added there too.
  *
  *     adb shell am start -S -n com.ribin.lumenplay/.MainActivity --ez demo true \
  *         [--ei demo_skeleton_s 20] [--ei demo_screensaver_s 15] [--es demo_signed_out jellyfin]
@@ -58,7 +75,7 @@ object DemoMode {
 
     /** Called by MainActivity before any UI: starts demo mode if the launch asked for it. */
     fun startIfRequested(graph: AppGraph, intent: Intent?) {
-        if (!BuildConfig.DEMO_MODE || active) return
+        if (active) return
         if (intent?.getBooleanExtra(EXTRA, false) != true) return
         active = true
         intent.getIntExtra("demo_skeleton_s", 0).takeIf { it > 0 }?.let { slowUntil = SystemClock.elapsedRealtime() + it * 1000L }
@@ -104,6 +121,34 @@ object DemoMode {
 
     /** Settings → Servers status for the fake servers: connected, with their library counts. */
     fun libraryCount(kind: ServerKind): Int = DemoCatalog.libraries.getValue(kind).size
+
+    /** Coil's fetcher for the generated artwork. */
+    fun imageFetcher(context: Context): Fetcher.Factory<Uri>? = DemoArt.Factory(context)
+
+    fun deleteService(server: Server): DeleteService = DemoDeleteService(server)
+    fun matchService(server: Server): MatchService = DemoMatchService(server)
+
+    // Watch together
+    fun groupClient(scope: CoroutineScope): GroupClient = DemoGroupClient(scope)
+    fun groupItem(id: String): MediaItem? = DemoGroupClient.item(id)
+
+    // Live TV
+    fun liveOn(server: Server): Boolean = DemoLive.on(server)
+    fun liveChannels(server: Server): List<LiveChannel> = DemoLive.channels(server)
+    fun livePrograms(channelId: String, fromMs: Long, toMs: Long): List<LiveProgram> = DemoLive.programs(channelId, fromMs, toMs)
+
+    // Google Cast (`--es demo_cast devices|playing`)
+    val castDevices: List<CastTarget> = listOf(CastTarget("d1", "Living Room TV", "Chromecast with Google TV"), CastTarget("d2", "Bedroom", "Chromecast"))
+    fun castItem(): MediaItem? = DemoCatalog.data[ServerKind.JELLYFIN]?.continueWatching?.firstOrNull()
+
+    // the sign-in screens: fictional codes, a server "found" on the network and recent ones
+    const val PLEX_CODE = "N687"
+    const val JELLYFIN_CODE = "427143"
+    val foundServer = ServerChoice("Media Room", "http://192.168.0.20:8096", "demo-jellyfin")
+    val recentServers: List<RecentServer> = listOf(
+        RecentServer(ServerKind.JELLYFIN, "https://jellyfin.example.com", "Cloud Library", "demo-cloud"),
+        RecentServer(ServerKind.JELLYFIN, "http://192.168.0.31:8096", "Grandma's House", "demo-grandma"),
+    )
 }
 
 /** Demo mode keeps nothing on disk: nothing to encrypt. */

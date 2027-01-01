@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.home
 
 import com.ribin.lumenplay.ui.components.LocalFavorites
+import com.ribin.lumenplay.ui.components.versionChoices
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
@@ -542,7 +543,7 @@ fun HomeScreen(
             // first load: skeleton rows at the real rows' places, fading out over them
             // (until the per-row skeletons take over at the same places)
             if (pending.isEmpty()) SkeletonFade(visible = skeletonVisible(ui.loading, rows.isNotEmpty())) {
-                HomeSkeletonRows(prefs.display.cardArt)
+                HomeSkeletonRows(prefs.display.cardArt, ui.oneContinueRow)
             }
             // compose the rows around the focused one ahead of time (a row composing at the
             // moment it scrolls in costs a frame); far-away rows are fully masked anyway.
@@ -588,6 +589,7 @@ fun HomeScreen(
 
         Notice(notice)
 
+        val choices = versionChoices()
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = HomeViewModel.key(item.server) in ui.writable
@@ -596,7 +598,8 @@ fun HomeScreen(
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> onPlay(item, item.resumePositionMs)
-                    MenuId.PLAY, MenuId.START -> onPlay(item, 0L)
+                    MenuId.PLAY, MenuId.START -> onPlay(choices.cardCopy(t), 0L)
+                    MenuId.VERSION -> Unit // (Details' episode cards only)
                     MenuId.DETAILS, MenuId.OPEN -> onOpenDetails(t)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }

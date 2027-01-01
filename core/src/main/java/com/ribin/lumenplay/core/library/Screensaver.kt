@@ -20,8 +20,9 @@ data class ScreensaverSlide(
 )
 
 /**
- * What the ambient screensaver shows: backdrops of the titles on Home — Continue Watching and
- * Recently Added first (interleaved), topped up from the other rows when they are short. One
+ * What the ambient screensaver shows until the first titles of the whole library are in
+ * ([ScreensaverDeck] / [ScreensaverFeed]), or while no server answers: backdrops of the titles on
+ * Home — Continue Watching and Recently Added first (interleaved), topped up from the other rows when they are short. One
  * slide per show (episodes of the same series collapse), backdrops only (a portrait poster
  * stretched full-screen looks wrong).
  */

@@ -51,7 +51,7 @@ export function fakeEngine() {
       el: document.createElement("div"), name: "html5", switchesAudio: false,
       load(url: string, startMs: number, live?: boolean) { log.push(`load ${/videos\/(\w+)/.exec(url)![1]} ${startMs} ${live}`); paused = false; },
       stop() { log.push("stop"); }, liveEndMs: () => 60_000, play() { paused = false; }, pause() { paused = true; }, seek(ms: number) { at = ms; log.push(`seek ${ms}`); },
-      setVolume() { /* */ }, setSpeed(r: number) { log.push(`speed ${r}`); return true; }, setSubtitleOffset(ms: number) { log.push(`offset ${ms}`); }, positionMs: () => at, durationMs: () => 0, paused: () => paused, tracks: () => [], selectTrack() { /* */ }, destroy() { log.push("destroy"); },
+      setVolume() { /* */ }, setSpeed(r: number) { log.push(`speed ${r}`); return true; }, setSubtitleOffset(ms: number) { log.push(`offset ${ms}`); }, positionMs: () => at, ready: () => true, durationMs: () => 0, paused: () => paused, tracks: () => [], selectTrack() { /* */ }, destroy() { log.push("destroy"); },
     } as unknown as Engine;
   };
   return { log, make, playing: () => events!.onPlaying(), breaks: () => events!.onError(false), ends: () => events!.onEnded(), at: (ms: number) => { at = ms; } };

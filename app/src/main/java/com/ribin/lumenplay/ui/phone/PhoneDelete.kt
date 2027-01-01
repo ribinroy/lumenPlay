@@ -71,6 +71,7 @@ fun PhoneDelete(state: DeleteState) {
                     Txt(DeletePlanner.label(c.item), PT.Body.copy(color = LumenColors.Text), Modifier.padding(start = 10.dp), maxLines = 1)
                 }
             }
+            state.filesNote(s.chosen)?.let { Txt(it, PT.Body, Modifier.padding(top = 14.dp), maxLines = 6) }
             Txt(DeleteCopyText.WARNING, PT.Body.copy(color = LumenColors.Danger), Modifier.padding(top = 14.dp), maxLines = 3)
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PillBtn("Cancel", Modifier.weight(1f), onClick = state::close)

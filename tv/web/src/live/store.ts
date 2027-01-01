@@ -3,6 +3,7 @@
  * — the nav tab, the Home row's switch), the channels, the guide, and the one tuner. One per app,
  * and as long as the page: the tuner has to be given back after the player's screen is gone.
  */
+import { DEMO_BUILD } from "../buildTarget";
 import type { App } from "../app";
 import { JellyfinApi } from "../api/jellyfin";
 import { onServersChanged } from "../libraryEvents";
@@ -74,7 +75,7 @@ export class LiveTv {
   /** What was last told of [active]. */
   private told = false;
 
-  get active(): boolean { return !liveTvBlocked() && (this.demo || this.sessions.length > 0); }
+  get active(): boolean { return !liveTvBlocked() && ((DEMO_BUILD && this.demo) || this.sessions.length > 0); }
 
   listen(fn: (e: LiveEvent) => void): () => void {
     this.listeners.push(fn);
@@ -91,7 +92,7 @@ export class LiveTv {
     const mine = ++this.generation;
     if (this.retry) clearTimeout(this.retry);
     if (liveTvBlocked()) { this.shut(); return; }
-    if (this.demo) { this.tellActive(false); return; }
+    if (DEMO_BUILD && this.demo) { this.tellActive(false); return; }
     const list = this.app.apis().filter((a): a is JellyfinApi => a instanceof JellyfinApi).map((a) => new LiveTvApi(a.cfg, this.app.identity));
     const keyOf = (a: LiveTvApi) => serverKey(a.cfg.kind, a.cfg.serverId);
     const same = (a: LiveTvApi, b: LiveTvApi) => keyOf(a) === keyOf(b) && a.cfg.userId === b.cfg.userId;
@@ -146,7 +147,7 @@ export class LiveTv {
     if (this.loading || liveTvBlocked()) return;
     const now = Date.now();
     if (!force && this.channels && now - this.loadedAt < CHANNELS_FRESH_MS) return;
-    if (this.demo) {
+    if (DEMO_BUILD && this.demo) {
       this.guideEndMs = now + MAX_AHEAD_MS;
       this.loadedAt = now;
       this.setChannels(sortChannels(demoChannels()));
@@ -185,7 +186,7 @@ export class LiveTv {
   private loadWindow(rows: LiveChannel[], fromMs: number, toMs: number): Promise<Programs | null> {
     const out: Programs = {};
     for (const c of rows) out[c.key] = [];
-    if (this.demo) {
+    if (DEMO_BUILD && this.demo) {
       for (const c of rows) out[c.key] = demoPrograms(c.id, fromMs, toMs);
       return Promise.resolve(out);
     }

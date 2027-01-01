@@ -86,6 +86,32 @@ class PlaybackRepository(
         loaded
     }
 
+    /**
+     * [item] with the chapters and skip markers of [source], the file that plays. The servers give
+     * those of the item's own file (Jellyfin / Emby: the source with the item's id, which isn't
+     * always listed first; Plex: the first): another file brings its own, or keeps those only when
+     * it is the same cut.
+     */
+    suspend fun forSource(session: ServerSession, item: PlaybackItem, source: PlaybackSource): PlaybackItem {
+        val first = (if (session is JellyfinSession) item.sources.firstOrNull { it.id.substringAfter("mediasource_") == item.item.id } else null)
+            ?: item.sources.firstOrNull() ?: return item
+        if (item.sources.size < 2) return item
+        val file = PlayableFiles.choose(item.item, source.id).let { if (it.durationMs == null) it.copy(durationMs = source.durationMs) else it }
+        if (source.id == first.id) return item.copy(item = file)
+        val own = (session as? JellyfinSession)?.let { jellyfin.fileExtras(it, source).getOrNull() }
+        return when {
+            own != null -> item.copy(item = file, chapters = own.chapters, markers = own.markers)
+            PlayableFiles.sameCut(first.durationMs, source.durationMs) -> item.copy(item = file)
+            else -> item.copy(item = file, chapters = emptyList(), markers = emptyList())
+        }
+    }
+
+    /** What [item]'s server lists after it in its show copy ([PlayableFiles.next] picks the next episode from it). */
+    suspend fun following(session: ServerSession, item: MediaItem): Result<List<MediaItem>> = when (session) {
+        is PlexSession -> plex.nextEpisode(session, item).map(::listOfNotNull)
+        is JellyfinSession -> jellyfin.following(session, item)
+    }.mapSuspendCatching { eps -> guard()?.allowed(session, eps) ?: eps }
+
     suspend fun nextEpisode(session: ServerSession, item: MediaItem): Result<MediaItem?> = when (session) {
         is PlexSession -> plex.nextEpisode(session, item)
         is JellyfinSession -> jellyfin.nextEpisode(session, item)
@@ -133,14 +159,18 @@ class PlaybackRepository(
      * that owns the playing version (Jellyfin / Emby RemoteSearch, Plex on-demand subtitles).
      */
     fun subtitleSearch(session: ServerSession, item: MediaItem, source: PlaybackSource): SubtitleSearch =
-        SubtitleSearch(session.server.kind) { langs -> serverSubtitles.search(session, item.id, source.id, langs) }
+        SubtitleSearch(session.server.kind) { langs -> serverSubtitles.search(session, fileEntry(item, source), source.id, langs) }
+
+    /** The library entry of the file that plays: a further Jellyfin file is one of its own (the server keeps a subtitle beside that one's file). */
+    private fun fileEntry(item: MediaItem, source: PlaybackSource): String =
+        if (item.server.kind == ServerKind.JELLYFIN && item.fileId != null) source.id ?: item.id else item.id
 
     /**
      * Have the server download [r] (a result of [subtitleSearch]) for [source], then wait for
      * the item to list it: the new external stream, ready to select.
      */
     suspend fun downloadServerSubtitle(session: ServerSession, item: MediaItem, source: PlaybackSource, r: OnlineSubtitle): ServerSubtitleAdded {
-        serverSubtitles.download(session, item.id, source.id, r.id)
+        serverSubtitles.download(session, fileEntry(item, source), source.id, r.id)
         var latest = source.subtitles
         val added = ServerSubtitles.awaitNewTrack(source.subtitles, r.language ?: r.languageCode) {
             val loaded = load(session, item.id).getOrThrow()

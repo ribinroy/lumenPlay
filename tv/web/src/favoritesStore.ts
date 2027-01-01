@@ -9,7 +9,7 @@
 import { JellyfinApi } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
 import type { App } from "./app";
-import { demoFavorites, demoSetFavorite } from "./demo";
+import { DEMO_SERVERS, demoFavorites, demoSetFavorite } from "./demo";
 import { failureMessage, favoritable, FavoritesBook, plexRatingKey, targets } from "./favorites";
 import { copiesOf } from "./identify";
 import type { Api } from "./library";
@@ -62,9 +62,6 @@ function publish(next: FavoritesBook): void {
   book = next;
   for (const fn of listeners.slice()) { try { fn(); } catch { /* a screen gone meanwhile */ } }
 }
-
-/** Demo: the two fictional servers. */
-const DEMO_SERVERS: Array<[ServerKind, string]> = [["plex", "plex:demo-plex"], ["jellyfin", "jellyfin:demo-jellyfin"]];
 
 /** The APIs of the servers that take part (signed in, shown, "Use favorites" on). */
 function participatingApis(app: App): Api[] {

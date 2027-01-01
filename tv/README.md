@@ -40,8 +40,24 @@ npm install
 npm run dev            # http://localhost:5173/?demo — fictional titles, arrow keys + Enter + Esc
 npm test               # unit tests
 npm run build          # dist/: index.html + app.js + style.css + fonts
-VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see below
+VITE_TARGET=browser npm run build   # the browser version (Docker image), see below
+VITE_TARGET=browser VITE_DEMO=1 npm run build   # the public website (GitHub Pages): with ?demo
 ```
+
+### The demo is only on the website
+
+`?demo` (fictional servers, titles, art) is in the GitHub Pages build, the dev server and the tests. The LG and
+Samsung packages and the Docker image are built without `VITE_DEMO`: no demo code, art or words in
+them, and `?demo` in the address does nothing. To preview a build with it, set `VITE_DEMO=1`.
+
+- Demo code and words go in a file whose name starts with `demo` (`src/**/demo*.ts`); nothing else has
+  to be listed. Other code calls it behind `app.demo`, or `DEMO_BUILD` (`src/buildTarget.ts`) where
+  there is no `app`. Without `VITE_DEMO` both are the constant false, and the build fails, naming the
+  file, if a demo module is still reached (`demoOut` in `vite.config.ts`).
+- `scripts/check-demo.mjs out|in <file or folder>` looks inside finished packages (.apk, .ipk, .wgt, a
+  folder) for words of the demo: CI, the release, the Docker build and `package.mjs` run it. New demo
+  data: add one of its words to `MARKERS` there.
+- Android: the demo is in `app/src/debug`, its empty counterparts in `app/src/release`.
 
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
@@ -54,6 +70,12 @@ plays an episode with recap / intro / credits markers and a next episode:
 set, the built-in rows not listed off; nothing is stored).
 Live TV: `?demo&screen=live` (channels), `?demo&screen=live&view=guide`, `?demo&screen=liveplayer&channel=2`
 (made-up channels and guide; nothing streams), `?demo&rows=on_now` (Home's "On now" row).
+Music (`src/music/`, `src/screens/music.ts`): the music libraries of Plex, Jellyfin and Emby in one tab, which
+shows once a server has any; never in Kids. One player for the whole app (`player.ts`), its bar under every page,
+Now playing at `#/music/playing`. The queue is kept over a reload. Hearts are the server's own favorites: Plex has
+none for music, so there the heart is shown disabled. An album on two servers is shown once and its songs carry both
+copies (`twins.ts`). Lyrics come from the servers only.
+
 Theme music (Settings → Display, on by default; demo titles have none, as on Android):
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
@@ -99,8 +121,8 @@ generated artwork, so web and Android screenshots compare one to one.
   server found on the network (server chip → found servers or a typed address); Emby: address +
   user + password sheet (password never stored).
 - Home: header (logo · top nav · status), details block following the focused card, left-anchored
-  carousels (Continue Watching: movies in progress from all servers; Up Next: one card per show, its
-  episode in progress else the next one; Recently Added, Movies, Shows), per-row focus
+  carousels (Continue Watching: movies and episodes in progress from all servers, then the next episode of
+  each show; Settings → Home → Next episodes in Continue Watching off: those of shows in an Up Next row; Recently Added, Movies, Shows), per-row focus
   memory, 1.1× card zoom with a white rim, source-mark stacks, NEW tags, ambient colour.
   Android's optional rows too: **Collections** (Plex collections + Jellyfin / Emby box sets, same
   name = one card; OK opens the collection), **Watchlist** (plex.tv, read-only; titles in no library
@@ -177,7 +199,7 @@ generated artwork, so web and Android screenshots compare one to one.
   address, libraries, access badge, Show in LumenPlay, change server / sign out, Jellyfin's "Sign in a
   device" — approve another device's Quick Connect code; sync toggle),
   Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row with the
-  libraries and genres, live mini preview; Home follows it; Up Next look-back, Include rewatches,
+  libraries and genres, live mini preview; Home follows it; Next episodes in Continue Watching, Up Next look-back, Include rewatches,
   Hide watched, Watched on any server counts as watched), Playback (direct play, conversion + its quality caps, skip
   lengths), Audio / Subtitles (preferred languages, subtitle mode and look on `<video>` text
   tracks), Display (ambient, backdrops, card size, clock + format, screensaver), Advanced (resets,

@@ -65,6 +65,10 @@ class KidsLibrarySource(
     override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> =
         pull(library, BrowseQuery(BrowseSort.ADDED, genre), limit) { inner.genreItems(library, genre, MAX_ASK) }
 
+    /** Asks for more at once: most may go. [Page.scanned] / [Page.total] stay the server's. */
+    override suspend fun randomItems(library: Library, size: Int, start: Int): Result<Page<MediaItem>> =
+        inner.randomItems(library, maxOf(size, MAX_ASK), start).mapSuspendCatching { Page(ok(it.items), it.start, it.total, scanned = it.scanned) }
+
     /** A Home row's worth of allowed titles: pages on until [limit], the library's end or the time for a row is up. */
     private suspend fun pull(library: Library, query: BrowseQuery, limit: Int, plain: suspend () -> Result<List<MediaItem>>): Result<List<MediaItem>> = runSuspendCatching {
         val out = ArrayList<MediaItem>()
@@ -88,6 +92,8 @@ class KidsLibrarySource(
     override suspend fun children(parentId: String) = inner.children(parentId).filtered()
 
     override suspend fun findSame(item: MediaItem, series: MediaItem?) = inner.findSame(item, series).filtered()
+
+    override suspend fun files(items: List<MediaItem>) = inner.files(items).filtered()
 
     override suspend fun trailer(item: MediaItem): Result<String?> {
         ok(item) ?: return Result.success(null)

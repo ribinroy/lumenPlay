@@ -10,7 +10,6 @@ import com.ribin.lumenplay.core.livetv.LiveTuner
 import com.ribin.lumenplay.core.livetv.LiveTvClient
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.net.runSuspendCatching
-import com.ribin.lumenplay.data.demo.DemoLive
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import kotlinx.coroutines.CoroutineScope
@@ -134,7 +133,7 @@ class LiveTv(
     }
 
     private suspend fun offers(s: JellyfinSession): Boolean? =
-        if (DemoMode.active) DemoLive.on(s.server) else client().available(s).getOrNull()
+        if (DemoMode.active) DemoMode.liveOn(s.server) else client().available(s).getOrNull()
 
     /** Read the channels (again, when they are older than a few minutes or [force]). */
     fun refresh(force: Boolean = false) {
@@ -146,7 +145,7 @@ class LiveTv(
             val from = sessions.value
             if (from.isEmpty()) return@launch
             val lists = coroutineScope {
-                from.map { s -> async { if (DemoMode.active) DemoLive.channels(s.server) else client().channels(s).getOrNull() } }.awaitAll()
+                from.map { s -> async { if (DemoMode.active) DemoMode.liveChannels(s.server) else client().channels(s).getOrNull() } }.awaitAll()
             }
             val ends = coroutineScope { from.map { s -> async { if (DemoMode.active) now + MAX_AHEAD_MS else client().guideEnd(s) } }.awaitAll() }
             guideEndMs = (ends.filterNotNull().maxOrNull() ?: (now + DEFAULT_AHEAD_MS)).coerceIn(now + MIN_AHEAD_MS, now + MAX_AHEAD_MS)
@@ -166,7 +165,7 @@ class LiveTv(
         val answers = coroutineScope {
             channels.groupBy { it.server }.map { (server, list) ->
                 async {
-                    if (DemoMode.active) return@async list.associate { it.key to DemoLive.programs(it.id, fromMs, toMs) }
+                    if (DemoMode.active) return@async list.associate { it.key to DemoMode.livePrograms(it.id, fromMs, toMs) }
                     val s = sessions.value.firstOrNull { it.server == server } ?: return@async null
                     val byId = client().programs(s, list.map { it.id }, fromMs, toMs).getOrNull()?.groupBy { it.channelId } ?: return@async null
                     list.associate { it.key to byId[it.id].orEmpty() }

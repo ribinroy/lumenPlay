@@ -9,6 +9,7 @@
  * Tokens: the receiver can't send headers, so its URLs carry the server token in the query — to
  * the Cast device on the network, and from it only to the title's own server (castPlan.ownServer).
  */
+import { DEMO_BUILD } from "./buildTarget";
 import { KIDS_COPY } from "./kids";
 import { kidsGate } from "./kidsState";
 import type { MediaServerApi } from "./api/server";
@@ -123,7 +124,7 @@ export async function installCast(): Promise<void> {
 
 /** Ask Chrome for a device (its own dialog); true once connected. */
 export async function castConnect(): Promise<boolean> {
-  if (demo) { set({ connectedTo: "Living Room TV" }); return true; }
+  if (DEMO_BUILD && demo) { set({ connectedTo: "Living Room TV" }); return true; }
   if (!fw) return false;
   try {
     await fw.CastContext.getInstance().requestSession();
@@ -135,7 +136,7 @@ export async function castConnect(): Promise<boolean> {
 
 /** Stop casting (the receiver app closes; a stop report goes where it was). */
 export function castDisconnect(): void {
-  if (demo) { set({ connectedTo: null, now: null }); return; }
+  if (DEMO_BUILD && demo) { set({ connectedTo: null, now: null }); return; }
   endReports();
   if (fw) fw.CastContext.getInstance().endCurrentSession(true);
 }
@@ -147,7 +148,7 @@ export function castDisconnect(): void {
 export async function castTitle(item: MediaItem, startMs: number, api: MediaServerApi | undefined, sync: boolean, sub?: ServerSubtitle | null): Promise<void> {
   const g = kidsGate();
   if (g && !g.allows(item)) { set({ error: KIDS_COPY.BLOCKED }); return; }
-  if (demo) { set({ now: { title: item.type === "episode" ? item.seriesTitle ?? item.title : item.title, sub: item.type === "episode" ? item.title : undefined, positionMs: startMs, durationMs: item.durationMs ?? 0, playing: true, buffering: false } }); return; }
+  if (DEMO_BUILD && demo) { set({ now: { title: item.type === "episode" ? item.seriesTitle ?? item.title : item.title, sub: item.type === "episode" ? item.title : undefined, positionMs: startMs, durationMs: item.durationMs ?? 0, playing: true, buffering: false } }); return; }
   const session = fw && fw.CastContext.getInstance().getCurrentSession();
   const chrome = (window as unknown as CastWindow).chrome;
   if (!session || !api || !chrome) { set({ error: "Couldn't cast this title." }); return; }
@@ -191,12 +192,12 @@ export async function castTitle(item: MediaItem, startMs: number, api: MediaServ
 }
 
 export function castTogglePlay(): void {
-  if (demo) { if (state.now) set({ now: { ...state.now, playing: !state.now.playing } }); return; }
+  if (DEMO_BUILD && demo) { if (state.now) set({ now: { ...state.now, playing: !state.now.playing } }); return; }
   if (controller) controller.playOrPause();
 }
 
 export function castSeekBy(deltaMs: number): void {
-  if (demo) { if (state.now) set({ now: { ...state.now, positionMs: Math.max(0, state.now.positionMs + deltaMs) } }); return; }
+  if (DEMO_BUILD && demo) { if (state.now) set({ now: { ...state.now, positionMs: Math.max(0, state.now.positionMs + deltaMs) } }); return; }
   if (!player || !controller) return;
   player.currentTime = Math.max(0, player.currentTime + deltaMs / 1000);
   controller.seek();

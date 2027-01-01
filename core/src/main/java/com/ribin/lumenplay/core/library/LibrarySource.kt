@@ -48,6 +48,15 @@ interface LibrarySource {
     suspend fun watching(): Result<Watching>
     suspend fun recentlyAdded(limit: Int = 40): Result<List<MediaItem>>
     suspend fun libraryItems(library: Library, sort: RowSort, limit: Int = HomeRowsBuilder.ROW_LIMIT): Result<List<MediaItem>>
+
+    /**
+     * The screensaver's backdrops: [size] titles of [library] the server picks at random, each
+     * call others ([Page.total] = all it picks from). Few fields: backdrop, title logo, name,
+     * ids, rating. [start]: a random offset for a server whose random order isn't certain (Plex).
+     */
+    suspend fun randomItems(library: Library, size: Int, start: Int = 0): Result<Page<MediaItem>> =
+        Result.failure(UnsupportedOperationException("randomItems"))
+
     suspend fun details(id: String): Result<MediaItem>
     /** Seasons of a show, or episodes of a season. */
     suspend fun children(parentId: String): Result<List<MediaItem>>
@@ -68,6 +77,10 @@ interface LibrarySource {
      * ambiguous show name finds nothing.
      */
     suspend fun findSame(item: MediaItem, series: MediaItem? = null): Result<List<MediaItem>>
+
+    /** [items] of this server with every playable file of each ([MediaItem.versions]); empty = nothing to add. */
+    suspend fun files(items: List<MediaItem>): Result<List<MediaItem>> = Result.success(emptyList())
+
     /** A playable trailer item id for [item], if any. */
     suspend fun trailer(item: MediaItem): Result<String?>
 
@@ -246,9 +259,19 @@ class PlexLibrarySource(
             filters = plexTypeFilter(library),
         ).map { it.items }
 
+    /**
+     * `sort=random` (what Plex's own random lists and smart filters use; not in its API docs). From
+     * a random [start]: should a server not know the sort, the batches still come from all over
+     * the library.
+     */
+    override suspend fun randomItems(library: Library, size: Int, start: Int): Result<Page<MediaItem>> =
+        client.libraryItems(session, library.id, start, size, sort = "random", filters = plexTypeFilter(library))
+
     override suspend fun details(id: String) = client.item(session, id)
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
+
+    override suspend fun files(items: List<MediaItem>) = client.files(session, items.map { it.id })
 
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
         if (!capabilities.canWrite) return Result.failure(WriteDisabledException("${server.kind} writes are off"))
@@ -291,7 +314,7 @@ class PlexLibrarySource(
                 async { client.libraryItems(session, lib.id, 0, LibrarySource.FIND_SAME_HITS, filters = mapOf("title" to query)).getOrNull()?.items.orEmpty() }
             }.awaitAll().flatten()
         }
-        if (item.type != MediaType.EPISODE) return@runSuspendCatching hits.filter { TitleIdentity.same(it, item) }
+        if (item.type != MediaType.EPISODE) return@runSuspendCatching hits.filter { TitleIdentity.copies(it, item) }
         // an episode: its show (by title, told apart from same-named shows by [series]' ids /
         // year — the episode's ids aren't the show's), then season / episode numbers
         val season = item.seasonNumber ?: return@runSuspendCatching emptyList()
@@ -464,6 +487,9 @@ class JellyfinLibrarySource(
             types = jfTypes(library),
         ).map { page -> page.items.map { it.copy(libraryId = library.id) } }
 
+    override suspend fun randomItems(library: Library, size: Int, start: Int): Result<Page<MediaItem>> =
+        client.randomItems(session, library.id, size, jfTypes(library))
+
     override suspend fun genres(library: Library): Result<List<String>> = client.genres(session, library.id)
 
     override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> =
@@ -473,6 +499,8 @@ class JellyfinLibrarySource(
     override suspend fun details(id: String) = client.item(session, id)
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
+
+    override suspend fun files(items: List<MediaItem>) = client.files(session, items.map { it.id })
 
     override val knowsMissing: Boolean get() = true
 
@@ -494,16 +522,18 @@ class JellyfinLibrarySource(
             else -> return Result.success(emptyList())
         }
         return client.byProviderIds(session, item.ids, types).mapSuspendCatching { found ->
-            val byIds = found.filter { TitleIdentity.same(it, item) }
-            if (byIds.isNotEmpty()) return@mapSuspendCatching byIds
+            val byIds = found.filter { TitleIdentity.copies(it, item) }
+            // (a server that ignores the id filter answers with any titles: one of them may be
+            // this one by chance, so its other copies are still looked for by title)
+            if (byIds.isNotEmpty() && byIds.size == found.size) return@mapSuspendCatching byIds
             // no provider-id hit (the copy here may carry other ids, or the server's id
             // lookup misses it): search by title, confirmed by ids / title + year, or for an
             // episode by its show (title, told apart from same-named shows by [series]) +
             // season / episode numbers
             if (item.type == MediaType.EPISODE) {
                 val show = item.seriesTitle?.takeIf { TitleIdentity.normalize(it).length >= TitleIdentity.MIN_TITLE_CHARS }
-                    ?: return@mapSuspendCatching emptyList()
-                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
+                    ?: return@mapSuspendCatching byIds
+                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching byIds
                 val hits = client.search(session, q, types, LibrarySource.FIND_SAME_HITS).getOrThrow().filter {
                     it.type == MediaType.EPISODE && TitleIdentity.sameName(it.seriesTitle, show) &&
                         it.seasonNumber == item.seasonNumber && it.episodeNumber == item.episodeNumber
@@ -520,10 +550,11 @@ class JellyfinLibrarySource(
                         TitleIdentity.sameShows(candidates, series).map { it.id }
                     }
                 }
-                TitleIdentity.sameEpisodes(hits.filter { it.seriesId in shows }, item)
+                (byIds + TitleIdentity.sameEpisodes(hits.filter { it.seriesId in shows }, item)).distinctBy { it.key }
             } else {
-                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
-                client.search(session, q, types, LibrarySource.FIND_SAME_TITLE_HITS).getOrThrow().filter { TitleIdentity.same(it, item) }
+                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching byIds
+                client.search(session, q, types, LibrarySource.FIND_SAME_TITLE_HITS).getOrThrow().filter { TitleIdentity.copies(it, item) }
+                    .let { (byIds + it).distinctBy { c -> c.key } }
             }
         }
     }

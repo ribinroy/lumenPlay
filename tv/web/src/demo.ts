@@ -2,7 +2,7 @@
  * `?demo`: the Android app's fictional demo library (data/demo/DemoCatalog.kt) — the same
  * titles, servers ("Home Server" on Plex, "Media Room" on Jellyfin), resume points and rows —
  * with the same generated artwork (demoArt.ts), so web and Android demo screenshots compare
- * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl).
+ * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl.ts).
  * Android's demo is the reference: its key facts are exported to spec/demo.json
  * (app DemoSpecExportTest) and test/demoParity.test.ts holds this copy to them.
  */
@@ -10,7 +10,7 @@ import type { MissingEpisode, MissingSource } from "./missingEpisodes";
 import { kidsGate } from "./kidsState";
 import { dedupe, type Row } from "./library";
 import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
-import { demoArt, demoTitles } from "./demoArt";
+import { demoTitles } from "./demoArt";
 
 interface Title { slug: string; name: string; year: number; genres: string[]; overview: string; cert: string; minutes: number; on: string; seasons?: number[] }
 const T = (slug: string, name: string, year: number, genres: string[], overview: string, cert: string, minutes: number, on: string, seasons?: number[]): Title =>
@@ -172,6 +172,19 @@ export function demoEpisodes(item: MediaItem): MediaItem[] {
  * Demo clear logos (Android DemoCatalog, same lists): most titles have one; NO_LOGO titles show
  * their name, and JELLYFIN_ONLY_LOGO titles have one on Jellyfin only (the merged card takes it).
  */
+/** Titles with several files, to try the picker (Android DemoCatalog.moreFiles: the same). */
+function filesFor(kind: "plex" | "jellyfin", first: MediaInfo, slug: string, s = 0, e = 0): Pick<MediaItem, "media" | "files"> {
+  const more: MediaInfo[] = kind === "jellyfin" && slug === "glass-orchard" ? [
+    { id: "v2", name: "1080p Directors Cut", resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 9_100_000_000, audioLabel: "English 5.1", audioCodec: "EAC3", videoCodec: "HEVC" },
+    { id: "v3", name: "720p", resolution: "720p", audio: "Stereo", container: "mp4", sizeBytes: 2_300_000_000, audioLabel: "English Stereo", audioCodec: "AAC", videoCodec: "H.264" },
+  ] : kind === "plex" && slug === "northern-static" && s === 2 && e % 2 === 0 ? [
+    { id: "v2", name: "720p", resolution: "720p", audio: "Stereo", container: "mp4", sizeBytes: 1_200_000_000, audioLabel: "English Stereo", audioCodec: "AAC", videoCodec: "H.264" },
+  ] : [];
+  if (!more.length) return { media: first };
+  const all = [{ ...first, id: "v1" }].concat(more as Array<MediaInfo & { id: string }>);
+  return { media: all[0], files: all.map((media) => ({ mediaSourceId: media.id, media })) };
+}
+
 const NO_LOGO = ["northbound", "harbor-line", "small-hours", "kite-season", "ridgeline", "salt-and-cedar"];
 const JELLYFIN_ONLY_LOGO = ["quiet-meridian"];
 function demoLogo(kind: "plex" | "jellyfin", slug: string): string | undefined {
@@ -197,7 +210,7 @@ function build(kind: "plex" | "jellyfin", now: number, gated = true) {
       plexGuid: kind === "plex" ? `plex://movie/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
       addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
-      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i, kind),
+      ...filesFor(kind, mediaFor(kind, i), t.slug), chips: chipsOf(mediaFor(kind, i)), people: people(i, kind),
     });
   });
   const shows: MediaItem[] = [];
@@ -223,7 +236,7 @@ function build(kind: "plex" | "jellyfin", now: number, gated = true) {
           title: EPISODE_WORDS[(i * 7 + s * 5 + e) % EPISODE_WORDS.length], year: t.year + s - 1,
           overview: `${t.name}, season ${s}: ${EPISODE_LINES[(i + s + e) % EPISODE_LINES.length]}`,
           still: `demo:still/${t.slug}-${s}-${e}`, seriesTitle: t.name, seriesId: sh.id, season: s, episode: e,
-          media: mediaFor(kind, i + e), chips: chipsOf(mediaFor(kind, i + e)),
+          ...filesFor(kind, mediaFor(kind, i + e), t.slug, s, e), chips: chipsOf(mediaFor(kind, i + e)),
         });
       }
       episodes[`${t.slug}-${s}`] = list;
@@ -387,13 +400,6 @@ export function demoSimilar(item: MediaItem, limit: number): MediaItem[] {
     .map((x) => x.m);
 }
 
-/** An image URL for the card / screen: demo art is drawn on demand at the asked size. */
-export function artUrl(url: string | undefined, w: number, h: number): string | undefined {
-  if (!url || url.indexOf("demo:") !== 0) return url;
-  const [kind, slug] = url.slice(5).split("/");
-  return demoArt(kind as "poster", slug, Math.round(w), Math.round(h));
-}
-
 /**
  * Browser build, `?demo`: fictional Jellyfin `RemoteTrailers` for "Kite Season" (Jellyfin only,
  * no local trailer), so Details shows the YouTube trailer button and its shelf. Made-up video ids
@@ -409,3 +415,27 @@ export function demoRemoteTrailers(item: MediaItem): Array<{ url: string; name: 
     { url: "https://m.youtube.com/watch?v=LumenDemo05", name: "Behind the Kites — a featurette about building the map kite" },
   ];
 }
+
+/** `?demo`: a demo title (movie, show or episode) by id. */
+export function demoTitle(kind: string, id: string): MediaItem | null {
+  if (kind !== "plex" && kind !== "jellyfin") return null;
+  const lib = demoLibrary(kind);
+  const all = lib.movies.concat(lib.shows);
+  for (const k of Object.keys(lib.episodes)) all.push(...lib.episodes[k]);
+  return all.filter((m) => m.id === id)[0] ?? null;
+}
+
+/** Demo: every season's episodes of a show (or of an episode's show) — the season tabs. */
+export function demoSeasons(item: MediaItem): MediaItem[] {
+  const seriesId = item.type === "show" ? item.id : item.seriesId;
+  let out: MediaItem[] = [];
+  for (let s = 1; s <= 30; s++) {
+    const eps = demoEpisodes({ ...item, type: "episode", season: s, seriesId });
+    if (!eps.length && s > 1) break;
+    out = out.concat(eps);
+  }
+  return out;
+}
+
+/** The two fictional servers ("<kind>:<serverId>"), as the favorites know them. */
+export const DEMO_SERVERS: Array<[ServerKind, string]> = [["plex", "plex:demo-plex"], ["jellyfin", "jellyfin:demo-jellyfin"]];

@@ -82,7 +82,9 @@ export type TrickplayInfo =
 export function jellyfinTrickplay(item: Record<string, unknown>, itemId: string, mediaSourceId?: string): TrickplayInfo | null {
   const tp = item.Trickplay as Record<string, Record<string, Record<string, unknown>>> | undefined;
   if (!tp || typeof tp !== "object") return null;
-  const forSource = (mediaSourceId && tp[mediaSourceId]) || tp[Object.keys(tp)[0]];
+  // (another file's sheets would show another cut's pictures: only a lone file may be keyed differently)
+  const lone = !Array.isArray(item.MediaSources) || item.MediaSources.length < 2;
+  const forSource = (mediaSourceId && tp[mediaSourceId]) || (lone ? tp[Object.keys(tp)[0]] : undefined);
   if (!forSource || typeof forSource !== "object") return null;
   const opts: Array<Extract<TrickplayInfo, { type: "tiles" }>> = [];
   for (const k of Object.keys(forSource)) {
