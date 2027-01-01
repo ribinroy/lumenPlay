@@ -149,7 +149,17 @@ html.m .q-open .np-queue { visibility: visible; transform: none; transition-dela
 html.m .np-scrim { display: block; position: fixed; z-index: 29; left: 0; top: 0; right: 0; bottom: 0; background: rgba(4, 6, 10, .6); opacity: 0; pointer-events: none; transition: opacity var(--d-ui) linear; }
 html.m .q-open .np-scrim { opacity: 1; pointer-events: auto; }
 html.m .np-queue-head { left: 20px; right: 8px; top: 12px; height: 44px; }
-html.m .np-queue-head b { font-size: 20px; }
+html.m .np-tab { font-size: 20px; line-height: 38px; }
+html.m .has-words .np-tab { font-size: 17px; padding: 0 14px; border-radius: 19px; }
+html.m .np-words { top: 62px; left: 8px; right: 8px; bottom: 0; -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 50px, #000 calc(100% - 90px), rgba(0, 0, 0, 0) 100%); -webkit-overflow-scrolling: touch; }
+html.m .np-text { padding: 34vh 6px 50vh; }
+html.m .np-line { margin: 0 0 4px; padding: 7px 10px; border-radius: 12px; font-size: 23px; line-height: 30px; letter-spacing: -.2px; }
+html.m .np-line.gap { font-size: 19px; }
+html.m .np-words.plain .np-text { padding: 30px 6px 90px; }
+html.m .np-words.plain .np-line { padding: 2px 10px; font-size: 18px; line-height: 27px; }
+html.m:not(.m-kbd) .np-line.focused, html.m:not(.m-kbd) .np-words.focused { background: none; box-shadow: none; }
+html.m:not(.m-kbd) .np-line.focused:not(.on) { color: rgba(255, 255, 255, .5); }
+html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; margin-left: auto; margin-right: 10px; }
 html.m .np-count { margin-left: 10px; font-size: 13px; }
 html.m .np-clear { height: 36px; line-height: 36px; padding: 0 12px; font-size: 14px; }
 html.m .np .np-shut { display: flex; width: 44px; height: 44px; font-size: 25px; }

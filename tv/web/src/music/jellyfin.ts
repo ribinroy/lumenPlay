@@ -1,6 +1,7 @@
 /** Music on a Jellyfin or Emby server (the same calls; Emby is untested). */
 import { authHeaders, TICKS_PER_MS, tokenParam, type Identity, type JellyfinApi } from "../api/jellyfin";
-import { json, qs } from "../http";
+import { HttpError, json, qs } from "../http";
+import { fromJellyfin, type Lyrics } from "./lyrics";
 import type { MediaItem, ServerKind } from "../model";
 import { readStarts, saw } from "./heartBook";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
@@ -67,6 +68,7 @@ export class JellyfinMusic implements MusicSource {
       type: "track", refs: [this.ref(o.Id)], title: str(o.Name), artist: names.join(", ") || str(o.AlbumArtist), album: str(o.Album),
       albumRef: o.AlbumId ? this.ref(o.AlbumId) : undefined, artistRef: by && by.Id ? this.ref(by.Id) : undefined,
       disc: num(o.ParentIndexNumber), index: num(o.IndexNumber), durationMs: Math.round((num(o.RunTimeTicks) || 0) / TICKS_PER_MS), art: this.picture(pic || ""), pic: pic ? { from: `${this.kind}:${this.serverId}`, path: pic } : undefined,
+      words: typeof o.HasLyrics === "boolean" ? o.HasLyrics : undefined,
     };
   }
   private page<T>(o: O, start: number, map: (x: O) => T, keep: (x: O) => boolean = () => true): MusicPage<T> {
@@ -162,6 +164,13 @@ export class JellyfinMusic implements MusicSource {
     const token = { [tokenParam(this.api.cfg.kind)]: this.api.cfg.token };
     if (!converted) return { url: base + qs({ static: true, ...token }), converted };
     return { url: `${base}.mp3${qs({ audioCodec: "mp3", audioBitRate: 256000, startTimeTicks: Math.round(fromMs * TICKS_PER_MS), playSessionId: session, deviceId: this.id.deviceId, ...token })}`, converted };
+  }
+
+  /** Jellyfin 10.9 and later; an older one answers 404, as for a song without any. Emby has no such call. */
+  async lyrics(t: Track): Promise<Lyrics | null> {
+    const ref = this.own(t);
+    if (!ref || this.kind !== "jellyfin" || (t.words === false && t.refs[0] === ref)) return null;
+    try { return fromJellyfin(await this.get(`Audio/${encodeURIComponent(ref.id)}/Lyrics`, {})); } catch (e) { if (e instanceof HttpError && e.status === 404) return null; throw e; }
   }
 
   private own(t: Track): MusicRef | undefined { return t.refs.filter((r) => r.kind === this.kind && r.serverId === this.serverId)[0]; }

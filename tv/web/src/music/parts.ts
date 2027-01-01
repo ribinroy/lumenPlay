@@ -20,6 +20,7 @@ export const GLYPH = {
   more: '<circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/>',
   note: line("M9.5 17.5V5.8l9-2v11.7", 1.7) + '<circle cx="7" cy="17.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="16" cy="15.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/>',
   person: '<circle cx="12" cy="8.5" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7"/>' + line("M4.8 19.5c1-3.4 3.8-5.2 7.2-5.2s6.2 1.8 7.2 5.2", 1.7),
+  words: line("M5 7h14M5 12h9M5 17h11"),
   down: line("M5.5 9 12 15.5 18.5 9", 2.3),
   grip: [7, 12, 17].map((y) => `<circle cx="9" cy="${y}" r="1.55" fill="currentColor"/><circle cx="15" cy="${y}" r="1.55" fill="currentColor"/>`).join(""),
   close: line("M6.5 6.5l11 11M17.5 6.5l-11 11", 2.2),

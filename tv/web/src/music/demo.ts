@@ -1,6 +1,8 @@
 /** `?demo` music: made-up artists on the two demo servers, some albums on both. Covers and songs are made on the spot. */
 import type { ServerKind } from "../model";
 import { demoLength, demoWav } from "./demoSound";
+import { demoWords } from "./demoWords";
+import type { Lyrics } from "./lyrics";
 import { readStarts, saw } from "./heartBook";
 import { mergeInto, plainName } from "./merge";
 import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./model";
@@ -138,6 +140,7 @@ export class DemoMusic implements MusicSource {
   }
 
   picture(path: string): string { return path; }
+  lyrics(t: Track): Promise<Lyrics | null> { const r = t.refs.filter((x) => x.kind === this.kind)[0]; return Promise.resolve(r ? demoWords(r.id, t.durationMs) : null); }
 
   private made: Array<{ id: string; url: string }> = [];
   stream(t: Track): Promise<Stream | null> {

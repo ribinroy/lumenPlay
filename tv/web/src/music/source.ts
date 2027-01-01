@@ -3,6 +3,7 @@
  * only ever talk to this; jellyfin.ts, plex.ts and demo.ts implement it.
  */
 import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./model";
+import type { Lyrics } from "./lyrics";
 import type { ServerKind } from "../model";
 
 export type Section = "albums" | "artists" | "playlists";
@@ -39,6 +40,8 @@ export interface MusicSource {
   setFavorite(ref: MusicRef, on: boolean): Promise<void>;
   /** Ask which of these songs are favorites (heartBook.ts hears it): a queue kept over a reload doesn't know. */
   hearts(ids: string[]): Promise<void>;
+  /** The song's words as this server has them; null = none. Throws when it didn't answer. */
+  lyrics(track: Track): Promise<Lyrics | null>;
   /** The address of a picture as [Track.pic] names it. */
   picture(path: string): string | undefined;
   /** The track's address; [fromMs]: a converted stream starts there (it can't be sought). Null = can't. */

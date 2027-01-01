@@ -7,7 +7,8 @@
  */
 import { PlexApi, plexHeaders } from "../api/plex";
 import type { Identity } from "../api/jellyfin";
-import { HttpError, json, qs, request } from "../http";
+import { cappedText, HttpError, json, qs, request } from "../http";
+import { fromPlex, type Lyrics } from "./lyrics";
 import { readStarts, saw } from "./heartBook";
 import { asMedia } from "./jellyfin";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
@@ -149,6 +150,24 @@ export class PlexMusic implements MusicSource {
     const rating = on ? HEART : rated[`${this.serverId}:${ref.id}`] || -1; // -1 = no rating
     const res = await request(`${this.api.cfg.baseUrl}/:/rate${qs({ key: ref.id, identifier: "com.plexapp.plugins.library", rating })}`, { method: "PUT", headers: plexHeaders(this.id, this.api.cfg.token) });
     if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
+  }
+
+  /**
+   * Lyrics are streams of the song's file (streamType 4), listed only when it is asked for by itself: local
+   * .lrc / .txt files, or those Plex finds for Plex Pass owners. Timed ones first.
+   */
+  async lyrics(t: Track): Promise<Lyrics | null> {
+    const ref = this.own(t);
+    if (!ref) return null;
+    const o = list((await this.get(`/library/metadata/${encodeURIComponent(ref.id)}`)).Metadata)[0] || {};
+    const streams = ([] as O[]).concat(...list(o.Media).map((m) => ([] as O[]).concat(...list(m.Part).map((p) => list(p.Stream))))).filter((s) => num(s.streamType) === 4 && str(s.key).charAt(0) === "/");
+    const timed = (s: O): number => (s.timed === true || str(s.timed) === "1" || str(s.format || s.codec) === "lrc" ? 0 : 1);
+    for (const s of streams.sort((a, b) => timed(a) - timed(b))) {
+      const res = await request(this.api.cfg.baseUrl + str(s.key), { headers: plexHeaders(this.id, this.api.cfg.token) });
+      const found = res.ok ? fromPlex(await cappedText(res)) : null;
+      if (found) return found;
+    }
+    return null;
   }
 
   private own(t: Track): MusicRef | undefined { return t.refs.filter((r) => r.kind === "plex" && r.serverId === this.serverId)[0]; }
