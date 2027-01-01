@@ -96,20 +96,21 @@ internal fun Cover(pic: MusicPic?, size: Dp, shape: Shape, modifier: Modifier = 
 }
 
 @Stable
-private class Layer(val pic: MusicPic?, val req: ImageRequest?, val dir: Int) {
+private class Layer(val pic: MusicPic?, val req: ImageRequest?, val dir: Int, seed: Boolean = false) {
     var ready by mutableStateOf(req == null)
     var failed by mutableStateOf(req == null)
     val t = Animatable(if (dir == 0) 1f else 0f)
-    val reveal = Animatable(0f)
+    val reveal = Animatable(if (seed) 1f else 0f) // (a seed is in memory: whole from the first frame, as it comes flying)
 }
 
 /**
  * The playing song's cover. Another song's waits until it is decoded and then slides over the old one
  * as the names do ([dir]: 1 = from below, -1 = from above, 0 = it fades in over it). [seed]: the size of
- * a smaller copy that is there already, shown until the large one is.
+ * a smaller copy that is there already, shown until the large one is. [there]: it was on screen a moment ago
+ * (Now playing flies back to the bar): no fading in again.
  */
 @Composable
-internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifier: Modifier = Modifier, seed: Dp? = null) {
+internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifier: Modifier = Modifier, seed: Dp? = null, there: Boolean = false) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val light = LocalLightweight.current
@@ -117,8 +118,8 @@ internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifie
     val seedPx = seed?.let { coverPx(it) }
     val layers = remember(px) {
         mutableStateListOf<Layer>().apply {
-            if (seedPx != null && seedPx < px) add(Layer(pic, resolver.music(ctx, pic, seedPx), 0))
-            add(Layer(pic, resolver.music(ctx, pic, px), 0))
+            if (seedPx != null && seedPx < px) add(Layer(pic, resolver.music(ctx, pic, seedPx), 0, seed = true))
+            add(Layer(pic, resolver.music(ctx, pic, px), 0, seed = there))
         }
     }
     val dirNow by rememberUpdatedState(dir)

@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -151,7 +152,9 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, queueFirst: Boolean, c
     val name = part(340, RiseEase, 300, wait = 70)
     val line = part(340, RiseEase, 300, wait = 100)
     val keys = part(340, RiseEase, 300, wait = 130)
-    DisposableEffect(how) { ui.bar.lent = how == Arrive.FLY; onDispose { ui.bar.lent = false } }
+    // (the bar lies over the page: as the cover gets there, the bar's own takes over)
+    val landed by remember(leaving) { derivedStateOf { leaving && fly.value < 0.15f } }
+    DisposableEffect(how, landed) { ui.bar.lent = how == Arrive.FLY && !landed; onDispose { ui.bar.lent = false } }
     val spot = remember(how) { if (how == Arrive.FLY) with(density) { ui.bar.spot(slidePx.toPx()) } else null }
 
     val page = rememberPageFocus("play")

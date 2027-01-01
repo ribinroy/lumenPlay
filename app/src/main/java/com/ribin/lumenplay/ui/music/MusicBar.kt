@@ -183,7 +183,7 @@ private fun BoxScope.TvBar(ui: MusicUi, song: NowSong, there: Float) {
 @Composable
 private fun BarSong(ui: MusicUi, song: NowSong, state: PlayState, art: Dp, radius: Dp, names: Modifier, lit: Boolean = false) {
     val t = song.track
-    SongCover(t.pic, art, song.way, RoundedCornerShape(radius), Modifier.padding(start = 1.dp).onGloballyPositioned { ui.bar.art = it }.graphicsLayer { alpha = if (ui.bar.lent) 0f else 1f })
+    SongCover(t.pic, art, song.way, RoundedCornerShape(radius), Modifier.padding(start = 1.dp).onGloballyPositioned { ui.bar.art = it }.graphicsLayer { alpha = if (ui.bar.lent) 0f else 1f }, there = ui.bar.lent)
     Column(names) {
         val failed = state == PlayState.FAILED
         RollText(t.title, song.way, mStyle(ui.phone, 24f, 15f, FontWeight.Bold, LumenColors.Text, 32f, 20f))

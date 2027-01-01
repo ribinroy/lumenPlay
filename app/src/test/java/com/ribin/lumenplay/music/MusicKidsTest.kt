@@ -189,6 +189,9 @@ class MusicKidsTest {
         until("forgotten") { memory.kept.isEmpty() }
         assertFalse(out.held)
         onMain { music.undoStop() }
+        assertEquals(listOf(PlayState.PAUSED, 20_000L), onMain { listOf(music.player.state.value, music.player.positionMs) })
+        assertFalse("paused, as it says", out.held)
+        onMain { music.player.resume() }
         assertEquals(listOf(true, 20_000L), listOf(out.playing, onMain { music.player.positionMs }))
         until("seen") { music.stopped.value == null }
     }
