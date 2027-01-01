@@ -275,7 +275,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
                 scrubLabelMs = { osd.scrubLabelMs },
                 scrubLive = osd.scrubLive,
                 previewMs = { osd.scrubLabelMs ?: osd.previewMs },
-                previewExactMs = { osd.scrubMs ?: osd.previewMs },
+                seekedAt = { maxOf(osd.seekedAt, vm.seekedAt) },
                 chapters = ui.chapters,
                 playing = playWhenReady,
                 audioLabel = ui.audio?.let { TrackPicker.audioLabel(it) },
@@ -387,7 +387,9 @@ class OsdState {
     private val scrub = mutableStateOf<Long?>(null)
     var scrubMs: Long?
         get() = scrub.value
-        set(v) { scrub.value = v; scrubLabelMs = v }
+        set(v) { scrub.value = v; scrubLabelMs = v; seekedAt = SystemClock.uptimeMillis() }
+    /** Uptime of the last seek step / landing (the bar glides there: [SeekGlide]). */
+    var seekedAt = 0L
     /** What the time labels / preview picture show: = [scrubMs], but at most every 50 ms while gliding. */
     var scrubLabelMs by mutableStateOf<Long?>(null)
 
@@ -435,7 +437,7 @@ class OsdState {
     var previewJob: Job? = null
     /** Held seek key: the per-frame scrub motor. */
     var motorJob: Job? = null
-    /** True while the motor glides (the bar and preview follow it directly, no spring). */
+    /** True while the motor glides (the bar and preview follow it directly). */
     var scrubLive by mutableStateOf(false)
     var lastSeekDownAt = 0L
 

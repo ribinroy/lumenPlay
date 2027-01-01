@@ -14,6 +14,7 @@ html.m .idf-res .del-sub { margin-left: 8px; }
 html.m .del-note { margin-top: 12px; }
 html.m .del-chosen-row { margin-top: 8px; font-size: 14px; }
 html.m .del-chosen-row > span + span { margin-left: 10px; }
+html.m .del-files { margin-top: 12px; font-size: 14px; line-height: 20px; }
 html.m .del-warning { margin-top: 14px; font-size: 15px; line-height: 21px; }
 html.m .pill-btn.del-hold { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 html.m .del-hint { margin-top: 8px; font-size: 12px; }

@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.Composable
+import com.ribin.lumenplay.data.VersionChoices
+import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.delete.DeletePlanner
@@ -20,7 +24,7 @@ import com.ribin.lumenplay.core.requests.fromRequests
 enum class MenuPlace { HOME, GRID, EPISODES }
 
 /** What a card-menu entry does (the screen maps it to its action). */
-enum class MenuId { RESUME, PLAY, START, DETAILS, OPEN, WATCHED, UNWATCHED, FAVORITE, UNFAVORITE, IDENTIFY, REFRESH, UNMATCH, DELETE, DELETE_SEASON;
+enum class MenuId { RESUME, PLAY, START, VERSION, DETAILS, OPEN, WATCHED, UNWATCHED, FAVORITE, UNFAVORITE, IDENTIFY, REFRESH, UNMATCH, DELETE, DELETE_SEASON;
     /** The Fix Match action behind this entry, if it is one. */
     val matchAction: MatchAction?
         get() = when (this) {
@@ -37,6 +41,7 @@ data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null
 /**
  * The card menu's entries — the same rules as the TV web app (`tv/web/src/ui/cardMenu.ts`):
  * - Resume (in progress, not watched) or Play; Play from start when resumable;
+ * - Choose version… on Details' episode cards, when the episode has several files;
  * - Details (not on Details' own episode cards);
  * - Mark as watched, or Mark as unwatched when the item is played / a show with no unwatched
  *   episodes left (movies, episodes and shows; Plex, Jellyfin and Emby) — written to every
@@ -59,6 +64,8 @@ object CardMenuRules {
     fun entries(
         item: MediaItem, place: MenuPlace, canWrite: Boolean, canFix: Boolean = false, canDelete: Boolean = false,
         favorite: Boolean? = null,
+        /** Details' episode cards: how many files the episode has. */
+        versions: Int = 1,
     ): List<MenuEntry> {
         if (item.fromRequests || place == MenuPlace.HOME && !onAServer(item)) return listOf(MenuEntry(MenuId.OPEN, "Open"))
         val resumable = HomeRowsBuilder.isInProgress(item)
@@ -68,6 +75,7 @@ object CardMenuRules {
                 add(if (resumable) MenuEntry(MenuId.RESUME, "Resume") else MenuEntry(MenuId.PLAY, "Play"))
                 if (resumable) add(MenuEntry(MenuId.START, "Play from start"))
             }
+            if (place == MenuPlace.EPISODES && versions > 1) add(MenuEntry(MenuId.VERSION, "Choose version…"))
             if (place != MenuPlace.EPISODES) add(MenuEntry(MenuId.DETAILS, "Details"))
             if (canWrite && item.type in MARKABLE) {
                 add(
@@ -107,3 +115,10 @@ object CardMenuRules {
 /** [entries] as menu options; [onPick] runs for the picked entry's id. */
 fun menuOptions(entries: List<MenuEntry>, onPick: (MenuId) -> Unit): List<MenuOption> =
     entries.map { e -> MenuOption(e.label, e.hint, e.enabled) { onPick(e.id) } }
+
+/** The remembered / default file choice, for a card's Play ([VersionChoices.cardCopy]). */
+@Composable
+internal fun versionChoices(): VersionChoices {
+    val app = LocalContext.current.applicationContext as LumenPlayApp
+    return app.graph.versionChoices
+}

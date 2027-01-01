@@ -171,6 +171,7 @@ object JellyfinParser {
             libraryId = null,
             versions = o.arr("MediaSources")?.objects()?.map(::version)
                 ?: listOfNotNull(listVersion(o)),
+            fileCount = o.int("MediaSourceCount") ?: 0,
             people = o.arr("People")?.objects()?.mapNotNull { person(it, server) }.orEmpty(),
             hasLocalTrailer = (o.int("LocalTrailerCount") ?: 0) > 0,
             remoteTrailerYoutubeIds = o.arr("RemoteTrailers")?.objects()?.let { list ->
@@ -263,6 +264,11 @@ object JellyfinParser {
             videoCodec = video?.str("Codec"),
             container = src.str("Container"),
             sizeBytes = src.long("Size")?.takeIf { it > 0 },
+            name = src.str("Name"),
+            height = video?.int("Height")?.takeIf { it > 0 },
+            bitrateKbps = src.long("Bitrate")?.takeIf { it > 0 }?.div(1000)?.toInt(),
+            durationMs = src.long("RunTimeTicks")?.takeIf { it > 0 }?.div(TICKS_PER_MS),
+            linked = src.str("Type") == "Grouping",
         )
     }
 

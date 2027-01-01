@@ -131,6 +131,7 @@ html.m .osheet-clip { height: auto !important; max-height: 60vh; overflow-y: aut
 html.m .osheet-list { transform: none !important; }
 html.m .osheet-row { height: 50px; padding: 0 14px; border-radius: 14px; font-size: 16px; }
 html.m .osheet-row span { padding-right: 36px; }
+html.m .osheet-row small { padding-right: 36px; font-size: 12px; }
 html.m .osheet-check { right: 14px; top: 14px; width: 22px; height: 22px; }
 html.m .osheet-check-glyph { width: 13px; height: 13px; }
 html.m:not(.m-kbd) .osheet-row.focused { background: transparent; color: var(--c-button); }

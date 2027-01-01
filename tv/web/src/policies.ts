@@ -260,21 +260,6 @@ export function versionScore(v: MediaInfo | null | undefined): number {
 /** The remembered-server value for a copy, as Android stores it ("PLEX:<machineId>"). */
 export const serverChoiceKey = (i: MediaItem): string => `${i.kind.toUpperCase()}:${i.serverId}`;
 
-/** VersionRanking.pick: the remembered server's copy, else the best one (ties → the first). */
-export function pickVersion(versions: MediaItem[], rememberedServer: string | null | undefined): number {
-  if (!versions.length) return 0;
-  if (rememberedServer) {
-    for (let i = 0; i < versions.length; i++) if (serverChoiceKey(versions[i]) === rememberedServer) return i;
-  }
-  let best = 0;
-  let bestScore = versionScore(versions[0].media);
-  for (let i = 1; i < versions.length; i++) {
-    const sc = versionScore(versions[i].media);
-    if (sc > bestScore) { best = i; bestScore = sc; }
-  }
-  return best;
-}
-
 /** VersionRanking.titleKey: a title's identity across servers, for remembering the choice. */
 export function versionTitleKey(versions: MediaItem[]): string | null {
   const withIds = versions.filter((v) => !!(v.providerIds && (v.providerIds.imdb || v.providerIds.tmdb || v.providerIds.tvdb)))[0];

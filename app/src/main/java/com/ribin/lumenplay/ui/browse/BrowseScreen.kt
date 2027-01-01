@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.browse
 
 import androidx.compose.ui.platform.LocalContext
 import com.ribin.lumenplay.ui.components.LogoPrefetch
+import com.ribin.lumenplay.ui.components.versionChoices
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalServerMarks
@@ -504,6 +505,7 @@ fun BrowseScreen(
 
         Notice(notice)
 
+        val choices = versionChoices()
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = Routes.serverKey(item.server) in ui.writable
@@ -511,7 +513,8 @@ fun BrowseScreen(
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> onPlay(item, item.resumePositionMs)
-                    MenuId.PLAY, MenuId.START -> onPlay(item, 0L)
+                    MenuId.PLAY, MenuId.START -> onPlay(choices.cardCopy(t), 0L)
+                    MenuId.VERSION -> Unit // (Details' episode cards only)
                     MenuId.DETAILS, MenuId.OPEN -> { TitleIndex.put(t); onOpenDetails(t) }
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }

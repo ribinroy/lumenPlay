@@ -11,6 +11,7 @@ import { formatClock, type MediaItem } from "../model";
 import { h, icon, serverGlyph } from "../ui/dom";
 import { BROWSER_BUILD } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
+import { BarGlide } from "./barGlide";
 import { cueOverlay, noticeToast, previewBox, segmentedTrack } from "./playerExtras";
 
 // glyphs (PlayerIcons.kt, 24-unit paths)
@@ -37,7 +38,7 @@ export interface Chip { el: HTMLElement; set(label: string, tag: string | null):
 
 export type OsdView = ReturnType<typeof playerOsd>;
 
-export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) {
+export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number, barMoved: () => void = () => undefined) {
   const clock = h("span", { class: "osd-clock" });
   const ends = h("span", { class: "osd-ends" });
   const knob = h("b", { class: "scrub-knob" });
@@ -110,6 +111,16 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
 
   let techFor: string | null = null;
 
+  let barF = 0;
+  let barDur = 0;
+  let barBuffered = 0;
+  const bar = new BarGlide((ms) => {
+    barF = barDur > 0 ? Math.max(0, Math.min(1, ms / barDur)) : 0;
+    knobPos.style.transform = `translateX(${(barF * 100).toFixed(3)}%)`;
+    segs.paint(barF, Math.max(barF, barBuffered));
+    barMoved();
+  });
+
   return {
     osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, togetherChip, back, playBtn, fwd,
     /** The Fullscreen button (browser build, TV / desktop layout; else null). */
@@ -123,19 +134,26 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
     /** The Fullscreen button's glyph: enter, or leave while the page is fullscreen. */
     paintFullscreen(on: boolean): void { if (fsBtn) fsBtn.set(on); },
 
+    /** The bar's movement after a seek (barGlide.ts). */
+    bar,
+    /** Where the bar is drawn now (0..1): the preview above it goes along. */
+    barAt: () => barF,
+
     /** A held seek key's glide between label refreshes: only the bar and the knob (Android: the knob every frame). */
     paintBar(pos: number, dur: number): void {
-      const f = dur > 0 ? Math.min(1, pos / dur) : 0;
-      knobPos.style.transform = `translateX(${(f * 100).toFixed(3)}%)`;
-      segs.paint(f, f);
+      barDur = dur;
+      bar.place(pos, dur, true);
     },
 
-    /** Scrubber, chapters, buffered, times, play / pause. */
-    paintTimes(pos: number, dur: number, buffered: number, chapters: Chapter[], paused: boolean): void {
-      const f = dur > 0 ? Math.min(1, pos / dur) : 0;
-      knobPos.style.transform = `translateX(${(f * 100).toFixed(3)}%)`;
+    /**
+     * Scrubber, chapters, buffered, times, play / pause. The times show [pos] at once; after a seek
+     * the bar glides there. [follow]: a held key moves it; [exact]: a finger does.
+     */
+    paintTimes(pos: number, dur: number, buffered: number, chapters: Chapter[], paused: boolean, follow = false, exact = false): void {
       segs.setChapters(chapters, dur);
-      segs.paint(f, Math.max(f, buffered));
+      barDur = dur;
+      barBuffered = buffered;
+      bar.place(pos, dur, follow, exact);
       tPos.textContent = formatClock(pos);
       tLeft.textContent = dur > 0 ? "−" + formatClock(Math.max(0, dur - pos)) : "";
       playBtn.classList.toggle("paused", paused);

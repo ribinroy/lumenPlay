@@ -79,6 +79,7 @@ import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.SkipPlanner
 import com.ribin.lumenplay.core.playback.SkipPrompt
 import com.ribin.lumenplay.core.playback.UpNextPolicy
+import com.ribin.lumenplay.core.playback.SeekGlide
 import com.ribin.lumenplay.core.playback.TapSeek
 import com.ribin.lumenplay.core.playback.TapStreak
 import com.ribin.lumenplay.core.playback.ThemeController
@@ -90,6 +91,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import com.ribin.lumenplay.core.playback.PlayableFiles
+import com.ribin.lumenplay.core.prefs.PreferredSource
 import com.ribin.lumenplay.core.playback.VersionRanking
 import com.ribin.lumenplay.core.plex.PlexParser
 import com.ribin.lumenplay.core.prefs.AudioSettings
@@ -216,6 +219,7 @@ class SharedSpecCasesTest {
         }
         bothWays("idsMatch", TitleIdentity::idsMatch)
         bothWays("sameWithinServer", TitleIdentity::sameWithinServer)
+        bothWays("sameOnServer", TitleIdentity::sameOnServer)
         c.list("sameName").forEach { k ->
             val want = k.bool("expect")
             val ab = TitleIdentity.sameName(k.s("a"), k.s("b")); val ba = TitleIdentity.sameName(k.s("b"), k.s("a"))
@@ -452,6 +456,45 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun playableFiles() = topic("playable-files") { c, fail ->
+        fun refs(l: List<MediaItem>) = JsonArray(l.map { JsonPrimitive(it.id + (it.fileId?.let { f -> "#$f" } ?: "")) })
+        fun entries(k: JsonObject) = PlayableFiles.expand(items(k.a("items")))
+        for (k in c.list("expand")) {
+            val got = entries(k)
+            check(fail, "expand/${k.s("name")}", k["expect"], refs(got))
+            check(fail, "expand again/${k.s("name")}", k["expect"], refs(PlayableFiles.expand(got)))
+        }
+        for (k in c.list("labels")) check(fail, "labels/${k.s("name")}", k["expect"],
+            JsonArray(PlayableFiles.labels(entries(k)).map { JsonArray(listOf(JsonPrimitive(it.title), JsonPrimitive(it.sub))) }))
+        for (k in c.list("names")) {
+            val show = k.s("series")
+            val item = MediaItem(SERVERS.getValue("jellyfin:j"), "r", if (show != null) MediaType.EPISODE else MediaType.MOVIE, k.s("title")!!, seriesTitle = show, versions = listOf(version(k.o("file"))))
+            check(fail, "names/${k.o("file").s("name")}", k["expect"], PlayableFiles.name(item)?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        for (k in c.list("pick")) {
+            val caps = k["caps"] as? JsonObject
+            val offline = (k["offline"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
+            val source = PreferredSource.entries.first { it.id == (k.s("prefer") ?: "best") }
+            val got = PlayableFiles.pick(entries(k), k.s("own"), k.s("series"), { PlayableFiles.preferred(it, source, serverKey(it.server) !in offline) }) {
+                PlayableFiles.withinCap(it.versions.firstOrNull(), caps?.l("maxKbps")?.toInt(), caps?.l("maxHeight")?.toInt())
+            }
+            check(fail, "pick/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
+        for (k in c.list("choice")) {
+            val e = entries(k)[k.l("at")!!.toInt()]
+            check(fail, "choice/${k.s("name")}", k["expect"], JsonPrimitive(PlayableFiles.choice(e)))
+            k["series"]?.let { check(fail, "seriesChoice/${k.s("name")}", it, JsonPrimitive(PlayableFiles.seriesChoice(e))) }
+            check(fail, "seriesKey/${k.s("name")}", k["seriesKey"], PlayableFiles.seriesKey(e)?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        for (k in c.list("pair")) check(fail, "pair/${k.s("name")}", k["expect"], JsonArray(PlayableFiles.pair(perServer(k.a("lists"))).map { refs(it) }))
+        for (k in c.list("shown")) check(fail, "shown/${k.s("name")}", k["expect"], PlayableFiles.shown(items(k.a("group"))).let { e ->
+            buildJsonObject { put("ref", e.id); put("played", e.played); put("resumeMs", e.resumePositionMs) }
+        })
+        for (k in c.list("next")) check(fail, "next/${k.s("name")}", k["expect"], refs(PlayableFiles.next(item(k.o("current")), items(k.a("own")), items(k.a("others")))))
+        for (k in c.list("started")) check(fail, "started/${k.s("name")}", k["expect"], PlayableFiles.started(items(k.a("group")))?.let { JsonPrimitive(it.id) } ?: JsonNull)
+        for (k in c.list("sameCut")) check(fail, "sameCut/$k", k["expect"], JsonPrimitive(PlayableFiles.sameCut(k.l("a"), k.l("b"))))
+    }
+
     @Test fun versionRanking() = topic("version-ranking") { c, fail ->
         c.list("score").forEach { k ->
             val v = (k["version"] as? JsonObject)?.let { version(it) }
@@ -489,6 +532,25 @@ class SharedSpecCasesTest {
                 else p.jsonArray.let { streak.step(it[0].jsonPrimitive.int, it[1].jsonPrimitive.long, 10_000L) }
             }
             check(fail, "streak/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
+        }
+    }
+
+    @Test fun seekGlide() = topic("seek-glide") { c, fail ->
+        check(fail, "constants", c["constants"], buildJsonObject { put("glideMs", SeekGlide.GLIDE_MS); put("jumpMs", SeekGlide.JUMP_MS); put("windowMs", SeekGlide.WINDOW_MS) })
+        c.list("runs").forEach { r ->
+            val g = SeekGlide()
+            r.list("steps").forEachIndexed { i, k ->
+                val seeked = k.l("seeked"); val place = k.l("place"); val at = k.l("at")
+                when {
+                    seeked != null -> g.seeked(seeked)
+                    place != null -> g.place(place, k.l("scale")!!, k.l("now")!!, follow = k["follow"] != null, still = k["still"] != null)
+                    at != null -> {
+                        check(fail, "${r.s("name")}/$i", k["expect"], JsonPrimitive(Math.round(g.at(at))))
+                        check(fail, "${r.s("name")}/$i moving", k["moving"], JsonPrimitive(g.moving(at)))
+                    }
+                    else -> g.reset()
+                }
+            }
         }
     }
 
@@ -999,6 +1061,9 @@ class SharedSpecCasesTest {
         c.list("total").forEach { k ->
             check(fail, "total/${k.s("name")}", k["expect"], DeletePlanner.total(items(k.a("items")))?.let { JsonPrimitive(it) } ?: JsonNull)
         }
+        c.list("filesNote").forEach { k ->
+            check(fail, "filesNote/${k.s("name")}", k["expect"], DeletePlanner.filesNote(items(k.a("items")), items(k.a("kept")))?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
         c.list("summary").forEach { k ->
             val results = k.list("results").map { DeleteResult(MediaItem(SERVERS.getValue(it.s("server")!!), "x", MediaType.MOVIE, "X"), it.bool("ok")) }
             check(fail, "summary/${k["results"]}", k["expect"], JsonPrimitive(DeletePlanner.summary(results)))
@@ -1136,7 +1201,7 @@ class SharedSpecCasesTest {
             seriesTitle = o.s("seriesTitle"),
             seriesId = o.s("seriesRef"),
             seasonId = o.s("seasonRef"),
-            versions = listOfNotNull((o["version"] as? JsonObject)?.let { version(it) }),
+            versions = o.list("files").map(::version).ifEmpty { listOfNotNull((o["version"] as? JsonObject)?.let { version(it) }) },
             seasonNumber = o.l("season")?.toInt(),
             episodeNumber = o.l("episode")?.toInt(),
             episodeNumberEnd = o.l("episodeEnd")?.toInt(),
@@ -1148,7 +1213,9 @@ class SharedSpecCasesTest {
     }
 
     private fun version(o: JsonObject) = MediaVersion(
+        linked = o.bool("linked"),
         resolution = o.s("resolution"), hdr = o.s("hdr"), audio = o.s("audio"), container = o.s("container"), sizeBytes = o.l("sizeBytes"),
+        id = o.s("id"), name = o.s("name"), height = o.l("height")?.toInt(), bitrateKbps = o.l("bitrateKbps")?.toInt(), durationMs = o.l("durationMs"),
     )
 
     private fun audio(o: JsonObject, i: Int) = AudioTrack(
@@ -1178,7 +1245,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver", "seek-glide")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

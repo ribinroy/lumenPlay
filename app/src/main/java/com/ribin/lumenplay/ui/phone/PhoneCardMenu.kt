@@ -51,6 +51,8 @@ import com.ribin.lumenplay.ui.theme.Motion
 sealed interface CardMenuAction {
     data class Play(val item: MediaItem, val positionMs: Long) : CardMenuAction
     data object Open : CardMenuAction
+    /** Choose version… (Details' episode cards). */
+    data object Version : CardMenuAction
     data class SetWatched(val item: MediaItem, val played: Boolean) : CardMenuAction
     /** ♡ on / off (every participating server that has the title). */
     data class SetFavorite(val on: Boolean) : CardMenuAction
@@ -64,6 +66,7 @@ sealed interface CardMenuAction {
             MenuId.RESUME -> Play(item, item.resumePositionMs)
             MenuId.PLAY, MenuId.START -> Play(item, 0L)
             MenuId.DETAILS, MenuId.OPEN -> Open
+            MenuId.VERSION -> Version
             MenuId.WATCHED -> SetWatched(item, true)
             MenuId.UNWATCHED -> SetWatched(item, false)
             MenuId.FAVORITE -> SetFavorite(true)
@@ -102,6 +105,11 @@ fun BoxScope.PhoneCardMenu(
     place: MenuPlace,
     onPlay: (MediaItem, Long) -> Unit,
     onOpen: (MergedTitle) -> Unit,
+    /** Details' episode cards: how many files an episode has, and its version sheet. */
+    versions: (MediaItem) -> Int = { 1 },
+    onVersions: (MediaItem) -> Unit = {},
+    /** What Delete… deletes for a card's item (an episode's chosen file's entry). */
+    deletes: (MediaItem) -> MediaItem = { it },
 ) {
     val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
     val servers by graph.serverStore.servers.collectAsState(initial = null)
@@ -113,8 +121,9 @@ fun BoxScope.PhoneCardMenu(
 
     val t = state.shown
     val fav = favs.state(t)
-    val entries = remember(t, place, writable, t?.let(fix::canFix), t?.let(del::canDelete), fav) {
-        t?.let { CardMenuRules.entries(it.primary, place, Routes.serverKey(it.primary.server) in writable, canFix = fix.canFix(it), canDelete = del.canDelete(it), favorite = fav) }.orEmpty()
+    val files = t?.let { versions(it.primary) } ?: 1
+    val entries = remember(t, files, place, writable, t?.let(fix::canFix), t?.let(del::canDelete), fav) {
+        t?.let { CardMenuRules.entries(it.primary, place, Routes.serverKey(it.primary.server) in writable, canFix = fix.canFix(it), canDelete = del.canDelete(it), favorite = fav, versions = files) }.orEmpty()
     }
     PhoneSheet(state.title != null, t?.let { Format.cardTitle(it.primary) }.orEmpty(), state::close) {
         t?.let { title ->
@@ -128,13 +137,14 @@ fun BoxScope.PhoneCardMenu(
                     if (!e.enabled) return@SheetOption
                     state.close()
                     when (val a = CardMenuAction.of(e.id, title.primary)) {
-                        is CardMenuAction.Play -> onPlay(a.item, a.positionMs)
+                        is CardMenuAction.Play -> onPlay(if (a.positionMs > 0L || e.id == MenuId.RESUME) a.item else graph.versionChoices.cardCopy(title), a.positionMs)
                         CardMenuAction.Open -> onOpen(title)
+                        CardMenuAction.Version -> onVersions(title.primary)
                         is CardMenuAction.SetWatched ->
                             graph.watched.request(a.item, a.played) { notice = CardMenuRules.WRITE_FAILED }
                         is CardMenuAction.SetFavorite -> favs.toggle(title, a.on) { notice = it }
                         is CardMenuAction.Fix -> fix.start(a.action, title)
-                        CardMenuAction.Delete -> del.start(title)
+                        CardMenuAction.Delete -> del.start(deletes(title.primary), title.versions.filter { it.type == title.primary.type })
                     }
                 }
             }

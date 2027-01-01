@@ -157,7 +157,7 @@ class DeleteServicesHttpTest {
         val engine = CrossServerDelete { s -> listOf(p, j).firstOrNull { it.server == s } }
         val pm = MediaItem(p.server, "pm", MediaType.MOVIE, "Dune")
         val jm = MediaItem(j.server, "jm", MediaType.MOVIE, "Dune")
-        val copies = engine.check(listOf(pm, jm))
+        val copies = engine.check(listOf(DeleteCopy(pm), DeleteCopy(jm)))
         assertEquals(listOf(null, DeleteReason.FOLDER), copies.map { it.reason })
 
         assertTrue(engine.run(copies, emptySet()).results.isEmpty()) // nothing pre-ticked → nothing sent

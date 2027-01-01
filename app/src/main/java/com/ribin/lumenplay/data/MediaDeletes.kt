@@ -9,6 +9,7 @@ import com.ribin.lumenplay.core.delete.DeleteCopy
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.delete.DeleteOutcome
 import com.ribin.lumenplay.core.delete.DeletePlanner
+import com.ribin.lumenplay.core.delete.DeleteReason
 import com.ribin.lumenplay.core.delete.DeleteService
 import com.ribin.lumenplay.core.delete.JellyfinDeleteService
 import com.ribin.lumenplay.core.delete.PlexDeleteService
@@ -86,7 +87,7 @@ class MediaDeletes(private val graph: AppGraph) {
             withContext(Dispatchers.IO) {
                 DeleteCopies(graph.homeRepository).resolve(item, known, graph.sources(graph.serverStore.read()))
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(item)
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(DeleteCopy(item, DeleteReason.UNREAD))
         return CrossServerDelete(all::get).check(copies)
     }
 

@@ -2,14 +2,18 @@ package com.ribin.lumenplay.ui.player
 
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.playback.Codecs
 import com.ribin.lumenplay.core.playback.DecisionInput
 import com.ribin.lumenplay.core.playback.DeviceCaps
+import com.ribin.lumenplay.core.playback.HdrKind
 import com.ribin.lumenplay.core.playback.PlayMethod
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.playback.PlaybackDecider
 import com.ribin.lumenplay.core.playback.PlaybackItem
 import com.ribin.lumenplay.core.playback.PlaybackRepository
 import com.ribin.lumenplay.core.playback.PlaybackSource
 import com.ribin.lumenplay.core.playback.TrackPicker
+import com.ribin.lumenplay.core.playback.VideoInfo
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.resume.CrossResume
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
@@ -26,7 +30,8 @@ import java.util.Locale
  * title first, then Settings). Touches no player state.
  */
 class TitleResolver(private val graph: AppGraph) {
-    suspend fun resolve(s: ServerSession, id: String, fromServer: PlaybackItem, settings: AppSettings, caps: DeviceCaps): Resolved? {
+    /** [fileId] = the file chosen on Details (null, or no longer there: the remembered choice, else the best one). */
+    suspend fun resolve(s: ServerSession, id: String, fromServer: PlaybackItem, settings: AppSettings, caps: DeviceCaps, fileId: String? = null): Resolved? {
         // local resume memory wins when it is newer than the server's last-played time
         // (a server only learns positions from LumenPlay while "Sync progress & watched" is on)
         val book = graph.resume.book.value
@@ -38,8 +43,10 @@ class TitleResolver(private val graph: AppGraph) {
         // "Watched on any server counts as watched": a copy watched anywhere starts from the top
         val watchedSomewhere = graph.settings.state.value.home.watchedAnywhere &&
             (listOf(local) + others).any { WatchedAnywhere.watched(it, book) }
-        val loaded = fromServer.copy(item = if (watchedSomewhere) crossed.copy(played = true, resumePositionMs = 0L) else crossed)
-        val src = pickSource(s, loaded, settings, caps)?.let { withDownloaded(it, loaded.item) } ?: return null
+        val title = fromServer.copy(item = if (watchedSomewhere) crossed.copy(played = true, resumePositionMs = 0L) else crossed)
+        val file = title.sources.firstOrNull { it.id == fileId } ?: pickSource(s, title, settings, caps, graph.versionChoices::pick) ?: return null
+        val loaded = graph.playback().forSource(s, title, file)
+        val src = withDownloaded(file, loaded.item)
         val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
         // the subtitle picked for this title last time (off included) wins over Settings
         val saved = graph.subtitleChoices.find(loaded.item.key, src.id)
@@ -54,20 +61,45 @@ class TitleResolver(private val graph: AppGraph) {
     }
 
     companion object {
-        /** Best version for this device: one that direct-plays, then the tallest picture. */
-        fun pickSource(s: ServerSession, p: PlaybackItem, settings: AppSettings, caps: DeviceCaps): PlaybackSource? {
+        /**
+         * The file to play when none was asked for: the one remembered for the title or its show,
+         * else the best-ranked ([PlayableFiles.pick]) of those this device plays most directly
+         * (direct play, else direct stream, else converted; the quality caps count).
+         */
+        fun pickSource(
+            s: ServerSession, p: PlaybackItem, settings: AppSettings, caps: DeviceCaps,
+            pick: (List<MediaItem>, (MediaItem) -> Boolean) -> Int = { e, fits -> PlayableFiles.pick(e, null, null, fits) },
+        ): PlaybackSource? {
+            if (p.sources.size < 2) return p.sources.firstOrNull()
             val local = PlaybackRepository.isLocal(s)
-            return p.sources.maxWithOrNull(
-                compareBy<PlaybackSource>(
-                    { src ->
-                        val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
-                        val first = PlaybackDecider.plan(DecisionInput(s.server.kind, src, a, null, caps, settings.playback, settings.audio, settings.subtitles, local)).first()
-                        when { first.bestEffort -> 0; first.method == PlayMethod.DIRECT_PLAY -> 3; first.method == PlayMethod.DIRECT_STREAM -> 2; else -> 1 }
-                    },
-                    { it.height ?: 0 },
-                    { -it.index },
-                ),
+            val levels = p.sources.associate { src ->
+                val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
+                val first = PlaybackDecider.plan(DecisionInput(s.server.kind, src, a, null, caps, settings.playback, settings.audio, settings.subtitles, local)).first()
+                src.id to when { first.bestEffort -> 0; first.method == PlayMethod.DIRECT_PLAY -> 3; first.method == PlayMethod.DIRECT_STREAM -> 2; else -> 1 }
+            }
+            val best = levels.values.max()
+            val entries = PlayableFiles.expand(listOf(p.item))
+            if (entries.size < 2) return p.sources.maxWithOrNull(compareBy({ levels[it.id] }, { it.height ?: 0 }, { -it.index }))
+            val id = entries[pick(entries) { levels[it.fileId] == best }].fileId
+            return p.sources.firstOrNull { it.id == id } ?: p.sources.first()
+        }
+
+        /**
+         * Whether this device likely plays a file as it is, from what a listing says of it (Details'
+         * default pick and the next episode's, before the title itself is loaded).
+         */
+        fun fits(s: ServerSession, settings: AppSettings, caps: DeviceCaps): (MediaItem) -> Boolean = { e ->
+            val v = e.versions.firstOrNull()
+            val src = PlaybackSource(
+                id = v?.id.orEmpty(), index = 0, container = v?.container, bitrateKbps = v?.bitrateKbps,
+                video = v?.videoCodec?.let { c ->
+                    // (Dolby Vision without its profile: judged by the HDR10 layer most files carry)
+                    VideoInfo(codec = Codecs.video(c), height = v.height, width = v.height?.let { it * 16 / 9 },
+                        hdr = when (v.hdr) { null -> HdrKind.SDR; "HLG" -> HdrKind.HLG; else -> HdrKind.HDR10 })
+                },
             )
+            v == null || PlaybackDecider.plan(DecisionInput(s.server.kind, src, null, null, caps, settings.playback, settings.audio, settings.subtitles, PlaybackRepository.isLocal(s)))
+                .first().let { it.method == PlayMethod.DIRECT_PLAY && !it.bestEffort }
         }
     }
 }

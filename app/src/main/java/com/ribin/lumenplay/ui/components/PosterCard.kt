@@ -1,8 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
 import coil3.BitmapImage
-import androidx.compose.foundation.layout.Row
 import android.graphics.Bitmap
 import androidx.collection.LruCache
 import androidx.compose.animation.core.Animatable
@@ -340,9 +338,8 @@ private fun CardContent(
         }
         // full-height scrim (transparent top → dark bottom): no band edge
         Box(Modifier.matchParentSize().background(ScrimBrush))
-        // top-left: NEW (or the row's tag) or the watched badge, then the ♡ badge when it is a favorite
-        val favorite = LocalFavorites.current.isFavorite(item)
-        Row(Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // top line: NEW (or the row's tag) or the watched badge; the source marks, then ♡ in the right corner
+        CardCorner(item.key, LocalFavorites.current.isFavorite(item), heartSize = 13.dp, modifier = Modifier.padding(6.dp), lead = {
             if (tag != null) NewTag(Modifier, tag)
             else if (Format.isNew(item)) NewTag(Modifier)
             else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) {
@@ -351,15 +348,13 @@ private fun CardContent(
                     watchedOn = watchedOn.ifEmpty { listOf(item.server.kind) },
                 )
             }
-            if (favorite) FavoriteBadge()
-        }
+        }, marks = {
+            // fades out as the rim fades in (draw phase only: no recomposition on focus)
+            if (showBadge && !item.fromRequests) SourceBadges(item.server.kind, alsoOn, Modifier.graphicsLayer { alpha = 1f - rim.value })
+        })
         Column(Modifier.align(Alignment.BottomStart).padding(start = 9.dp, end = 8.dp, bottom = 9.dp)) {
             Txt(label ?: Format.cardTitle(item), LumenType.CardTitle)
             (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, LumenType.CardSub, Modifier.padding(top = 2.dp)) }
-        }
-        if (showBadge && !item.fromRequests) {
-            // fades out as the rim fades in (draw phase only: no recomposition on focus)
-            SourceBadges(item.server.kind, alsoOn, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).graphicsLayer { alpha = 1f - rim.value })
         }
         val progress = item.progress
         if (progress > 0f) {

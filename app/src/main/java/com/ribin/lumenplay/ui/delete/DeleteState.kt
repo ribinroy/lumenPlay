@@ -18,6 +18,7 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.data.MediaDeletes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -58,6 +59,11 @@ class DeleteState internal constructor(private val deletes: MediaDeletes, access
         private set
 
     private var job: Job? = null
+    /** What the screen knows of the title: entries on a chosen server that aren't the one deleted stay. */
+    private var known: List<MediaItem> = emptyList()
+
+    /** Which files go and which stay, when that isn't obvious (confirm sheet). */
+    fun filesNote(chosen: List<DeleteCopy>): String? = DeletePlanner.filesNote(chosen.map { it.item }, PlayableFiles.copies(known))
 
     /** Whether the menus offer Delete for [title] (a server that has it lets the user delete). */
     fun canDelete(title: MergedTitle): Boolean = deletes.canDelete(title, accessMap)
@@ -68,6 +74,7 @@ class DeleteState internal constructor(private val deletes: MediaDeletes, access
     fun start(item: MediaItem, known: List<MediaItem> = emptyList()) {
         if (!DeletePlanner.deletable(item.type)) return
         job?.cancel()
+        this.known = known
         step = Step.Resolving(item)
         job = deletes.scope.launch {
             val copies = deletes.copiesOf(item, known)
