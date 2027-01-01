@@ -272,9 +272,9 @@ export function nowPlayingScreen(app: App): Screen {
   s.screen.ownsMusic = true;
   if (bar) {
     // the bar's small picture is there at once, until the large one is
-    const small = bar.el.querySelector(".mu-bar-art .mu-art.in");
-    if (small && bar.shown) { const seed = small.cloneNode(true) as HTMLElement; seed.className = "mu-art np-seed in"; seed.removeAttribute("style"); art.insertBefore(seed, art.firstChild); }
-    s.screen.over = arrival({ el: s.el, art, spot: bar.spot, lend: (away) => bar.lend(s, away), phone: mobile }, bar.shown);
+    const small = bar.picture();
+    if (small) { const seed = small.cloneNode(true) as HTMLElement; seed.className = "mu-art np-seed in"; seed.removeAttribute("style"); art.insertBefore(seed, art.firstChild); }
+    s.screen.over = arrival({ el: s.el, art, spot: bar.spot, lend: (away) => bar.lend(s, away), phone: mobile }, bar.there);
   }
   if (BROWSER_OR_TEST) s.screen.route = "music/playing";
   return s.screen;

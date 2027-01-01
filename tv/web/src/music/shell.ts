@@ -45,6 +45,8 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
 
   const focus = new Focus(el, (f, pointer) => {
     if (tabs) tabs.note(f);
+    const into = f.getAttribute("data-into");
+    if (into) focus.remember(f.getAttribute("data-row") || "", Number(into)); // (up or down into this row: always there)
     if (!scroller.contains(f)) return;
     lastBody = f;
     if (pointer) return;

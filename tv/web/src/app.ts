@@ -16,6 +16,7 @@ import { clear } from "./ui/dom";
 import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
 import type { MediaItem, ServerKind } from "./model";
+import type { NowRow } from "./music/nowRow";
 
 /** tv/web/package.json's "version", injected by vite.config.ts (the release workflow sets it from the tag). */
 declare const __LP_VERSION__: string;
@@ -98,6 +99,8 @@ export interface Screen {
   pageKeys?: string[];
   /** One of the menu's own pages (Home, Movies, Shows, Favorites, Music, Search): Back goes to the mini player first (src/music/miniBack.ts). */
   tabPage?: boolean;
+  /** The Music page on TVs: its row with what plays, in the mini player's stead while it is on screen (src/music/nowRow.ts). */
+  nowRow?: NowRow;
   /** A page that moves inside one focused element (the TV guide): whether the last Down found nothing below. */
   atFoot?(): boolean;
   /** Settings, the sign-in and the PIN page in front of them: behind the Kids PIN (screens/kids.ts installKids). */

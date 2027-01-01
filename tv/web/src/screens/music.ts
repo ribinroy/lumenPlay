@@ -10,6 +10,8 @@ import { gridBox, songRow } from "../music/page";
 import { entry, glyph, loadNear } from "../music/parts";
 import { makeShell, Windowed } from "../music/shell";
 import type { MusicPage, MusicSource, Section } from "../music/source";
+import { musicBar } from "../music/bar";
+import { nowRow } from "../music/nowRow";
 import { music, musicBlocked } from "../music/store";
 import { isMobile } from "../mobile/kit";
 import { clear, h } from "../ui/dom";
@@ -34,11 +36,13 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
   const body = h("div", { class: "mu-body" });
   const s = makeShell(app, "mu-tab", true, {
     enter(fresh) { if (fresh) { show(view); if (stayOnNav) { const n = s.el.querySelector('.nav-pill[data-tab="music"]') as HTMLElement; s.focus.set(n); } else s.focus.set(chipOf(view)); } else if (view === "favorites" && stale) show(view, true); },
-    destroy: () => { unlisten(); offHearts(); },
+    destroy: () => { unlisten(); offHearts(); if (row) row.destroy(); },
     start: () => chipOf(view),
   });
   const chipOf = (v: MusicView): HTMLElement => chips[VIEWS.map((x) => x[0]).indexOf(v)];
   s.scroller.appendChild(h("div", { class: "mu-in" }, h("div", { class: "mu-bar-top" }, h("h1", { text: "Music" }), h("div", { class: "mu-chips" }, ...chips), count), body));
+  const row = BROWSER_BUILD ? null : nowRow(app, s, body, () => view === "start", () => chipOf("start"));
+  if (row) { s.screen.nowRow = row; (body.parentElement as HTMLElement).insertBefore(row.el, body); }
   VIEWS.forEach(([v]) => s.act(chipOf(v), { ok: () => { if (v !== view) show(v); } }));
   // a server came or went while the page is open
   const unlisten = m.listen(() => { if (s.alive() && s.el.isConnected) show(view); });
@@ -64,6 +68,7 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     clear(body);
     count.textContent = "";
     s.scroller.scrollTop = 0;
+    if (row) { const b = musicBar(app); if (b) b.place(); else row.stand(); }
     if (back) s.focus.set(chipOf(v), true);
     const late = setTimeout(() => { if (mine === gen && !body.firstChild) body.appendChild(h("div", { class: "spinner mu-wait" })); }, 400);
     const ready = (): boolean => { clearTimeout(late); if (mine !== gen || !s.alive()) return false; return true; };
