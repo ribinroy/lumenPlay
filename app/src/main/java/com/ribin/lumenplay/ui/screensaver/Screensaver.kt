@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.imageLoader
+import coil3.request.CachePolicy
 import coil3.request.SuccessResult
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
@@ -60,6 +61,7 @@ import com.ribin.lumenplay.core.library.KenBurns
 import com.ribin.lumenplay.core.library.KenBurnsMove
 import com.ribin.lumenplay.core.library.ScreensaverPlaylist
 import com.ribin.lumenplay.core.library.ScreensaverSlide
+import com.ribin.lumenplay.core.library.ScreensaverSlides
 import com.ribin.lumenplay.core.library.ScreensaverTiming
 import com.ribin.lumenplay.core.prefs.ClockFormat
 import com.ribin.lumenplay.core.weather.Sky
@@ -201,25 +203,26 @@ private fun Screensaver() {
     val lightweight = LocalLightweight.current
     val density = LocalDensity.current
     val logoBox = with(density) { IntSize(LOGO_MAX_W.roundToPx(), LOGO_MAX_H.roundToPx()) }
-    val slides = remember { ScreensaverPlaylist.build((ctx.applicationContext as LumenPlayApp).graph.snapshot.value) }
+    val graph = remember { (ctx.applicationContext as LumenPlayApp).graph }
     // at most two layers (showing + fading in); every transform is a graphicsLayer property
     val layers = remember { mutableStateListOf<Layer>() }
 
-    LaunchedEffect(slides) {
-        if (slides.isEmpty()) return@LaunchedEffect
-        // start somewhere different each time
-        var i = (SystemClock.uptimeMillis() / 1000L % slides.size).toInt()
+    LaunchedEffect(graph) {
+        // the whole library in random order; Home's rows until its first titles are in
+        val slides = ScreensaverSlides(graph.screensaverFeed, this, graph::screensaverNow, home = { now ->
+            val shown = now.sources.map { it.server.key }
+            val gate = graph.kids.gateNow()
+            ScreensaverPlaylist.build(graph.snapshot.value?.let { gate?.home(it) ?: it }).filter { it.item.server.key in shown }
+        })
         var shownCount = 0
         // a slide's logo loads alongside its backdrop (one slide ahead), and the one after that is
         // prefetched too, so a caption rarely waits for its logo
-        val logoOf = { index: Int ->
-            val slide = slides[((index % slides.size) + slides.size) % slides.size]
-            slide.logo?.let { owner -> async { loadTitleLogo(ctx, resolver, owner, density.density) } }
-        }
-        var next = load(ctx, resolver, slides, i, logoOf)
+        val logoOf = { slide: ScreensaverSlide -> slide.logo?.let { owner -> async { loadTitleLogo(ctx, resolver, owner, density.density) } } }
+        val load: suspend () -> Prepared? = { slides.next()?.let { load(ctx, resolver, it, logoOf) } }
+        var next = load()
         while (true) {
             val cur = next
-            if (cur == null) { delay(5_000); next = load(ctx, resolver, slides, ++i, logoOf); continue }
+            if (cur == null) { delay(if (shownCount == 0) 1_000 else 5_000); next = load(); continue }
             val layer = Layer(cur.slide, cur.image, cur.logo, if (lightweight) KenBurns.gentle(shownCount) else KenBurns.move(shownCount))
             // the outgoing slide's caption leaves first; the new one comes in after it (Caption)
             layers.forEach { old -> launch { old.captionOut.animateTo(0f, tween(CAPTION_OUT_MS, easing = Motion.EaseIn)) } }
@@ -233,8 +236,8 @@ private fun Screensaver() {
             shownCount++
             // preload exactly one image ahead while this one is on screen
             val started = SystemClock.uptimeMillis()
-            next = if (slides.size > 1) load(ctx, resolver, slides, ++i, logoOf) else next
-            if (slides.size > 2) logoOf(i + 1) // prefetch (kept in the session's logo cache)
+            next = load()
+            slides.peek()?.let(logoOf) // prefetch (kept in the session's logo cache)
             delay((ScreensaverTiming.SLIDE_MS - ScreensaverTiming.CROSSFADE_MS - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L))
         }
     }
@@ -265,13 +268,13 @@ private fun Screensaver() {
 }
 
 private suspend fun load(
-    ctx: Context, resolver: ArtworkResolver, slides: List<ScreensaverSlide>, index: Int,
-    logoOf: (Int) -> Deferred<LoadedLogo?>?,
+    ctx: Context, resolver: ArtworkResolver, slide: ScreensaverSlide,
+    logoOf: (ScreensaverSlide) -> Deferred<LoadedLogo?>?,
 ): Prepared? {
-    val slide = slides[((index % slides.size) + slides.size) % slides.size]
-    val logo = logoOf(index) // in parallel with the backdrop
+    val logo = logoOf(slide) // in parallel with the backdrop
     val req = resolver.coil(ctx, slide.item.server, slide.art, 1920, 1080) ?: return null.also { logo?.cancel() }
-    val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return null.also { logo?.cancel() }
+    // (each title comes once: its backdrop mustn't push Home's posters out of the memory cache)
+    val res = ctx.imageLoader.execute(req.newBuilder().memoryCachePolicy(CachePolicy.READ_ONLY).build()) as? SuccessResult ?: return null.also { logo?.cancel() }
     return runCatching { Prepared(slide, res.image.toBitmap().asImageBitmap(), logo) }.getOrNull()
 }
 

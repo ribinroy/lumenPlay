@@ -85,6 +85,21 @@ export function watchedKinds(item: MediaItem): ServerKind[] {
   return kinds.filter((k, i) => kinds.indexOf(k) === i).sort();
 }
 
+/**
+ * [c] shows what [fresh] (the same title, made with deferred artwork) shows: its tags, texts and
+ * progress are replaced; its artwork, size, focus and place in the page stay.
+ */
+export function redrawCard(c: HTMLElement, fresh: HTMLElement): void {
+  const art = c.querySelector(".pc-art");
+  Array.prototype.slice.call(c.childNodes).forEach((n: Node) => { if (n !== art) c.removeChild(n); });
+  Array.prototype.slice.call(fresh.childNodes).forEach((n: Node) => { if (!(n as HTMLElement).classList.contains("pc-art")) c.appendChild(n); });
+}
+
+/** [els] as [parent]'s children in this order; an element already in place isn't touched. */
+export function placeInOrder(parent: HTMLElement, els: HTMLElement[]): void {
+  els.forEach((e, i) => { if (parent.children[i] !== e) parent.insertBefore(e, parent.children[i] ?? null); });
+}
+
 /** A card made with deferred artwork starts loading it. */
 export function hydrateArt(c: HTMLElement): void {
   const src = c.getAttribute("data-art");

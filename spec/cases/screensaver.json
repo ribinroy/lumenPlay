@@ -1,0 +1,67 @@
+{
+  "topic": "screensaver",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/ScreensaverDeck.kt",
+  "about": "Which title the screensaver shows next out of the whole library. 'deck': steps on one ScreensaverDeck; 'random' = what its random source returns, in order, then from the start again ([0, 1); each slide drawn takes two: which library, then which title of its pool). Steps: {libraries: keys} sets the libraries; {add: key, items, scanned, total} a random batch (scanned / total as the server says: default the number of items; items as in title-identity.json, with a backdrop unless art is false); {failed: key} no answer; {refresh: true} ask all again; {shown: item} a slide from Home's rows was on; {next: ref} the slide drawn (null = nothing at hand); {needs: keys} the libraries to ask now. 'draws': {libraries: {key: {total, each}}}: every ask answered with a random pick of that library, [slides] slides drawn, never none: how often a title of each library comes on average, against an equal share (within [tolerance]), every title at least once. With overlap, title n of a library is number from + n and the same numbers are the same titles on another server, and the fewest other slides between two of one title (minGap).",
+  "deck": [
+    {"name": "nothing before the first batch; then titles of the batch", "random": [0], "steps": [
+      {"next": null}, {"libraries": ["a"]}, {"needs": ["a"]}, {"next": null},
+      {"add": "a", "items": [{"ref": "1", "server": "plex:p", "title": "One", "year": 2001}]}, {"needs": []}, {"next": "1"}]},
+    {"name": "a library is drawn in proportion to its titles, not its batch", "random": [0.89, 0, 0.91, 0], "steps": [
+      {"libraries": ["big", "small"]},
+      {"add": "big", "scanned": 2, "total": 90, "items": [{"ref": "b1", "server": "plex:p", "title": "Big one", "year": 2001}, {"ref": "b2", "server": "plex:p", "title": "Big two", "year": 2002}]},
+      {"add": "small", "scanned": 2, "total": 10, "items": [{"ref": "s1", "server": "jellyfin:j", "title": "Small one", "year": 2003}, {"ref": "s2", "server": "jellyfin:j", "title": "Small two", "year": 2004}]},
+      {"next": "b1"}, {"next": "s1"}]},
+    {"name": "titles without a backdrop are skipped and don't count for the library", "random": [0.49, 0, 0.51, 0], "steps": [
+      {"libraries": ["a", "b"]},
+      {"add": "a", "scanned": 4, "total": 40, "items": [{"ref": "a1", "server": "plex:p", "title": "A one", "year": 2001}, {"ref": "a2", "server": "plex:p", "title": "A two", "year": 2001, "art": false}, {"ref": "a3", "server": "plex:p", "title": "A three", "year": 2001, "art": false}, {"ref": "a4", "server": "plex:p", "title": "A four", "year": 2001, "art": false}]},
+      {"add": "b", "scanned": 1, "total": 10, "items": [{"ref": "b1", "server": "jellyfin:j", "title": "B one", "year": 2002}]},
+      {"next": "a1"}, {"next": "b1"}]},
+    {"name": "Kids: what the filter took out counts as scanned, so the library weighs what is left", "random": [0.3, 0, 0.1, 0], "steps": [
+      {"libraries": ["a", "b"]},
+      {"add": "a", "scanned": 100, "total": 1000, "items": [{"ref": "a1", "server": "plex:p", "title": "A one", "year": 2001}]},
+      {"add": "b", "scanned": 1, "total": 30, "items": [{"ref": "b1", "server": "jellyfin:j", "title": "B one", "year": 2002}]},
+      {"next": "b1"}, {"next": "a1"}]},
+    {"name": "a small library held whole: no title again before three quarters of it were on, and nothing more to ask", "random": [0], "steps": [
+      {"libraries": ["a"]},
+      {"add": "a", "items": [{"ref": "1", "server": "plex:p", "title": "One", "year": 2001}, {"ref": "2", "server": "plex:p", "title": "Two", "year": 2002}, {"ref": "3", "server": "plex:p", "title": "Three", "year": 2003}, {"ref": "4", "server": "plex:p", "title": "Four", "year": 2004}]},
+      {"next": "1"}, {"next": "2"}, {"next": "3"}, {"next": "4"}, {"next": "1"}, {"next": "2"}, {"needs": []}]},
+    {"name": "the only title there is stays", "random": [0], "steps": [
+      {"libraries": ["a"]}, {"add": "a", "items": [{"ref": "1", "server": "plex:p", "title": "One", "year": 2001}]}, {"next": "1"}, {"next": "1"}]},
+    {"name": "one title on two servers (a shared id) comes once until its library was on", "random": [0], "steps": [
+      {"libraries": ["a", "b"]},
+      {"add": "a", "items": [{"ref": "a1", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1"}}, {"ref": "a2", "server": "plex:p", "title": "Other", "year": 2020, "ids": {"imdb": "tt2"}}]},
+      {"add": "b", "items": [{"ref": "b1", "server": "jellyfin:j", "title": "Dune: Part One", "year": 2021, "ids": {"imdb": "tt1"}}, {"ref": "b2", "server": "jellyfin:j", "title": "Third", "year": 2019, "ids": {"imdb": "tt3"}}]},
+      {"next": "a1"}, {"next": "a2"}, {"next": "a1"}, {"next": "a2"}]},
+    {"name": "same title and year without ids: one title; other ids: two", "random": [0], "steps": [
+      {"libraries": ["a", "b"]},
+      {"add": "a", "scanned": 1, "total": 50, "items": [{"ref": "a1", "server": "plex:p", "title": "The Office", "year": 2005, "ids": {"tvdb": "73244"}}]},
+      {"add": "b", "scanned": 3, "total": 50, "items": [{"ref": "b1", "server": "jellyfin:j", "title": "the office", "year": 2005}, {"ref": "b2", "server": "jellyfin:j", "title": "The Office", "year": 2005, "ids": {"tvdb": "1"}}, {"ref": "b3", "server": "jellyfin:j", "title": "Last", "year": 2000}]},
+      {"next": "a1"}, {"next": "b2"}, {"next": "b3"}, {"next": null}]},
+    {"name": "asked again when eight are left and three slides have passed, not before; titles already on or held add nothing", "random": [0], "steps": [{"libraries": ["a"]}, {"add": "a", "scanned": 10, "total": 100, "items": [{"ref": "1", "server": "plex:p", "title": "Title 1", "year": 2000}, {"ref": "2", "server": "plex:p", "title": "Title 2", "year": 2000}, {"ref": "3", "server": "plex:p", "title": "Title 3", "year": 2000}, {"ref": "4", "server": "plex:p", "title": "Title 4", "year": 2000}, {"ref": "5", "server": "plex:p", "title": "Title 5", "year": 2000}, {"ref": "6", "server": "plex:p", "title": "Title 6", "year": 2000}, {"ref": "7", "server": "plex:p", "title": "Title 7", "year": 2000}, {"ref": "8", "server": "plex:p", "title": "Title 8", "year": 2000}, {"ref": "9", "server": "plex:p", "title": "Title 9", "year": 2000}, {"ref": "10", "server": "plex:p", "title": "Title 10", "year": 2000}]}, {"needs": []}, {"next": "1"}, {"needs": []}, {"next": "2"}, {"needs": []}, {"next": "3"}, {"needs": ["a"]}, {"add": "a", "scanned": 2, "total": 100, "items": [{"ref": "1", "server": "plex:p", "title": "Title 1", "year": 2000}, {"ref": "4", "server": "plex:p", "title": "Title 4", "year": 2000}]}, {"needs": []}, {"next": "4"}, {"next": "5"}, {"needs": []}, {"next": "6"}, {"needs": ["a"]}]},
+    {"name": "nothing the filter allows so far: asked again, but rarely", "random": [0], "steps": [{"libraries": ["a"]}, {"add": "a", "scanned": 200, "total": 900, "items": []}, {"next": null}, {"next": null}, {"next": null}, {"needs": []}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"next": null}, {"needs": ["a"]}]},
+    {"name": "a library that didn't answer doesn't hold up the others", "random": [0], "steps": [
+      {"libraries": ["a", "b"]}, {"failed": "a"}, {"needs": ["b"]},
+      {"add": "b", "items": [{"ref": "b1", "server": "jellyfin:j", "title": "B one", "year": 2001}]}, {"next": "b1"}, {"needs": []}]},
+    {"name": "a server gone: its titles go with it; an answer that comes late is dropped", "random": [0], "steps": [
+      {"libraries": ["a", "b"]},
+      {"add": "a", "items": [{"ref": "a1", "server": "plex:p", "title": "A one", "year": 2001}]},
+      {"libraries": ["b"]}, {"next": null},
+      {"add": "a", "items": [{"ref": "a1", "server": "plex:p", "title": "A one", "year": 2001}]}, {"next": null}, {"needs": ["b"]}]},
+    {"name": "a title Home's rows just showed isn't first; a show counts by its episode", "random": [0], "steps": [
+      {"libraries": ["a"]},
+      {"shown": {"ref": "e9", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Series", "seriesRef": "1", "season": 1, "episode": 1}},
+      {"shown": {"ref": "2", "server": "plex:p", "title": "Two", "year": 2002}},
+      {"add": "a", "items": [{"ref": "1", "server": "plex:p", "type": "show", "title": "Series", "year": 2001}, {"ref": "2", "server": "plex:p", "title": "Two", "year": 2002}, {"ref": "3", "server": "plex:p", "title": "Three", "year": 2003}]},
+      {"next": "3"}]},
+    {"name": "refresh: every library is asked again, its titles stay meanwhile", "random": [0], "steps": [
+      {"libraries": ["a"]}, {"add": "a", "items": [{"ref": "1", "server": "plex:p", "title": "One", "year": 2001}]},
+      {"refresh": true}, {"needs": ["a"]}, {"next": "1"}]}
+  ],
+  "draws": [
+    {"name": "a big and a small library", "libraries": {"big": {"total": 400}, "small": {"total": 12}}, "slides": 20000, "tolerance": 0.05, "minGap": 130},
+    {"name": "one big library", "libraries": {"only": {"total": 1000}}, "slides": 20000, "tolerance": 0.05, "minGap": 500},
+    {"name": "three libraries, two of them small", "libraries": {"a": {"total": 250}, "b": {"total": 30}, "c": {"total": 5}}, "slides": 20000, "tolerance": 0.1, "minGap": 90},
+    {"name": "two servers that share half their titles", "overlap": true, "libraries": {"a": {"total": 600}, "b": {"total": 400, "from": 300}}, "slides": 20000, "tolerance": 0.12, "minGap": 300},
+    {"name": "two servers with the same titles", "overlap": true, "libraries": {"a": {"total": 200}, "b": {"total": 200}}, "slides": 20000, "tolerance": 0.05, "minGap": 70}
+  ]
+}

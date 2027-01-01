@@ -12,6 +12,7 @@
 import type { Library } from "./browse";
 import type { Row } from "./library";
 import { KIND_LABEL, REQUEST_SERVER, type ServerKind } from "./model";
+import { isInProgress } from "./policies";
 import { getBool, P } from "./prefs";
 import type { Settings } from "./store";
 
@@ -219,4 +220,41 @@ export function applyHomeRows(rows: Row[], s: Settings): Row[] {
   }
   for (const r of rows) if (!order.some((o) => o.key === r.id)) out.push(fix(r));
   return out;
+}
+
+/** Up Next's second line in Settings → Home screen while it has no row of its own (Android ContinueRow.SHOWN_IN). */
+export const SHOWN_IN_CONTINUE = "Shown in Continue Watching";
+
+/** ContinueRow.applies: the setting is on and both rows are enabled — Home shows one row for them. */
+export function oneContinueRow(s: Settings): boolean {
+  if (!getBool(s, P.NEXT_IN_CONTINUE)) return false;
+  const on = resolveRows(s.homeRows).filter((r) => r.enabled).map((r) => r.key);
+  return on.indexOf(K.CONTINUE) >= 0 && on.indexOf(K.UP_NEXT) >= 0;
+}
+
+/**
+ * ContinueRow.merge (spec/cases/home-rows.json `continueRow`): Up Next inside Continue Watching —
+ * everything in progress, last played first, then the next episodes — at Continue Watching's
+ * place, or Up Next's when nothing is in the other. [rows] still loading are empty, their ids in
+ * [pending]: one placeholder at most, Continue Watching's. Display only, applied last.
+ */
+export function mergeNextEpisodes(rows: Row[], pending: string[] = []): { rows: Row[]; pending: string[] } {
+  const up = rows.filter((r) => r.id === K.UP_NEXT)[0];
+  if (!up) return { rows, pending };
+  const cw = rows.filter((r) => r.id === K.CONTINUE)[0];
+  if (!cw) {
+    const named: Row = { id: K.CONTINUE, title: up.items.length ? "Continue Watching" : "", items: startedFirst(up.items), style: "landscape" };
+    return { rows: rows.map((r) => (r === up ? named : r)), pending: pending.map((k) => (k === K.UP_NEXT ? K.CONTINUE : k)) };
+  }
+  // (one of them still loading: the other waits, or shows, alone)
+  const waits = pending.indexOf(K.CONTINUE) >= 0 || pending.indexOf(K.UP_NEXT) >= 0;
+  const merged = waits ? cw : { ...cw, items: startedFirst(cw.items.concat(up.items)) };
+  return { rows: rows.filter((r) => r !== up).map((r) => (r === cw ? merged : r)), pending: pending.filter((k) => k !== K.UP_NEXT) };
+}
+
+function startedFirst(items: Row["items"]): Row["items"] {
+  const at = (x: { i: Row["items"][0] }) => x.i.lastPlayedAt ?? -Infinity;
+  // (old TV engines: Array.sort isn't stable there)
+  const started = items.filter(isInProgress).map((i, n) => ({ i, n })).sort((a, b) => (at(a) === at(b) ? a.n - b.n : at(b) > at(a) ? 1 : -1)).map((x) => x.i);
+  return started.concat(items.filter((i) => !isInProgress(i)));
 }

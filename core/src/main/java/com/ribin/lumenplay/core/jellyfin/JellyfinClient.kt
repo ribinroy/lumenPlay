@@ -94,6 +94,27 @@ class JellyfinClient(
         session,
     ) { JellyfinParser.items(it, session.server, start) }
 
+    /**
+     * [limit] movies / series of a library that have a backdrop, in random order (`SortBy=Random`:
+     * shuffled anew by the server on every call), with only what a backdrop slide needs.
+     */
+    suspend fun randomItems(session: JellyfinSession, parentId: String, limit: Int, types: String): Result<Page<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("ParentId", parentId)
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("CollapseBoxSetItems", "false")
+            addQueryParameter("IncludeItemTypes", types)
+            addQueryParameter("ImageTypes", "Backdrop")
+            addQueryParameter("SortBy", "Random")
+            addQueryParameter("Fields", "ProviderIds,OfficialRating,ProductionYear")
+            addQueryParameter("EnableImageTypes", "Backdrop,Logo")
+            addQueryParameter("ImageTypeLimit", "1")
+            addQueryParameter("EnableUserData", "false")
+            addQueryParameter("Limit", limit.coerceIn(1, 500).toString())
+        },
+        session,
+    ) { JellyfinParser.items(it, session.server) }
+
     /** GET /Genres → genre names used in a library (movies + series). */
     suspend fun genres(session: JellyfinSession, parentId: String): Result<List<String>> = get(
         url(session, "Genres") {

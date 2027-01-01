@@ -265,6 +265,15 @@ export class PlexApi implements MediaServerApi {
     return { items, total: Number(mc.totalSize ?? mc.size ?? start + scanned), scanned };
   }
 
+  /**
+   * [size] titles of a section in random order: `sort=random` (what Plex's own random lists and
+   * smart filters use; not in its API docs), from a random [start] — should a server not know the
+   * sort, the batches still come from all over the library.
+   */
+  randomItems(lib: Library, size: number, start: number): Promise<Page> {
+    return this.libraryItems(lib.id, start, size, "random", plexTypeFilter(lib.type));
+  }
+
   private genreKeys: Record<string, Record<string, string>> = {};
 
   /** GET /library/sections/{id}/genre → genre title → filter key (PMS filters by key, not name). */

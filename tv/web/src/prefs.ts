@@ -127,6 +127,7 @@ export const P = {
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
 
+  NEXT_IN_CONTINUE: bool("home.next_in_continue", true),
   NEXT_UP_DAYS: { kind: "int", key: "home.next_up_days", def: 365, choices: [30, 90, 180, 365, 0], format: (n: number) => (n === 0 ? "Unlimited" : `${n} days`) } as Pref,
   NEXT_UP_REWATCH: bool("home.next_up_rewatching", false),
   HIDE_WATCHED: bool("home.hide_watched", false),
@@ -311,6 +312,7 @@ export const CATALOG: Record<string, Item[]> = {
   ],
   home: [
     hd("nextup", "Up Next"),
+    st(P.NEXT_IN_CONTINUE, "Next episodes in Continue Watching", "One row: what you're in the middle of, then the next episode of your shows. Off: Up Next is a row of its own."),
     st(P.NEXT_UP_DAYS, "Up Next look-back", "Ignore shows you haven't watched for longer than this."),
     st(P.NEXT_UP_REWATCH, "Include rewatches"),
     st(P.HIDE_WATCHED, "Hide watched titles in library rows"),

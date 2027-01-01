@@ -37,6 +37,8 @@ class KidsEntryPointsTest {
 
     @Test fun titlesThatDoNotComeFromASourceAreChecked() {
         assertTrue("saved Home, resume memory, screensaver", "gateNow()?.home(it, r.pending)" in src("ui/home/HomeViewModel.kt"))
+        assertTrue("the screensaver: filtered sources, Home's rows checked again", "sources(servers))" in src("data/AppGraph.kt").substringAfter("suspend fun screensaverNow") &&
+            "gate?.home(it)" in src("ui/screensaver/Screensaver.kt"))
         assertTrue("LumenTV's Home link", "awaitGate()?.home(it)" in src("link/ServerLinkProvider.kt"))
         assertTrue("Details from a stale card / link", "g.title(t)" in src("ui/details/DetailsViewModel.kt"))
         assertTrue("theme music", "gateNow()?.allows(item) == false" in src("data/ThemeMusic.kt"))

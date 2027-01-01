@@ -13,13 +13,12 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
-import { kidsTag } from "../kidsState";
 import { stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type HomeSource, type LoadGate } from "../homeLoad";
+import { homeCacheTag, loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type LoadGate } from "../homeLoad";
 import { IDLE_MS, TV_VISIBLE } from "../homeLoadWindow";
 import { lastInput, noteInput, watchInput } from "../idle";
 import { readHomeCache, writeHomeCache } from "../homeCache";
@@ -28,7 +27,7 @@ import { onSignedOutChange, SIGNED_OUT_BODY, signedOutKinds, signedOutServers, s
 import { welcomeScreen } from "./onboarding";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS, HOME_VOLUME } from "../themeMusic";
-import { applyHomeRows, enabledKeys, K, REQUEST_ROWS } from "../homeRows";
+import { applyHomeRows, enabledKeys, K, mergeNextEpisodes, oneContinueRow, REQUEST_ROWS } from "../homeRows";
 import { requestsHub } from "../requests/hub";
 import { sameHome } from "../homeDiff";
 import { demoReady, demoRowsParam, demoUsers } from "../demoHome";
@@ -51,7 +50,8 @@ import { holdOk } from "../ui/hold";
 import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { dominantColor } from "./ambientColor";
-import { card, cardArt, cardScale, hydrateArt, isNew, LAND_H, PORT_H } from "./cards";
+import { card, cardArt, cardScale, hydrateArt, isNew, LAND_H, placeInOrder, PORT_H, redrawCard } from "./cards";
+import { favoriteBadge } from "../ui/favoriteUi";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
 import { detailsContent } from "./heroDetails";
@@ -80,8 +80,6 @@ export const REFRESH_EVERY_MS = 5 * 60_000;
 /** … unless its rows are younger than this (HomeViewModel.refreshIfStale(60 s)). */
 const REFRESH_MIN_AGE_MS = 60_000;
 
-/** Which servers a Home snapshot came from (the disk cache's tag; Android HomeViewModel.tag). */
-const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + kidsTag();
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
@@ -162,6 +160,8 @@ export function homeScreen(app: App): Screen {
   const holders = new Map<HTMLElement, RowView>();
   /** The last load's rows as loaded (before Display / hidden filters): the next load's `previous`. */
   let rawRows: Row[] = [];
+  /** … and the rows it hadn't loaded yet ([pendingIds] = as drawn: Continue Watching and Up Next may be one). */
+  let rawPending: string[] = [];
   const revealed = new Set<string>();
   let active = 0;
   /** Browser build: the rows area's wheel scroll offset (null = resting on the active row; see wheelRows). */
@@ -176,6 +176,12 @@ export function homeScreen(app: App): Screen {
   const poke = (): void => { if (wakeLoad) wakeLoad(); };
   /** Mobile mode: the skeleton row last scrolled near (the lazy load's focus there). */
   let nearRow: string | null = null;
+  /** … and where the load goes on from: several come near at once, so the first of them still loading that isn't scrolled past. */
+  const near: Record<string, boolean> = {};
+  function nearFocus(): string | null {
+    const v = views.filter((x) => near[x.row.id] && pendingIds.indexOf(x.row.id) >= 0 && x.el.getBoundingClientRect().bottom >= 0)[0];
+    return v ? v.row.id : nearRow;
+  }
   watchInput();  /** Every server failed on the last load (HomeViewModel `offline`). */
   let offline = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -272,9 +278,7 @@ export function homeScreen(app: App): Screen {
         v.el.classList.toggle("below", k > r);
       });
     }
-    let left = 0;
-    for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
-    const x = Math.max(0, Math.min(left, rowContent(view) - stageW()));
+    const x = Math.max(0, Math.min(leftOf(view.widths, i), rowContent(view) - stageW()));
     view.index = i;
     if (x !== view.scrollX) {
       view.scrollX = x;
@@ -301,8 +305,7 @@ export function homeScreen(app: App): Screen {
     }
     view.index = i;
     if (web) return;
-    let left = 0;
-    for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
+    const left = leftOf(view.widths, i);
     const content = rowContent(view);
     let x = view.scrollX;
     if (b.left < box.left + EDGE / 2) x = left;
@@ -312,6 +315,13 @@ export function homeScreen(app: App): Screen {
       view.scrollX = x;
       view.track.style.transform = `translate3d(${-x}px, 0, 0)`;
     }
+  }
+
+  /** Where card [i] starts in its carousel. */
+  function leftOf(widths: number[], i: number): number {
+    let left = 0;
+    for (let k = 0; k < i; k++) left += widths[k] + GAP;
+    return left;
   }
 
   /** A row's carousel width: its cards, the gaps, the edges each side. */
@@ -400,7 +410,7 @@ export function homeScreen(app: App): Screen {
   let unobserve: Array<() => void> = [];
   /**
    * First load with nothing cached: skeleton rows at the real rows' places (Android
-   * HomeSkeletonRows: Continue Watching + Up Next thumbs, then a library row as Display → Card
+   * HomeSkeletonRows: Continue Watching thumbs — Up Next too where it is a row of its own —, then library rows as Display → Card
    * artwork draws it); the first real rows replace them (render), fading them out.
    */
   let skel: HTMLElement | null = null;
@@ -408,7 +418,7 @@ export function homeScreen(app: App): Screen {
     if (skel) return;
     skel = h("div", { class: "home-skel" });
     let y = 0;
-    [true, true, cardLook().landscape].forEach((land, r) => {
+    [true, !oneContinueRow(app.store.settings()) || cardLook().landscape, cardLook().landscape].forEach((land, r) => {
       const cardH = (land ? LAND_H : PORT_H) * scale;
       skel!.appendChild(skeletonRow("sk-row", land, r, y));
       y += rowPitch(cardH);
@@ -453,8 +463,9 @@ export function homeScreen(app: App): Screen {
 
   /**
    * [rows] changed while Home is up (a row landed, a skeleton filled, an empty row left): only
-   * the rows that changed are rebuilt; the others keep their element, cards and scroll position
-   * and just move to their new place. Focus stays on the same card / row.
+   * the rows that changed are touched, card by card ([updateRow]); the others stay exactly where
+   * they are in the page (putting an element back in, even at the same place, replays its
+   * animations and blinks its artwork). Focus stays on the same card / row.
    */
   function patch(): void {
     if (!views.length || lookKey() !== shownLook) { const ref = focusRef(); render(); restack(null); refocus(ref); return; }
@@ -471,7 +482,13 @@ export function homeScreen(app: App): Screen {
       return v.row === row || sameHome([v.row], [row]);
     };
     const kept: RowView[] = [];
-    for (const row of rows) if (keep(old[row.id], row)) { kept.push(old[row.id]); delete old[row.id]; }
+    for (const row of rows) {
+      const v = old[row.id];
+      if (!keep(v, row) && !(v && canUpdate(v, row))) continue;
+      if (v.row !== row) { if (sameHome([v.row], [row])) adoptItems(v, row); else updateRow(v, row); }
+      kept.push(v);
+      delete old[row.id];
+    }
     // the rows going: their cards may come back in a rebuilt row (same content: kept as they are)
     reuse = {};
     Object.keys(old).forEach((id) => {
@@ -488,14 +505,81 @@ export function homeScreen(app: App): Screen {
     for (const row of rows) {
       const v = kept.filter((x) => x.row.id === row.id)[0];
       if (!v) { addRow(row); continue; }
-      v.top = nextTop;
-      v.el.style.top = `${ANCHOR + nextTop}px`;
+      if (v.top !== nextTop) { v.top = nextTop; v.el.style.top = `${ANCHOR + nextTop}px`; }
       views.push(v);
-      rowsInner.appendChild(v.el); // (document order = row order)
       nextTop += rowPitch(v.cardH);
     }
+    placeInOrder(rowsInner, views.map((v) => v.el)); // (document order = row order)
     restack(activeId);
     refocus(ref);
+  }
+
+  /** [v] can show [row] by changing its cards only: both real rows, with cards of the same shape. */
+  function canUpdate(v: RowView, row: Row): boolean {
+    return !holders.has(v.cards[0]) && pendingIds.indexOf(row.id) < 0 && row.items.length > 0 && rowLandscape(v.row) === rowLandscape(row);
+  }
+
+  /** The same cards, fresh data behind them (what a press opens / plays). */
+  function adoptItems(v: RowView, row: Row): void {
+    v.row = row;
+    row.items.forEach((it, i) => items.set(v.cards[i], { item: it, view: v, i }));
+  }
+
+  /**
+   * [row]'s new content in the row on screen: a title that stays keeps its card (only what changed
+   * on it is redrawn, its artwork isn't loaded again), titles gone leave, new ones come in at their
+   * place. The carousel stays on the card it was on.
+   */
+  function updateRow(v: RowView, row: Row): void {
+    const land = rowLandscape(row);
+    const cardW = Math.round(v.cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+    const at = v.row.items[v.index] ? v.row.items[v.index].key : "";
+    const before = leftOf(v.widths, v.index);
+    const sig = (it: MediaItem) => cardSig(row.id, it, land, cardW, v.shownH);
+    const old: Record<string, { c: HTMLElement; item: MediaItem; w: number }> = {};
+    v.cards.forEach((c, i) => { const hit = items.get(c); if (hit) old[hit.item.key] = { c, item: hit.item, w: v.widths[i] }; items.delete(c); });
+    const cards: HTMLElement[] = [];
+    const widths: number[] = [];
+    row.items.forEach((it, i) => {
+      const o = old[it.key];
+      delete old[it.key];
+      let c: HTMLElement;
+      const sameArt = !!o && cardArt(o.item, land) === cardArt(it, land) && spoilerArt(o.item, land) === spoilerArt(it, land);
+      if (o && sameArt) {
+        c = o.c;
+        if (sig(o.item) !== sig(it)) redrawCard(c, card(it, row.id, land, cardW, v.shownH, -1, true));
+        favoriteBadge(c, it);
+      } else {
+        c = card(it, row.id, land, cardW, v.shownH, -1, !v.hydrated);
+        c.setAttribute("data-adopt", "1");
+        if (o && o.c.parentNode) o.c.parentNode.removeChild(o.c);
+      }
+      items.set(c, { item: it, view: v, i });
+      cards.push(c);
+      widths.push(o && sameArt ? o.w : cardW);
+    });
+    Object.keys(old).forEach((k) => { const c = old[k].c; if (c.parentNode) c.parentNode.removeChild(c); });
+    placeInOrder(v.track, cards);
+    const b = v.el.querySelector(".row-head b");
+    if (b && b.textContent !== row.title) b.textContent = row.title;
+    if (v.row.subtitle !== row.subtitle) {
+      const head = v.el.querySelector(".row-head") as HTMLElement;
+      const sub = head.querySelector("span");
+      if (sub) head.removeChild(sub);
+      if (row.subtitle) head.appendChild(h("span", { text: row.subtitle }));
+    }
+    v.row = row; v.cards = cards; v.widths = widths;
+    const moved = row.items.map((it) => it.key).indexOf(at);
+    v.index = moved >= 0 ? moved : Math.min(v.index, cards.length - 1);
+    if (BROWSER_BUILD && isMobile()) return; // (scrolls natively)
+    // titles came in or left before it: the carousel jumps along, so that it stays where it is on screen
+    const x = Math.max(0, Math.min(v.scrollX + leftOf(widths, v.index) - before, rowContent(v) - stageW()));
+    if (x === v.scrollX) return;
+    v.scrollX = x;
+    v.track.style.transition = "none";
+    v.track.style.transform = `translate3d(${-x}px, 0, 0)`;
+    void v.track.offsetWidth;
+    v.track.style.transition = "";
   }
 
   /** After a redraw: the active row (by [activeId], else its old place) at the anchor, the others above / below it. */
@@ -564,6 +648,8 @@ export function homeScreen(app: App): Screen {
       view.widths.push(cardW);
       track.appendChild(c);
     });
+    // the entrance plays once: a card moved within the page later must not play it again
+    track.addEventListener("animationend", (e) => { const t = e.target as HTMLElement; if (t.classList.contains("pc-enter")) { t.classList.remove("pc-enter"); t.style.animationDelay = ""; } });
     // a card took its art's real shape: the row's scroll maths follow its new width
     track.addEventListener("pc-aspect", (e) => { const k = view.cards.indexOf(e.target as HTMLElement); if (k >= 0) view.widths[k] = Number((e as CustomEvent).detail) || view.widths[k]; });
     views.push(view);
@@ -590,7 +676,7 @@ export function homeScreen(app: App): Screen {
     views.push(view);
     rowsInner.appendChild(rowEl);
     // mobile mode: rows scroll natively, focus doesn't follow — the lazy load follows what nears
-    if (BROWSER_BUILD && isMobile()) unobserve.push(whenNear(rowEl, el, () => { nearRow = row.id; poke(); }));
+    if (BROWSER_BUILD && isMobile()) unobserve.push(whenNear(rowEl, el, () => { nearRow = row.id; near[row.id] = true; poke(); }));
     nextTop = y + rowPitch(cardH);
   }
 
@@ -642,9 +728,18 @@ export function homeScreen(app: App): Screen {
     first = false;
   }
 
+  /** [rs] as Home shows them: Settings → Home's rows and filters, then Up Next inside Continue Watching. */
+  function shownRows(rs: Row[], s: ReturnType<typeof app.store.settings>): Row[] {
+    const two = visibleRows(applyHomeRows(onlineRows(rs), s));
+    return oneContinueRow(s) ? mergeNextEpisodes(two).rows : two;
+  }
+
   /** A step of the load: the rows so far (skeletons for [pending] ones) redrawn when they changed. */
   function showStep(step: Row[], pending: string[], keys: string[], s: ReturnType<typeof app.store.settings>): void {
-    const shown = withSkeletons(visibleRows(applyHomeRows(onlineRows(step), s)), pending, keys);
+    const two = withSkeletons(visibleRows(applyHomeRows(onlineRows(step), s)), pending, keys);
+    const one = oneContinueRow(s) ? mergeNextEpisodes(two, pending) : { rows: two, pending };
+    const shown = one.rows;
+    pending = one.pending;
     if (sameHome(shown, rows) && pending.join("\n") === pendingIds.join("\n") && lookKey() === shownLook) return;
     rows = shown;
     pendingIds = pending;
@@ -677,20 +772,20 @@ export function homeScreen(app: App): Screen {
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
     const requests = requestsHub(app);
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind), liveTv: !liveTvBlocked() }).filter((k) => requests.connected || REQUEST_ROWS.indexOf(k) < 0);
-    const tag = cacheTag(sources);
+    const tag = homeCacheTag(sources);
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {
       cacheTried = true;
       const tokens: Record<string, string> = {};
       for (const c of app.store.servers()) tokens[configKey(c)] = c.token;
       const cached = readHomeCache(tag, undefined, tokens);
-      const shown = cached ? visibleRows(applyHomeRows(onlineRows(cached), s)) : [];
+      const shown = cached ? shownRows(cached, s) : [];
       if (shown.length && cached) { rawRows = cached; rows = shown; render(); first = true; focus.set(views[0].cards[0]); first = false; }
     }
     if (!rows.length) { showDetails(null, [0, 0]); showSkeleton(); }
     // the load follows focus (homeLoadWindow.ts): the rows on screen + 2 first, the rest on idle
     const gate: LoadGate = {
-      focus: () => (BROWSER_BUILD && isMobile() && nearRow) || (views[active] ? views[active].row.id : null),
+      focus: () => (BROWSER_BUILD && isMobile() && nearFocus()) || (views[active] ? views[active].row.id : null),
       visible: () => TV_VISIBLE,
       idle: () => Date.now() - lastInput() >= IDLE_MS,
       changed: () => new Promise<void>((resolve) => {
@@ -701,13 +796,14 @@ export function homeScreen(app: App): Screen {
       cancelled: () => !alive || seq !== loadSeq,
     };
     // the rows on screen stay until each one's refresh lands; skeleton rows stay skeletons
-    const previous = rawRows.filter((r) => pendingIds.indexOf(r.id) < 0);
+    const previous = rawRows.filter((r) => rawPending.indexOf(r.id) < 0);
     let next: Row[] = [];
     try {
       if (app.demo) await demoReady();
-      next = await loadHome(sources, keys, { ...loadOptions(s), requests: requests.connected ? requests : undefined, gate, previous, unknown: pendingIds.slice() }, (step, done, info) => {
+      next = await loadHome(sources, keys, { ...loadOptions(s), requests: requests.connected ? requests : undefined, gate, previous, unknown: rawPending.slice() }, (step, done, info) => {
         if (!alive || seq !== loadSeq) return;
         rawRows = step;
+        rawPending = info ? info.pending : [];
         if (info && info.settled) settled = true;
         // (the card menu stays over the rows as they are; the last step redraws below)
         if (!done && !menu) showStep(step, info ? info.pending : [], keys, s);
@@ -718,6 +814,7 @@ export function homeScreen(app: App): Screen {
     settled = false;
     lastLoadAt = Date.now();
     rawRows = next;
+    rawPending = [];
     // offline when this load began, not listed by it, back now (the probe, meanwhile): once more
     const listed = tracked.listed();
     if (offAtStart.some((k) => !isServerOffline(k) && listed.indexOf(k) < 0)) reload = true;
@@ -728,7 +825,7 @@ export function homeScreen(app: App): Screen {
     if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
     // the next visit starts from these rows (not after every server failed: the old ones stay)
     if (!offline && !app.demo) writeHomeCache(tag, next, app.store.servers().map((c) => c.token));
-    const final = visibleRows(applyHomeRows(onlineRows(next), s));
+    const final = shownRows(next, s);
     const hadSkeletons = pendingIds.length > 0;
     pendingIds = [];
     if (!final.length && !rows.some((r) => r.items.length > 0)) {
