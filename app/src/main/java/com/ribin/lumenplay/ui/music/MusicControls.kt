@@ -102,18 +102,29 @@ internal fun RoundKey(
 /** Shuffle · previous · play · next · repeat. */
 @Composable
 internal fun TransportKeys(ui: MusicUi, page: PageFocus, look: KeyLook, gap: Dp = 0.dp, mainGap: Dp = gap, sides: Boolean = true, back: Boolean = true) {
-    val q by ui.player.queue.collectAsState()
     val s by ui.player.state.collectAsState()
     val p = ui.player
-    if (sides) RoundKey(ui, page, "shuffle", if (q.shuffle) "Shuffle is on" else "Shuffle", look.side, lit = q.shuffle, rest = look.rest, onClick = { p.setShuffle(!q.shuffle) }) { MIcon(MGlyph.SHUFFLE, it, look.sideIcon) }
+    if (sides) ShuffleKey(ui, page, look.side, look.sideIcon, look.rest)
     if (back) RoundKey(ui, page, "prev", "Previous", look.skip, Modifier.padding(start = gap), onClick = { p.prev() }) { MIcon(MGlyph.PREV, it, look.skipIcon) }
     RoundKey(ui, page, "play", if (s.on) "Pause" else "Play", look.main, Modifier.padding(horizontal = mainGap), main = true, plain = look.plainMain, onClick = { p.toggle() }) { c ->
         Busy(s == PlayState.LOADING) { MToggle(s.on, c, look.mainIcon) }
     }
     RoundKey(ui, page, "next", "Next", look.skip, onClick = { p.next() }) { MIcon(MGlyph.NEXT, it, look.skipIcon) }
-    if (sides) RoundKey(ui, page, "repeat", when (q.repeat) { Repeat.OFF -> "Repeat"; Repeat.ALL -> "Repeat all"; Repeat.ONE -> "Repeat one" }, look.side, Modifier.padding(start = gap), lit = q.repeat != Repeat.OFF, rest = look.rest, onClick = { p.cycleRepeat() }) { c ->
-        MIcon(MGlyph.REPEAT, c, look.sideIcon)
-        if (q.repeat == Repeat.ONE) Box(Modifier.offset(x = look.sideIcon * 0.42f, y = -look.sideIcon * 0.38f).size(9.dp).background(LumenColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
+    if (sides) RepeatKey(ui, page, look.side, look.sideIcon, look.rest, Modifier.padding(start = gap))
+}
+
+@Composable
+internal fun ShuffleKey(ui: MusicUi, page: PageFocus, size: Dp, icon: Dp, rest: Float) {
+    val q by ui.player.queue.collectAsState()
+    RoundKey(ui, page, "shuffle", if (q.shuffle) "Shuffle is on" else "Shuffle", size, lit = q.shuffle, rest = rest, onClick = { ui.player.setShuffle(!q.shuffle) }) { MIcon(MGlyph.SHUFFLE, it, icon) }
+}
+
+@Composable
+internal fun RepeatKey(ui: MusicUi, page: PageFocus, size: Dp, icon: Dp, rest: Float, modifier: Modifier = Modifier) {
+    val q by ui.player.queue.collectAsState()
+    RoundKey(ui, page, "repeat", when (q.repeat) { Repeat.OFF -> "Repeat"; Repeat.ALL -> "Repeat all"; Repeat.ONE -> "Repeat one" }, size, modifier, lit = q.repeat != Repeat.OFF, rest = rest, onClick = { ui.player.cycleRepeat() }) { c ->
+        MIcon(MGlyph.REPEAT, c, icon)
+        if (q.repeat == Repeat.ONE) Box(Modifier.offset(x = icon * 0.42f, y = -icon * 0.38f).size(9.dp).background(LumenColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
             Txt("1", LumenType.style(6.5.sp, FontWeight.ExtraBold, LumenColors.OnLight, lineHeight = 9.sp))
         }
     }
@@ -223,17 +234,19 @@ internal fun SeekLine(ui: MusicUi, page: PageFocus, modifier: Modifier = Modifie
             ),
         ) {
             val h = if (ui.phone) 4.dp.toPx() else 3.dp.toPx()
-            val y = (size.height - h) / 2
+            // (stacked: room for a finger, over the times too)
+            val mid = if (stacked) 15.dp.toPx() else size.height / 2
+            val y = mid - h / 2
             val r = CornerRadius(h / 2)
             val x = size.width * at.share
             drawRoundRect(Color(0x33FFFFFF), Offset(0f, y), Size(size.width, h), r)
             if (x > 0f) drawRoundRect(lerp(Color.White, LumenColors.Accent, lit), Offset(0f, y), Size(maxOf(x, h), h), r)
             val k = if (ui.phone) 7.dp.toPx() * (1f + 0.3f * lit) else 6.5.dp.toPx() * lit
-            if (k > 0f) drawCircle(Color.White, k, Offset(x, size.height / 2))
+            if (k > 0f) drawCircle(Color.White, k, Offset(x, mid))
         }
     }
     if (stacked) Box(modifier.fillMaxWidth().height(50.dp)) {
-        line(Modifier.fillMaxWidth().height(30.dp))
+        line(Modifier.fillMaxWidth().height(48.dp))
         begin(Modifier.align(Alignment.BottomStart), TextAlign.Start)
         end(Modifier.align(Alignment.BottomEnd), TextAlign.End)
     } else Row(modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {
