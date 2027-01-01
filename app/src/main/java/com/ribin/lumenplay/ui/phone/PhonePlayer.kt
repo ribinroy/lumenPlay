@@ -38,6 +38,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -95,6 +97,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
+import com.ribin.lumenplay.core.playback.PlayerQuality
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.StillWatching
 import com.ribin.lumenplay.core.playback.SubtitleTiming
@@ -136,6 +139,9 @@ data class ChromeState(
     /** Playback speed (null = no control: trailers); [speedBlocked] = the audio can't change speed (dimmed). */
     val speed: Float? = PlaybackSpeed.NORMAL,
     val speedBlocked: Boolean = false,
+    /** Quality chip (null = none); highlighted while the server converts. */
+    val quality: String? = null,
+    val qualityOn: Boolean = false,
     val tech: TechLine? = null,
     val loading: Boolean = false,
     val zoom: Boolean = false,
@@ -222,6 +228,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         sleep = if (ui.sleep == SleepOption.OFF) null else ui.sleep.label(episode),
         speed = ui.speed.takeIf { ui.speedOffered },
         speedBlocked = ui.speedBlocked != null,
+        quality = ui.quality?.chip,
+        qualityOn = ui.quality?.converted == true,
         tech = ui.tech,
         loading = ui.buffering || ui.phase == PlayerPhase.LOADING,
         zoom = host?.zoom == true,
@@ -251,6 +259,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onSubtitles = { sheet = "subs" },
             onSleep = { sheet = "sleep" },
             onSpeed = { if (!vm.speedRefused()) sheet = "speed" },
+            onQuality = { sheet = "quality" },
             onZoom = { z -> host?.zoom = z },
             onTogether = { sheet = "together"; scope.launch { vm.together.refresh() } },
             hidden = sheet == "timing",
@@ -327,6 +336,12 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         PhoneSheet(sheet == "speed", "Playback speed", { sheet = null }) {
             PlaybackSpeed.OPTIONS.forEach { o -> OptionRow(PlaybackSpeed.rowLabel(o), null, o == ui.speed) { vm.setSpeed(o); sheet = null } }
         }
+        PhoneSheet(sheet == "quality" && ui.quality != null, PlayerQuality.TITLE, { sheet = null }) {
+            ui.quality?.let { q ->
+                q.rows.forEachIndexed { i, r -> OptionRow(r.label, r.tag, i == q.selected) { vm.setQuality(i); sheet = null } }
+                Txt("Now: ${q.state}\n${PlayerQuality.NOTE}", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 4.dp, top = 14.dp), maxLines = 4)
+            }
+        }
     }
 }
 
@@ -373,6 +388,7 @@ fun PlayerChrome(
     onSubtitles: () -> Unit,
     onSleep: () -> Unit,
     onSpeed: () -> Unit = {},
+    onQuality: () -> Unit = {},
     onZoom: (Boolean) -> Unit = {},
     onTogether: () -> Unit = {},
     pinned: Boolean = false,
@@ -584,7 +600,7 @@ fun PlayerChrome(
                 ) {
                     ScrubberAndTimes({ scrubMs ?: landingMs ?: position() }, { maxOf(soughtAt[0], seekedAtNow()) }, { scrubMs != null }, s.durationMs, s.chapters,
                         onScrub = { scrubMs = it }, onRelease = { ms -> seek(ms); scrubMs = null; touchedAt = System.nanoTime() })
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         s.audio?.let { OsdChip(Glyph.AUDIO, it.first, it.second, onClick = onAudio) }
                         OsdChip(Glyph.SUBS, s.subtitles.first, s.subtitles.second, onClick = onSubtitles)
                         OsdChip(Glyph.MOON, s.sleep ?: "Sleep", null, accent = s.sleep != null, onClick = onSleep)
@@ -593,6 +609,7 @@ fun PlayerChrome(
                                 OsdChip(Glyph.SPEED, PlaybackSpeed.label(it), null, accent = it != PlaybackSpeed.NORMAL, onClick = onSpeed)
                             }
                         }
+                        s.quality?.let { OsdChip(Glyph.QUALITY, it, null, accent = s.qualityOn, onClick = onQuality) }
                         s.together?.let { OsdChip(Glyph.PEOPLE, it, null, accent = s.togetherOn, onClick = onTogether) }
                         OsdChip(Glyph.ZOOM, if (s.zoom) "Fill" else "Fit", null, accent = s.zoom) { onZoom(!s.zoom) }
                         // the episode shelf's handle (episodes only); swiping the panel up works too

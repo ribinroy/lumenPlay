@@ -17,6 +17,7 @@ import com.ribin.lumenplay.core.playback.StreamRequest
 import com.ribin.lumenplay.core.playback.StreamSpec
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.prefs.ResumeMode
+import com.ribin.lumenplay.core.prefs.VideoQuality
 import com.ribin.lumenplay.ui.player.engine.PlayerEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -88,6 +89,8 @@ class UpNextPrebuffer(private val scope: CoroutineScope, private val engine: () 
         caps: DeviceCaps,
         headers: () -> Map<String, String>,
         newId: () -> String,
+        /** The quality picked in the player goes on to the next episode. */
+        quality: VideoQuality? = null,
     ): Prepared? {
         val local = PlaybackRepository.isLocal(s)
         val fromServer = r.load(s, n.id).getOrNull() ?: return null
@@ -96,7 +99,7 @@ class UpNextPrebuffer(private val scope: CoroutineScope, private val engine: () 
         val dur = res.src.durationMs ?: m.durationMs
         val start = (ResumePolicy.start(ResumePolicy.AUTO, m.resumePositionMs, dur, nextMode(settings)) as? StartDecision.At)?.positionMs ?: return null
         if (start > 0L) return null
-        val attempts = PlaybackDecider.plan(DecisionInput(s.server.kind, res.src, res.audio, res.subtitle, caps, settings.playback, settings.audio, settings.subtitles, local))
+        val attempts = PlaybackDecider.plan(DecisionInput(s.server.kind, res.src, res.audio, res.subtitle, caps, settings.playback, settings.audio, settings.subtitles, local, quality))
         val a = attempts.firstOrNull()?.takeIf { it.method == PlayMethod.DIRECT_PLAY && it.burnSubtitle == null } ?: return null
         val req = StreamRequest(res.loaded, res.src, a, res.audio, res.subtitle, 0L, newId(), local)
         if (r.preflight(s, req).isFailure) return null

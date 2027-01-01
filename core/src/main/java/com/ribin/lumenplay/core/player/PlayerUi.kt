@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.Marker
+import com.ribin.lumenplay.core.playback.PlayerQuality
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLine
@@ -77,6 +78,8 @@ data class PlayerUi(
     val speedOffered: Boolean = true,
     /** Why the speed can't change with the audio playing (null = it can). */
     val speedBlocked: String? = null,
+    /** OSD → Quality: the picks and what plays now (null = no control: trailers, conversion off). */
+    val quality: PlayerQuality.Ui? = null,
     /** Open "Search online" subtitle sheet (null = closed). */
     val subSearch: SubtitleSearchUi? = null,
     /** Who "Search online…" asks: the playing version's server ("Plex", "Jellyfin", "Emby"). */

@@ -35,7 +35,11 @@ object PlaybackSpeed {
      * (another server's copy) and for another episode of the same show; else 1×.
      */
     fun carry(speed: Float, current: MediaItem?, next: MediaItem): Float =
-        if (current != null && (current.key == next.key || TitleIdentity.same(current, next) || sameShow(current, next))) speed else NORMAL
+        if (goesOn(current, next)) speed else NORMAL
+
+    /** [next] is the same title or another episode of the show: what was set in the player (speed, quality) stays. */
+    fun goesOn(current: MediaItem?, next: MediaItem): Boolean =
+        current != null && (current.key == next.key || TitleIdentity.same(current, next) || sameShow(current, next))
 
     private fun sameShow(a: MediaItem, b: MediaItem): Boolean {
         if (a.type != MediaType.EPISODE || b.type != MediaType.EPISODE) return false

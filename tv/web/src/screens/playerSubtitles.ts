@@ -87,6 +87,8 @@ export function playerSubtitles(host: SubtitleHost) {
    */
   const listed = (s: ServerSubtitle, pipelineOwn: boolean) => {
     if (app.demo) return false;
+    if (s.id === srvSel) return true; // on screen
+    if (!useServerSubs && session.method !== "DirectPlay" && api) return true; // AVPlay: a conversion carries none of the file's own
     if (s.external) return useServerSubs || drawable(s);
     return useServerSubs && (!pipelineOwn || isImageCodec(s.codec));
   };
@@ -172,6 +174,39 @@ export function playerSubtitles(host: SubtitleHost) {
     engine.selectTrack("text", null);
   }
 
+  /** The file's own track a conversion had to burn in ([keepForReopen]): the file shows it by itself again. */
+  let handed: string | null = null;
+  /**
+   * The title opens again in another quality: what the server must burn in so that the subtitle
+   * shown stays. A conversion drops the file's own tracks: the one on screen goes on as the
+   * server's stream, drawn by the app where the server hands it out as text. [toFile]: the file
+   * itself opens ([reopened] then goes back to its own track).
+   */
+  function keepForReopen(toFile: boolean): string | undefined {
+    const burned = session.burnedSubtitle;
+    if (burned !== undefined) return toFile && handed === burned ? undefined : burned;
+    if (toFile || session.method !== "DirectPlay" || drawing()) return undefined;
+    const at = subtitleIndex();
+    const s = at === undefined || at < 0 ? undefined : serverSubs.filter((x) => x.id === String(at))[0];
+    if (!s) return undefined;
+    handed = s.id;
+    if (!drawable(s)) return s.id;
+    selectServer(s.id, true);
+    syncOffset();
+    return undefined;
+  }
+  /** First frames after a reopen: the file plays itself again, with the track that was handed over. */
+  function reopened(): void {
+    if (handed === null || session.method !== "DirectPlay") return;
+    const embedded = serverSubs.filter((s) => !s.external);
+    const own = engine.tracks("text").filter((t) => !online.some((o) => o.engineId === t.id));
+    const at = embedded.findIndex((s) => s.id === handed);
+    handed = null;
+    if (at < 0 || own.length !== embedded.length) return;
+    selectText(own[at].id, true);
+    syncOffset();
+  }
+
   /** [loadServerSubs] got the server's list just now (no refresh needed). */
   let freshList = false;
 
@@ -246,6 +281,7 @@ export function playerSubtitles(host: SubtitleHost) {
   function choose(id: string | null): void {
     // not applied (a subtitle that needs the conversion, which is off): nothing changed, nothing remembered
     if (!selectText(id)) { paintChips(); return; }
+    handed = null;
     userPicked = true;
     restorePending = false;
     syncOffset();
@@ -427,7 +463,7 @@ export function playerSubtitles(host: SubtitleHost) {
   }
 
   return {
-    textTracks, choose, demoAdded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
+    textTracks, choose, keepForReopen, reopened, demoAdded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
     drawing, cuePos, offset: () => offsetMs, setOffset, flushOffset, timing,
     /** The server subtitle shown now (drawn by the app or burned in), for a Cast hand-over; null = none. */
     serverShown: (): ServerSubtitle | null => {

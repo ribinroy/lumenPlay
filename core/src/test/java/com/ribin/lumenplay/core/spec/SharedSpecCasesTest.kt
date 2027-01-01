@@ -80,6 +80,8 @@ import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.Marker
 import com.ribin.lumenplay.core.playback.MarkerKind
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
+import com.ribin.lumenplay.core.playback.PlayerQuality
+import com.ribin.lumenplay.core.prefs.VideoQuality
 import com.ribin.lumenplay.core.playback.SkipPlanner
 import com.ribin.lumenplay.core.playback.SkipPrompt
 import com.ribin.lumenplay.core.playback.UpNextPolicy
@@ -647,6 +649,25 @@ class SharedSpecCasesTest {
             val option = if (k.bool("atEnd")) SleepOption.END_OF_ITEM else SleepOption.entries.first { it.minutes != null }
             val got = SleepTimer.expired(option, k.l("remainingMs"))
             check(fail, "expired/${k.bool("atEnd")}/${k.l("remainingMs")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun playerQuality() = topic("player-quality") { c, fail ->
+        fun JsonObject.int(n: String) = l(n)?.toInt()
+        c.list("rows").forEach { k ->
+            val got = PlayerQuality.rows(k.int("lines"), k.int("kbps"), k.int("limitKbps"), k.int("limitLines"), k.int("maxLines"))
+            val first = (k["first"] as? JsonArray)?.map { it.jsonPrimitive.content }
+            if (got.firstOrNull()?.let { listOf(it.label, it.tag) } != first) fail("rows/${k.s("name")}: first expected $first, got ${got.firstOrNull()}")
+            val picks = (k["picks"] as JsonArray).map { it.jsonPrimitive.content }
+            if (got.drop(1).map { it.pick?.id } != picks) fail("rows/${k.s("name")}: expected $picks, got ${got.drop(1).map { it.pick?.id }}")
+        }
+        c.list("now").forEach { k ->
+            val converted = k["converted"]!!.jsonPrimitive.content == "true"
+            check(fail, "chip/${k.s("name")}", k["chip"], JsonPrimitive(PlayerQuality.chip(converted, k.int("lines"), k.int("limitLines"))))
+            check(fail, "state/${k.s("name")}", k["state"], JsonPrimitive(PlayerQuality.state(converted, k.int("lines"), k.int("kbps"), k.int("limitKbps"), k.int("limitLines"))))
+        }
+        c.list("refused").forEach { k ->
+            check(fail, "refused/${k.s("pick")}", k["expect"], JsonPrimitive(PlayerQuality.refused(VideoQuality.entries.firstOrNull { it.id == k.s("pick") }, k.s("back")!!)))
         }
     }
 
@@ -1310,7 +1331,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching", "player-quality")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

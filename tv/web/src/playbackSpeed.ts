@@ -30,7 +30,12 @@ export function mediaMs(wall: number, speed: number): number { return speed === 
 
 /** The speed [next] starts at after [current] played at [speed]: kept for the same title and within a show; else 1×. */
 export function carrySpeed(speed: number, current: MediaItem | null, next: MediaItem): number {
-  return current && (current.key === next.key || sameTitle(current, next) || sameShow(current, next)) ? speed : 1;
+  return goesOn(current, next) ? speed : 1;
+}
+
+/** [next] is the same title or another episode of the show: what was set in the player (speed, quality) stays. */
+export function goesOn(current: MediaItem | null, next: MediaItem): boolean {
+  return !!current && (current.key === next.key || sameTitle(current, next) || sameShow(current, next));
 }
 
 function sameShow(a: MediaItem, b: MediaItem): boolean {

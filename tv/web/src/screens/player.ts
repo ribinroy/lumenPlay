@@ -18,11 +18,11 @@ import { artUrl } from "../artUrl";
 import { demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem } from "../model";
-import { capProblems, sleepEndLeft, sleepExpired, sleepVolume, startDecision } from "../policies";
+import { sleepEndLeft, sleepExpired, sleepVolume, startDecision } from "../policies";
 import { desktopKeys, platform, type Action } from "../platform";
 import { bestEpisodeFile, choiceKnown, listEntry, nextEpisodeFile, ownFile, twinEpisodes } from "../titleFiles";
 import { pairEpisodes, shownEpisode } from "../playableFiles";
-import { conversionCaps, cueCss, cueLayerCss, formatTime, getBool, getNum, getStr, isLanUrl, P, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
+import { cueCss, cueLayerCss, formatTime, getBool, getNum, getStr, P, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
@@ -42,7 +42,8 @@ import { PlaybackSession } from "../playback";
 import { METHOD_LABEL, playerOsd, playerStatus, resolutionLabel } from "./playerOsd";
 import { playerPanels, type SleepOption } from "./playerPanels";
 import { playerSpeed } from "./playerSpeed";
-import { carrySpeed, wallMs } from "../playbackSpeed";
+import { playerQuality } from "./playerQuality";
+import { carrySpeed, goesOn, wallMs } from "../playbackSpeed";
 import { lastInput, noteInput, watchInput } from "../idle";
 import { STILL_CLOSE_MS, stillWatchingNext } from "../stillWatching";
 import { episodeShelf } from "./playerShelf";
@@ -68,10 +69,10 @@ setPlayerFactory((app, item, startMs) => playerScreen(app, item, startMs));
 /** playerScreen's start: apply Settings → Resume to the saved position (ResumePolicy.AUTO). */
 export const START_AUTO = -1;
 
-type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "speed" | "together" | "back" | "play" | "fwd" | "fs";
-/** Left / Right order on the TV controls row (playerOsd: Sleep · Speed · Watch together · ⏪ ▶ ⏩ · Audio · Subtitles, Android PlayerScreen);
+type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "speed" | "quality" | "together" | "back" | "play" | "fwd" | "fs";
+/** Left / Right order on the TV controls row (playerOsd: Sleep · Speed · Quality · Watch together · ⏪ ▶ ⏩ · Audio · Subtitles, Android PlayerScreen);
  *  the browser build's TV / desktop layout adds Fullscreen at the end ([row]). */
-const ROW: Slot[] = ["sleep", "speed", "together", "back", "play", "fwd", "audio", "subs"];
+const ROW: Slot[] = ["sleep", "speed", "quality", "together", "back", "play", "fwd", "audio", "subs"];
 
 /** Sleep timer ran out: the OSD fades, then Home (Android PlayerScreen: 400 ms). */
 const SLEEP_HOME_MS = 400;
@@ -80,9 +81,9 @@ const SLEEP_HOME_MS = 400;
  * The player for [item], starting at [startMs]: an explicit position (Details' Resume / Play from
  * start, the card menu), or [START_AUTO] — Settings → Resume decides (Ask: "Resume from X" /
  * "Start from the beginning" first, as Android's ResumePrompt). [startSpeed]: the playback speed
- * carried over from the episode before.
+ * carried over from the episode before, as [opts].quality.
  */
-export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean; /** The file is settled: no other entry is looked for. */ final?: boolean; /** Episodes that started by themselves in a row, this one included ("Still watching?"). */ run?: number } = {}): Screen {
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean; /** The file is settled: no other entry is looked for. */ final?: boolean; quality?: string | null; /** Episodes that started by themselves in a row, this one included ("Still watching?"). */ run?: number } = {}): Screen {
   const kids = kidsGate();
   if (kids && !kids.allows(item)) return kidsBlockedScreen(app);
   item = ownFile(app, item); // several files and none chosen on the way here
@@ -92,7 +93,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const SEEK_BACK_S = getNum(prefs, P.SEEK_BACK);
   const SEEK_FWD_S = getNum(prefs, P.SEEK_FORWARD);
   const view = playerOsd(item, SEEK_BACK_S, SEEK_FWD_S, () => barMoved());
-  const { osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, togetherChip, back, playBtn, fwd } = view;
+  const { osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, qualityChip, togetherChip, back, playBtn, fwd } = view;
   /** Spinner, pulse glyph, "Reconnecting…", the error card (Android PlayerOverlays). */
   const status = playerStatus();
   const msg = status.el;
@@ -101,7 +102,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const skipBtn = skipButton();
   const card = upNextCard();
   const el = h("div", { class: "screen player" }, cues.el, osd, skipBtn.el, card.el, msg, notice.el, overlay);
-  const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, speed: speedChip.el, together: togetherChip.el, back, play: playBtn, fwd, fs: view.fsBtn ?? h("div") };
+  const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, speed: speedChip.el, quality: qualityChip.el, together: togetherChip.el, back, play: playBtn, fwd, fs: view.fsBtn ?? h("div") };
   let slot: Slot = "play";
   /** A computer keyboard (browser): ↑ / ↓ moved into the controls since the OSD came up, so
    *  ← / → walk them again (as on a TV) instead of seeking. */
@@ -182,8 +183,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       el.classList.add("p-started");
       // first frames: the tracks first, so the start report already names the subtitle shown
       if (!session.started && !destroyed) applyTrackPrefs();
-      else if (!destroyed) { audio.apply(); paintChips(); } // reopened: the file starts on its own default track
+      else if (!destroyed) { audio.apply(); subs.reopened(); paintChips(); } // reopened: the file starts on its own default track
       session.playing();
+      quality.playing();
       speed.playing();
       buffering(false);
       showOsd();
@@ -206,15 +208,25 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   let speedReady = false;
   const speed = playerSpeed({ item, demo: app.demo, engine, chip: speedChip, start: startSpeed, notice: (t) => notice.show(t), changed() { if (speedReady) { paintChips(); paintClock(); if (!speed.offered() && slot === "speed") setSlot("play", true); } } });
   speedReady = true;
+  // OSD → Quality (playerQuality.ts): a limit under Settings', carried like the speed
+  const quality = playerQuality({
+    item, api, demo: app.demo, prefs, chip: qualityChip, start: opts.quality ?? null,
+    session: () => session, realPos: () => realPos(), paused: () => paused(),
+    pause: () => { if (!wt.active()) engine.pause(); }, // (a group says itself who is paused)
+    keepTracks: (toFile) => { audio.keepForReopen(toFile); return subs.keepForReopen(toFile); },
+    opening: () => status.spinner(true),
+    notice: (t) => notice.show(t),
+    changed: () => paintChips(),
+  });
   const session = new PlaybackSession({
     item, api, engine,
     sync: app.store.settings().syncProgress,
     directPlay: getBool(prefs, P.DIRECT_PLAY),
     transcode: getBool(prefs, P.TRANSCODE),
-    withCaps: (url, a) => withCaps(url, a.kind, conversionCaps(prefs, isLanUrl(a.cfg.baseUrl))),
+    withCaps: (url, a) => withCaps(url, a.kind, quality.caps()),
     stream: { directStream: allowDirectStream(prefs), preferHevc: preferHevc(prefs) },
     // the quality caps apply to direct play too (PlaybackDecider.capProblems): over a cap, the server converts
-    capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
+    capReasons: api ? quality.problems() : [],
     position: () => positionMs(),
     paused: () => paused(),
     subtitleIndex: () => subs.subtitleIndex(),
@@ -271,7 +283,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   if (poster) el.style.backgroundImage = `url("${poster}")`;
 
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
-  const realPos = () => (app.demo ? demoPos : engine.positionMs());
+  const realPos = () => (app.demo ? demoPos : session.reopeningAt ?? engine.positionMs());
 
   // ── Google Cast (browser build, Chrome, a Cast device found: src/cast.ts): top right ──
   // A device picked here takes the title over where it is (the subtitle shown goes along); the
@@ -405,7 +417,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
   /** The controls row, Left to Right (Audio only with tracks). */
   function row(): Slot[] {
-    const r = ROW.filter((x) => (x !== "audio" || hasAudio()) && (x !== "speed" || speed.offered()) && (x !== "together" || wt.offered()));
+    const r = ROW.filter((x) => (x !== "audio" || hasAudio()) && (x !== "speed" || speed.offered()) && (x !== "quality" || quality.offered()) && (x !== "together" || wt.offered()));
     return BROWSER_BUILD && fsButton() ? r.concat("fs") : r;
   }
   /** The Fullscreen button is in the controls row (browser build, TV / desktop layout, a page that can go fullscreen). */
@@ -429,8 +441,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     togetherChip.set(wt.chip(), null);
     togetherChip.el.classList.toggle("accent", wt.active());
     speed.paintChip();
+    quality.paintChip();
     if (BROWSER_BUILD) view.syncLayout(); // a resize across the mobile threshold
-    view.paintTech(session.method, techVideo(), stats());
+    view.paintTech(app.demo && quality.converted() ? "Transcode" : session.method, techVideo(), stats());
     if (BROWSER_BUILD && mp) view.paintFullscreen(mp.fullscreen());
   }
 
@@ -441,8 +454,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
    */
   function techVideo(): string[] {
     const m = item.media;
-    if (session.method !== "Transcode") return [[m?.resolution, m?.videoCodec].filter(Boolean).join(" "), m?.hdr ?? ""].filter((x) => !!x);
-    const cap = api ? conversionCaps(prefs, isLanUrl(api.cfg.baseUrl)).maxHeight : null;
+    if (!quality.converted()) return [[m?.resolution, m?.videoCodec].filter(Boolean).join(" "), m?.hdr ?? ""].filter((x) => !!x);
+    const cap = quality.caps().maxHeight;
     const src = m?.height ?? (m?.resolution === "4K" ? 2160 : m?.resolution ? parseInt(m.resolution, 10) || undefined : undefined);
     const hgt = cap && src ? Math.min(cap, src) : cap ?? src;
     return [[resolutionLabel(hgt), preferHevc(prefs) ? "HEVC" : "H.264"].filter(Boolean).join(" ")];
@@ -511,7 +524,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     status.spinner(on && !status.errorShown());
     if (stallTimer) { clearTimeout(stallTimer); stallTimer = undefined; }
     if (!on) { status.reconnecting(false); return; }
-    if (!session.started) return; // opening: the spinner only
+    if (!session.started || session.reopeningAt !== null) return; // opening: the spinner only
     if (typeof navigator !== "undefined" && navigator.onLine === false) status.reconnecting(true);
     else stallTimer = setTimeout(() => { if (!destroyed) status.reconnecting(true); }, STALL_MS);
   }
@@ -528,7 +541,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (best.key === item.key) { begin(0); return; }
       leaving = true;
       screen.destroy!();
-      app.replaceTop(playerScreen(app, best, 0, startSpeed, { final: true, run: opts.run }));
+      app.replaceTop(playerScreen(app, best, 0, startSpeed, { final: true, quality: opts.quality, run: opts.run }));
     });
     return true;
   }
@@ -674,6 +687,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   /** Any seek: back before the Up Next point → the card goes and may come back (dismissal too). */
   function afterSeek(t: number): void {
+    session.seeked(t);
     speed.unsteady();
     if (upNext.seeked(t, upNextAtMs())) card.hide();
   }
@@ -732,7 +746,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     leaving = true;
     session.stop();
     screen.destroy!();
-    app.replaceTop(playerScreen(app, next, at, wt.active() ? 1 : carrySpeed(speed.now(), item, next), { run }));
+    app.replaceTop(playerScreen(app, next, at, wt.active() ? 1 : carrySpeed(speed.now(), item, next), { quality: goesOn(item, next) ? quality.pick() : null, run }));
   }
 
   /** Someone joined / left, the group waits: the chip and an open sheet follow. */
@@ -795,6 +809,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     },
     speed: () => speed.now(),
     setSpeed: (s) => speed.set(s),
+    quality,
     opened() { slots[slot].classList.remove("focused"); if (osdTimer) clearTimeout(osdTimer); },
     closed() { showOsd(); },
     demoAdded: subs.demoAdded,
@@ -839,6 +854,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     else if (s === "sleep") panels.openSleep();
     else if (s === "together") { panels.openTogether(wt.rows()); void wt.refresh(); }
     else if (s === "speed") { if (!speed.refused()) panels.openSpeed(); }
+    else if (s === "quality") panels.openQuality();
     else if (s === "fs") { if (BROWSER_BUILD && mp) mp.toggleFullscreen(); }
     else if (s === "skip") { doSkip(); setSlot("scrub", true); }
     else if (s === "upnext") playNext();

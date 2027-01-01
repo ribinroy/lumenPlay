@@ -37,6 +37,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.playback.SeekHold
 import com.ribin.lumenplay.core.playback.TapStreak
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
+import com.ribin.lumenplay.core.playback.PlayerQuality
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.TrackPicker
@@ -158,8 +159,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // (scrubbing is read as a derived flag: the motor moves scrubMs every frame and must not
     // recompose the whole screen — only the scrubber / times / preview read the live value)
     val scrubbing by remember { derivedStateOf { osd.scrubMs != null } }
-    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.speedRow, osd.togetherRow, osd.searchRow, osd.shelf, scrubbing, ui.phase) {
-        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.togetherRow != null || osd.searchRow != null || osd.shelf != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.speedRow, osd.qualityRow, osd.togetherRow, osd.searchRow, osd.shelf, scrubbing, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.qualityRow != null || osd.togetherRow != null || osd.searchRow != null || osd.shelf != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
         delay(4000)
         osd.visible = false
     }
@@ -177,13 +178,17 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     LaunchedEffect(ui.phase) {
         if (ui.phase != PlayerPhase.STILL_WATCHING) return@LaunchedEffect
         osd.promptRow = 0
-        osd.panel = null; osd.sleepRow = null; osd.speedRow = null; osd.togetherRow = null; osd.timingRow = null; osd.shelf = null
+        osd.panel = null; osd.sleepRow = null; osd.speedRow = null; osd.qualityRow = null; osd.togetherRow = null; osd.timingRow = null; osd.shelf = null
         if (ui.subSearch != null) vm.closeSubtitleSearch()
         osd.visible = false
     }
     // the subtitle search sheet closed itself (subtitle added, next episode): drop its focus
     LaunchedEffect(ui.subSearch == null) {
         if (ui.subSearch == null && osd.searchRow != null) { osd.searchRow = null; osd.languageRow = null; osd.touch() }
+    }
+    // the quality control went (another title): so does its sheet
+    LaunchedEffect(ui.quality == null) {
+        if (ui.quality == null) { osd.qualityRow = null; if (osd.slot == Slot.QUALITY) osd.slot = Slot.PLAY }
     }
     // another title (the episode ran out into the next one): the shelf closes
     LaunchedEffect(ui.item?.key) { osd.shelf = null }
@@ -264,7 +269,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         val playback = vm.settings.playback
         val frame = remember(
             ui.item?.server?.kind, ui.title, ui.subtitle, ui.chapters, ui.audio, ui.subtitleTrack, ui.tech, ui.stats,
-            ui.sleep, ui.sleepLeftMs, ui.speed, ui.speedOffered, ui.speedBlocked, osd.scrubLive, playWhenReady, playback.seekBackSec, playback.seekForwardSec, timeFmt, group, togetherRows,
+            ui.sleep, ui.sleepLeftMs, ui.speed, ui.speedOffered, ui.speedBlocked, ui.quality, osd.scrubLive, playWhenReady, playback.seekBackSec, playback.seekForwardSec, timeFmt, group, togetherRows,
         ) {
             OsdFrame(
                 kind = ui.item?.server?.kind,
@@ -299,13 +304,15 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
                 togetherOn = group.active,
                 speed = ui.speed.takeIf { ui.speedOffered },
                 speedBlocked = ui.speedBlocked != null,
+                quality = ui.quality?.chip,
+                qualityOn = ui.quality?.converted == true,
             )
         }
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
         // bottom subtitles rise above the control panel while it shows
         val lift = if (osd.timingRow != null) TIMING_LIFT else if (osdOn && osd.visible) SUBTITLE_LIFT + (if (osd.shelf != null) ShelfDims.LIFT / 540f else 0f) else 0f
         LaunchedEffect(host, lift) { host?.subtitleLift = lift }
-        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.togetherRow != null || osd.searchRow != null || osd.shelf != null
+        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.qualityRow != null || osd.togetherRow != null || osd.searchRow != null || osd.shelf != null
         // the seek preview sits where the lifted subtitles are: they step aside while it shows
         val previewing by remember(osd) { derivedStateOf { osd.slot == Slot.SCRUB && (osd.scrubLabelMs ?: osd.previewMs) != null } }
         val hideSubs = osdOn && osd.visible && !sheetOpen && previewing
@@ -378,6 +385,16 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             pressed = osd.pressed != null && osd.speedRow != null,
             title = "PLAYBACK SPEED",
         )
+        // (kept while it slides away)
+        val qualityShown = remember { arrayOfNulls<PlayerQuality.Ui>(1) }
+        ui.quality?.let { qualityShown[0] = it }
+        qualityShown[0]?.let { q ->
+            SleepPanel(
+                open = osd.qualityRow != null, rows = q.rows.map { it.label }, selected = q.selected, row = osd.qualityRow ?: 0,
+                pressed = osd.pressed != null && osd.qualityRow != null, title = PlayerQuality.TITLE.uppercase(),
+                tags = q.rows.map { it.tag }, notes = listOf("Now: ${q.state}", PlayerQuality.NOTE),
+            )
+        }
         ResumePrompt(ui.title, ui.resumeAskMs.takeIf { ui.phase == PlayerPhase.ASK_RESUME }, osd.promptRow, osd.pressed != null)
         StillWatchingPrompt(ui.stillNext.takeIf { ui.phase == PlayerPhase.STILL_WATCHING }, osd.promptRow, osd.pressed != null)
         ErrorCard(ui.error.takeIf { ui.phase == PlayerPhase.ERROR }, osd.pressed != null)
@@ -423,6 +440,8 @@ class OsdState {
     var togetherRow by mutableStateOf<Int?>(null)
     /** Playback speed sheet focused row (null = closed). */
     var speedRow by mutableStateOf<Int?>(null)
+    /** Quality sheet focused row (null = closed). */
+    var qualityRow by mutableStateOf<Int?>(null)
     /** Subtitle search sheet focused row (null = closed). */
     var searchRow by mutableStateOf<Int?>(null)
     /** The search's language list, over the search sheet: focused row (null = closed). */

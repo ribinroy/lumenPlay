@@ -4,6 +4,7 @@
  * rows), opened over the OSD, sliding in and out. (ui/optionSheet.ts is a different, centred
  * sheet: these keep Android's player look.)
  */
+import { QUALITY_NOTE, QUALITY_TITLE, type QualityRow } from "../playerQuality";
 import { STILL_CONTINUE, STILL_STOP, STILL_TITLE } from "../stillWatching";
 import { SPEEDS, speedRowLabel } from "../playbackSpeed";
 import type { App } from "../app";
@@ -46,6 +47,7 @@ export interface PanelHost {
   setSleep(o: SleepOption): void;
   speed(): number;
   setSpeed(s: number): void;
+  quality: { rows(): QualityRow[]; selected(): number; state(): string; choose(i: number): void };
   /** A panel took the focus (the OSD's slot loses it, the OSD stays up). */
   opened(): void;
   /** The last panel closed (the OSD comes back with its focus). */
@@ -77,6 +79,7 @@ export interface PlayerPanels {
   /** Watch together: start / join / who's here / leave (playerTogether.ts); [again]: only repaint an open one. */
   openTogether(rows: TogetherRow[], again?: boolean): void;
   openSpeed(): void;
+  openQuality(): void;
   /**
    * The resume prompt (Settings → Resume = Ask; Android ResumePrompt): [resumeLabel] ("Resume from
    * 37:57") or "Start from the beginning"; Back leaves the player.
@@ -322,6 +325,16 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     openPanel(box, [{ rows, pick: (i) => { host.setSpeed(SPEEDS[i]); } }], 0, Math.max(0, SPEEDS.indexOf(host.speed())));
   }
 
+  /** OSD → Quality: what plays now, the file and the steps below it, and how long a pick counts. */
+  function openQuality(): void {
+    const q = host.quality;
+    const at = q.selected();
+    const rows = q.rows().map((r, i) => sheetRow(r.label, r.tag, i === at));
+    const box = h("div", { class: "sleep-panel" }, h("div", { class: "tp-label", text: QUALITY_TITLE.toUpperCase() }), ...rows,
+      h("div", { class: "wt-hint" }, h("div", { text: `Now: ${q.state()}` }), h("div", { text: QUALITY_NOTE })));
+    openPanel(box, [{ rows, pick: (i) => { q.choose(i); } }], 0, at);
+  }
+
   function openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void {
     openPrompt(title, "You were part-way through", [resumeLabel, "Start from the beginning"], (i) => { answer(i === 0); }, leave);
   }
@@ -404,6 +417,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     openSleep,
     openTogether,
     openSpeed,
+    openQuality,
     openResume,
     openStill(next, go, leave) {
       if (panel) dropPanel(); // (a sheet left open over the episodes)
