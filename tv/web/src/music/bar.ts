@@ -309,6 +309,7 @@ export function installMusicBar(app: App): MusicBar {
     if (e === "volume") { if (vol) vol.sync(); return; }
     if (e === "seek") return;
     if (e === "skipped") { favNotice(el.parentElement || el, `Skipped “${p.skipped}”: it can't be played`); return; }
+    if (e === "unreachable") { favNotice(el.parentElement || el, "Can't reach the server. Play tries again."); return; }
     if (e === "track") track();
     if (e === "queue" && p.queue.at >= 0 && note.up) note.hide();
     if (e === "track" || e === "queue") place();

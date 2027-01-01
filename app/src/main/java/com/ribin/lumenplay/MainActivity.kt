@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        (application as LumenPlayApp).graph.music.leaving()
+        (application as LumenPlayApp).graph.musicIfMade?.leaving()
         if (phone) CastHub.stopDiscovery()
         super.onStop()
     }
@@ -138,8 +138,9 @@ class MainActivity : ComponentActivity() {
 
     /** The remote's playback keys are music's while it has songs, except under a video (that screen's own). */
     private fun musicKey(ev: KeyEvent): Boolean {
-        val music = (application as LumenPlayApp).graph.music
-        if (ev.keyCode !in MUSIC_KEYS || !music.active.value || music.videoShowing) return false
+        if (ev.keyCode !in MUSIC_KEYS) return false
+        val music = (application as LumenPlayApp).graph.musicIfMade ?: return false
+        if (!music.active.value || music.videoShowing) return false
         val p = music.player
         val key = music.playKey
         val toggles = ev.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || ev.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY

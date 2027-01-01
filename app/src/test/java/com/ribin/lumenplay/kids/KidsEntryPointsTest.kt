@@ -70,7 +70,7 @@ class KidsEntryPointsTest {
     @Test fun musicAsksItsSwitchInOnePlaceOnly() {
         for (made in listOf(" PlexMusic(", " JellyfinMusic(", " ExoMusicOutput(", "QueueFiles(graph")) assertEquals(made, listOf("music/MusicWiring.kt"), filesWith(made))
         assertEquals(listOf("music/Music.kt"), filesWith(" MusicPlayer("))
-        assertTrue("allowed = graph.kids.music" in src("music/MusicWiring.kt"))
+        assertTrue("allowed = musicAllowed(scope, graph.kids.music, " in src("music/MusicWiring.kt"))
         assertTrue("{ !allowed.value || video > 0 }" in src("music/Music.kt"))
     }
 
@@ -84,5 +84,11 @@ class KidsEntryPointsTest {
             }
             assertTrue(root, "liveActive, musicActive)" in t)
         }
+    }
+
+    /** A key or the app going away never starts music: nobody may have been picked yet. */
+    @Test fun theActivityOnlyUsesMusicThatIsThere() {
+        val t = src("MainActivity.kt")
+        assertTrue("musicIfMade" in t && "graph.music." !in t && !Regex("graph\\.music\\b(?!IfMade)").containsMatchIn(t))
     }
 }

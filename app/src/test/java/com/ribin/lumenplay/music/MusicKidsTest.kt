@@ -29,7 +29,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -107,11 +109,12 @@ class MusicKidsTest {
     private suspend fun until(what: String, ok: () -> Boolean) =
         assertTrue(what, withTimeoutOrNull(5_000) { while (!onMain { ok() }) delay(10); true } == true)
 
-    private suspend fun started() {
-        val servers = StoredServers(listOf(JellyfinConfig("http://s", "tok", "u1", "me", "s", "S")))
+    private fun user(id: String) = StoredServers(listOf(JellyfinConfig("http://s", "tok-$id", id, id, "s", "S")))
+
+    private suspend fun started(servers: Flow<StoredServers> = flowOf(user("u1")), allowed: StateFlow<Boolean> = this.allowed) {
         music = onMain {
             Music(
-                scope, flowOf(servers), away, allowed, { AppSettings() }, { _, _ -> listOf(Source()) }, out, memory,
+                scope, servers, away, allowed, { AppSettings() }, { _, _ -> listOf(Source()) }, out, memory,
                 object : Music.ThemeHold { override fun hold() { theme += "hold" } override fun free() { theme += "free" } },
             )
         }
@@ -194,6 +197,45 @@ class MusicKidsTest {
         onMain { music.player.resume() }
         assertEquals(listOf(true, 20_000L), listOf(out.playing, onMain { music.player.positionMs }))
         until("seen") { music.stopped.value == null }
+    }
+
+    /** The launch's "Who's watching?" is up: the owner's sign-ins are in place, but nobody was picked. */
+    private val ready = MutableStateFlow(false)
+    private val gate = MutableStateFlow(false)
+    private suspend fun atThePicker(servers: MutableStateFlow<StoredServers>) {
+        calls.clear()
+        started(servers, onMain { musicAllowed(scope, MutableStateFlow(true), ready, gate) })
+        delay(50)
+        gate.value = true
+        ready.value = true
+    }
+
+    @Test fun nothingOfTheOwnersPlaysBehindThePicker() = runBlocking {
+        playing()
+        onMain { music.leaving(); music.player.giveWay() }
+        atThePicker(MutableStateFlow(user("u1")))
+        delay(300)
+        onMain { music.player.resume() }
+        assertEquals(emptyList<String>(), calls.filter { it != "report" })
+        assertTrue(onMain { music.player.queue.value.isEmpty && !music.active.value })
+        gate.value = false // picked: theirs is there again, paused
+        until("there again") { music.player.state.value == PlayState.PAUSED }
+        assertFalse(out.playing)
+    }
+
+    @Test fun anotherUsersQueueOutlivesThePicker() = runBlocking {
+        started(flowOf(user("u2")))
+        until("offered") { music.active.value }
+        onMain { music.player.play(listOf(track), 0) }
+        until("kept") { memory.kept.containsKey(QueueMemory.Part.QUEUE) }
+        onMain { music.leaving(); music.player.giveWay() }
+        val servers = MutableStateFlow(user("u1"))
+        atThePicker(servers)
+        delay(2_300) // longer than a change of profile takes to settle
+        assertTrue("not the owner's to delete", memory.kept.containsKey(QueueMemory.Part.QUEUE))
+        servers.value = user("u2")
+        gate.value = false
+        until("there again") { music.player.state.value == PlayState.PAUSED }
     }
 
     /** One connection for every server's songs: each gets its own sign-in only. */
