@@ -15,6 +15,7 @@ import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
 import "./styles/live.css";
+import "./styles/music.css";
 import "./styles/requests.css";
 import "./styles/kids.css";
 import "./styles/together.css";
@@ -53,7 +54,12 @@ import { markUserMove } from "./navSound";
 import { introWanted, launchIntro } from "./launchIntro";
 import { installThemeMusic } from "./themeMusic";
 import { installLiveTv } from "./live/store";
-import { syncNavLive } from "./ui/chrome";
+import { syncNavLive, syncNavMusic } from "./ui/chrome";
+import { installMusic } from "./music/store";
+import { installMusicBar } from "./music/bar";
+import { installMediaSession, musicKey } from "./music/keys";
+import { musicScreen, type MusicView } from "./screens/music";
+import { nowPlayingScreen } from "./music/nowPlaying";
 import { liveScreen } from "./screens/live";
 import { livePlayerScreen } from "./screens/livePlayer";
 
@@ -97,7 +103,11 @@ const app = new App(root);
 // Live TV: asks the servers whether they offer it; the nav tab follows
 installLiveTv(app, syncNavLive);
 // Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
-installThemeMusic(app);
+const themeMusic = installThemeMusic(app);
+// Music: asks the servers whether they have any; the nav tab follows. The bar stays under every page
+installMusic(app, themeMusic, syncNavMusic);
+installMusicBar(app);
+installMediaSession(app);
 if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); installPageFullscreen(); }
 // the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
 // logo would be; capture phase so it runs before the pointer's click = OK handling
@@ -139,6 +149,7 @@ function keyAction(e: KeyboardEvent, typing: boolean) {
 
 document.addEventListener("keydown", (e) => {
   const typing = document.activeElement instanceof HTMLInputElement;
+  if (!typing && !inPlayer() && musicKey(app, e)) { e.preventDefault(); return; }
   const a = keyAction(e, typing);
   // TVs don't always set e.repeat: a keydown with no key-up since is a repeat (ui/keyRepeat.ts);
   // quick separate presses are never repeats (the player seeks one step per press)
@@ -200,6 +211,9 @@ if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");
 if (app.demo && params.get("screen") === "live") {
   app.push(liveScreen(app, false, params.get("view") === "guide" ? "guide" : "channels"));
 }
+// `?demo&screen=music` opens Music (`&view=albums`), `screen=playing` Now playing on a demo album
+if (app.demo && params.get("screen") === "music") app.push(musicScreen(app, false, (params.get("view") as MusicView | null) || "start"));
+if (app.demo && params.get("screen") === "playing") app.push(nowPlayingScreen(app));
 if (app.demo && params.get("screen") === "liveplayer") app.push(livePlayerScreen(app, `jellyfin:demo-jellyfin:live-${params.get("channel") || "2"}`));
 // `?demo&screen=player&title=paper-lanterns` opens the player on a demo title (fictional media)
 if (app.demo && params.get("screen") === "player") {

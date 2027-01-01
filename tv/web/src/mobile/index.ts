@@ -36,6 +36,7 @@ import "../styles/mobile/identify.css";
 import "../styles/mobile/delete.css";
 import "../styles/mobile/requests.css";
 import "../styles/mobile/kids.css";
+import "../styles/mobile/music.css"; // Music, the now-playing bar, Now playing
 
 const html = document.documentElement;
 

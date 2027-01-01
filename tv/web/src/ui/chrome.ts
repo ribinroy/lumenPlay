@@ -136,9 +136,9 @@ export function headerStatus(users: ServerConfig[], tabs?: HeaderTabs): HeaderSt
 
 // ── top nav ────────────────────────────────────────────────────────────────────────────────
 
-export type NavTab = "home" | "movies" | "shows" | "live" | "favorites" | "search" | "settings" | "profiles" | "fullscreen";
+export type NavTab = "home" | "movies" | "shows" | "live" | "music" | "favorites" | "search" | "settings" | "profiles" | "fullscreen";
 /** "fullscreen": browser build only (the whole page fullscreen, src/pageFullscreen.ts). */
-const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["live", "Live TV"], ["favorites", "Favorites"], ["search", null], ["settings", null], ["profiles", null],
+const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["live", "Live TV"], ["music", "Music"], ["favorites", "Favorites"], ["search", null], ["settings", null], ["profiles", null],
   ...(BROWSER_BUILD ? [["fullscreen", null] as [NavTab, null]] : [])];
 const FS_ICON = !BROWSER_BUILD ? "" : '<g class="nfs-in" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></g>' +
   '<g class="nfs-out" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></g>';
@@ -147,6 +147,7 @@ const KIDS_ICON = '<g fill="none" stroke="currentColor" stroke-width="2.1" strok
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 /** Live TV on phones' tab bar: a TV set (seven labels don't fit). */
 const heartIcon = () => `<path d="${HEART_PATH}" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>`;
+const NOTE_ICON = '<path d="M9.2 17.6V6.2L19 4v11.4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.6" cy="17.6" r="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="16.4" cy="15.4" r="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/>';
 const TV_ICON = '<rect x="3" y="7" width="18" height="12.5" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8 3L12 7L16 3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
 function gearIcon(): string {
   // the settings cog: an 8-toothed outline around a centre hole (the old circle with rays read
@@ -165,10 +166,10 @@ function gearIcon(): string {
 
 /**
  * Top nav (Home · Movies · Shows · Favorites · search · settings), centred at y = 22 dp. Focus row
- * "nav". Live TV shows while a server offers it ([live]; [syncNavLive]). Favorites shows while any signed-in, shown server has "Use favorites" on ([favorites];
+ * "nav". Music shows while a server has a music library for this user ([music]; [syncNavMusic]). Live TV shows while a server offers it ([live]; [syncNavLive]). Favorites shows while any signed-in, shown server has "Use favorites" on ([favorites];
  * [syncNavFavorites] follows a change on every nav in the DOM).
  */
-export function topNav(active: NavTab, favorites = false, live = false): { el: HTMLElement; pills: Map<HTMLElement, NavTab> } {
+export function topNav(active: NavTab, favorites = false, live = false, music = false): { el: HTMLElement; pills: Map<HTMLElement, NavTab> } {
   const pills = new Map<HTMLElement, NavTab>();
   // a tab switch builds a new nav: its pills take their focus / active look without
   // animating, so the nav doesn't blink; normal transitions return after the first frames
@@ -179,11 +180,12 @@ export function topNav(active: NavTab, favorites = false, live = false): { el: H
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
     if (label) p.appendChild(h("span", { text: label }));
     if (BROWSER_BUILD && tab === "live") { p.appendChild(icon(TV_ICON, "nav-icon nav-tv")); p.setAttribute("aria-label", "Live TV"); }
+    if (BROWSER_BUILD && tab === "music") { p.appendChild(icon(NOTE_ICON, "nav-icon nav-note")); p.setAttribute("aria-label", "Music"); }
     // (a phone with eight tabs shows the heart instead of the word: styles/mobile/live.css)
     if (BROWSER_BUILD && tab === "favorites") { p.appendChild(icon(heartIcon(), "nav-icon nav-heart")); p.setAttribute("aria-label", "Favorites"); }
     if (!label) iconPill(p, tab);
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
-    if ((tab === "favorites" && !favorites || tab === "live" && !live) && tab !== active) offPill(p, true);
+    if ((tab === "favorites" && !favorites || tab === "live" && !live || tab === "music" && !music) && tab !== active) offPill(p, true);
     pills.set(p, tab);
     el.appendChild(p);
   }
@@ -271,6 +273,9 @@ export function syncNavFavorites(on: boolean): void { syncNav("favorites", on); 
 
 /** A server offers Live TV / no longer does: every nav's Live TV tab shows / hides. */
 export function syncNavLive(on: boolean): void { syncNav("live", on); }
+
+/** A server offers music / no longer does: every nav's Music tab shows / hides. */
+export function syncNavMusic(on: boolean): void { syncNav("music", on); }
 
 function syncNav(tab: NavTab, on: boolean): void {
   const pills = document.querySelectorAll(`.nav-pill[data-tab="${tab}"]`);

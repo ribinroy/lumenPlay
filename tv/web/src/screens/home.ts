@@ -62,6 +62,7 @@ import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
 import { livePlayerScreen } from "./livePlayer";
 import { liveActive, liveTvBlocked } from "../live/store";
+import { musicActive } from "../music/store";
 import { primeMatchCaps } from "../identify";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
@@ -89,7 +90,7 @@ export function homeScreen(app: App): Screen {
   const ambient = new Ambient(DEFAULT_AMBIENT);
   // the focused title's fanart, top right behind the details block, sliding with the move (ui/titleBackdrop.ts)
   const backdrop = new TitleBackdrop();
-  const nav = topNav("home", favoritesActive(app), liveActive(app));
+  const nav = topNav("home", favoritesActive(app), liveActive(app), musicActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });

@@ -34,6 +34,10 @@ import { requestPlaceholder } from "./screens/requestTitle";
 import { requestsScreen } from "./screens/requests";
 import { requestsHub } from "./requests/hub";
 import { parseRef } from "./requests/rules";
+import { musicScreen, type MusicView } from "./screens/music";
+import { musicPage } from "./music/page";
+import { nowPlayingScreen } from "./music/nowPlaying";
+import { music } from "./music/store";
 import { settingsScreen } from "./screens/settings";
 import { openTab } from "./screens/tabs";
 import type { MediaItem } from "./model";
@@ -176,6 +180,20 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     switch (r.name) {
       case "home": if (app.depth > 1) openTab(app, "home"); return;
       case "movies": case "shows": case "live": case "favorites": case "search": openTab(app, r.name); return;
+      // in Kids these are the page that says so; a reload forgets the queue, so Now playing opens the tab then
+      case "music": {
+        const playing = r.view === "playing";
+        if (playing && (kidsActive() || music(app).player.track)) app.push(nowPlayingScreen(app)); else app.push(musicScreen(app, false, playing || !r.view ? "start" : (r.view as MusicView)));
+        return;
+      }
+      case "music-item": {
+        const s = app.demo ? null : app.store.servers().filter((c) => c.kind === r.kind)[0];
+        const serverId = app.demo ? `demo-${r.kind}` : s ? (s.kind === "plex" ? s.machineId : s.serverId) : null;
+        if (!serverId) return;
+        await musicReady(app);
+        app.push(musicPage(app, r.type, { kind: r.kind, serverId, id: r.id }));
+        return;
+      }
       case "settings": app.push(settingsScreen(app, r.section)); return;
       // only with a request server connected (else Home stays); in Kids the page says it isn't there
       case "requests": if (kidsActive() || requestsHub(app).connected) app.push(requestsScreen(app)); return;
@@ -271,6 +289,17 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
       document.title = APP_NAME;
     },
   };
+}
+
+/** A link opened at start: the servers have yet to say whether they have music (a few seconds at most). */
+function musicReady(app: App): Promise<void> {
+  const m = music(app);
+  if (m.active || kidsActive()) return Promise.resolve();
+  return new Promise((done) => {
+    const stop = m.listen(() => end());
+    const t = setTimeout(() => end(), 5000);
+    const end = (): void => { clearTimeout(t); stop(); done(); };
+  });
 }
 
 /** The route string of a hash ("" for Home and for anything unknown). */

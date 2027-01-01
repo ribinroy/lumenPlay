@@ -17,6 +17,7 @@ import {
   type GuideCell, type GuideFocus, type LiveChannel, type LiveProgram,
 } from "../live/guide";
 import { liveActive, liveTv, liveTvBlocked } from "../live/store";
+import { musicActive } from "../music/store";
 import { channelLogo, channelName, dayText, metaText, progressBar, rangeText } from "../live/text";
 import { isMobile } from "../mobile/kit";
 import { navChime } from "../navSound";
@@ -52,7 +53,7 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
   if (liveTvBlocked()) return kidsBlockedScreen(app);
   const live = liveTv(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav("live", favoritesActive(app), liveActive(app));
+  const nav = topNav("live", favoritesActive(app), liveActive(app), musicActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "lt-details" });
   const chipEls: HTMLElement[] = VIEWS.map(([v, label]) => h("div", { class: "fchip", "data-row": "chips", "data-view": v }, h("span", { text: label })));

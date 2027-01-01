@@ -16,7 +16,7 @@ import { clear, h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { scrolledBy } from "../ui/pointer";
 import { optionSheet, type Sheet } from "../ui/sheet";
-import { stageH } from "../ui/stage";
+import { barRoom, stageH } from "../ui/stage";
 import { wheelMove } from "../ui/wheel";
 import { cardScale } from "./cards";
 import { demoUsers, detailsScreen } from "./details";
@@ -52,7 +52,7 @@ export function requestsScreen(app: App): Screen {
   /** The list slides just enough to keep the focused row whole. */
   function reveal(f: HTMLElement): void {
     if (BROWSER_BUILD && isMobile()) return;
-    const room = stageH() - LIST_TOP - 60, top = f.offsetTop, bottom = top + f.offsetHeight;
+    const room = stageH() - LIST_TOP - 60 - barRoom(), top = f.offsetTop, bottom = top + f.offsetHeight;
     const ny = bottom - y > room ? bottom - room : top - 8 < y ? Math.max(0, top - 8) : y;
     if (ny !== y) { y = ny; list.style.transform = `translate3d(0, ${-y}px, 0)`; }
   }
@@ -142,7 +142,7 @@ export function requestsScreen(app: App): Screen {
     },
     wheel(_dx: number, dy: number) {
       if (sheet || (BROWSER_BUILD && isMobile())) return false;
-      const ny = scrolledBy(y, dy, list.offsetHeight - (stageH() - LIST_TOP - 60));
+      const ny = scrolledBy(y, dy, list.offsetHeight - (stageH() - LIST_TOP - 60 - barRoom()));
       if (ny !== y) { y = ny; wheelMove(list, `translate3d(0, ${-y}px, 0)`); }
       return true;
     },

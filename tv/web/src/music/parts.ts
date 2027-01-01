@@ -1,0 +1,126 @@
+/** The pieces the music pages, the bar and Now playing share: glyphs, covers, tiles, sliders, the little equaliser. */
+import { demoArt } from "../demoArt";
+import { clear, h, icon } from "../ui/dom";
+import { demoCover } from "./demoArt";
+import { artAt, refKey, songs, type MusicItem, type Track } from "./model";
+
+const line = (d: string, w = 2): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const fill = (d: string): string => `<path d="${d}" fill="currentColor"/>`;
+export const GLYPH = {
+  play: fill("M8 5.3v13.4c0 .9 1 1.5 1.8 1l10.4-6.7c.7-.5.7-1.5 0-2L9.8 4.3C9 3.8 8 4.4 8 5.3Z"),
+  pause: '<rect x="6.2" y="4.6" width="4.2" height="14.8" rx="1.3" fill="currentColor"/><rect x="13.6" y="4.6" width="4.2" height="14.8" rx="1.3" fill="currentColor"/>',
+  next: fill("M5 6.1v11.8c0 .8.9 1.3 1.6.8l8.4-5.9v5.1a1.2 1.2 0 0 0 1.2 1.2h.6a1.2 1.2 0 0 0 1.2-1.2V6.1a1.2 1.2 0 0 0-1.2-1.2h-.6A1.2 1.2 0 0 0 15 6.1v5.1L6.6 5.3C5.9 4.8 5 5.3 5 6.1Z"),
+  prev: fill("M19 6.1v11.8c0 .8-.9 1.3-1.6.8L9 12.8v5.1a1.2 1.2 0 0 1-1.2 1.2h-.6A1.2 1.2 0 0 1 6 17.9V6.1a1.2 1.2 0 0 1 1.2-1.2h.6A1.2 1.2 0 0 1 9 6.1v5.1l8.4-5.9c.7-.5 1.6 0 1.6.8Z"),
+  shuffle: line("M3 7h3.2c1.7 0 3.2.9 4.1 2.3l3.4 5.4c.9 1.4 2.4 2.3 4.1 2.3H21M18.2 4.2 21 7l-2.8 2.8M21 7h-3.2c-1.3 0-2.5.5-3.4 1.4M3 17h3.2c1.3 0 2.5-.5 3.4-1.4M18.2 14.2 21 17l-2.8 2.8"),
+  repeat: line("M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M17.2 3.2 20 6l-2.8 2.8M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4M6.8 20.8 4 18l2.8-2.8"),
+  queue: line("M4 6h16M4 11h9M4 16h6") + fill("M15 12.5v7l5.5-3.5Z"),
+  volume: fill("M4 9.3v5.4c0 .5.4.9.9.9h3l4.3 3.7c.6.5 1.5.1 1.5-.7V5.4c0-.8-.9-1.2-1.5-.7L7.9 8.4h-3c-.5 0-.9.4-.9.9Z") + line("M16.8 9a4.2 4.2 0 0 1 0 6M19.3 6.5a7.8 7.8 0 0 1 0 11"),
+  muted: fill("M4 9.3v5.4c0 .5.4.9.9.9h3l4.3 3.7c.6.5 1.5.1 1.5-.7V5.4c0-.8-.9-1.2-1.5-.7L7.9 8.4h-3c-.5 0-.9.4-.9.9Z") + line("M17 9.5l4.5 5M21.5 9.5l-4.5 5"),
+  expand: line("M5.5 15 12 8.5 18.5 15", 2.3),
+  more: '<circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/>',
+  note: line("M9.5 17.5V5.8l9-2v11.7", 1.7) + '<circle cx="7" cy="17.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="16" cy="15.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/>',
+  person: '<circle cx="12" cy="8.5" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7"/>' + line("M4.8 19.5c1-3.4 3.8-5.2 7.2-5.2s6.2 1.8 7.2 5.2", 1.7),
+  close: line("M6.5 6.5l11 11M17.5 6.5l-11 11", 2.2),
+};
+export type Glyph = keyof typeof GLYPH;
+export const glyph = (g: Glyph, cls = ""): SVGSVGElement => icon(GLYPH[g], `mu-i ${cls}`.trim());
+/** Swap the glyph of [el] (only when it changed: no flicker while the song runs). */
+export function setGlyph(el: HTMLElement, g: Glyph): void {
+  if (el.getAttribute("data-g") === g) return;
+  el.setAttribute("data-g", g);
+  clear(el);
+  el.appendChild(glyph(g));
+}
+
+/** Where the picture really is: the demo draws its own. */
+export function artSrc(art: string | undefined, px: number): string | undefined {
+  const url = artAt(art, px);
+  if (!url) return undefined;
+  if (url.indexOf("cover:") === 0) return demoCover(url.slice(6, url.lastIndexOf("|")), px);
+  if (url.indexOf("face:") === 0) return demoArt("person", url.slice(5, url.lastIndexOf("|")), px, px);
+  return url;
+}
+
+/** [box] shows [art]; until it is there, and when there is none: a note, or a person for artists. */
+export function setCover(box: HTMLElement, art: string | undefined, px: number, round = false): void {
+  const key = `${art || "-"}@${px}`;
+  if (box.getAttribute("data-art") === key) return;
+  box.setAttribute("data-art", key);
+  const old = box.querySelectorAll(".mu-art, .mu-none");
+  for (let i = 0; i < old.length; i++) old[i].classList.add("old");
+  const gone = (): void => { for (let i = 0; i < old.length; i++) if (old[i].parentNode) (old[i].parentNode as Node).removeChild(old[i]); };
+  const none = (): void => { gone(); box.insertBefore(glyph(round ? "person" : "note", "mu-none"), box.firstChild); };
+  const src = artSrc(art, px);
+  if (!src) { none(); return; }
+  const img = new Image();
+  img.className = "mu-art";
+  img.alt = "";
+  img.draggable = false;
+  img.onload = () => {
+    if (box.getAttribute("data-art") !== key) return;
+    box.insertBefore(img, old[0] ? old[0].nextSibling : box.firstChild);
+    requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add("in")));
+    setTimeout(gone, 260);
+  };
+  img.onerror = () => { if (box.getAttribute("data-art") === key) none(); };
+  img.src = src;
+}
+export function cover(cls: string, art: string | undefined, px: number, round = false): HTMLElement {
+  const box = h("div", { class: `mu-cover ${cls}${round ? " round" : ""}` });
+  setCover(box, art, px, round);
+  return box;
+}
+
+export const equaliser = (): HTMLElement => h("i", { class: "mu-eq" }, h("b"), h("b"), h("b"), h("b"));
+
+export function subtitle(m: MusicItem): string {
+  if (m.type === "artist") return "Artist";
+  if (m.type === "playlist") return m.tracks ? songs(m.tracks) : "Playlist";
+  return m.artist;
+}
+
+/** A cover with its name; the round button on it plays at once. [row] = its focus row. */
+export function tile(m: MusicItem, row: string, px = 240): HTMLElement {
+  const round = m.type === "artist";
+  const c = cover("", m.art, px, round);
+  const play = h("span", { class: "mu-play", "data-play": "", role: "button", "aria-label": `Play ${m.title}` });
+  setGlyph(play, "play");
+  const face = round ? h("div", { class: "mu-face" }, c, play) : c;
+  if (!round) c.appendChild(play);
+  return h("div", { class: `mu-tile${round ? " artist" : ""}`, "data-row": row, "data-ref": m.refs.map(refKey).join(" "), "aria-label": m.title }, face,
+    h("div", { class: "mu-name", text: m.title }), round ? null : h("div", { class: "mu-sub", text: subtitle(m) }));
+}
+
+export interface Slider { el: HTMLElement; show(at: number): void; step(by: number): void; readonly dragging: boolean }
+/**
+ * A track with a knob: drag or click it, or ← / → while it has the focus. [live]: told while it is
+ * dragged (volume); else only where it is let go (seeking).
+ */
+export function slider(o: { row: string; label: string; cls?: string; live?: boolean; set(at: number): void; moving?(at: number): void }): Slider {
+  const bar = h("i", { class: "mu-fill" }), knob = h("i", { class: "mu-knob" });
+  const el = h("div", { class: `mu-slide ${o.cls || ""}`, "data-row": o.row, role: "slider", "aria-label": o.label, "aria-valuemin": 0, "aria-valuemax": 100 }, h("div", { class: "mu-rule" }, bar), knob);
+  let at = 0, drag = false;
+  const paint = (v: number): void => {
+    at = Math.max(0, Math.min(1, v || 0));
+    bar.style.transform = `scaleX(${at.toFixed(4)})`;
+    knob.style.left = `${(at * 100).toFixed(2)}%`;
+    el.setAttribute("aria-valuenow", String(Math.round(at * 100)));
+  };
+  const where = (e: PointerEvent): number => { const r = el.getBoundingClientRect(); return r.width ? (e.clientX - r.left) / r.width : 0; };
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    drag = true;
+    el.classList.add("drag");
+    try { el.setPointerCapture(e.pointerId); } catch { /* */ }
+    paint(where(e));
+    if (o.live) o.set(at); else if (o.moving) o.moving(at);
+  });
+  el.addEventListener("pointermove", (e) => { if (!drag) return; paint(where(e)); if (o.live) o.set(at); else if (o.moving) o.moving(at); });
+  const up = (ok: boolean) => (): void => { if (!drag) return; drag = false; el.classList.remove("drag"); if (ok) o.set(at); };
+  el.addEventListener("pointerup", up(true));
+  el.addEventListener("pointercancel", up(false));
+  return { el, show(v) { if (!drag) paint(v); }, step(by) { paint(at + by); o.set(at); }, get dragging() { return drag; } };
+}
+
+/** The song, for marking it in a list. */
+export const isTrack = (a: Track | null, b: Track): boolean => !!a && a.refs.some((x) => b.refs.some((y) => refKey(x) === refKey(y)));

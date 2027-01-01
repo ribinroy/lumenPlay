@@ -1,0 +1,303 @@
+/**
+ * The one music player: plays the queue, one song at a time, and lives as long as the page — moving
+ * between pages never touches it. Tries the file itself first, then the server's conversion, then
+ * the other server's copy. In a browser the next song is fetched ahead on a second element, so the
+ * change is quick; it is still a change of element, not a true gapless join. TVs have one decoder:
+ * there the next song loads when its turn comes.
+ */
+import type { Track } from "./model";
+import { current, cycleRepeat, EMPTY, insert, load, nextAt, prevAt, remove, setShuffle, type Queue } from "./queue";
+import type { MusicSource, Stream } from "./source";
+
+export type PlayerEvent = "track" | "state" | "time" | "queue" | "volume";
+export type PlayState = "idle" | "loading" | "playing" | "paused" | "failed";
+
+export interface PlayerDeps {
+  audio(): HTMLAudioElement;
+  /** The servers holding [track] now, the one to ask first first. */
+  sources(track: Track): MusicSource[];
+  /** Music may not play now (Kids is watching, a video is up). */
+  blocked(): boolean;
+  /** "Sync progress & watched" is on. */
+  reports(): boolean;
+  /** Fetch the next song ahead on a second element. */
+  ahead: boolean;
+  memory?: { getItem(k: string): string | null; setItem(k: string, v: string): void } | null;
+}
+
+const VOLUME_KEY = "lumenplay.music.volume.v1";
+const AHEAD_MS = 20_000;
+const REPORT_MS = 10_000;
+/** Previous goes back to the start of the song once this much of it has played. */
+export const RESTART_MS = 3000;
+const MAX_FAILS = 3;
+
+interface Deck { el: HTMLAudioElement; id: number; stream: Stream; source: MusicSource; session: string; offsetMs: number }
+
+export class MusicPlayer {
+  queue: Queue = EMPTY;
+  state: PlayState = "idle";
+  volume = 1;
+  muted = false;
+  private deck: Deck | null = null;
+  private warm: Deck | null = null;
+  private warming = -1;
+  private spare: HTMLAudioElement[] = [];
+  private gen = 0;
+  /** Where to go on from when the element was given up (a video took over). */
+  private heldMs = 0;
+  private fails = 0;
+  private reportedAt = 0;
+  private reporting = false;
+  private listeners: Array<(e: PlayerEvent) => void> = [];
+
+  constructor(private deps: PlayerDeps) {
+    try {
+      const v = JSON.parse((deps.memory && deps.memory.getItem(VOLUME_KEY)) || "null") as { v: number; m: boolean } | null;
+      if (v && v.v >= 0 && v.v <= 1) { this.volume = v.v; this.muted = v.m === true; }
+    } catch { /* the default */ }
+  }
+
+  listen(fn: (e: PlayerEvent) => void): () => void { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }
+  private tell(e: PlayerEvent): void { for (const f of this.listeners.slice()) f(e); }
+  private become(s: PlayState): void { if (this.state !== s) { this.state = s; this.tell("state"); } }
+
+  get track(): Track | null { const e = current(this.queue); return e ? e.track : null; }
+  /** Sounding, or about to. */
+  get on(): boolean { return this.state === "playing" || this.state === "loading"; }
+  get positionMs(): number { return this.deck ? this.deck.offsetMs + (this.deck.el.currentTime || 0) * 1000 : this.heldMs; }
+  get durationMs(): number {
+    const t = this.track;
+    const d = this.deck && !this.deck.stream.converted ? this.deck.el.duration : NaN;
+    return isFinite(d) && d > 0 ? d * 1000 : t ? t.durationMs : 0;
+  }
+
+  // ── what to play ──
+
+  play(tracks: Track[], start: number | null, shuffle: boolean = this.queue.shuffle): void {
+    if (!tracks.length || this.deps.blocked()) return;
+    this.end();
+    this.queue = load(this.queue, tracks, start, shuffle);
+    this.fails = 0;
+    this.tell("queue");
+    this.begin(0);
+  }
+  jump(i: number): void {
+    if (!this.queue.entries[i] || this.deps.blocked()) return;
+    this.end();
+    this.queue = { ...this.queue, at: i };
+    this.fails = 0;
+    this.tell("queue");
+    this.begin(0);
+  }
+  next(): void { const i = nextAt(this.queue, false); if (i !== null) this.jump(i); }
+  prev(): void {
+    const i = this.positionMs > RESTART_MS ? null : prevAt(this.queue);
+    if (i === null) { this.seek(0); return; }
+    this.jump(i);
+  }
+  add(tracks: Track[], next: boolean): void {
+    if (this.deps.blocked() || !tracks.length) return;
+    const idle = this.queue.at < 0;
+    this.queue = insert(this.queue, tracks, next);
+    this.rewarm();
+    this.tell("queue");
+    if (idle) this.begin(0);
+  }
+  remove(i: number): void { this.queue = remove(this.queue, i); this.rewarm(); this.tell("queue"); }
+  setShuffle(on: boolean): void { this.queue = setShuffle(this.queue, on); this.rewarm(); this.tell("queue"); }
+  cycleRepeat(): void { this.queue = cycleRepeat(this.queue); this.rewarm(); this.tell("queue"); }
+
+  toggle(): void { if (this.on) this.pause(); else this.resume(); }
+  pause(): void {
+    if (!this.on) return;
+    if (!this.deck) { this.gen++; this.become("paused"); return; } // still looking for the song
+    this.deck.el.pause();
+    this.become("paused");
+    this.report("progress");
+  }
+  resume(): void {
+    if (this.queue.at < 0 || this.on || this.deps.blocked()) return;
+    if (!this.deck) { this.fails = 0; this.begin(this.heldMs); return; }
+    this.become("playing");
+    this.start(this.deck);
+    this.report("progress");
+  }
+  seek(ms: number): void {
+    const at = Math.max(0, Math.min(ms, Math.max(0, this.durationMs - 250)));
+    const d = this.deck;
+    if (!d) { this.heldMs = at; this.tell("time"); return; }
+    if (d.stream.converted) { const was = this.on; this.drop(); this.heldMs = at; if (was) this.begin(at, true); else this.tell("time"); return; }
+    try { d.el.currentTime = at / 1000; } catch { /* not loaded yet */ }
+    this.tell("time");
+    this.report("progress");
+  }
+  /** Nothing queued any more. */
+  stop(): void {
+    this.end();
+    this.queue = { ...EMPTY, shuffle: this.queue.shuffle, repeat: this.queue.repeat };
+    this.heldMs = 0;
+    this.become("idle");
+    this.tell("queue");
+    this.tell("track");
+  }
+  /** Something else is about to sound: pause; [release]: give the decoder up too (TVs have one). */
+  yieldTo(release: boolean): void {
+    this.pause();
+    if (!release || !this.deck) return;
+    const at = this.positionMs;
+    this.end();
+    this.heldMs = at;
+  }
+  /** The page is going: the servers hear where it stopped. */
+  leaving(): void { this.report("stop", true); }
+
+  setVolume(v: number, muted = false): void {
+    this.volume = Math.max(0, Math.min(1, v));
+    this.muted = muted;
+    for (const d of [this.deck, this.warm]) if (d) this.loud(d.el);
+    try { if (this.deps.memory) this.deps.memory.setItem(VOLUME_KEY, JSON.stringify({ v: this.volume, m: this.muted })); } catch { /* this session only */ }
+    this.tell("volume");
+  }
+  private loud(el: HTMLAudioElement): void {
+    // heard loudness, not amplitude: half-way sounds about half as loud
+    try { el.volume = Math.pow(this.volume, 2); el.muted = this.muted; } catch { /* the device's own volume */ }
+  }
+
+  // ── one song ──
+
+  private begin(fromMs: number, converted = false): void {
+    const entry = current(this.queue);
+    if (!entry) return;
+    const mine = ++this.gen;
+    this.heldMs = fromMs;
+    this.tell("track");
+    this.tell("time");
+    this.become("loading");
+    const w = this.warm;
+    if (w && w.id === entry.id && !fromMs) { this.warm = null; this.take(w, mine); return; }
+    this.cool();
+    void this.open(entry.track, entry.id, fromMs, converted, mine, 0);
+  }
+
+  /** The [attempt]-th way to play it: each copy's file, then each copy converted. */
+  private async open(track: Track, id: number, fromMs: number, converted: boolean, mine: number, attempt: number): Promise<void> {
+    const from = this.deps.sources(track);
+    const ways = from.map((s) => ({ s, converted: false })).concat(from.map((s) => ({ s, converted: true }))).filter((w) => w.converted || !converted);
+    for (let i = attempt; i < ways.length; i++) {
+      const session = `lpm${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+      const stream = await ways[i].s.stream(track, ways[i].converted, fromMs, session).catch(() => null);
+      if (mine !== this.gen) return;
+      if (!stream) continue;
+      const el = this.spare.pop() || this.deps.audio();
+      const deck: Deck = { el, id, stream, source: ways[i].s, session, offsetMs: stream.converted ? fromMs : 0 };
+      el.onerror = () => {
+        if (this.deck !== deck) return;
+        const at = this.positionMs || fromMs;
+        this.release(deck);
+        this.deck = null;
+        void this.open(track, id, at, converted, mine, i + 1);
+      };
+      el.src = stream.url;
+      if (!stream.converted && fromMs > 0) el.addEventListener("loadedmetadata", () => { if (this.deck === deck) try { el.currentTime = fromMs / 1000; } catch { /* from the start */ } }, { once: true });
+      this.take(deck, mine);
+      return;
+    }
+    this.failed();
+  }
+
+  private take(deck: Deck, mine: number): void {
+    if (mine !== this.gen || this.deps.blocked()) { this.release(deck); if (mine === this.gen) this.become("paused"); return; }
+    this.deck = deck;
+    this.loud(deck.el);
+    deck.el.onended = () => { if (this.deck === deck) this.ended(); };
+    deck.el.ontimeupdate = () => { if (this.deck === deck) this.ticked(); };
+    deck.el.onplaying = () => { if (this.deck === deck) { this.fails = 0; if (this.state === "loading") this.become("playing"); this.report("start"); } };
+    deck.el.onwaiting = () => { if (this.deck === deck && this.state === "playing") this.become("loading"); };
+    // the browser or the headset paused it, not us
+    deck.el.onpause = () => { if (this.deck === deck && this.state === "playing" && !deck.el.ended) this.become("paused"); };
+    deck.el.onplay = () => { if (this.deck === deck && this.state === "paused") this.become("playing"); };
+    this.start(deck);
+  }
+  private start(deck: Deck): void {
+    const p = deck.el.play() as Promise<void> | undefined;
+    if (p && p.catch) p.catch((e: unknown) => {
+      // not allowed without a click yet: it waits, paused. A broken file arrives as an error event
+      if (this.deck === deck && (e as { name?: string }).name === "NotAllowedError") this.become("paused");
+    });
+  }
+
+  private ticked(): void {
+    this.tell("time");
+    const now = Date.now();
+    if (now - this.reportedAt > REPORT_MS) this.report("progress");
+    if (this.deps.ahead && this.durationMs - this.positionMs < AHEAD_MS) this.warmNext();
+  }
+  private ended(): void {
+    const i = nextAt(this.queue, true);
+    this.report("stop");
+    if (i === null) { this.drop(); this.heldMs = 0; this.become("paused"); this.tell("time"); return; } // the end: the last song waits at its start
+    if (i === this.queue.at && this.deck && !this.deck.stream.converted) {
+      this.deck.session += "r";
+      this.deck.el.currentTime = 0;
+      this.start(this.deck);
+      return;
+    }
+    this.drop();
+    this.queue = { ...this.queue, at: i };
+    this.tell("queue");
+    this.begin(0);
+  }
+  private failed(): void {
+    this.fails++;
+    const i = nextAt(this.queue, false);
+    if (this.fails < MAX_FAILS && i !== null && i !== this.queue.at) { this.queue = { ...this.queue, at: i }; this.tell("queue"); this.begin(0); return; }
+    this.become("failed");
+  }
+
+  // ── the next one, ahead ──
+
+  private warmNext(): void {
+    const i = nextAt(this.queue, true);
+    if (i === null || i === this.queue.at) return;
+    const e = this.queue.entries[i];
+    if (this.warming === e.id) return;
+    this.cool();
+    this.warming = e.id;
+    const s = this.deps.sources(e.track)[0];
+    if (!s) return;
+    const session = `lpm${Date.now().toString(36)}n`;
+    void s.stream(e.track, false, 0, session).then((stream) => {
+      if (!stream || this.warming !== e.id || this.warm) return;
+      const el = this.spare.pop() || this.deps.audio();
+      el.preload = "auto";
+      const deck: Deck = { el, id: e.id, stream, source: s, session, offsetMs: 0 };
+      el.onerror = () => { if (this.warm === deck) { this.warm = null; this.release(deck); } else if (this.deck === deck) { this.drop(); this.begin(0); } };
+      el.src = stream.url;
+      this.warm = deck;
+    }, () => undefined);
+  }
+  private cool(): void { this.warming = -1; if (this.warm) { this.release(this.warm); this.warm = null; } }
+  private rewarm(): void {
+    const i = nextAt(this.queue, true);
+    if (i === null || (this.queue.entries[i] && this.queue.entries[i].id !== this.warming)) this.cool();
+  }
+
+  private release(d: Deck): void {
+    const el = d.el;
+    el.onerror = el.onended = el.ontimeupdate = el.onplaying = el.onwaiting = el.onpause = el.onplay = null;
+    try { el.pause(); el.removeAttribute("src"); el.load(); } catch { /* gone already */ }
+    if (this.spare.length < 2) this.spare.push(el);
+  }
+  private drop(): void { if (this.deck) { const d = this.deck; this.deck = null; this.release(d); } }
+  private end(): void { this.report("stop"); this.gen++; this.drop(); this.heldMs = 0; if (this.on) this.state = "paused"; }
+
+  private report(e: "start" | "progress" | "stop", leaving = false): void {
+    const t = this.track, d = this.deck;
+    if (!t || !d) return;
+    if (e === "start" ? this.reporting : !this.reporting) return;
+    this.reportedAt = Date.now();
+    this.reporting = e !== "stop";
+    if (d.source.report && this.deps.reports()) d.source.report(e, t, this.positionMs, !this.on, d.session, d.stream.converted, leaving);
+  }
+}

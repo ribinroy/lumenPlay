@@ -12,6 +12,8 @@ import { highlightHidden, revealHighlight } from "../ui/focus";
 import { browseScreen } from "./browse";
 import { liveTvBlocked } from "../live/store";
 import { liveScreen } from "./live";
+import { musicScreen } from "./music";
+import { musicBlocked } from "../music/store";
 import { searchScreen } from "./search";
 import { settingsScreen } from "./settings";
 
@@ -27,7 +29,8 @@ export function openTab(app: App, tab: NavTab): void {
   const keep = BROWSER_OR_TEST && tab !== "search" && !highlightHidden();
   // Movies / Shows / Favorites share the browse grid
   if (tab === "live" && liveTvBlocked()) { openTab(app, "home"); return; } // a stale tab, #/live
-  const s = tab === "search" ? searchScreen(app) : tab === "live" ? liveScreen(app, BROWSER_OR_TEST) : browseScreen(app, tab, BROWSER_OR_TEST);
+  if (tab === "music" && musicBlocked()) { openTab(app, "home"); return; }
+  const s = tab === "search" ? searchScreen(app) : tab === "live" ? liveScreen(app, BROWSER_OR_TEST) : tab === "music" ? musicScreen(app, BROWSER_OR_TEST) : browseScreen(app, tab, BROWSER_OR_TEST);
   tabScreens.add(s);
   const top = app.top;
   if (top && tabScreens.has(top)) app.replaceTop(s);

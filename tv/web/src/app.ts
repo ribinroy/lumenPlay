@@ -84,6 +84,8 @@ export interface Screen {
   channelKeys?: boolean;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
+  /** Now playing: the page is the music's controls itself, so the now-playing bar hides (src/music/bar.ts). */
+  ownsMusic?: boolean;
   /**
    * Details: the keys of the title's copies; a person page: its personPageKey. Opening such a
    * page again pops back to it, and a run of them is capped (src/pageChain.ts).
@@ -234,11 +236,19 @@ export class App {
     this.show();
   }
 
+  private docked: HTMLElement | null = null;
+  /** [el] stays on the stage whatever screen is shown, over it (the now-playing bar). */
+  dock(el: HTMLElement): void { this.docked = el; this.root.appendChild(el); }
+  /** The docked bar's keys while it has the focus; false = the screen's. */
+  dockKeys?: (a: Action) => boolean;
+
   private show(): void {
     const s = this.top;
     if (!s) return;
-    clear(this.root);
-    this.root.appendChild(s.el);
+    const docked = this.docked;
+    if (docked) for (let n = this.root.firstChild; n;) { const after = n.nextSibling; if (n !== docked) this.root.removeChild(n); n = after; }
+    else clear(this.root);
+    this.root.insertBefore(s.el, docked);
     if (BROWSER_OR_TEST) hideHighlight(); // browser: a new screen shows no focus until a key is pressed
     s.enter?.();
     if (BROWSER_OR_TEST && this.changed) this.changed(this.stack);
@@ -320,6 +330,7 @@ export class App {
   dispatch(a: Action, repeat: boolean): void {
     const s = this.top;
     if (!s) return;
+    if (this.dockKeys && this.dockKeys(a)) return;
     if (s.action(a, repeat)) return;
     if (a === "back" && !repeat) this.pop();
   }
