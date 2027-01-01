@@ -264,13 +264,15 @@ private fun BarSong(ui: MusicUi, song: NowSong, state: PlayState, art: Dp, radiu
     val alone = withoutBy(by)
     val line = if (ui.phone) 17.sp else 11.5.sp
     // (the name alone stands in the middle)
-    Column(names) { Column(Modifier.graphicsLayer { translationY = alone.value * line.toPx() / 2 }) {
-        RollText(t.title, song.way, mStyle(ui.phone, 21f, 15f, FontWeight.Bold, LumenColors.Text, 27f, 20f))
-        RollText(by, song.way, mStyle(ui.phone, 18f, 13f, FontWeight.Medium, if (failed) LumenColors.Danger else if (lit) LumenColors.Text2 else LumenColors.Muted, 23f, 17f), delayMs = 50)
-    } }
-    // silence has a reason: the music is muted
-    val muted by ui.player.muted.collectAsState()
-    if (muted) MIcon(MGlyph.MUTED, LumenColors.Muted, if (ui.phone) 17.dp else 12.dp, if (ui.phone) Modifier.padding(end = 6.dp) else Modifier.padding(start = 4.dp, bottom = 6.5.dp))
+    Row(names, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).graphicsLayer { translationY = alone.value * line.toPx() / 2 }) {
+            RollText(t.title, song.way, mStyle(ui.phone, 21f, 15f, FontWeight.Bold, LumenColors.Text, 27f, 20f))
+            RollText(by, song.way, mStyle(ui.phone, 18f, 13f, FontWeight.Medium, if (failed) LumenColors.Danger else if (lit) LumenColors.Text2 else LumenColors.Muted, 23f, 17f), delayMs = 50)
+        }
+        // silence has a reason: the music is muted
+        val muted by ui.player.muted.collectAsState()
+        if (muted) MIcon(MGlyph.MUTED, LumenColors.Muted, if (ui.phone) 17.dp else 12.dp, Modifier.padding(start = 4.dp, end = if (ui.phone) 6.dp else 0.dp))
+    }
 }
 
 // ---- the phone's ----
