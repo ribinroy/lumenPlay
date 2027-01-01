@@ -91,7 +91,8 @@ export async function readFolder(source: MusicSource, ref: MusicRef, read: (n: n
 
 /** The line on top: "Music / Mixes / 2010". [depth] = how many of [trail] lead there; undefined = left out. */
 export function pathParts(trail: string[]): Array<{ title: string; depth?: number }> {
-  const all = ["Music"].concat(trail).map((title, depth) => ({ title, depth }));
+  const all = trail.map((title, i) => ({ title, depth: i + 1 }));
+  if (trail[0] !== "Music") all.unshift({ title: "Music", depth: 0 }); // a library of that name isn't said twice
   return all.length <= 5 ? all : [all[0], { title: "…" } as { title: string; depth?: number }].concat(all.slice(-3));
 }
 

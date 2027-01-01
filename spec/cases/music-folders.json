@@ -1,7 +1,7 @@
 {
   "topic": "music-folders",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/music/Folders.kt",
-  "about": "The music folders as they lie on the server. fileName: the last part of a path. order: folders and files by name: numbers by their value, case and accents don't count. arrange: what a folder shows, 'id=title' for folders; songs are [id, path or null]. A server may list the songs of subfolders as the folder's own (Jellyfin does in whatever it takes for an album): with the folder's own path (base) they go back into a folder, whose id is 'id//sub/folder'; songs without a path stay as the server listed them. path: the line on top; more than five parts: the middle ones are left out. roots: the first level, [server kind, its name, its music libraries or null = no answer] as 'title|second line'. collect: what Play takes (tree: folder = its subfolders, then its songs; null = it can't be read; cap = at most so many songs; more = there is more than that). words: what is said for a failed answer's status (0 = none).",
+  "about": "The music folders as they lie on the server. fileName: the last part of a path. order: folders and files by name: numbers by their value, case and accents don't count. arrange: what a folder shows, 'id=title' for folders; songs are [id, path or null]. A server may list the songs of subfolders as the folder's own (Jellyfin does in whatever it takes for an album): with the folder's own path (base) they go back into a folder, whose id is 'id//sub/folder'; songs without a path stay as the server listed them. path: the line on top; a library that is called Music isn't said twice; more than five parts: the middle ones are left out. roots: the first level, [server kind, its name, its music libraries or null = no answer] as 'title|second line'. collect: what Play takes (tree: folder = its subfolders, then its songs; null = it can't be read; cap = at most so many songs; more = there is more than that). words: what is said for a failed answer's status (0 = none).",
   "fileName": [["/music/Mixes/2010/01 - a.mp3", "01 - a.mp3"], ["D:\\Music\\Mixes\\b.mp3", "b.mp3"], ["\\\\nas\\music\\Mixes", "Mixes"], ["/music/What\\Ever", "What\\Ever"], ["/music/Mixes/", "Mixes"], ["plain", "plain"]],
   "order": [
     {"name": "numbers by value", "in": ["10 b", "9 a", "100", "2"], "expect": ["2", "9 a", "10 b", "100"]},
@@ -24,6 +24,9 @@
   ],
   "path": [
     {"trail": [], "expect": "Music"},
+    {"trail": ["Music"], "expect": "Music"},
+    {"trail": ["Music", "Mixes"], "expect": "Music / Mixes"},
+    {"trail": ["Mixes", "Music"], "expect": "Music / Mixes / Music"},
     {"trail": ["Mixes", "2010"], "expect": "Music / Mixes / 2010"},
     {"trail": ["a", "b", "c", "d"], "expect": "Music / a / b / c / d"},
     {"trail": ["a", "b", "c", "d", "e"], "expect": "Music / … / c / d / e"},

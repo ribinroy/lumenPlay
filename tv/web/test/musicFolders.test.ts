@@ -87,10 +87,10 @@ describe("the pages", () => {
     const app = new App(document.getElementById("r")!, "?demo"), p = installMusic(app, { stopForPlayback: vi.fn(), unblock: vi.fn() }, () => undefined).player;
     app.reset(musicScreen(app, false, "folders"));
     await settle();
-    const tab = app.top!, rows = (s = app.top!): string[] => [].slice.call(s.el.querySelectorAll(".mu-song b")).map((b: HTMLElement) => b.textContent || "");
+    const tab = app.top!, rows = (s = app.top!): string[] => [].slice.call(s.el.querySelectorAll(".mu-song-names b")).map((b: HTMLElement) => b.textContent || "");
     expect(rows()).toEqual(["Home Server", "Media Room"]);
-    const row = (t: string): HTMLElement => [].slice.call(app.top!.el.querySelectorAll(".mu-song")).filter((e: HTMLElement) => e.querySelector("b")!.textContent === t)[0];
-    const ok = async (t: string): Promise<void> => { row(t).click(); await settle(); };
+    const row = (t: string): HTMLElement => [].slice.call(app.top!.el.querySelectorAll(".mu-song")).filter((e: HTMLElement) => e.querySelector(".mu-song-names b")!.textContent === t)[0];
+    const ok = async (t: string): Promise<void> => { if (!row(t)) throw new Error(t + " not in " + rows().join()); app.click(row(t)); await settle(); };
     await ok("Home Server"); await ok("Mixes"); await ok("2010");
     expect(app.top!.el.querySelector(".mu-path")!.textContent).toBe("Music/Home Server/Mixes/2010");
     expect(rows()[0]).toBe("Rainy Kitchen Tapes");

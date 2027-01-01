@@ -5,8 +5,10 @@ import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.music.Folder
 import com.ribin.lumenplay.core.music.MusicRef
 import com.ribin.lumenplay.core.music.MusicType
+import com.ribin.lumenplay.ui.music.FolderTrail
 
 /**
  * Navigation routes (single activity, Compose navigation). A server is addressed as
@@ -35,6 +37,8 @@ object Routes {
     /** Music (Jellyfin / Emby / Plex libraries): the tab, an album / artist / playlist ([musicItem]), what plays now. */
     const val MUSIC = "music"
     const val MUSIC_ITEM = "music/{kind}/{server}/{id}"
+    /** A music folder and those above it ([musicFolder]). */
+    const val MUSIC_FOLDER = "musicfolder/{server}/{trail}"
     const val MUSIC_PLAYING = "music/playing?queue={queue}"
     /** A title the user's servers don't have, from the request server ([ARG_ID] = "movie:603" / "tv:1399"). */
     const val REQUEST_TITLE = "request/{id}"
@@ -53,10 +57,13 @@ object Routes {
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"
     const val ARG_QUEUE = "queue"
+    const val ARG_TRAIL = "trail"
 
     fun requestTitle(item: MediaItem) = "request/${Uri.encode(item.id)}"
 
     fun musicItem(type: MusicType, ref: MusicRef) = "music/${type.name.lowercase()}/${Uri.encode(ref.serverKey)}/${Uri.encode(ref.id)}"
+    /** [trail]: the folder last, the top one first; all on one server. */
+    fun musicFolder(trail: List<Folder>) = "musicfolder/${Uri.encode(trail[0].ref.serverKey)}/${Uri.encode(FolderTrail.write(trail))}"
     fun musicPlaying(queue: Boolean) = "music/playing?queue=$queue"
 
     fun serverKey(server: Server) = server.key

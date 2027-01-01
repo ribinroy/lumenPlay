@@ -113,7 +113,7 @@ private const val FEW = 10
  * itself, under the nav; else a page on top of it.
  */
 @Composable
-private fun MusicFrame(
+internal fun MusicFrame(
     ui: MusicUi, tint: Color, page: PageFocus, list: LazyListState, tab: Boolean, users: List<HeaderUser> = emptyList(),
     onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, content: LazyListScope.(width: Dp) -> Unit,
 ) {
@@ -168,7 +168,7 @@ private fun MusicFrame(
     }
 }
 /** The part a page opens on. */
-private const val START = "start"
+internal const val START = "start"
 
 @Composable
 internal fun bottomSpace(): Dp {
@@ -176,7 +176,7 @@ internal fun bottomSpace(): Dp {
     return if (tabs > 0.dp) tabs else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + LocalMusicBarSpace.current
 }
 
-private val MusicUi.edge @Composable get() = if (phone) rememberDims().gutter else Grid.EdgeX
+internal val MusicUi.edge @Composable get() = if (phone) rememberDims().gutter else Grid.EdgeX
 
 @Composable
 private fun Heading(ui: MusicUi, text: String, first: Boolean = false) = Txt(
@@ -185,14 +185,14 @@ private fun Heading(ui: MusicUi, text: String, first: Boolean = false) = Txt(
 )
 
 @Composable
-private fun Words(ui: MusicUi, text: String) = Txt(
+internal fun Words(ui: MusicUi, text: String) = Txt(
     text, mStyle(ui.phone, 26f, 16f, FontWeight.Medium, LumenColors.Muted, 34f, 23f).copy(textAlign = TextAlign.Center),
     Modifier.fillMaxWidth().padding(horizontal = ui.edge, vertical = if (ui.phone) 90.dp else 60.dp), maxLines = 3,
 )
 
 /** A spinner, if it takes a moment. */
 @Composable
-private fun Waiting(ui: MusicUi) {
+internal fun Waiting(ui: MusicUi) {
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(400); late = true }
     Box(Modifier.fillMaxWidth().padding(vertical = if (ui.phone) 90.dp else 70.dp).height(30.dp), contentAlignment = Alignment.Center) { if (late) Spinner(size = if (ui.phone) 28.dp else 20.dp) }
@@ -240,7 +240,7 @@ private fun LazyListScope.grid(ui: MusicUi, page: PageFocus, row: String, items:
 }
 
 /** Songs in one or two columns. */
-private fun LazyListScope.songs(ui: MusicUi, page: PageFocus, row: String, n: Int, cols: Int, song: @Composable (i: Int, key: String, modifier: Modifier) -> Unit) {
+internal fun LazyListScope.songs(ui: MusicUi, page: PageFocus, row: String, n: Int, cols: Int, song: @Composable (i: Int, key: String, modifier: Modifier) -> Unit) {
     items((n + cols - 1) / cols, { "$row-$it" }, { "songs$cols" }) { r ->
         Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 2.dp).then(if (cols > 1 && !ui.phone) Modifier.staysInRow() else Modifier), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             for (i in r * cols until (r + 1) * cols) if (i < n) song(i, "$row-$i", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
@@ -287,7 +287,7 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav) { width ->
         item("top", "top") {
             val chips: @Composable () -> Unit = {
-                MusicView.entries.forEach { v -> if (v != MusicView.FAVORITES || vm.hasHearts()) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view) { vm.choose(v) } }
+                MusicView.entries.forEach { v -> if ((v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view) { vm.choose(v) } }
             }
             if (ui.phone) Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
                 Txt("Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f), Modifier.padding(start = ui.edge, bottom = 12.dp))
@@ -331,6 +331,7 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
                 rail(ui, page, "Albums", "favalb", c.albums, c.songs.isEmpty(), fresh)
                 rail(ui, page, "Artists", "favart", c.artists, fresh = fresh)
             }
+            is MusicContent.Files -> folder(ui, page, c.files, emptyList(), vm::again)
             is MusicContent.Grid -> grid(ui, page, c.view.name, c.items, width, fresh)
         }
     }

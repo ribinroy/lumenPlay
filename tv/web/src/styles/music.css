@@ -177,6 +177,8 @@ html.lite .mu-word, html.lite .mu-word b, html.lite .mu-go .pp { transition: non
 h1.mu-folder-name { margin: 6px 0 0; font-size: 58px; line-height: 72px; font-weight: 800; letter-spacing: -1.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 h1.mu-folder-name.long { font-size: 42px; letter-spacing: -.6px; }
 .mu-page .mu-folder-top { margin-top: -8px; }
+/* (the numbers' column lines folders and songs up; without songs it is only a gap) */
+.no-songs .mu-n { display: none; }
 .mu-folder .mu-song-art { display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--accent); background: rgba(var(--c-accent-rgb, 143, 185, 255), .12); }
 .mu-folder .mu-into { flex: none; margin: 0 -6px 0 16px; font-size: 26px; color: var(--muted); }
 .mu-folder.focused .mu-into { color: #fff; }

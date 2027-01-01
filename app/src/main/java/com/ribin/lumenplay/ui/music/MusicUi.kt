@@ -20,6 +20,9 @@ import androidx.navigation.NavHostController
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.Artist
+import com.ribin.lumenplay.core.music.Folder
+import com.ribin.lumenplay.core.music.Folders
+import com.ribin.lumenplay.core.music.Level
 import com.ribin.lumenplay.core.music.MusicItem
 import com.ribin.lumenplay.core.music.MusicPic
 import com.ribin.lumenplay.core.music.MusicPlayer
@@ -36,6 +39,7 @@ import com.ribin.lumenplay.music.Music
 import com.ribin.lumenplay.ui.components.MenuOption
 import com.ribin.lumenplay.ui.nav.Routes
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** An item a music page was opened with: shown at once while its songs are read. In memory only, the last few. */
@@ -103,6 +107,44 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
         }
     }
     private fun queue(songs: List<Track>, next: Boolean) { player.add(songs, next); say(if (next) "Plays next" else "Added to the queue") }
+
+    // ---- folders ----
+
+    enum class Take { PLAY, SHUFFLE, NEXT, ADD }
+    /** What was asked for last: reading a large folder takes a while, and something else may play by then. */
+    private var asked = 0
+    /** Everything in and under [f]: played, or put into the queue. [level]: what is in it, if it is open already. */
+    fun take(f: MusicRef, how: Take, level: Level? = null) {
+        val source = music.source(f) ?: return
+        val mine = ++asked
+        val before = player.queue.value.entries
+        val plays = how == Take.PLAY || how == Take.SHUFFLE
+        scope.launch {
+            val slow = launch { delay(700); say("Reading the songs…") }
+            val got = runSuspendCatching { Folders.collect(f, mix = if (how == Take.SHUFFLE) Math::random else null) { if (it == f && level != null) level else Folders.read(source, it) } }
+            slow.cancel()
+            // someone else watches, or other music was started meanwhile
+            if (mine != asked || music.source(f) !== source || (plays && player.queue.value.entries !== before)) return@launch
+            val songs = got.getOrElse { say("Couldn't read the songs"); return@launch }.songs
+            val more = got.getOrThrow().more
+            val n = Folders.thousands(songs.size)
+            if (songs.isEmpty()) { say("No songs in this folder"); return@launch }
+            if (plays) {
+                player.play(songs, if (how == Take.PLAY) 0 else null, how == Take.SHUFFLE, QueueFrom.List(f))
+                if (more) say(if (how == Take.PLAY) "Plays the first $n songs" else "Plays $n of its songs")
+            } else {
+                player.add(songs, how == Take.NEXT)
+                say(if (how == Take.NEXT) (if (more) "The first $n of its songs play next" else "Plays next") else if (more) "Added the first $n of its songs to the queue" else "Added to the queue")
+            }
+        }
+    }
+    fun openFolder(trail: List<Folder>) = nav.navigate(Routes.musicFolder(trail))
+    /** [n] pages back: a folder further up. */
+    fun up(n: Int) { repeat(n) { nav.popBackStack() } }
+    fun menuOf(f: Folder, open: () -> Unit, back: () -> Unit = {}) = show(f.title, f.sub, null, back, listOf(
+        option("Open", open), option("Play") { take(f.ref, Take.PLAY) }, option("Shuffle") { take(f.ref, Take.SHUFFLE) },
+        option("Play next") { take(f.ref, Take.NEXT) }, option("Add to queue") { take(f.ref, Take.ADD) },
+    ))
 
     // ---- hearts ----
 

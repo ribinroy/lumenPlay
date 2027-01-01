@@ -18,12 +18,12 @@ export const folderSources = (app: App) => music(app).sources.filter((s) => s.fo
 
 /** What was asked for last: reading a large folder takes a while, and something else may play by then. */
 let asked = 0;
-/** Everything in and under [f]: played, or put into the queue. */
-function take(app: App, s: Shell, f: MusicRef, how: "play" | "shuffle" | "next" | "add"): void {
+/** Everything in and under [f]: played, or put into the queue. [level]: what is in it, if it is open already. */
+function take(app: App, s: Shell, f: MusicRef, how: "play" | "shuffle" | "next" | "add", level?: Level): void {
   const m = music(app), p = m.player, source = m.source(f), mine = ++asked, before = p.queue.entries;
   if (!source) return;
   const slow = setTimeout(() => s.note("Reading the songs…"), 700);
-  void collect(f, (r) => readFolder(source, r), MAX_SONGS, how === "shuffle" ? Math.random : undefined).then(({ songs, more }) => {
+  void collect(f, (r) => (level && r === f ? Promise.resolve(level) : readFolder(source, r)), MAX_SONGS, how === "shuffle" ? Math.random : undefined).then(({ songs, more }) => {
     clearTimeout(slow);
     const play = how === "play" || how === "shuffle";
     // someone else watches, or other music was started meanwhile
@@ -49,7 +49,7 @@ function folderRow(s: Shell, app: App, f: Folder, row: string, open: () => void)
 /** [level] as a list: its folders, then its songs, which play like an album's from the one chosen. */
 function listing(s: Shell, app: App, level: Level, trail: Folder[], from: MusicRef | undefined): Windowed {
   const n = level.folders.length, mobile = (): boolean => BROWSER_BUILD && isMobile();
-  return new Windowed(s, "mu-songs", (w) => ({ cols: 1, w, h: mobile() ? 56 : 68, gapX: 0, gapY: mobile() ? 2 : 4 }), (i, row) => (i < n
+  return new Windowed(s, `mu-songs${level.songs.length ? "" : " no-songs"}`, (w) => ({ cols: 1, w, h: mobile() ? 56 : 68, gapX: 0, gapY: mobile() ? 2 : 4 }), (i, row) => (i < n
     ? folderRow(s, app, level.folders[i], row, () => app.push(folderPage(app, trail.concat(level.folders[i]))))
     : songRow(s, app, level.songs[i - n], { row, n: String(i - n + 1), art: true, album: true, play: () => music(app).player.play(level.songs, i - n, undefined, from) })), "file");
 }
@@ -90,8 +90,8 @@ export async function showFolder(app: App, s: Shell, body: HTMLElement, trail: F
     if (here) {
       const ref = here.ref;
       body.appendChild(h("div", { class: "mu-favs mu-folder-top" }, h("div", { class: "mu-favs-text" }, h("span", { text: facts(level) })),
-        h("div", { class: "mu-head-go" }, s.start("go", () => m.player.isFrom([ref]), () => take(app, s, ref, "play")),
-          s.act(h("div", { class: "lumen-btn", "data-row": "go", role: "button" }, glyph("shuffle"), h("span", { text: "Shuffle" })), { ok: () => take(app, s, ref, "shuffle") }))));
+        h("div", { class: "mu-head-go" }, s.start("go", () => m.player.isFrom([ref]), () => take(app, s, ref, "play", level)),
+          s.act(h("div", { class: "lumen-btn", "data-row": "go", role: "button" }, glyph("shuffle"), h("span", { text: "Shuffle" })), { ok: () => take(app, s, ref, "shuffle", level) }))));
     }
     const w = listing(s, app, level, trail, here && here.ref);
     body.appendChild(w.el);
