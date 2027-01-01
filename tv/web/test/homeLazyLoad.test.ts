@@ -31,6 +31,7 @@ function source(calls: string[]): HomeSource {
     watching: () => Promise.resolve({ cw: [title("cw", { positionMs: 5_000, durationMs: 1_000_000, lastPlayedAt: 1 })], next: [] }),
     recentlyAdded: () => Promise.resolve([title("new", { addedAt: 1 })]),
     libraryItems: (lib) => { calls.push(lib.id); return Promise.resolve(lib.id === "2" ? [] : [title(`t${lib.id}`)]); },
+    randomItems: () => Promise.resolve({ items: [], total: 0 }),
     genres: none, genreItems: none, collections: none, collectionItems: none, favourites: none, onNow: none, watchlist: none, matchWatchlist: none,
   };
 }

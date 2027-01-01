@@ -48,6 +48,15 @@ interface LibrarySource {
     suspend fun watching(): Result<Watching>
     suspend fun recentlyAdded(limit: Int = 40): Result<List<MediaItem>>
     suspend fun libraryItems(library: Library, sort: RowSort, limit: Int = HomeRowsBuilder.ROW_LIMIT): Result<List<MediaItem>>
+
+    /**
+     * The screensaver's backdrops: [size] titles of [library] the server picks at random, each
+     * call others ([Page.total] = all it picks from). Few fields: backdrop, title logo, name,
+     * ids, rating. [start]: a random offset for a server whose random order isn't certain (Plex).
+     */
+    suspend fun randomItems(library: Library, size: Int, start: Int = 0): Result<Page<MediaItem>> =
+        Result.failure(UnsupportedOperationException("randomItems"))
+
     suspend fun details(id: String): Result<MediaItem>
     /** Seasons of a show, or episodes of a season. */
     suspend fun children(parentId: String): Result<List<MediaItem>>
@@ -245,6 +254,14 @@ class PlexLibrarySource(
             },
             filters = plexTypeFilter(library),
         ).map { it.items }
+
+    /**
+     * `sort=random` (what Plex's own random lists and smart filters use; not in its API docs). From
+     * a random [start]: should a server not know the sort, the batches still come from all over
+     * the library.
+     */
+    override suspend fun randomItems(library: Library, size: Int, start: Int): Result<Page<MediaItem>> =
+        client.libraryItems(session, library.id, start, size, sort = "random", filters = plexTypeFilter(library))
 
     override suspend fun details(id: String) = client.item(session, id)
 
@@ -463,6 +480,9 @@ class JellyfinLibrarySource(
             descending = true,
             types = jfTypes(library),
         ).map { page -> page.items.map { it.copy(libraryId = library.id) } }
+
+    override suspend fun randomItems(library: Library, size: Int, start: Int): Result<Page<MediaItem>> =
+        client.randomItems(session, library.id, size, jfTypes(library))
 
     override suspend fun genres(library: Library): Result<List<String>> = client.genres(session, library.id)
 

@@ -18,7 +18,7 @@ import { failed, HOME_CALL_TIMEOUT_MS, offlineKinds, onlineItems, reachable } fr
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import { plexTypeFilter, type PlexApi } from "./api/plex";
 import type { App } from "./app";
-import type { Library } from "./browse";
+import type { Library, Page } from "./browse";
 import { demoSources } from "./demoHome";
 import { LiveTvApi } from "./live/api";
 import { channelItem } from "./live/guide";
@@ -28,6 +28,7 @@ import {
   collectionTitles, interleave, mergeByRelease, mergeCollections, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext,
   mergeWatchlist, ROW_LIMIT, watchedAnywhere, type Api, type Row, type WatchlistEntry,
 } from "./library";
+import { kidsTag } from "./kidsState";
 import { KIND_LABEL, rowSubtitle, serverKey, type MediaItem, type ServerKind } from "./model";
 import { getBool, getNum, P } from "./prefs";
 import { favoritesOn, type Settings } from "./store";
@@ -44,6 +45,12 @@ export interface HomeSource {
   recentlyAdded(): Promise<MediaItem[]>;
   /** A library's newest titles: "added" (library rows) or "release" (Movies / Shows). */
   libraryItems(lib: Library, sort: "added" | "release", limit: number): Promise<MediaItem[]>;
+  /**
+   * The screensaver's backdrops: [size] titles of [lib] the server picks at random, each call
+   * others (`total` = all it picks from), with few fields. [start]: a random offset for a server
+   * whose random order isn't certain (Plex).
+   */
+  randomItems(lib: Library, size: number, start: number): Promise<Page>;
   genres(lib: Library): Promise<string[]>;
   /** Newest-added titles of [genre] in [lib]. */
   genreItems(lib: Library, genre: string, limit: number): Promise<MediaItem[]>;
@@ -382,13 +389,16 @@ export function sourcesFor(app: App, withOffline = false): HomeSource[] {
   return list.map((src) => (favoritesOn(s, src.kind) ? src : withoutFavorites(src)));
 }
 
+/** What saved Home rows are tagged with: the servers they came from and the Kids filter (homeCache.ts). */
+export const homeCacheTag = (sources: HomeSource[]): string => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + kidsTag();
+
 function withoutFavorites(src: HomeSource): HomeSource {
   const w = Object.create(src) as HomeSource & { favourites(): Promise<MediaItem[]> };
   w.favourites = () => Promise.resolve([]);
   return w;
 }
 
-/** Home rows of the default set (the screensaver's backdrops). */
+/** Home rows of the default set (the screensaver's backdrops while the whole library doesn't answer; Settings' card preview). */
 export function homeRows(apis: Api[]): Promise<Row[]> {
   return loadHome(apis.map(sourceOf), [K.CONTINUE, K.UP_NEXT, K.RECENT, K.MOVIES], { nextUp: {}, watchedAnywhere: false, ahead: 4 });
 }
@@ -439,6 +449,7 @@ function plexSource(api: PlexApi): HomeSource {
     },
     recentlyAdded: () => api.recentlyAdded(40),
     libraryItems: (lib, sort, limit) => api.libraryItems(lib.id, 0, limit, sort === "added" ? "addedAt:desc" : "originallyAvailableAt:desc", plexTypeFilter(lib.type)).then((p) => p.items),
+    randomItems: (lib, size, start) => api.randomItems(lib, size, start),
     genres: (lib) => api.genres(lib.id),
     async genreItems(lib, genre, limit) {
       const keys = await api.genreMap(lib.id);
@@ -474,6 +485,7 @@ function jellyfinSource(api: JellyfinApi): HomeSource {
     },
     recentlyAdded: () => api.latest(40),
     libraryItems: (lib, sort, limit) => api.libraryRow(lib, sort === "added" ? "DateCreated,SortName" : "PremiereDate,SortName", limit),
+    randomItems: (lib, size) => api.randomItems(lib, size),
     genres: (lib) => api.genres(lib.id),
     genreItems: (lib, genre, limit) => api.libraryRow(lib, "DateCreated,SortName", limit, genre),
     /** Box sets from the user's root; some servers list them only under a mixed view, so those are asked too. */

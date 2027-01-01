@@ -13,6 +13,8 @@ import com.ribin.lumenplay.core.jellyfin.JellyfinClient
 import com.ribin.lumenplay.core.library.HomeRepository
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.ScreensaverFeed
+import com.ribin.lumenplay.core.library.ScreensaverSlides
 import com.ribin.lumenplay.core.library.NextUpOptions
 import com.ribin.lumenplay.core.library.librarySourceFor
 import com.ribin.lumenplay.core.playback.PlaybackRepository
@@ -164,6 +166,19 @@ class AppGraph(context: Context) {
 
     /** Details theme songs (one lazily-created audio player for the whole app). */
     val themeMusic: ThemeMusic by lazy { ThemeMusic(app, this) }
+
+    /** The screensaver's titles: the whole library, in random order (UI thread). */
+    val screensaverFeed: ScreensaverFeed by lazy { ScreensaverFeed() }
+
+    /**
+     * What a screensaver run may show now: who is watching on which servers, and those servers'
+     * sources. Waits for the Kids setup; the sources are Kids' filtered ones while it is on.
+     */
+    suspend fun screensaverNow(): ScreensaverSlides.Now {
+        val servers = serverStore.read()
+        val gate = kids.awaitGate()
+        return ScreensaverSlides.Now(listOf(servers.homeCacheTag, servers.configs, gate?.filter), sources(servers))
+    }
 
     /** Screensaver weather (IP location + Open-Meteo; cached). */
     val weather: WeatherSource by lazy { WeatherSource(app) }

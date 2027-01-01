@@ -312,6 +312,7 @@ describe("every way in (demo: Kids up to 12)", () => {
     for (const s of demoSources()) {
       const w = await s.watching({});
       allowedOnly(w.cw.concat(w.next, await s.recentlyAdded(), await s.favourites()));
+      for (const l of (await s.libraries()).filter((x) => x.type !== "other")) { const r = (await s.randomItems(l, 24, 0)).items; expect(r.length).toBeGreaterThan(0); allowedOnly(r); } // the screensaver
       allowedOnly((await s.watchlist()).map((e) => e.item));
       for (const c of await s.collections([])) { const items = await s.collectionItems(c); expect(items.length).toBeGreaterThan(0); allowedOnly(items); }
     }

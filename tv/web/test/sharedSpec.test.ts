@@ -33,6 +33,7 @@ import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
 import { castDecision } from "../src/castPlan";
+import { BATCH, ScreensaverDeck, slideOf } from "../src/screensaverDeck";
 import { scoreText, timeLeftText } from "../src/titleMeta";
 import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, offlineKinds, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
 import { HttpError, isPrivateHost, NetworkError } from "../src/http";
@@ -52,7 +53,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -96,9 +97,63 @@ const limitOf = (k: J): number => k.limit ?? ROW_LIMIT;
 /** An upNext case (home-rows, title-normalisation) replayed: perServer, optional inProgressPerServer. */
 const upNextOf = (k: J): MediaItem[] => mergeUpNext(perServer(k.perServer), perServer(k.inProgressPerServer ?? []), limitOf(k));
 
+/** [slides] slides with every ask answered by a random pick: each library's titles against an equal share, the smallest gap. Seeded. */
+function drawMany(libraries: J, slides: number, overlap: boolean): { share: Record<string, number>; minGap: number; distinct: number; titles: number } {
+  let seed = 7;
+  const random = (): number => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const deck = new ScreensaverDeck(random);
+  const keys = Object.keys(libraries);
+  deck.libraries(keys);
+  const lasts: Record<string, number> = {}, counts: Record<string, number> = {};
+  const refOf = (key: string, n: number): string => (overlap ? String((libraries[key].from ?? 0) + n) : `${key}-${n}`);
+  let minGap = Infinity;
+  for (let i = 0; i < slides; i++) {
+    for (const key of deck.needs()) {
+      const total = libraries[key].total, all = Array.from({ length: total }, (_, n) => n);
+      for (let a = 0; a < Math.min(BATCH, total); a++) { const b = a + Math.floor(random() * (total - a)); const t = all[a]; all[a] = all[b]; all[b] = t; }
+      const batch = all.slice(0, BATCH).map((n) => ({ ...item({ ref: refOf(key, n), server: keys.indexOf(key) ? "jellyfin:j" : "plex:p", title: `T ${refOf(key, n)}`, year: 2000, ids: overlap ? { imdb: `tt${refOf(key, n)}` } : {} }), backdrop: "b" }));
+      deck.add(key, batch, batch.length, total);
+    }
+    const id = deck.next()!.item.id;
+    if (lasts[id] !== undefined) minGap = Math.min(minGap, i - lasts[id] - 1);
+    lasts[id] = i;
+    counts[id] = (counts[id] ?? 0) + 1;
+  }
+  const refs = (k: string): string[] => Array.from({ length: libraries[k].total }, (_, n) => refOf(k, n));
+  const titles = new Set(([] as string[]).concat(...keys.map(refs))).size;
+  const share: Record<string, number> = {};
+  for (const k of keys) share[k] = (refs(k).reduce((n, r) => n + (counts[r] ?? 0), 0) / libraries[k].total) / (slides / titles);
+  return { share, minGap, distinct: Object.keys(lasts).length, titles };
+}
+
 describe("shared spec cases (spec/cases, Android is the reference)", () => {
   it("every topic has a runner", () => {
     expect(readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).filter((t) => PENDING.indexOf(t) < 0).sort()).toEqual(TOPICS);
+  });
+
+  describe("screensaver", () => {
+    const c = load("screensaver");
+    const backdropped = (o: J): MediaItem => ({ ...item(o), backdrop: o.art === false ? undefined : `b:${o.ref}` });
+    for (const k of c.deck) it(`deck: ${k.name}`, () => {
+      let n = 0;
+      const deck = new ScreensaverDeck(() => k.random[n++ % k.random.length]);
+      k.steps.forEach((s: J, i: number) => {
+        const at = `step ${i + 1}`;
+        if (s.libraries) deck.libraries(s.libraries);
+        else if (s.add) deck.add(s.add, s.items.map(backdropped), s.scanned ?? s.items.length, s.total ?? s.items.length);
+        else if (s.failed) deck.failed(s.failed);
+        else if (s.refresh) deck.refresh();
+        else if (s.shown) deck.noteShown(slideOf(backdropped(s.shown))!);
+        else if (s.needs) expect([at, deck.needs()]).toEqual([at, s.needs]);
+        else expect([at, deck.next()?.item.id ?? null]).toEqual([at, s.next]);
+      });
+    });
+    for (const k of c.draws) it(`draws: ${k.name}`, () => {
+      const r = drawMany(k.libraries, k.slides, !!k.overlap);
+      for (const lib of Object.keys(k.libraries)) expect(Math.abs(r.share[lib] - 1), `${lib}: ${r.share[lib]} of an equal share`).toBeLessThan(k.tolerance);
+      expect(r.minGap).toBeGreaterThanOrEqual(k.minGap);
+      expect(r.distinct).toBe(r.titles);
+    });
   });
 
   describe("title-identity", () => {

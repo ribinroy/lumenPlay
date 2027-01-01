@@ -13,13 +13,12 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
-import { kidsTag } from "../kidsState";
 import { stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type HomeSource, type LoadGate } from "../homeLoad";
+import { homeCacheTag, loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type LoadGate } from "../homeLoad";
 import { IDLE_MS, TV_VISIBLE } from "../homeLoadWindow";
 import { lastInput, noteInput, watchInput } from "../idle";
 import { readHomeCache, writeHomeCache } from "../homeCache";
@@ -81,8 +80,6 @@ export const REFRESH_EVERY_MS = 5 * 60_000;
 /** … unless its rows are younger than this (HomeViewModel.refreshIfStale(60 s)). */
 const REFRESH_MIN_AGE_MS = 60_000;
 
-/** Which servers a Home snapshot came from (the disk cache's tag; Android HomeViewModel.tag). */
-const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + kidsTag();
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
@@ -775,7 +772,7 @@ export function homeScreen(app: App): Screen {
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
     const requests = requestsHub(app);
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind), liveTv: !liveTvBlocked() }).filter((k) => requests.connected || REQUEST_ROWS.indexOf(k) < 0);
-    const tag = cacheTag(sources);
+    const tag = homeCacheTag(sources);
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {
       cacheTried = true;

@@ -195,6 +195,11 @@ export function guardApi<A extends Api>(api: A, gate: KidsGate, clock: () => num
       const p = await call<Page>("browse", ...a);
       return { items: await ok(p.items), total: p.total, scanned: p.scanned ?? p.items.length };
     },
+    /** Asks for more at once: most may go. scanned / total stay the server's. */
+    async randomItems(lib, size, start) {
+      const p = await call<Page>("randomItems", lib, Math.max(MAX_ASK, size as number), start);
+      return { items: await ok(p.items), total: p.total, scanned: p.scanned ?? p.items.length };
+    },
     async search(q, limit) {
       const n = (limit as number) || 20;
       const h = await call<SearchHits>("search", q, Math.min(100, n * 3));
@@ -234,5 +239,5 @@ export function guardApi<A extends Api>(api: A, gate: KidsGate, clock: () => num
 
 /** Tests: every method of an API has a rule here. */
 export function guardedMethods(): string[] {
-  return PASS.concat(Object.keys(LISTS), ["item", "trailer", "firstEpisode", "nextEpisode", "recentlyAdded", "latest", "libraryItems", "libraryRow", "browse", "search", "collections", "boxSets", "watchlist", "directUrl", "hlsUrl", "missingEpisodes", "knownSeasons"]);
+  return PASS.concat(Object.keys(LISTS), ["item", "trailer", "firstEpisode", "nextEpisode", "recentlyAdded", "latest", "libraryItems", "libraryRow", "browse", "randomItems", "search", "collections", "boxSets", "watchlist", "directUrl", "hlsUrl", "missingEpisodes", "knownSeasons"]);
 }

@@ -360,6 +360,20 @@ export class JellyfinApi implements MediaServerApi {
     }));
   }
 
+  /**
+   * [limit] movies / series of a library that have a backdrop, in random order (`SortBy=Random`:
+   * shuffled anew by the server on every call), with only what a backdrop slide needs.
+   */
+  async randomItems(lib: Library, limit: number): Promise<Page> {
+    const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
+      ParentId: lib.id, Recursive: true, CollapseBoxSetItems: false, IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
+      ImageTypes: "Backdrop", SortBy: "Random", Fields: "ProviderIds,OfficialRating,ProductionYear", EnableImageTypes: "Backdrop,Logo", ImageTypeLimit: 1,
+      EnableUserData: false, Limit: Math.max(1, Math.min(500, limit)),
+    });
+    const scanned = ((o.Items as unknown[]) ?? []).length;
+    return { items: this.items(o), total: Number(o.TotalRecordCount ?? scanned), scanned };
+  }
+
   /** Box sets (the user's root, or under [parentId]), A–Z. */
   async boxSets(parentId?: string, limit = 60): Promise<MediaItem[]> {
     return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
