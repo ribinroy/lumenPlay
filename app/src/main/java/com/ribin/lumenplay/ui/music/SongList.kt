@@ -41,6 +41,7 @@ import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.theme.LumenColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -108,26 +109,27 @@ class SongList(private val music: Music, private val scope: CoroutineScope) {
         val lib = s.source.library ?: return
         jumping?.cancel()
         job?.cancel()
-        job = scope.launch {
-            lateinit var next: SongPages<Track>
-            next = SongPages { p ->
-                launch {
-                    runSuspendCatching { lib.songs(s.ref, o, p * SongPages.PAGE, SongPages.PAGE) }.onSuccess { a ->
-                        next.got(p, a.items, a.total)
-                        if (pages !== next) { if (pages != null) anew++; pages = next; shelf = s; order = o; letter = null }
-                        total = a.total
-                        tick++
-                        if (a.total == 0) say("No songs yet.", false)
-                    }.onFailure {
-                        next.lost(p)
-                        if (next.down) say("The server didn't answer.", true)
-                        else { delay(SongPages.AGAIN_MS + 50); if (next.waits) seen?.let { next.want(it.first, it.second) } }
-                    }
+        // (a job of its own, which pages are read in for as long as this list is shown)
+        val own = SupervisorJob(scope.coroutineContext[Job])
+        job = own
+        lateinit var next: SongPages<Track>
+        next = SongPages { p ->
+            scope.launch(own) {
+                runSuspendCatching { lib.songs(s.ref, o, p * SongPages.PAGE, SongPages.PAGE) }.onSuccess { a ->
+                    next.got(p, a.items, a.total)
+                    if (pages !== next) { if (pages != null) anew++; pages = next; shelf = s; order = o; letter = null }
+                    total = a.total
+                    tick++
+                    if (a.total == 0) say("No songs yet.", false)
+                }.onFailure {
+                    next.lost(p)
+                    if (next.down) say("The server didn't answer.", true)
+                    else { delay(SongPages.AGAIN_MS + 50); if (next.waits) seen?.let { next.want(it.first, it.second) } }
                 }
             }
-            seen = null
-            next.want(0, 1)
         }
+        seen = null
+        next.want(0, 1)
     }
 
     private var seen: Pair<Int, Int>? = null

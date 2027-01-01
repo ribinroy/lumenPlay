@@ -20,10 +20,17 @@ import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.core.music.Playlist
 import com.ribin.lumenplay.core.music.QueueMemory
+import com.ribin.lumenplay.core.music.Shelf
+import com.ribin.lumenplay.core.music.SongFeed
+import com.ribin.lumenplay.core.music.SongLibrary
+import com.ribin.lumenplay.core.music.SongOrder
+import com.ribin.lumenplay.core.music.SongPage
+import com.ribin.lumenplay.core.music.TitleSort
 import com.ribin.lumenplay.core.music.Track
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.store.JellyfinConfig
 import com.ribin.lumenplay.core.store.StoredServers
+import com.ribin.lumenplay.ui.music.SongList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -102,6 +109,12 @@ class MusicKidsTest {
         override suspend fun artistTracks(ref: MusicRef, limit: Int) = asked("artist", emptyList<Track>())
         override suspend fun search(text: String, limit: Int) = asked("search", MusicHits(songs = listOf(track)))
         override suspend fun lyrics(track: Track): Lyrics? = asked("lyrics", null)
+        override val library = object : SongLibrary {
+            override suspend fun shelves() = listOf(Shelf(MusicRef(server, "songs"), ""))
+            override suspend fun sorts() = TitleSort.PLAIN
+            override suspend fun songs(shelf: MusicRef, order: SongOrder?, start: Int, size: Int) =
+                asked("library $start", SongPage((start until minOf(start + size, 5000)).map { Track(listOf(MusicRef(ServerKind.JELLYFIN, "s", "l$it")), "${'A' + it / 200} $it", "Her", "First", 100_000) }, 5000))
+        }
         override fun stream(track: Track, converted: Boolean, fromMs: Long, session: String) = MusicStream("http://s/${track.title}", converted)
         override suspend fun report(r: MusicReport) { calls += "report" }
     }
@@ -126,6 +139,27 @@ class MusicKidsTest {
         onMain { music.player.play(listOf(track), 0) }
         until("playing") { out.playing }
         until("kept") { memory.kept.containsKey(QueueMemory.Part.QUEUE) }
+    }
+
+    @Test fun theLongListReadsWhatIsInViewAndPlaysOnFromThere() = runBlocking {
+        started()
+        until("offered") { music.active.value }
+        val list = onMain { SongList(music, scope) }
+        until("total") { list.total == 5000 && list[0] != null }
+        onMain { assertNull(list[3000]); list.want(3000, 3012) }
+        until("far down") { list[3011]?.title == "P 3011" }
+        onMain { list.jump("C") {} }
+        until("the letter") { list.target == 400 }
+        onMain { list.play(3005) }
+        until("plays") { music.player.track?.title == "P 3005" }
+        onMain { repeat(18) { music.player.next() } }
+        until("fed") { music.player.queue.value.run { current?.track?.title == "P 3023" && entries.getOrNull(at + 30)?.track?.title == "P 3053" } }
+        assertTrue("${calls.size}", calls.count { it.startsWith("library") } < 25)
+        allowed.value = false
+        until("Kids") { music.player.queue.value.isEmpty }
+        calls.clear()
+        assertEquals(SongFeed.Started.NONE, onMain { music.feed.shuffleAll() })
+        assertTrue("$calls", calls.isEmpty())
     }
 
     @Test fun switchingToKidsSilencesItAndKeepsTheQueueForLater() = runBlocking {

@@ -257,12 +257,13 @@ internal fun MusicChip(ui: MusicUi, page: PageFocus, key: String, label: String,
     var focused by remember { mutableStateOf(false) }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "mchip")
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, Motion.springPress(), label = "mchipS")
-    val fg = lerp(if (on) Color.White else Color(0xC7EEF1F6), LumenColors.OnLight, fill)
+    val act = icon != null // (does something, and isn't one of the choices)
+    val fg = lerp(if (on || act) Color.White else Color(0xC7EEF1F6), LumenColors.OnLight, fill)
     Box(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale }.semantics { selected = on }
             .musicSpot(ui, page, key, onFocus = { focused = it }, onClick = onClick)
             .height(if (ui.phone) 38.dp else 22.dp)
-            .background(lerp(if (on) Color(0x268FB9FF) else LumenColors.Card, Color.White.copy(alpha = 0.94f), fill), CircleShape)
+            .background(lerp(if (act) Color(0x388FB9FF) else if (on) Color(0x268FB9FF) else LumenColors.Card, Color.White.copy(alpha = 0.94f), fill), CircleShape)
             .border(1.dp, lerp(if (on) Color(0x8C8FB9FF) else LumenColors.Border, Color.Transparent, fill), CircleShape)
             .padding(horizontal = if (ui.phone) 15.dp else 10.dp),
         contentAlignment = Alignment.Center,
@@ -357,7 +358,7 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
 
 /** Random songs of everything, whichever list is open. */
 @Composable
-private fun ShuffleAll(ui: MusicUi, page: PageFocus, modifier: Modifier = Modifier) = MusicChip(ui, page, "mix-all", "Shuffle all", true, modifier, icon = MGlyph.SHUFFLE, onClick = ui::shuffleAll)
+private fun ShuffleAll(ui: MusicUi, page: PageFocus, modifier: Modifier = Modifier) = MusicChip(ui, page, "mix-all", "Shuffle all", false, modifier, icon = MGlyph.SHUFFLE, onClick = ui::shuffleAll)
 
 private fun MusicContent?.pic(): MusicPic? = when (this) {
     is MusicContent.Start -> (played.firstOrNull() ?: added.firstOrNull() ?: lists.firstOrNull())?.pic
