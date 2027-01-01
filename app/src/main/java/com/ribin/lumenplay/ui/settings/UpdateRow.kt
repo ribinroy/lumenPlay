@@ -17,7 +17,7 @@ fun UpdateRow(vm: SettingsViewModel) {
     val state by Updater.state.collectAsState()
     // one quiet check a day when About is opened (no background polling anywhere else)
     LaunchedEffect(Unit) { Updater.autoCheck(context) }
-    val busy = state is Updater.State.Checking || state is Updater.State.Downloading || state is Updater.State.Installing
+    val busy = state is Updater.State.Checking || state.busy
     GlassRow(
         Modifier.focusKey(vm, SettingsSection.ABOUT, "update"),
         onFocus = { if (it) vm.lastFocusedKey[SettingsSection.ABOUT] = "update" },

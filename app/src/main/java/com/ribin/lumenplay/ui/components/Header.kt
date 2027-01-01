@@ -82,6 +82,7 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.prefs.ClockFormat
+import com.ribin.lumenplay.ui.update.leadsToUpdate
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -140,6 +141,10 @@ fun BoxScope.HeaderLogo() {
  */
 object HeaderChrome {
     var modal by mutableIntStateOf(0)
+        internal set
+
+    /** Home's own notices up at the top right ([HomeBanner]): the update card waits for the place. */
+    var banner by mutableIntStateOf(0)
         internal set
 
     /** The status cluster's measured width (px): a pushed page's [HeaderTabs] sit just left of it. */
@@ -217,6 +222,7 @@ private fun SwitchableChips(users: List<HeaderUser>, switch: ProfileSwitch) {
     Row(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .leadsToUpdate(down = true)
             .focusRequester(switch.focus)
             .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, switch.open) }
@@ -349,6 +355,8 @@ fun BoxScope.TopNav(
 ) {
     val sound = LocalNavSound.current
     val tabs = LocalNavTabs.current
+    // the avatars, where they can be focused, are the header's last stop
+    val toNotice = LocalProfileSwitch.current == null
     val tip = remember { NavTip() }
     var focused by remember { mutableStateOf<NavTab?>(null) }
     LaunchedEffect(focused) { tip.show(focused?.takeIf { it != active || !it.named }) }
@@ -367,7 +375,8 @@ fun BoxScope.TopNav(
                 active = tab == active,
                 named = tab == named && tab.named,
                 tip = tip.on == tab,
-                modifier = if (tab == active) Modifier.focusRequester(firstFocus) else Modifier,
+                modifier = (if (tab == active) Modifier.focusRequester(firstFocus) else Modifier)
+                    .then(if (toNotice && tab == tabs.last()) Modifier.leadsToUpdate() else Modifier),
                 onFocused = { sound.play(); onFocused() },
                 onFocusChange = { f -> if (f) focused = tab else if (focused == tab) focused = null },
                 onClick = { onSelect(tab) },

@@ -74,6 +74,7 @@ object Prefs {
     val CLOCK = ChoicePref("display.clock", ClockFormat.entries) { it.display.clock }
     val LIGHTWEIGHT = BoolPref("display.lightweight") { it.display.lightweightMode }
     val SCREENSAVER = ChoicePref("display.screensaver", ScreensaverDelay.entries) { it.display.screensaver }
+    val UPDATE_NOTICE = BoolPref("display.update_notice") { it.display.updateNotice }
 
     // Home
     val NEXT_IN_CONTINUE = BoolPref("home.next_in_continue") { it.home.nextInContinue }
@@ -105,7 +106,7 @@ object Prefs {
         PLAY_DEFAULT_TRACK, NIGHT_MODE, BOOST,
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
         AMBIENT, BACKDROPS, CARD_ART, CARD_SIZE, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, MISSING_EPISODES, THEME_MUSIC,
-        SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
+        SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER, UPDATE_NOTICE,
         NEXT_IN_CONTINUE, NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
         PLEX_CONNECTION, JELLYFIN_CONNECTION, REPORT_PROGRESS, PREFERRED_SOURCE,
@@ -179,6 +180,7 @@ object SettingsCodec {
                 clock = CLOCK.read(p),
                 lightweightMode = LIGHTWEIGHT.read(p),
                 screensaver = SCREENSAVER.read(p),
+                updateNotice = UPDATE_NOTICE.read(p),
             ),
             home = HomeSettings(
                 nextInContinue = NEXT_IN_CONTINUE.read(p),
