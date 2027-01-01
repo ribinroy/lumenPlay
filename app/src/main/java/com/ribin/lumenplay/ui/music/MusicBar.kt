@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.foundation.layout.Spacer
 import com.ribin.lumenplay.core.music.MiniPlayerBack
+import com.ribin.lumenplay.core.music.NowRow
 import com.ribin.lumenplay.ui.theme.Grid
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
@@ -102,17 +103,19 @@ import kotlin.math.roundToInt
  * What music puts over every page: the mini player while something is queued (on phones a bar), "Stopped ·
  * Undo", the menu and the short words. Made once per layout root, above the pages, so changing pages never rebuilds
  * it. [barOk]: this page has room for it (not a video's, and not Now playing);
- * [tab]: it is one of the menu's own. Web port:
+ * [tab]: it is one of the menu's own; [rowPage]: the Music page, whose row with what plays stands in for the mini player. Web port:
  * tv/web/src/music/bar.ts.
  */
 @Composable
-fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.dp, away: Float = 0f, tab: Boolean = false) {
+fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.dp, away: Float = 0f, tab: Boolean = false, rowPage: Boolean = false) {
     val allowed by ui.music.allowed.collectAsState()
     if (!allowed) { SideEffect { ui.bar.shown = false; ui.bar.drop(); if (ui.menu != null) ui.closeMenu(); if (ui.question != null) ui.closeQuestion() }; return }
     val now by ui.player.now.collectAsState()
     val stopped by ui.music.stopped.collectAsState()
-    val on = now != null && (barOk || ui.bar.hand != null)
-    SideEffect { ui.bar.shown = on; ui.bar.undo = stopped != null && barOk && !on }
+    // the Music page's row says it all while it is on screen
+    val rowHere = barOk && rowPage && NowRow.shows(!ui.phone, ui.bar.row?.forYou ?: true, now != null) && (ui.bar.row?.near ?: ui.bar.rowLeft)
+    val on = NowRow.mini(now != null, barOk || ui.bar.hand != null, rowHere)
+    SideEffect { ui.bar.shown = on; ui.bar.rowHere = rowHere; ui.bar.undo = stopped != null && barOk && !on }
     // another page came: the focus is its own
     LaunchedEffect(page) {
         val had = ui.bar.held
@@ -128,7 +131,11 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
         repeat(40) { withFrameNanos { }; if (ui.bar.inPage && ui.bar.undo) { ui.bar.takeFromPage(); ui.bar.offerUndo = false; return@LaunchedEffect } }
         ui.bar.offerUndo = false
     }
-    LaunchedEffect(on, stopped) { if (!on && stopped == null) ui.bar.leave() }
+    LaunchedEffect(on, stopped) {
+        if (on || stopped != null) return@LaunchedEffect
+        // (Undo, and the music is back in the row: its play has the focus)
+        if (rowHere && ui.bar.held) { ui.bar.drop(); ui.bar.row?.take("now-play") } else ui.bar.leave()
+    }
     LaunchedEffect(Unit) { ui.player.skipped.collect { ui.say("Skipped “$it”: it can't be played") } }
     LaunchedEffect(Unit) { ui.player.unreachable.collect { ui.say("Can't reach the server. Play tries again.") } }
 
@@ -265,10 +272,11 @@ internal fun Modifier.leadsToMusic(bar: BarState): Modifier = composed {
     }.onFocusChanged { bar.inPage = it.hasFocus }.focusRequester(bar.pages).focusGroup()
 }
 
-/** First thing on a tab's page, so whatever opens on it answers Back before this does: Back goes to the mini player. */
+/** First thing on a tab's page, so whatever opens on it answers Back before this does: Back goes to the mini player, or to the row in its stead. */
 @Composable
 internal fun BackToMusic(bar: BarState) {
-    BackHandler(MiniPlayerBack.to(tab = true, bar.shown, bar.held, open = HeaderChrome.modal > 0) == MiniPlayerBack.To.PLAYER) { bar.takeFromPage() }
+    val to = MiniPlayerBack.to(tab = true, bar.shown, bar.held, open = HeaderChrome.modal > 0, row = bar.rowHere, inRow = bar.row?.held == true)
+    BackHandler(to == MiniPlayerBack.To.PLAYER || to == MiniPlayerBack.To.ROW) { if (to == MiniPlayerBack.To.ROW) bar.row?.take() else bar.takeFromPage() }
 }
 
 /** The song's cover, name and artist; another song's roll in. */

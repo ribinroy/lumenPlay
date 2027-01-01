@@ -12,11 +12,13 @@ class BackOrderTest {
     private val got = mutableListOf<String>()
     private val card = UpdateCardState().apply { shown = true; version = "0.6.2" }
     private val bar = BarState().apply { shown = true }
+    private var inRow = false
 
     /** Who answers: a focused card has the keys first, as its preview handler does. */
     private fun back() {
         if (card.held) { card.leave(); card.shown = false; got += "card"; return }
-        when (MiniPlayerBack.to(tab = true, bar.shown, bar.held)) {
+        when (MiniPlayerBack.to(tab = true, bar.shown, bar.held, row = bar.rowHere, inRow = inRow)) {
+            MiniPlayerBack.To.ROW -> { inRow = true; got += "row" }
             MiniPlayerBack.To.PLAYER -> { bar.take { got += "place on the page" }; got += "player" }
             else -> got += "page"
         }
@@ -26,6 +28,13 @@ class BackOrderTest {
         card.offer("0.6.2", clear = true, sinceKeyMs = 5000, now = 100_000) { { got += "place on the page" } }
         back(); back(); back()
         assertEquals(listOf("place on the page", "card", "player", "page"), got)
+    }
+
+    @Test fun `the Music page's row stands in for the mini player, after a focused card too`() {
+        bar.shown = false; bar.rowHere = true
+        card.offer("0.6.2", clear = true, sinceKeyMs = 5000, now = 100_000) { { got += "place on the page" } }
+        back(); back(); back()
+        assertEquals(listOf("place on the page", "card", "row", "page"), got)
     }
 
     @Test fun `a card without the focus stays, and Up from the mini player isn't a way to it`() {

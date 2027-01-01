@@ -26,7 +26,7 @@ import org.junit.Test
 import java.io.File
 import java.io.IOException
 
-/** `spec/cases/music-*.json` and `mini-player.json`, `phone-swipes.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
+/** `spec/cases/music-*.json` and `mini-player.json`, `now-row.json`, `phone-swipes.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
 class MusicSpecCasesTest {
     private val zero: () -> Double = { 0.0 }
 
@@ -276,8 +276,26 @@ class MusicSpecCasesTest {
 
     // ---- Back and the mini player ----
     @Test fun miniPlayer() = each(load("mini-player"), "cases") { k ->
-        fun b(key: String) = k.getValue(key).jsonPrimitive.boolean
-        assertEquals(k.name, k.s("expect"), MiniPlayerBack.to(b("tab"), b("shown"), b("held"), b("open")).name.lowercase())
+        fun b(key: String) = k[key]?.jsonPrimitive?.boolean ?: false
+        assertEquals(k.name, k.s("expect"), MiniPlayerBack.to(b("tab"), b("shown"), b("held"), b("open"), b("row"), b("inRow")).name.lowercase())
+    }
+
+    // ---- the "Now playing" row ----
+    @Test fun nowRow() {
+        val all = load("now-row")
+        fun rule(section: String, run: (JsonObject) -> Any) = each(all, section) { assertEquals("$section: ${it.name}", it.s("expect"), run(it).toString()) }
+        fun JsonObject.b(key: String) = getValue(key).jsonPrimitive.boolean
+        rule("shows") { NowRow.shows(it.b("tv"), it.b("forYou"), it.b("song")) }
+        rule("onScreen") { NowRow.onScreen(it.i("top")!!, it.i("height")!!, it.i("scroll")!!, it.i("view")!!) }
+        rule("mini") { NowRow.mini(it.b("song"), it.b("room"), it.b("row")) }
+        rule("still") { NowRow.still(it.b("below"), it.b("scrolled"), it.b("seen")) }
+        each(all, "count") { assertEquals(it.name, it.i("expect"), NowRow.count(it.i("loaded")!!, it.b("endless"))) }
+        rule("words") { NowRow.words(it.i("at")!!, it.i("count"), it.s("next")!!) }
+        rule("asks") { NowRow.asks(it.b("row"), it.b("asked")) }
+        each(all, "line") { k ->
+            val l = k.s("text")?.let(LyricsParser::fromText)
+            assertEquals(k.name, k.a("expect").map { it.s() }, k.a("at").map { NowRow.line(l, it.s()!!.toLong()) })
+        }
     }
 
     // ---- by finger ----
