@@ -104,7 +104,8 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
     const overlay = !!top && !!top.el.querySelector(LAYERS);
     // tab screens (Movies / Shows / Search) carry the tab bar: Home is one tap away there
     const tab = !!top && !!top.el.querySelector(".topnav");
-    const can = !!top && (overlay || (app.depth > 1 && !tab));
+    // (Now playing under a finger isn't there yet)
+    const can = !!top && (overlay || (app.depth > 1 && !tab && !top.el.classList.contains("np-hand")));
     html.classList.toggle("m-can-back", active && can);
     // desktop (mouse): the same button in the logo's place; in the player only with its controls
     const player = !!top && top.el.classList.contains("player");

@@ -3,7 +3,7 @@
  * large one while the rest comes in around it; on a phone the page is a sheet from the bottom; with no bar in
  * sight it fades in, a little lower than its place. All of it are transitions between two states (music.css
  * .np-far), so Back on the way in turns round from where things just are. It is the page's own cover that flies:
- * there is nothing to clean up if another page comes in between.
+ * there is nothing to clean up if another page comes in between. A finger on the bar pulls the sheet up ([Hand]).
  */
 import type { Screen } from "../app";
 
@@ -19,6 +19,9 @@ export function movedBy(el: HTMLElement): [number, number, number] {
   const v = m ? m[1].split(",").map(Number) : [];
   return v.length === 6 ? [v[0] || 1, v[4], v[5]] : [1, 0, 0];
 }
+
+/** A finger holds the sheet: [at] = how far up it is (0..1). Let go, it opens; taken back by App.pop it goes down from there. */
+export interface Hand { at: number; move?(at: number): void; open?(): void }
 
 export interface ArriveDeps {
   el: HTMLElement;
@@ -36,7 +39,7 @@ export const calm = (): boolean => {
 };
 
 /** [from]: the bar was there when the page was asked for. */
-export function arrival(d: ArriveDeps, from: boolean): NonNullable<Screen["over"]> {
+export function arrival(d: ArriveDeps, from: boolean, hand?: Hand): NonNullable<Screen["over"]> {
   const c = d.el.classList;
   let timer: ReturnType<typeof setTimeout> | undefined, way: Way | null = null;
   const pick = (spot: Spot | null, bar: boolean): Way => (calm() ? "fade" : bar && d.phone() ? "sheet" : spot ? "fly" : "rise");
@@ -54,6 +57,15 @@ export function arrival(d: ArriveDeps, from: boolean): NonNullable<Screen["over"
   }
   return {
     enter(done) {
+      if (hand) {
+        const at = (v: number): void => d.el.style.setProperty("--up", v.toFixed(4));
+        at(hand.at);
+        be("sheet");
+        c.add("np-hand");
+        hand.move = at;
+        hand.open = () => { if (!c.contains("np-hand")) return; void d.el.offsetWidth; c.remove("np-hand"); after(ARRIVE_MS, done); };
+        return;
+      }
       const spot = from && !d.phone() ? d.spot() : null;
       if (spot) aim(spot);
       c.add("np-set", "np-far");
@@ -69,6 +81,7 @@ export function arrival(d: ArriveDeps, from: boolean): NonNullable<Screen["over"
       const w = pick(spot, !!bar);
       if (w !== way) { be(w); void d.el.offsetWidth; }
       c.add("np-far", "np-gone");
+      c.remove("np-hand");
       after(w === "fade" ? FADE_MS : LEAVE_MS, done);
     },
   };

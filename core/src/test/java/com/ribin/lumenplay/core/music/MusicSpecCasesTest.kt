@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -23,7 +24,7 @@ import org.junit.Test
 import java.io.File
 import java.io.IOException
 
-/** `spec/cases/music-*.json` and `mini-player.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
+/** `spec/cases/music-*.json` and `mini-player.json`, `phone-swipes.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
 class MusicSpecCasesTest {
     private val zero: () -> Double = { 0.0 }
 
@@ -144,6 +145,23 @@ class MusicSpecCasesTest {
         fun b(key: String) = k.getValue(key).jsonPrimitive.boolean
         assertEquals(k.name, k.s("expect"), MiniPlayerBack.to(b("tab"), b("shown"), b("held"), b("open")).name.lowercase())
     }
+
+    // ---- by finger ----
+    private val swipes = load("phone-swipes")
+    private fun JsonObject.f(k: String) = getValue(k).jsonPrimitive.float
+    private fun JsonObject.pairOf(k: String) = a(k).map { it.jsonPrimitive.float }
+    private fun JsonObject.there(k: String) = s("there") == "both" || s("there") == k
+
+    @Test fun swipeAxis() = each(swipes, "axis") { k -> val (x, y) = k.pairOf("move"); assertEquals(k.name, k.s("expect"), PhoneSwipes.axis(x, y)?.name?.lowercase()) }
+    @Test fun swipeEdge() = each(swipes, "edge") { k -> val (x, w) = k.pairOf("at"); assertEquals(k.name, k.getValue("expect").jsonPrimitive.boolean, PhoneSwipes.atEdge(x, w)) }
+    @Test fun swipeNeighbour() = each(swipes, "neighbour") { k ->
+        val q = PlayQueue().load(songsOf(k.s("songs")!!), k.i("at")!!.coerceAtLeast(0), false).copy(repeat = Repeat.valueOf(k.s("repeat")!!.uppercase()))
+        assertEquals(k.name, listOf(k.i("at"), k.i("next"), k.i("previous")), listOf(q.at, PhoneSwipes.neighbour(q, 1), PhoneSwipes.neighbour(q, -1)))
+    }
+    @Test fun swipeCover() = each(swipes, "cover") { k -> assertEquals(k.name, k.i("expect"), PhoneSwipes.cover(k.f("dx"), k.f("speed"), k.f("width"), k.there("next"), k.there("previous"))) }
+    @Test fun swipePull() = each(swipes, "pull") { k -> assertEquals(k.name, k.f("expect"), PhoneSwipes.pull(k.f("offset"), k.f("width"), k.there("next"), k.there("previous")), 0.01f) }
+    @Test fun swipeBar() = each(swipes, "bar") { k -> assertEquals(k.name, k.getValue("expect").jsonPrimitive.boolean, PhoneSwipes.opens(k.f("dy"), k.f("speed"))) }
+    @Test fun swipeFollow() = each(swipes, "follow") { k -> assertEquals(k.name, k.f("expect"), PhoneSwipes.follow(k.f("dy"), k.f("travel")), 0.001f) }
 
     // ---- a song that names nobody ----
     @Test fun byline() {

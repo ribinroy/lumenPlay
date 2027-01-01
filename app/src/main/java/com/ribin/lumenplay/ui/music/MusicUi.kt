@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.music
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.music.Music
 import com.ribin.lumenplay.ui.components.MenuOption
 import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -90,6 +93,17 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
     fun stop() {
         music.stop()
         if (closePlaying() && !phone) bar.offerUndo = true
+    }
+    /** Phones: a finger on the bar pulls Now playing up, [at] of the way so far. */
+    internal fun pullUp(at: Float): Hand = Hand(at).also { bar.hand = it; bar.taken = true; openPlaying() }
+    /** The finger is lifted: up to the top, or down again and the bar is there as before. */
+    internal fun letGo(h: Hand, open: Boolean) {
+        h.let = true
+        if (open) { if (bar.hand === h) bar.hand = null } else { bar.taken = false; closePlaying() }
+        scope.launch {
+            animate(h.at, if (open) 1f else 0f, 0f, tween(if (open) 300 else 240, easing = Motion.EaseOut)) { v, _ -> h.at = v }
+            if (bar.hand === h) bar.hand = null
+        }
     }
     internal fun closePlaying(): Boolean = nav.currentBackStackEntry?.destination?.route == Routes.MUSIC_PLAYING && nav.popBackStack()
     internal fun undoStop() = music.undoStop()
@@ -229,6 +243,12 @@ class BarState {
         val k = r.width / c.size.width
         return if (r.isEmpty) null else r.translate(0f, -slide * slidePx * k)
     }
+    /** A finger pulls Now playing up from it: bar and page stay as they are meanwhile. */
+    internal var hand by mutableStateOf<Hand?>(null)
+    /** It was pulled up that way: what lay over the page is gone already, and isn't seen on its way out. */
+    internal var taken by mutableStateOf(false)
+    /** How much is to be seen of what lies over the page (this bar, the tab bar). */
+    internal val veil: Float get() = hand?.veil ?: if (taken) 0f else 1f
     /** Its cover is away with Now playing. */
     internal var lent by mutableStateOf(false)
 }
