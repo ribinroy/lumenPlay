@@ -117,4 +117,25 @@ class TitleFilesHttpTest {
         assertEquals("kept", n, asked.size)
         assertNull(files.otherCopies(src, "gone").firstOrNull())
     }
+
+    @Test fun theItemsOwnFileIsntAlwaysListedFirst() = runTest {
+        val s = Fixtures.jellyfinSession(base)
+        val u = "/Users/${s.userId}/Items"
+        answers["$u/a"] = jf("a", src("k", "2160p", 8_100_000) + "," + src("a", "1080p", 7_200_000), chapter("Own"))
+        answers["$u/k"] = jf("k", src("k", "2160p", 8_100_000), chapter("4K cut"))
+        val p = repo.load(s, "a").getOrThrow()
+        assertEquals("4K cut", repo.forSource(s, p, p.sources.first { it.id == "k" }).chapters.first().title)
+        assertEquals("Own", repo.forSource(s, p, p.sources.first { it.id == "a" }).chapters.first().title)
+        answers.remove("$u/k")
+        assertTrue("another cut, nothing of its own", repo.forSource(s, p, p.sources.first { it.id == "k" }).chapters.isEmpty())
+    }
+
+    @Test fun twoFilmsOfOneNameOnOneServerArentVersions() = runTest {
+        val s = Fixtures.jellyfinSession(base)
+        fun m(id: String, min: Long, ids: String = "") = """{"Id":"$id","Type":"Movie","Name":"Harbour Tale","ProductionYear":2021,"RunTimeTicks":${min * 600_000_000},"ProviderIds":{$ids}}"""
+        answers["/Users/${s.userId}/Items"] = list(m("a", 120), m("b", 90), m("c", 120, "\"Tmdb\":\"5\""), m("d", 121))
+        val src = JellyfinLibrarySource(s, ServerCapabilities.READ_ONLY, JellyfinClient(Fixtures.IDENTITY))
+        val mine = MediaItem(Fixtures.JELLYFIN, "a", MediaType.MOVIE, "Harbour Tale", year = 2021, durationMs = 7_200_000)
+        assertEquals(listOf("d"), src.findSame(mine).getOrThrow().map { it.id }.filter { it != "a" })
+    }
 }

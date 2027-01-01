@@ -455,7 +455,7 @@ export class JellyfinApi implements MediaServerApi {
     const own = await this.extrasOf(item);
     const first = own.first;
     if (!first || first.Id === own.sourceId) return own;
-    // a file other than the title's first: its chapters and markers are on its own entry (Jellyfin:
+    // a file other than the item's own (the source with its id, not always the first listed): its chapters and markers are on its own entry (Jellyfin:
     // the source's id; Emby: the number in "mediasource_123"); none there: the title's, when it is the same cut
     const id = own.sourceId.replace(/^mediasource_/, "");
     const file = await this.extrasOf({ ...item, id, mediaSourceId: own.sourceId }).catch(() => null);
@@ -478,7 +478,7 @@ export class JellyfinApi implements MediaServerApi {
     return {
       chapters: jellyfinChapters(o, dur),
       trickplay: this.kind === "emby" ? (hasVideo ? embyTrickplay(item.id, sourceId) : null) : jellyfinTrickplay(o, item.id, sourceId),
-      markers, sourceId, first: sources.length > 1 ? sources[0] : undefined,
+      markers, sourceId, first: sources.length > 1 ? sources.filter((s) => String(s.Id).replace(/^mediasource_/, "") === item.id)[0] ?? sources[0] : undefined,
     };
   }
 
