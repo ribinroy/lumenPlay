@@ -1,8 +1,10 @@
 package com.ribin.lumenplay.ui.music
 
+import com.ribin.lumenplay.ui.player.rememberBarGlide
+import com.ribin.lumenplay.ui.player.BarTarget
+import androidx.compose.runtime.State
+import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -140,37 +142,39 @@ internal fun HeartKey(ui: MusicUi, page: PageFocus, t: Track?, size: Dp, icon: D
 
 // ---- the seek line ----
 
-private val Glide = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f)
-private const val GLIDE_MS = 180
+/** How far the song is: [ms] for the times, [share] for a line. */
+internal class Progress(private val at: State<Double>, private val length: () -> Long) {
+    var ms by mutableLongStateOf(0L)
+        internal set
+    /** 0..1; read it while drawing: it glides to a place someone chose, as the video player's bar does. */
+    val share: Float get() = length().let { if (it > 0) (at.value / it).toFloat().coerceIn(0f, 1f) else 0f }
+}
 
-/** How far the song is, 0..1, for a line: it glides to a place someone chose, and is just there in any other song. */
+/** [held]: where a finger holds the line (ms), -1 = nowhere. */
 @Composable
-internal fun rememberProgress(ui: MusicUi, tell: (Long) -> Unit = {}): Animatable<Float, *> {
+internal fun rememberProgress(ui: MusicUi, held: () -> Long = { -1L }): Progress {
     val p = ui.player
     val now by p.now.collectAsState()
     val state by p.state.collectAsState()
     val seeks by p.seeks.collectAsState()
-    val light = LocalLightweight.current
-    val at = remember { Animatable(0f) }
-    var song by remember { mutableLongStateOf(-1L) }
+    var ms by remember { mutableLongStateOf(p.positionMs) }
+    var soughtAt by remember { mutableLongStateOf(0L) }
+    // another song, or this one over again: a new line, which starts where it is
+    var run by remember { mutableIntStateOf(0) }
     var seen by remember { mutableIntStateOf(seeks) }
-    LaunchedEffect(now?.entry?.id, seeks, state) {
-        fun share() = p.durationMs.let { d -> if (d > 0) (p.positionMs.toFloat() / d).coerceIn(0f, 1f) else 0f }
-        val same = song == now?.entry?.id
-        val chosen = same && seeks != seen && p.chosen
-        song = now?.entry?.id ?: -1L
-        seen = seeks
-        tell(p.positionMs)
-        // (a held key: each step takes the line on from where it is)
-        if (chosen && !light) at.animateTo(share(), tween(GLIDE_MS, easing = Glide))
+    val song = now?.entry?.id ?: -1L
+    val at = rememberBarGlide { held().let { h -> BarTarget(if (h >= 0) h else ms, song * 100_000 + run, soughtAt, exact = h >= 0) } }
+    val progress = remember { Progress(at) { p.durationMs } }
+    LaunchedEffect(song, seeks, state) {
+        if (seeks != seen) { seen = seeks; if (p.chosen) soughtAt = SystemClock.uptimeMillis() else run++ }
         while (true) {
-            at.snapTo(share())
-            tell(p.positionMs)
-            if (state != PlayState.PLAYING && state != PlayState.LOADING) break
+            ms = p.positionMs
+            progress.ms = ms
+            if (!state.on) break
             delay(250)
         }
     }
-    return at
+    return progress
 }
 
 /** The seek line with its two times; [stacked] (phones): the times under it. Left / Right step through the song; a finger drags or taps. */
@@ -178,20 +182,19 @@ internal fun rememberProgress(ui: MusicUi, tell: (Long) -> Unit = {}): Animatabl
 internal fun SeekLine(ui: MusicUi, page: PageFocus, modifier: Modifier = Modifier, stacked: Boolean = false, timeW: Dp = 37.dp, timeSp: Float = 9f) {
     val p = ui.player
     val now by p.now.collectAsState()
-    var ms by remember { mutableLongStateOf(p.positionMs) }
-    val at = rememberProgress(ui) { ms = it }
     var held by remember { mutableFloatStateOf(-1f) }
+    val at = rememberProgress(ui) { if (held >= 0f) (held * p.durationMs).toLong() else -1L }
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || held >= 0f) 1f else 0f, tween(Motion.T_FADE), label = "knob")
     val length = now?.let { p.durationMs } ?: 0L
     val time = LumenType.style(timeSp.sp, FontWeight.SemiBold, LumenColors.Muted).copy(fontFeatureSettings = "tnum")
-    val begin: @Composable (Modifier, TextAlign) -> Unit = { m, a -> Txt(MusicText.clock(if (held >= 0f) (held * length).toLong() else ms.coerceAtMost(maxOf(length, 0L))), time.copy(textAlign = a), m) }
+    val begin: @Composable (Modifier, TextAlign) -> Unit = { m, a -> Txt(MusicText.clock(if (held >= 0f) (held * length).toLong() else at.ms.coerceAtMost(maxOf(length, 0L))), time.copy(textAlign = a), m) }
     val end: @Composable (Modifier, TextAlign) -> Unit = { m, a -> Txt(MusicText.clock(length), time.copy(textAlign = a), m) }
     val line: @Composable (Modifier) -> Unit = { m ->
         Canvas(
             m.semantics {
                 contentDescription = "Seek"
-                progressBarRangeInfo = ProgressBarRangeInfo(at.targetValue, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) (at.ms.toFloat() / length).coerceIn(0f, 1f) else 0f, 0f..1f)
                 setProgress { v -> p.seek((v * length).toLong()); true }
             }.then(
                 if (ui.phone) Modifier
@@ -215,7 +218,7 @@ internal fun SeekLine(ui: MusicUi, page: PageFocus, modifier: Modifier = Modifie
             val h = if (ui.phone) 4.dp.toPx() else 3.dp.toPx()
             val y = (size.height - h) / 2
             val r = CornerRadius(h / 2)
-            val x = size.width * (if (held >= 0f) held else at.value)
+            val x = size.width * at.share
             drawRoundRect(Color(0x33FFFFFF), Offset(0f, y), Size(size.width, h), r)
             if (x > 0f) drawRoundRect(lerp(Color.White, LumenColors.Accent, lit), Offset(0f, y), Size(maxOf(x, h), h), r)
             val k = if (ui.phone) 7.dp.toPx() * (1f + 0.3f * lit) else 6.5.dp.toPx() * lit

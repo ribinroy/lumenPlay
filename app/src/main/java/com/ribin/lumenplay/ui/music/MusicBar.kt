@@ -226,7 +226,7 @@ private fun BoxScope.PhoneBar(ui: MusicUi, song: NowSong, there: Float, bottom: 
             .height(58.dp).clip(shape).background(Color(0xF50D111A))
             .background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.34f), 0.38f to tint.copy(alpha = 0.1f), 0.6f to tint.copy(alpha = 0f)))
             .border(1.dp, Color(0x1AFFFFFF), shape)
-            .drawBehind { drawRect(LumenColors.Accent, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width * at.value, 2.dp.toPx())) }
+            .drawBehind { drawRect(LumenColors.Accent, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width * at.share, 2.dp.toPx())) }
             .padding(start = 6.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
