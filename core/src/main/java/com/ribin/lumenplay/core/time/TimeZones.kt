@@ -196,13 +196,14 @@ object TimeZones {
     fun search(query: String, all: Collection<String>): List<String> {
         val q = fold(query.trim())
         if (q.length < MIN_CHARS) return emptyList()
-        // the system's second names for a main city (Asia/Istanbul, America/Montreal) would be there twice
-        val taken = CITIES.flatMap { it.also + fold(it.name) }.toSet()
-        return (CITIES.map { it.id } + all.filter { PLACE.matches(it) && listed(it) == null && fold(lastPart(it)) !in taken }).distinct()
+        return (CITIES.map { it.id } + all.filter { PLACE.matches(it) && listed(it) == null && fold(lastPart(it)) !in cityNames }).distinct()
             .mapNotNull { id -> rank(id, q)?.let { id to it } }
             .sortedWith(compareBy({ it.second }, { lastPart(it.first) }))
             .take(MAX_RESULTS).map { it.first }
     }
+
+    /** The system's second names for a main city (Asia/Istanbul, America/Montreal) would be there twice. */
+    private val cityNames: Set<String> by lazy { CITIES.flatMap { it.also + fold(it.name) }.toSet() }
 
     private fun rank(id: String, q: String): Int? {
         val city = listed(id)
@@ -216,8 +217,10 @@ object TimeZones {
         }
     }
 
-    /** Lower case without accents: "Łódź" → "lodz". */
-    private fun fold(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "").replace('ł', 'l')
+    /** Lower case without accents: "Łódź" → "lodz". Most names have none: every letter typed folds hundreds. */
+    private fun fold(s: String): String = s.lowercase().let { low ->
+        if (low.all { it.code < 128 }) low else Normalizer.normalize(low, Normalizer.Form.NFD).replace(ACCENTS, "").replace('ł', 'l')
+    }
 
     private const val MINUTE_MS = 60_000L
     private const val DAY_MS = 86_400_000L
