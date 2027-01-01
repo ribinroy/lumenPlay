@@ -159,7 +159,8 @@ class MusicKidsTest {
         until("Kids") { music.player.queue.value.isEmpty }
         calls.clear()
         assertEquals(SongFeed.Started.NONE, onMain { music.feed.shuffleAll() })
-        assertTrue("$calls", calls.isEmpty())
+        // (that the songs ended may still be on its way to the server)
+        assertEquals(emptyList<String>(), calls.toList().filter { it != "report" })
     }
 
     @Test fun switchingToKidsSilencesItAndKeepsTheQueueForLater() = runBlocking {
