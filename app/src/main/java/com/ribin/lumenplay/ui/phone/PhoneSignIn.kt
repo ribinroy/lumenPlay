@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.edition
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
@@ -192,7 +193,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
                 .height(64.dp),
         ) {
             Image(
-                painterResource(R.drawable.logo_mark), contentDescription = "LumenPlay",
+                painterResource(R.drawable.logo_mark), contentDescription = edition.name,
                 modifier = Modifier.padding(start = 16.dp).align(Alignment.CenterStart).size(TvScale.dp(26f)),
             )
         }
@@ -213,9 +214,9 @@ private fun Welcome(onPick: (ServerKind) -> Unit) {
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
             .padding(horizontal = dims.gutter).padding(top = 72.dp, bottom = 24.dp),
     ) {
-        Txt("WELCOME TO LUMEN PLAY", PT.Eyebrow)
-        Txt("Connect your libraries", PT.H1, Modifier.padding(top = 10.dp), maxLines = 2)
-        Txt("Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player.", PT.Lead, Modifier.padding(top = 10.dp), maxLines = 4)
+        Txt(edition.words.welcome, PT.Eyebrow)
+        Txt(edition.words.connect, PT.H1, Modifier.padding(top = 10.dp), maxLines = 2)
+        Txt(edition.words.lead, PT.Lead, Modifier.padding(top = 10.dp), maxLines = 4)
         Spacer(Modifier.height(26.dp))
         val cards: @Composable (Modifier) -> Unit = { m ->
             OptCard(ServerKind.PLEX, "Connect Plex", "Enter a short code at plex.tv/link — no password typed here.", onPick, m)
@@ -283,7 +284,7 @@ private fun CodesPage(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
             .padding(horizontal = dims.gutter).padding(top = 64.dp, bottom = 24.dp),
     ) {
-        Txt("Connect your libraries", PT.H2)
+        Txt(edition.words.connect, PT.H2)
         Txt("Use your phone to approve a code, or sign in with your Jellyfin password.", PT.Body, Modifier.padding(top = 6.dp), maxLines = 2)
         Spacer(Modifier.height(16.dp))
         val plexPane: @Composable (Modifier) -> Unit = { m ->
@@ -304,7 +305,7 @@ private fun CodesPage(
                 if (st is CodeState.Code) Instr(buildAnnotatedString {
                     append("On a signed-in device open ")
                     withStyle(SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold)) { append("Jellyfin → Settings → Quick Connect") }
-                    append(" (or LumenPlay → Settings → Servers → Sign in a device) and enter this code.")
+                    append(" (or ${edition.name} → Settings → Servers → Sign in a device) and enter this code.")
                 })
                 if (st == CodeState.Idle && !discovery.searching && discovery.servers.isEmpty()) {
                     Txt("No Jellyfin server found on this network.", PT.Body.copy(textAlign = TextAlign.Center), Modifier.padding(top = 8.dp), maxLines = 2)

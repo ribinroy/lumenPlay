@@ -59,6 +59,8 @@ class MusicKidsTest {
     private val out = Out()
     private val memory = Memory()
     private val theme = ArrayList<String>()
+    /** Whether the server has music; null = it doesn't answer. */
+    @Volatile private var answer: Boolean? = true
     private lateinit var music: Music
 
     @After fun stop() { scope.cancel(); main.close() }
@@ -90,7 +92,7 @@ class MusicKidsTest {
     private inner class Source : MusicSource {
         override val server = Server(ServerKind.JELLYFIN, "s", "S")
         private fun <T> asked(what: String, r: T): T { calls += what; return r }
-        override suspend fun available() = asked("available", true)
+        override suspend fun available() = asked("available", answer ?: throw java.io.IOException("away"))
         override suspend fun albums(order: AlbumOrder, start: Int, size: Int) = asked("albums", MusicPage(emptyList<Album>(), null))
         override suspend fun artists(start: Int, size: Int) = asked("artists", MusicPage(emptyList<Artist>(), null))
         override suspend fun playlists(start: Int, size: Int) = asked("playlists", MusicPage(emptyList<Playlist>(), null))
@@ -236,6 +238,21 @@ class MusicKidsTest {
         servers.value = user("u2")
         gate.value = false
         until("there again") { music.player.state.value == PlayState.PAUSED }
+    }
+
+    /** LumenMusic opens on the Music page whatever the servers have: it must know what to say there. */
+    @Test fun saysWhyThereIsNoMusic() = runBlocking {
+        answer = false
+        started()
+        until("no music library") { music.look.value == Music.Look.NONE }
+        answer = null
+        onMain { music.lookAgain() }
+        until("no answer") { music.look.value == Music.Look.AWAY }
+        answer = true
+        onMain { music.lookAgain() }
+        until("there") { music.look.value == Music.Look.THERE && music.active.value }
+        away.value = setOf("JELLYFIN:s")
+        until("known to be away") { music.look.value == Music.Look.AWAY }
     }
 
     /** One connection for every server's songs: each gets its own sign-in only. */

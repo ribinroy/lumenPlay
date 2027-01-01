@@ -42,6 +42,14 @@ in LumenPlay instead of the Plex / Jellyfin apps.
   `/Sessions/Playing`, `/Sessions/Playing/Progress`, `/Sessions/Playing/Stopped`.
 - **UI:** Compose for TV, LumenTV's dark-glass design language (Manrope, glass focus, ambient colour).
 
+## LumenMusic (phones only)
+- The music player as an app of its own (`com.ribin.lumenmusic`): the same code with `-PMUSIC_APP=true`
+  (same tasks, output in `app/build/music`). `Edition.kt` is the one place that says which app it is and what
+  differs; its own screens are `ui/phone/MusicApp*.kt`; `app/src/music` has only manifest, icon and name.
+- A new music page goes into `musicPages()` (PhoneRoot.kt): both apps have it then. A new setting is not in the
+  music app until it is named in `MusicSettingsRules`.
+- Its releases are separate (`lumenmusic-v…`, never the latest): see RELEASING.md before touching that.
+
 ## Phases
 1. **Browse + play:** sign in to both servers, browse libraries, direct-play with resume,
    report progress back so Plex/Jellyfin/LumenTV stay in sync.

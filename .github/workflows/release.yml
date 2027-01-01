@@ -4,6 +4,9 @@ name: Release
 #   * release        — on a pushed "v*" tag: builds a SIGNED release APK and publishes
 #                      it as a GitHub Release of THIS (public) repo — the in-app updater
 #                      reads its latest release unauthenticated.
+#   * music-app      — after `release`: LumenMusic (the same code with -PMUSIC_APP=true), signed the
+#                      same way, as a release of its OWN (lumenmusic-v<version>, never the latest one): the
+#                      LumenPlay versions already installed take any .apk of the latest release.
 #   * webos-ipk      — after `release`: when the tagged commit has the TV web app (tv/web),
 #                      builds the LG webOS .ipk with a read-only token, on a fresh runner (npm
 #                      packages never run next to the keystore or a write token).
@@ -22,8 +25,8 @@ on:
     tags:
       - "v*"
 
-# Least privilege: read-only by default; only `release` and `webos-ipk-attach` may write (to
-# create the GitHub Release + upload the APK / .ipk, with the workflow's own GITHUB_TOKEN). Checkouts
+# Least privilege: read-only by default; only `release`, `music-app` and `webos-ipk-attach` may write (to
+# create a GitHub Release + upload the APK / .ipk, with the workflow's own GITHUB_TOKEN). Checkouts
 # don't persist that token in .git/config, so build steps can't read it from there.
 permissions:
   contents: read
@@ -39,6 +42,7 @@ jobs:
       contents: write
     outputs:
       version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,6 +115,7 @@ jobs:
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
           echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "Building version ${VERSION_NAME} (code ${VERSION_CODE})"
 
       - name: Unit tests + lint (the same gates as CI)
@@ -157,6 +162,89 @@ jobs:
           files: |
             lumenplay-${{ steps.version.outputs.version_name }}.apk
             lumenplay.apk
+          fail_on_unmatched_files: true
+
+      - name: Remove decoded keystore (backstop)
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/lumenplay-release.jks"
+
+  # ---------------------------------------------------------------------------
+  # LumenMusic, the music player alone (Android phones): the same code, built with -PMUSIC_APP=true
+  # ---------------------------------------------------------------------------
+  # A release of its own, and never the latest: LumenPlay up to 0.6.1 takes the first .apk of the latest
+  # release whatever it is called (update/ReleaseAssets.kt, ReleaseAssetsTest). Nor may this APK be attached to
+  # LumenPlay's release later. After `release`, so it never holds LumenPlay back.
+  music-app:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION_NAME: ${{ needs.release.outputs.version_name }}
+      VERSION_CODE: ${{ needs.release.outputs.version_code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle (caches)
+        # Saves Gradle's home (dependencies + the local build cache, org.gradle.caching=true) on main
+        # and restores it everywhere else (PRs / tags read main's, never write), so unchanged modules'
+        # tasks come from the cache. 'basic' = the action's open-source GitHub-cache provider.
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          add-job-summary: on-failure
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          # default list includes the removed 'tools' package, which makes sdkmanager fail;
+          # Gradle fetches platforms/build-tools itself once licenses are accepted.
+          packages: platform-tools
+
+      - name: Decode keystore from secret
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/lumenplay-release.jks"
+
+      - name: Build signed release APK
+        env:
+          LUMEN_KEYSTORE: ${{ runner.temp }}/lumenplay-release.jks
+          LUMEN_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          LUMEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          LUMEN_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        # as in `release`: the keystore is gone as soon as Gradle exits
+        run: |
+          trap 'rm -f "$LUMEN_KEYSTORE"' EXIT
+          ./gradlew -PMUSIC_APP=true :app:assembleRelease --no-daemon
+
+      - name: It is the music app, without demo data
+        run: |
+          apk=app/build/music/outputs/apk/release/app-release.apk
+          scripts/check-music-apk.sh "$apk"
+          node scripts/check-demo.mjs out "$apk"
+          cp "$apk" "lumenmusic-${VERSION_NAME}.apk"
+
+      - name: Publish its own GitHub Release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: lumenmusic-v${{ needs.release.outputs.version_name }}
+          target_commitish: ${{ github.sha }}
+          name: LumenMusic ${{ needs.release.outputs.version_name }}
+          body: The music player of LumenPlay as an app of its own, for Android phones.
+          make_latest: false
+          files: |
+            lumenmusic-${{ needs.release.outputs.version_name }}.apk
           fail_on_unmatched_files: true
 
       - name: Remove decoded keystore (backstop)
@@ -266,9 +354,9 @@ jobs:
   # can check that a file came from this workflow at this tag:
   #   gh attestation verify lumenplay-<version>.apk -R ribinroy/lumenPlay
   # Its own job: the only one with id-token / attestations write; read-only contents, runs no
-  # repo or npm code. Also runs when the .ipk jobs were skipped or failed (then: the APKs only).
+  # repo or npm code. Also runs when the .ipk or the music app's job was skipped or failed (then: what there is).
   provenance:
-    needs: [release, webos-ipk, webos-ipk-attach]
+    needs: [release, music-app, webos-ipk, webos-ipk-attach]
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -279,10 +367,14 @@ jobs:
       - name: Download the release's APKs and .ipk
         env:
           GH_TOKEN: ${{ github.token }}
+          MUSIC: ${{ needs.music-app.result }}
         run: |
           mkdir release-assets
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release-assets \
             --pattern '*.apk' --pattern '*.ipk'
+          if [ "$MUSIC" = success ]; then
+            gh release download "music-${GITHUB_REF_NAME}" --repo "$GITHUB_REPOSITORY" --dir release-assets --pattern '*.apk'
+          fi
           ls -l release-assets
 
       - name: Attest build provenance

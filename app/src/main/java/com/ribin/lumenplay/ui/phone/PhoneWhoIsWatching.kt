@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.Edition
+import com.ribin.lumenplay.edition
 import com.ribin.lumenplay.data.KidsTile
 import com.ribin.lumenplay.ui.kids.KidsPinTouch
 import com.ribin.lumenplay.core.kids.KidsCopy
@@ -138,7 +140,7 @@ fun PhoneWhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
                             .padding(top = TOP_BAR_H + if (dims.landscape && !dims.tablet) 8.dp else 72.dp, bottom = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Txt("Who's watching?", PT.H1)
+                        Txt(edition.words.profiles, PT.H1)
                         val sub = lastError ?: (step as? PStep.Working)?.let { "Switching to ${it.profile.name}…" } ?: "Choose a profile"
                         Txt(sub, PT.HeroMeta.copy(color = if (lastError != null) PinError else LumenColors.Muted, shadow = TextShadowSoft), Modifier.padding(top = 8.dp))
                         @OptIn(ExperimentalLayoutApi::class)
@@ -156,7 +158,7 @@ fun PhoneWhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
                 TopBar(emptyList())
                 val s = step
                 PhoneSheet(s is PStep.KidsPin, KidsCopy.NAME, onDismiss = { step = PStep.Pick }) {
-                    if (s is PStep.KidsPin) KidsPinTouch(manager.graph, choose = false, onCancel = { step = PStep.Pick }) { leaveKids = true; pick(s.profile) }
+                    if (Edition.KIDS && s is PStep.KidsPin) KidsPinTouch(manager.graph, choose = false, onCancel = { step = PStep.Pick }) { leaveKids = true; pick(s.profile) }
                 }
                 PhoneSheet(s is PStep.Pin, "Enter PIN", onDismiss = { step = PStep.Pick; leaveKids = false }) {
                     if (s is PStep.Pin) PinPad(s, jellyfinServer, onCancel = { step = PStep.Pick; leaveKids = false }) { pin -> pick(s.profile, pin) }
@@ -284,7 +286,7 @@ private fun QuickConnect(
             Txt("as $jfName", PT.OptTitle, Modifier.padding(start = 8.dp))
         }
         Txt(
-            "Open Jellyfin (Settings → Quick Connect) or LumenPlay (Settings → Servers → Sign in a device) signed in as $jfName and enter this code.",
+            "Open Jellyfin (Settings → Quick Connect) or ${edition.name} (Settings → Servers → Sign in a device) signed in as $jfName and enter this code.",
             PT.Instr.copy(textAlign = TextAlign.Center), Modifier.padding(top = 8.dp), maxLines = 4,
         )
         Box(Modifier.padding(top = 14.dp).height(58.dp), contentAlignment = Alignment.Center) {

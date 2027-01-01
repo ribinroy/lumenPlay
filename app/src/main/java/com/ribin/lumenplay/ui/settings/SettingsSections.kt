@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.edition
 import com.ribin.lumenplay.ui.music.barRoom
 import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.ui.kids.KidsPinPanel
@@ -343,10 +344,10 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
  * pane and the phone page. "licences" opens [SheetRequest.Licences]; "diagnostics" the crash log.
  */
 fun aboutRows(): List<Triple<String, String, String>> = listOf(
-    Triple("version", "LumenPlay ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · one home for Plex, Jellyfin and Emby"),
+    Triple("version", "${edition.name} ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · ${edition.words.about}"),
     Triple("device", "This device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"),
     Triple("licences", "Open-source licences", LICENCES_SUMMARY),
-    Triple("trademarks", "Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."),
+    Triple("trademarks", "Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. ${edition.name} is not affiliated with any of them."),
     Triple("privacy", "Privacy", "Sign-in tokens are encrypted on this device and only ever sent to your own servers and plex.tv."),
     Triple("diagnostics", "Diagnostics", "Recent crashes and app exits"),
 )
@@ -378,7 +379,7 @@ fun rememberPreviewChime(): PreviewChime {
 /** Device + server facts for the Diagnostics sheet (computed off the main thread). */
 suspend fun diagnostics(ctx: Context, vm: SettingsViewModel): List<Pair<String, String>> = withContext(Dispatchers.IO) {
     val out = ArrayList<Pair<String, String>>()
-    out += "App" to "LumenPlay ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+    out += "App" to "${edition.name} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
     out += "Device" to "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})"
     out += "Android" to "${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT} · ${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}"
     runCatching {

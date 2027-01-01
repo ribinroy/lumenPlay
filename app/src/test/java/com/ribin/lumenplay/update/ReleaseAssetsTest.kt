@@ -1,8 +1,12 @@
 package com.ribin.lumenplay.update
 
+import com.ribin.lumenplay.core.update.PublishedRelease
 import com.ribin.lumenplay.core.update.ReleaseAsset
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReleaseAssetsTest {
@@ -12,18 +16,84 @@ class ReleaseAssetsTest {
     private val versioned = asset("lumenplay-0.4.0.apk")
     private val fixed = asset("lumenplay.apk")
     private val ipk = asset("lumenplay-0.4.0-lg-webos.ipk")
+    private val music = asset("lumenmusic-0.4.0.apk")
+    private val musicFixed = asset("lumenmusic.apk")
+    private fun pick(vararg a: ReleaseAsset) = ReleaseLine.LUMENPLAY.pick(a.toList())
 
     @Test fun prefersVersionedApkWhicheverComesFirst() {
-        assertEquals(versioned, pickApkAsset(listOf(fixed, versioned, ipk)))
-        assertEquals(versioned, pickApkAsset(listOf(ipk, versioned, fixed)))
+        assertEquals(versioned, pick(fixed, versioned, ipk))
+        assertEquals(versioned, pick(ipk, versioned, fixed))
     }
 
-    @Test fun fallsBackToFixedName() = assertEquals(fixed, pickApkAsset(listOf(ipk, fixed)))
+    @Test fun fallsBackToFixedName() = assertEquals(fixed, pick(ipk, fixed))
 
-    @Test fun oldReleaseWithOnlyVersionedApk() = assertEquals(versioned, pickApkAsset(listOf(versioned)))
+    @Test fun oldReleaseWithOnlyVersionedApk() = assertEquals(versioned, pick(versioned))
 
-    @Test fun noApk() = assertNull(pickApkAsset(listOf(ipk)))
+    @Test fun noApk() = assertNull(pick(ipk))
 
     @Test fun ignoresNonHttps() =
-        assertEquals(fixed, pickApkAsset(listOf(asset("lumenplay-0.4.0.apk", "http://x/a.apk"), fixed)))
+        assertEquals(fixed, pick(asset("lumenplay-0.4.0.apk", "http://x/a.apk"), fixed))
+
+    // ---- two apps ----
+
+    private fun orders(l: List<ReleaseAsset>): List<List<ReleaseAsset>> =
+        if (l.size < 2) listOf(l) else l.flatMap { a -> orders(l - a).map { listOf(a) + it } }
+
+    @Test fun eachAppTakesOnlyItsOwnWhateverTheOrder() {
+        for (all in orders(listOf(versioned, fixed, ipk, music, musicFixed))) {
+            assertEquals(versioned, ReleaseLine.LUMENPLAY.pick(all))
+            assertEquals(music, ReleaseLine.MUSIC.pick(all))
+        }
+        assertNull(pick(music, musicFixed))
+        assertNull(ReleaseLine.MUSIC.pick(listOf(versioned, fixed, ipk)))
+    }
+
+    @Test fun theMusicAppTakesItsHighestVersion() {
+        fun r(v: String, vararg a: ReleaseAsset) = PublishedRelease(v, a.toList())
+        val ten = asset("lumenmusic-0.10.0.apk")
+        val got = ReleaseLine.MUSIC.newest(listOf(r("0.9.0", music), r("0.10.0", ten), r("0.11.0")))
+        assertEquals("0.10.0" to ten, got?.let { it.first.version to it.second })
+        assertNull(ReleaseLine.MUSIC.newest(emptyList()))
+    }
+
+    // ---- the versions already installed ----
+
+    /** LumenPlay 0.3.12 to 0.6.1, word for word. (Before that: simply the first .apk.) */
+    private fun pickUpTo061(assets: List<ReleaseAsset>, scheme: String = "https"): ReleaseAsset? {
+        val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) && it.url.startsWith("$scheme://") }
+        return apks.firstOrNull { !it.name.equals("lumenplay.apk", ignoreCase = true) } ?: apks.firstOrNull()
+    }
+
+    /** Why the music app can't be a second APK in LumenPlay's release: it would depend on GitHub's order. */
+    @Test fun installedVersionsWouldTakeTheWrongFileFromASharedRelease() {
+        assertEquals(music, pickUpTo061(listOf(music, versioned, fixed)))
+        assertEquals(musicFixed, pickUpTo061(listOf(musicFixed, versioned, fixed)))
+    }
+
+    private val workflow: String by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, ".github/workflows/release.yml") }.first { it.isFile }.readText()
+    }
+    /** A job of release.yml, comments left out. */
+    private fun job(name: String) = workflow.substringAfter("\n  $name:\n").lines().takeWhile { it.isBlank() || it.startsWith("   ") || it.trimStart().startsWith("#") }
+        .filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
+
+    /** So LumenPlay's release, the latest one, has LumenPlay's files only: whatever reads it finds the right APK. */
+    @Test fun lumenPlaysReleaseHasNoOtherApk() {
+        val files = job("release").substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { it.trim() }
+        assertEquals(listOf("lumenplay-\${{ steps.version.outputs.version_name }}.apk", "lumenplay.apk"), files)
+        val real = files.map { asset(it.replace(Regex("""\$\{\{.*?\}\}"""), "0.7.0")) } + ipk
+        for (all in orders(real)) assertEquals("lumenplay-0.7.0.apk", pickUpTo061(all)?.name)
+        assertFalse("no job adds another to it", Regex("""gh release upload "?\${'$'}GITHUB_REF_NAME"?.*\.apk""").containsMatchIn(workflow))
+    }
+
+    @Test fun theMusicAppsReleaseIsItsOwnAndNeverTheLatest() {
+        val job = job("music-app")
+        assertTrue(job, "tag_name: ${ReleaseLine.MUSIC.tag}\${{" in job)
+        assertTrue(job, "make_latest: false" in job)
+        val files = job.substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { asset(it.trim().replace(Regex("""\$\{\{.*?\}\}"""), "0.7.0")) }
+        assertEquals("lumenmusic-0.7.0.apk", ReleaseLine.MUSIC.pick(files)?.name)
+        // were it the latest after all: its "version" isn't above anything, so nothing is offered
+        assertFalse(isNewerVersion("lumenmusic-v0.7.0", "0.6.1"))
+        assertFalse(isNewerVersion("lumenmusic-v99.0.0", "0.3.0"))
+    }
 }

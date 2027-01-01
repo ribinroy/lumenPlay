@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -59,6 +61,7 @@ import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.music.MusicHost
 import com.ribin.lumenplay.ui.music.MusicItemScreen
 import com.ribin.lumenplay.ui.music.MusicTabScreen
+import com.ribin.lumenplay.ui.music.MusicUi
 import com.ribin.lumenplay.ui.music.NowPlayingScreen
 import com.ribin.lumenplay.ui.music.rememberMusicUi
 import com.ribin.lumenplay.ui.nav.MusicOnly
@@ -196,19 +199,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         page(Routes.MUSIC, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             MusicOnly(graph, nav) { MusicTabScreen(viewModel(), musicUi, users, openTab) }
         }
-        page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
-        composable(
-            Routes.MUSIC_PLAYING, arguments = NavArgs.musicPlaying,
-            // it moves by itself, the page under it stays
-            enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }, popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
-        ) { entry ->
-            MusicOnly(graph, nav) {
-                NowPlayingScreen(
-                    musicUi, entry.arguments?.getBoolean(Routes.ARG_QUEUE) == true,
-                    covered = { runCatching { nav.getBackStackEntry(Routes.MUSIC_PLAYING) }.isSuccess }, onBack = { nav.popBackStack() },
-                )
-            }
-        }
+        musicPages(graph, nav, musicUi)
         page(Routes.LIVE_PLAYER, arguments = NavArgs.details, enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) }) {
             LiveTvOnly(graph, nav) { PhoneLivePlayer(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome) }
         }
@@ -296,5 +287,22 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
 }
 
+/** What the Music tab leads to. */
+internal fun NavGraphBuilder.musicPages(graph: AppGraph, nav: NavHostController, musicUi: MusicUi) {
+    page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
+    composable(
+        Routes.MUSIC_PLAYING, arguments = NavArgs.musicPlaying,
+        // it moves by itself, the page under it stays
+        enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }, popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
+    ) { entry ->
+        MusicOnly(graph, nav) {
+            NowPlayingScreen(
+                musicUi, entry.arguments?.getBoolean(Routes.ARG_QUEUE) == true,
+                covered = { runCatching { nav.getBackStackEntry(Routes.MUSIC_PLAYING) }.isSuccess }, onBack = { nav.popBackStack() },
+            )
+        }
+    }
+}
+
 /** A Settings section page on phones (the TV shows sections side by side instead). */
-private const val SETTINGS_SECTION = "psettings/{section}"
+internal const val SETTINGS_SECTION = "psettings/{section}"

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.edition
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.layout.Spacer
@@ -245,7 +246,7 @@ private fun TopBarContent(users: List<HeaderUser>) {
             .height(TOP_BAR_H)
             .padding(horizontal = 16.dp),
     ) {
-        Image(painterResource(R.drawable.logo_mark), "LumenPlay", Modifier.align(Alignment.CenterStart).size(TvScale.dp(26f)))
+        Image(painterResource(R.drawable.logo_mark), edition.name, Modifier.align(Alignment.CenterStart).size(TvScale.dp(26f)))
         // with several profiles the accounts are the TV header's switcher: a tap opens "Who's watching?"
         val switch = LocalProfileSwitch.current
         Row(

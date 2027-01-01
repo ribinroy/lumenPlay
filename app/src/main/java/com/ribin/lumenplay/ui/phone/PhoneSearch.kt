@@ -187,7 +187,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
 
 /** The web phone mode's search field in the TV glass: icon, the query, a clear ×. */
 @Composable
-private fun SearchField(query: String, hint: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier, onDone: () -> Unit) {
+internal fun SearchField(query: String, hint: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier, onDone: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val shape = RoundedCornerShape(TvScale.dp(14f))

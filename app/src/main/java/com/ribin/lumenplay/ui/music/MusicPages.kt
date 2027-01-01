@@ -115,7 +115,7 @@ private const val FEW = 10
 @Composable
 private fun MusicFrame(
     ui: MusicUi, tint: Color, page: PageFocus, list: LazyListState, tab: Boolean, users: List<HeaderUser> = emptyList(),
-    onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, content: LazyListScope.(width: Dp) -> Unit,
+    onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, tabIs: NavTab = NavTab.MUSIC, content: LazyListScope.(width: Dp) -> Unit,
 ) {
     val glow by animateColorAsState(tint, tween(600), label = "musicGlow")
     if (ui.phone) {
@@ -137,7 +137,7 @@ private fun MusicFrame(
                         ) { content(w) }
                     }
                 }
-                if (tab) { ScrollToTopOnReselect(NavTab.MUSIC) { list.animateScrollToItem(0) }; TopBar(users) } else PhoneHeaderTabs()
+                if (tab) { ScrollToTopOnReselect(tabIs) { list.animateScrollToItem(0) }; TopBar(users) } else PhoneHeaderTabs()
             }
         }
         return
@@ -267,8 +267,9 @@ private fun MusicChip(ui: MusicUi, page: PageFocus, key: String, label: String, 
     ) { Txt(label, LumenType.style(if (ui.phone) 14.5.sp else 10.5.sp, FontWeight.SemiBold, fg, letterSpacing = 0.1.sp)) }
 }
 
+/** [only]: no choice of views, this tab is the favorites' own (LumenMusic); [without]: it has one elsewhere. */
 @Composable
-fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, onOpenTab: (NavTab) -> Unit) {
+fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, onOpenTab: (NavTab) -> Unit, only: MusicView? = null, without: MusicView? = null) {
     val s by vm.state.collectAsState()
     ui.watchHearts()
     val page = rememberPageFocus("chip-${s.view.name}")
@@ -284,14 +285,14 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     LaunchedEffect(list) { snapshotFlow { list.layoutInfo.let { i -> (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 4 } to list.layoutInfo.totalItemsCount }.collect { if (it.first) vm.more() } }
     val now by ui.player.now.collectAsState()
     val pic = now?.track?.pic ?: s.content.pic()
-    MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav) { width ->
+    MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav, if (only == null) NavTab.MUSIC else NavTab.FAVORITES) { width ->
         item("top", "top") {
             val chips: @Composable () -> Unit = {
-                MusicView.entries.forEach { v -> if (v != MusicView.FAVORITES || vm.hasHearts()) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view) { vm.choose(v) } }
+                MusicView.entries.forEach { v -> if (v != without && (v != MusicView.FAVORITES || vm.hasHearts())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view) { vm.choose(v) } }
             }
             if (ui.phone) Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
-                Txt("Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f), Modifier.padding(start = ui.edge, bottom = 12.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+                Txt(only?.label ?: "Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f), Modifier.padding(start = ui.edge, bottom = if (only == null) 12.dp else 0.dp))
+                if (only == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             } else Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 15.dp).fillMaxWidth().height(30.dp).staysInRow().focusProperties { up = nav }, verticalAlignment = Alignment.CenterVertically) {
                 Txt("Music", mStyle(false, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, spacing = -0.8f), Modifier.padding(end = 18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }

@@ -24,6 +24,7 @@ Or click through it yourself: **[live demo in the browser](https://ribinroy.gith
 | Where | What | Get it |
 |---|---|---|
 | **Android TV / Google TV** | The main app (Kotlin, Compose for TV, Media3) | APK from [Releases](https://github.com/ribinroy/lumenPlay/releases/latest) — see [Install](#install) |
+| **Android phones, music only** | LumenMusic: the music player of the same code as an app of its own, next to LumenPlay or without it | `lumenmusic-<version>.apk` from [its releases](https://github.com/ribinroy/lumenPlay/releases?q=LumenMusic&expanded=true) |
 | **LG webOS** (2020 TVs on) | The TV web app, packaged as an `.ipk`; uses the TV's own video pipeline | `lumenplay-<version>-lg-webos.ipk` from [Releases](https://github.com/ribinroy/lumenPlay/releases/latest), installed in Developer Mode — see [Install](#lg--samsung-tvs-browser-home-server) |
 | **Samsung Tizen** (2019 TVs on) | The same web app as a `.wgt`; plays through Samsung's AVPlay | Sideload with a Samsung certificate — [tv/README.md](tv/README.md#package-and-install) |
 | **Browser** | The same web app on GitHub Pages | [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/) (servers need https) |
@@ -148,6 +149,11 @@ LumenPlay is young; this is where it stands, honestly:
 - **From a computer**: `adb install lumenplay.apk` (same link as above).
 
 **Updates** install from inside the app: **Settings → About → Check for updates**.
+
+**LumenMusic** (phones): open [its releases](https://github.com/ribinroy/lumenPlay/releases?q=LumenMusic&expanded=true) on the phone, take the newest
+`lumenmusic-<version>.apk`, allow the browser to install apps and open the file. It has its own
+sign-in and settings, and updates itself the same way. It plays music libraries; it has no Kids profile and
+no age filter, so leave it off a child's phone.
 
 **Check a download** (optional): every release APK and `.ipk` has a signed build-provenance
 attestation, so `gh attestation verify lumenplay.apk -R ribinroy/lumenPlay` (GitHub CLI) confirms
@@ -305,6 +311,8 @@ home; that server decides what happens next (approval, quotas, downloads). Conne
 JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=~/Library/Android/sdk \
   ./gradlew :core:testDebugUnitTest :app:assembleDebug
 ```
+
+`-PMUSIC_APP=true` makes the same tasks build LumenMusic instead (output in `app/build/music`).
 
 Kotlin · Jetpack Compose for TV · Media3 · Coil · OkHttp. The `core` module is UI-free (clients,
 auth, library merge, resume).

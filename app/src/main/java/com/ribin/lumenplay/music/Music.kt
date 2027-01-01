@@ -84,6 +84,14 @@ class Music(
     /** Goes up when the servers offering music changed: lists are read again. */
     val epoch: StateFlow<List<String>> = offered.map { l -> l.map { it.server.key } }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Why there is no music, where there is none. */
+    enum class Look { READING, THERE, NONE, AWAY }
+    private val _look = MutableStateFlow(Look.READING)
+    /** Whether the servers offer music: asked still, yes, no music library on any, or no answer (asked again by itself). */
+    val look: StateFlow<Look> = _look.asStateFlow()
+    private val asked = MutableStateFlow(0)
+    fun lookAgain() { asked.value++ }
+
     val player = MusicPlayer(scope, output, ::holding, { !allowed.value || video > 0 }, { settings().servers.reportProgress })
     val twins = Twins(scope, ::sources)
     private val keeper = QueueKeeper(scope, player, memory, ::owners)
@@ -108,7 +116,7 @@ class Music(
             player.state.collectLatest { if (it == PlayState.PAUSED) { delay(REST_MS); player.giveWay() } }
         }
         scope.launch {
-            combine(servers, away, allowed) { s, off, ok -> Triple(s, off, ok) }.distinctUntilChanged().collectLatest { (s, off, ok) ->
+            combine(combine(servers, away, allowed) { s, off, ok -> Triple(s, off, ok) }.distinctUntilChanged(), asked) { now, _ -> now }.collectLatest { (s, off, ok) ->
                 val before = ownersOf(stored)
                 val now = ownersOf(s)
                 stored = s
@@ -123,6 +131,7 @@ class Music(
                 val all = runSuspendCatching { sourcesOf(s, book) }.getOrDefault(emptyList()).filter { it.server.key !in off }
                 fun known(x: MusicSource) = offered.value.any { it.server.key == x.server.key }
                 offer(all.filter(::known))
+                _look.value = if (offered.value.isNotEmpty()) Look.THERE else if (all.isNotEmpty()) Look.READING else if (s.isEmpty) Look.NONE else Look.AWAY
                 launch {
                     // (a change of profile comes in several steps: only the last one counts)
                     delay(SETTLE_MS)
@@ -132,6 +141,7 @@ class Music(
                 while (all.isNotEmpty()) {
                     val got = coroutineScope { all.map { x -> async { runSuspendCatching { x.available() }.getOrNull() } }.awaitAll() }
                     offer(all.filterIndexed { i, x -> got[i] ?: known(x) })
+                    _look.value = if (offered.value.isNotEmpty()) Look.THERE else if (got.any { it == null }) Look.AWAY else Look.NONE
                     if (got.none { it == null }) break
                     delay(waitMs)
                     waitMs = (waitMs * 2).coerceAtMost(RETRY_MAX_MS)

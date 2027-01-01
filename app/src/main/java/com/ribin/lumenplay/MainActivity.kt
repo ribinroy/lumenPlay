@@ -18,6 +18,7 @@ import com.ribin.lumenplay.link.LinkCaller
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
 import com.ribin.lumenplay.ui.phone.FormFactor
+import com.ribin.lumenplay.ui.phone.MusicAppRoot
 import com.ribin.lumenplay.ui.phone.PhoneRoot
 import com.ribin.lumenplay.ui.phone.PhoneWindow
 import com.ribin.lumenplay.ui.screensaver.Idle
@@ -43,7 +44,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // One APK: TV layout on televisions / touchless boxes, touch layout elsewhere (FormFactor).
-        phone = FormFactor.of(this, intent, allowOverride = isDevLaunch(intent)) ==
+        phone = Edition.MUSIC_ONLY || FormFactor.of(this, intent, allowOverride = isDevLaunch(intent)) ==
             FormFactor.PHONE
         // TV: landscape, as the manifest used to force (phones and tablets rotate freely)
         if (!phone) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -51,10 +52,16 @@ class MainActivity : ComponentActivity() {
         val graph = (application as LumenPlayApp).graph
         // debug builds only (README screenshots): fictional in-memory servers, see DemoMode
         if (isDevLaunch(intent)) DemoMode.startIfRequested(graph, intent)
-        if (savedInstanceState == null) DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
+        if (savedInstanceState == null && !Edition.MUSIC_ONLY) DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
         // test builds: `am start … --ez dev_onboarding true` opens first run over a configured app
         // (screenshots / checks; stored sign-ins untouched, Continue goes Home)
         if (isDevLaunch(intent) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
+        if (Edition.MUSIC_ONLY) {
+            PhoneWindow.setUp(this)
+            setContent { MusicAppRoot(graph) }
+            devProfilesDemo(intent)
+            return
+        }
         if (phone) {
             PhoneWindow.setUp(this)
             // Google Cast (touch layout only; nothing without Google Play services): cast/CastHub.
@@ -80,12 +87,12 @@ class MainActivity : ComponentActivity() {
     /** Cast devices are looked for only while LumenPlay is on screen (phones; a no-op elsewhere). */
     override fun onStart() {
         super.onStart()
-        if (phone) CastHub.startDiscovery()
+        if (phone && !Edition.MUSIC_ONLY) CastHub.startDiscovery()
     }
 
     override fun onStop() {
         (application as LumenPlayApp).graph.musicIfMade?.leaving()
-        if (phone) CastHub.stopDiscovery()
+        if (phone && !Edition.MUSIC_ONLY) CastHub.stopDiscovery()
         super.onStop()
     }
 
@@ -94,7 +101,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // (the referrer check reads this activity's intent: it must be the new one)
         setIntent(intent)
-        DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
+        if (!Edition.MUSIC_ONLY) DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
         devProfilesDemo(intent)
     }
 
@@ -115,7 +122,7 @@ class MainActivity : ComponentActivity() {
      * lumenplay:// links, so any app could add these extras to a plain launch).
      */
     private fun isDevLaunch(intent: Intent?): Boolean =
-        (BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.component?.className == "$packageName.DevLaunch"
+        (BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.component?.className == DEV_LAUNCH
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */
     // (RestrictedApi: a false positive — Activity.dispatchKeyEvent is public API; androidx.core's
@@ -196,6 +203,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** (A class name: the same in both apps, whatever their package.) */
+        const val DEV_LAUNCH = "com.ribin.lumenplay.DevLaunch"
         val MUSIC_KEYS = setOf(
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP,
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND,
