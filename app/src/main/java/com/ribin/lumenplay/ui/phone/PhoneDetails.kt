@@ -95,6 +95,7 @@ import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.coerceAtMost
+import com.ribin.lumenplay.ui.components.TrimmedIcon
 import com.ribin.lumenplay.ui.components.drawIcon
 import com.ribin.lumenplay.ui.details.DetailsUiState
 import com.ribin.lumenplay.ui.details.DetailsViewModel
@@ -316,7 +317,7 @@ private fun Actions(
         }
         PillBtn(
             label, primary = true,
-            leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.PLAY, LumenColors.OnLight) } },
+            leading = { TrimmedIcon(ButtonIcon.PLAY, TvScale.dp(14f)) { LumenColors.OnLight } },
         ) { onPlay(target, if (resumable) target.resumePositionMs else 0L) }
         if (resumable) {
             PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
