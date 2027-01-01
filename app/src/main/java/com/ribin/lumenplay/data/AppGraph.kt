@@ -220,6 +220,9 @@ class AppGraph(context: Context) {
     /** Live TV (Jellyfin / Emby): the channels, the guide and the one tuner. */
     val liveTv: LiveTv by lazy { LiveTv(this) }
 
+    /** Music (Plex / Jellyfin / Emby music libraries): the sources, the queue and the one player. Main thread. */
+    val music: com.ribin.lumenplay.music.Music by lazy { com.ribin.lumenplay.music.musicOf(this) }
+
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
 

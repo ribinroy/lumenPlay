@@ -89,6 +89,9 @@ class MusicPlayer(
     /** Goes up when the place in the song jumped. */
     private val _seeks = MutableStateFlow(0)
     val seeks: StateFlow<Int> = _seeks.asStateFlow()
+    /** The last of [seeks] went to a place someone chose, not back to the start: the seek lines glide there. */
+    var chosen = false
+        private set
     private val _skipped = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Titles passed over because no server could play them. */
     val skipped: SharedFlow<String> = _skipped.asSharedFlow()
@@ -106,16 +109,21 @@ class MusicPlayer(
     /** Where to go on from when there is no [deck] (a video took over, restored). */
     private var heldMs = 0L
     private var fails = 0
+    /** Where [step] is heading; the song goes there once no more steps come. */
+    private var aim: Long? = null
+    private var stepping: Job? = null
     private var reporting = false
     private var ticker: Job? = null
-    /** By queue entry: the first ways that are known not to work. */
-    private val attempts = HashMap<Long, Int>()
+    /** One way to play a song: a copy's own file, or that copy converted by its server. */
+    private data class Way(val serverKey: String, val converted: Boolean)
+    /** By queue entry: the ways that are known not to work. */
+    private val broken = HashMap<Long, MutableSet<Way>>()
     private val outbox = Channel<Pair<MusicSource, MusicReport>>(64, BufferOverflow.DROP_OLDEST)
 
     val track: Track? get() = _queue.value.current?.track
     /** Sounding, or about to. */
     val on: Boolean get() = _state.value == PlayState.PLAYING || _state.value == PlayState.LOADING
-    val positionMs: Long get() = deck?.let { it.offsetMs + output.positionMs } ?: heldMs
+    val positionMs: Long get() = aim ?: deck?.let { it.offsetMs + output.positionMs } ?: heldMs
     val durationMs: Long get() = deck?.takeIf { !it.converted }?.let { output.durationMs } ?: track?.durationMs ?: 0
 
     /** One of [refs] is what plays, or waits paused: the song's album or artist, or the playlist it came from. */
@@ -156,7 +164,7 @@ class MusicPlayer(
     fun play(tracks: List<Track>, start: Int?, shuffle: Boolean = _queue.value.shuffle, from: QueueFrom? = null) {
         if (tracks.isEmpty() || blocked()) return
         end()
-        attempts.clear()
+        broken.clear()
         fails = 0
         setQueue(_queue.value.load(tracks, start, shuffle, from))
         begin(0, 1)
@@ -167,7 +175,7 @@ class MusicPlayer(
         if (blocked()) return
         end()
         fails = 0
-        attempts.remove(e.id)
+        broken.remove(e.id)
         setQueue(_queue.value.copy(at = i))
         begin(0, way)
     }
@@ -176,7 +184,7 @@ class MusicPlayer(
 
     fun prev() {
         val i = if (positionMs > RESTART_MS) null else _queue.value.prevAt()
-        if (i == null) seek(0) else jump(i, -1)
+        if (i == null) seek(0, chosen = false) else jump(i, -1)
     }
 
     fun add(tracks: List<Track>, next: Boolean) {
@@ -211,13 +219,27 @@ class MusicPlayer(
     fun resume() {
         if (_queue.value.isEmpty || on || blocked()) return
         val d = deck
-        if (d == null) { fails = 0; attempts.clear(); begin(heldMs, _now.value?.way ?: 1); return }
+        if (d == null) { fails = 0; broken.clear(); begin(heldMs, _now.value?.way ?: 1); return }
         become(PlayState.LOADING)
         output.play()
     }
 
-    fun seek(ms: Long) {
-        val at = ms.coerceIn(0, (durationMs - END_MS).coerceAtLeast(0))
+    /** On or back by [ms], as held keys do: [positionMs] is there at once, the sound follows after the last one. */
+    fun step(ms: Long) {
+        if (_queue.value.isEmpty) return
+        aim = within(positionMs + ms)
+        jumped(true)
+        stepping?.cancel()
+        stepping = scope.launch { delay(STEP_MS); aim?.let { seek(it) } }
+    }
+
+    private fun unaim() { stepping?.cancel(); stepping = null; aim = null }
+    private fun within(ms: Long) = ms.coerceIn(0, (durationMs - END_MS).coerceAtLeast(0))
+    private fun jumped(chosen: Boolean) { this.chosen = chosen; _seeks.value++ }
+
+    fun seek(ms: Long, chosen: Boolean = true) {
+        val at = within(ms)
+        unaim()
         val d = deck
         when {
             d == null -> heldMs = at
@@ -225,7 +247,7 @@ class MusicPlayer(
             d.converted -> if (on) begin(at, _now.value?.way ?: 1) else { drop(); heldMs = at }
             else -> output.seek(at)
         }
-        _seeks.value++
+        jumped(chosen)
         report(ReportEvent.PROGRESS)
         onPlace()
     }
@@ -250,10 +272,22 @@ class MusicPlayer(
         if (k.moved) _now.value = k.queue.current?.let { NowSong(it, 1) } else follow()
     }
 
+    /** Songs were found on another server too: [all] gives a song's copies. What plays isn't touched. */
+    fun learn(all: (List<MusicRef>) -> List<MusicRef>) {
+        val q = _queue.value
+        var any = false
+        val entries = q.entries.map { e -> val refs = all(e.track.refs); if (refs.size == e.track.refs.size) e else { any = true; e.copy(track = e.track.copy(refs = refs)) } }
+        if (!any) return
+        setQueue(q.copy(entries = entries))
+        _now.value = _now.value?.let { n -> entries.firstOrNull { it.id == n.entry.id }?.let { n.copy(entry = it) } }
+        // the next one comes from the server asked first now
+        if (next?.let { it.source !== sources(entries.first { e -> e.id == it.entry.id }.track).firstOrNull() } == true) { next = null; follow() }
+    }
+
     /** Nothing queued any more. */
     fun stop() {
         end()
-        attempts.clear()
+        broken.clear()
         setQueue(PlayQueue(shuffle = _queue.value.shuffle, repeat = _queue.value.repeat))
         _now.value = null
         become(PlayState.IDLE)
@@ -271,18 +305,18 @@ class MusicPlayer(
 
     // ---- one song ----
 
-    private fun deck(e: QueueEntry, fromMs: Long, way: Int, attempt: Int = attempts[e.id] ?: 0): Deck? {
+    private fun deck(e: QueueEntry, fromMs: Long, way: Int): Deck? {
         val from = sources(e.track)
-        for (i in attempt until from.size * 2) {
-            val s = from[i % from.size]
+        for (converted in listOf(false, true)) for (s in from) {
+            if (broken[e.id]?.contains(Way(s.server.key, converted)) == true) continue
             val session = UUID.randomUUID().toString().replace("-", "")
-            val stream = s.stream(e.track, converted = i >= from.size, fromMs = fromMs, session = session) ?: continue
-            attempts[e.id] = i
+            val stream = s.stream(e.track, converted, fromMs, session) ?: continue
             return Deck(e, way, s, MusicOutput.Item(++ids, stream, e.track), session)
         }
-        attempts[e.id] = from.size * 2
         return null
     }
+
+    private fun isBroken(d: Deck) { broken.getOrPut(d.entry.id) { HashSet() } += Way(d.source.server.key, d.converted) }
 
     private fun begin(fromMs: Long, way: Int) {
         val e = _queue.value.current ?: return
@@ -313,6 +347,7 @@ class MusicPlayer(
     private fun movedOn(id: Long) {
         val n = next?.takeIf { it.item.id == id } ?: return
         report(ReportEvent.STOP, atMs = durationOf(deck))
+        unaim()
         deck = n
         next = null
         heldMs = 0
@@ -331,10 +366,11 @@ class MusicPlayer(
     private fun ended() {
         val q = _queue.value
         report(ReportEvent.STOP, atMs = durationOf(deck))
+        unaim()
         drop()
         heldMs = 0
         val i = q.nextAt(true)
-        if (i == null) { become(PlayState.PAUSED); _seeks.value++; onPlace(); return } // the end: the last song waits at its start
+        if (i == null) { become(PlayState.PAUSED); jumped(false); onPlace(); return } // the end: the last song waits at its start
         setQueue(q.copy(at = i))
         begin(0, 1)
     }
@@ -343,7 +379,7 @@ class MusicPlayer(
         val d = deck ?: return
         val n = next
         if (n != null && n.item.id == id) { // the one after this: another way for it, this one plays on
-            attempts[n.entry.id] = (attempts[n.entry.id] ?: 0) + 1
+            isBroken(n)
             val at = output.positionMs
             next = following()
             output.open(d.item, next?.item, at, play = on)
@@ -351,7 +387,7 @@ class MusicPlayer(
         }
         if (d.item.id != id) return
         val at = positionMs
-        attempts[d.entry.id] = (attempts[d.entry.id] ?: 0) + 1
+        isBroken(d)
         if (on) begin(at, d.way) else { drop(); heldMs = at }
     }
 
@@ -376,6 +412,7 @@ class MusicPlayer(
 
     private fun end() {
         report(ReportEvent.STOP)
+        unaim()
         drop()
         heldMs = 0
     }
@@ -390,6 +427,9 @@ class MusicPlayer(
     companion object {
         /** Previous goes back to the start of the song once this much of it has played. */
         const val RESTART_MS = 3_000L
+        /** One key press on the seek line; also fast-forward / rewind keys. */
+        const val SEEK_MS = 10_000L
+        private const val STEP_MS = 250L
         private const val END_MS = 250L
         private const val MAX_FAILS = 3
         private const val TICK_MS = 5_000L

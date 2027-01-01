@@ -62,4 +62,12 @@ class KidsEntryPointsTest {
         assertTrue("override fun blocked(): Boolean = graph.kids.activeOrUnknown" in app)
         assertTrue("graph.kids.state.map { blocked() }" in app && "hub.blockChanged()" in app)
     }
+
+    /** No music in Kids: one place makes its sources and its player, and asks the switch (the behaviour: MusicKidsTest). */
+    @Test fun musicAsksItsSwitchInOnePlaceOnly() {
+        for (made in listOf(" PlexMusic(", " JellyfinMusic(", " ExoMusicOutput(", "QueueFiles(graph")) assertEquals(made, listOf("music/MusicWiring.kt"), filesWith(made))
+        assertEquals(listOf("music/Music.kt"), filesWith(" MusicPlayer("))
+        assertTrue("allowed = graph.kids.music" in src("music/MusicWiring.kt"))
+        assertTrue("{ !allowed.value || video > 0 }" in src("music/Music.kt"))
+    }
 }

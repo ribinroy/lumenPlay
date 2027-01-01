@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        (application as LumenPlayApp).graph.music.leaving()
         if (phone) CastHub.stopDiscovery()
         super.onStop()
     }

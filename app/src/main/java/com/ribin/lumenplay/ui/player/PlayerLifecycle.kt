@@ -14,7 +14,7 @@ import com.ribin.lumenplay.core.player.PlayerPhase
 /**
  * The player screen's lifecycle, shared by the TV (PlayerScreen) and phone (PhonePlayer)
  * layouts:
- *  - Details theme music never plays over the video;
+ *  - music stops and gives its decoder up, and Details theme music never plays over the video;
  *  - the video layer is active (and shows [vm]'s player with the subtitle style) while the
  *    screen is up; leaving resets it (no player, zoom off);
  *  - the app going to the background pauses, stopping releases, starting restores ([vm]);
@@ -26,9 +26,9 @@ fun PlayerLifecycle(vm: PlayerViewModel, phase: PlayerPhase, onEnded: () -> Unit
     val host = LocalVideoHost.current
     val player = vm.player
     DisposableEffect(Unit) {
-        val theme = (ctx.applicationContext as LumenPlayApp).graph.themeMusic
-        theme.stopForPlayback(block = true)
-        onDispose { theme.unblock() }
+        val music = (ctx.applicationContext as LumenPlayApp).graph.music
+        music.videoUp()
+        onDispose { music.videoDown() }
     }
     DisposableEffect(host) {
         host?.active = true

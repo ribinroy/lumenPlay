@@ -1,0 +1,210 @@
+package com.ribin.lumenplay.music
+
+import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.model.JellyfinSession
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.music.Album
+import com.ribin.lumenplay.core.music.AlbumOrder
+import com.ribin.lumenplay.core.music.Artist
+import com.ribin.lumenplay.core.music.Lyrics
+import com.ribin.lumenplay.core.music.MusicHits
+import com.ribin.lumenplay.core.music.MusicItem
+import com.ribin.lumenplay.core.music.MusicOutput
+import com.ribin.lumenplay.core.music.MusicPage
+import com.ribin.lumenplay.core.music.MusicRef
+import com.ribin.lumenplay.core.music.MusicReport
+import com.ribin.lumenplay.core.music.MusicSource
+import com.ribin.lumenplay.core.music.MusicStream
+import com.ribin.lumenplay.core.music.MusicType
+import com.ribin.lumenplay.core.music.PlayState
+import com.ribin.lumenplay.core.music.Playlist
+import com.ribin.lumenplay.core.music.QueueMemory
+import com.ribin.lumenplay.core.music.Track
+import com.ribin.lumenplay.core.prefs.AppSettings
+import com.ribin.lumenplay.core.store.JellyfinConfig
+import com.ribin.lumenplay.core.store.StoredServers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+/** The app's one music switch and what else silences it, against a fake server that counts what it is asked. */
+class MusicKidsTest {
+    private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + main)
+    private val allowed = MutableStateFlow(true)
+    private val away = MutableStateFlow(emptySet<String>())
+    private val calls = Collections.synchronizedList(mutableListOf<String>())
+    private val out = Out()
+    private val memory = Memory()
+    private val theme = ArrayList<String>()
+    private lateinit var music: Music
+
+    @After fun stop() { scope.cancel(); main.close() }
+
+    private class Out : MusicOutput {
+        lateinit var l: MusicOutput.Listener
+        @Volatile var playing = false
+        @Volatile var held = false
+        override var positionMs = 0L
+        override val durationMs: Long? = null
+        override fun listen(listener: MusicOutput.Listener) { l = listener }
+        override fun open(now: MusicOutput.Item, next: MusicOutput.Item?, atMs: Long, play: Boolean) { held = true; playing = play; positionMs = atMs; if (play) l.playing() }
+        override fun setNext(next: MusicOutput.Item?) = Unit
+        override fun play() { playing = true; l.playing() }
+        override fun pause() { playing = false }
+        override fun seek(ms: Long) { positionMs = ms }
+        override fun release() { held = false; playing = false }
+    }
+
+    private class Memory : QueueMemory {
+        val kept = ConcurrentHashMap<QueueMemory.Part, String>()
+        override suspend fun read(part: QueueMemory.Part) = kept[part]
+        override suspend fun write(part: QueueMemory.Part, text: String?) { if (text == null) kept.remove(part) else kept[part] = text }
+    }
+
+    private val ref = MusicRef(ServerKind.JELLYFIN, "s", "t1")
+    private val track = Track(listOf(ref), "One", "Her", "First", 100_000)
+
+    private inner class Source : MusicSource {
+        override val server = Server(ServerKind.JELLYFIN, "s", "S")
+        private fun <T> asked(what: String, r: T): T { calls += what; return r }
+        override suspend fun available() = asked("available", true)
+        override suspend fun albums(order: AlbumOrder, start: Int, size: Int) = asked("albums", MusicPage(emptyList<Album>(), null))
+        override suspend fun artists(start: Int, size: Int) = asked("artists", MusicPage(emptyList<Artist>(), null))
+        override suspend fun playlists(start: Int, size: Int) = asked("playlists", MusicPage(emptyList<Playlist>(), null))
+        override suspend fun find(type: MusicType, ref: MusicRef): MusicItem? = asked("find", null)
+        override suspend fun albumTracks(ref: MusicRef) = asked("songs", listOf(track))
+        override suspend fun playlistTracks(ref: MusicRef) = asked("songs", listOf(track))
+        override suspend fun artistAlbums(ref: MusicRef) = asked("artist", emptyList<Album>())
+        override suspend fun artistTracks(ref: MusicRef, limit: Int) = asked("artist", emptyList<Track>())
+        override suspend fun search(text: String, limit: Int) = asked("search", MusicHits(songs = listOf(track)))
+        override suspend fun lyrics(track: Track): Lyrics? = asked("lyrics", null)
+        override fun stream(track: Track, converted: Boolean, fromMs: Long, session: String) = MusicStream("http://s/${track.title}", converted)
+        override suspend fun report(r: MusicReport) { calls += "report" }
+    }
+
+    private suspend fun <T> onMain(block: suspend () -> T): T = withContext(main) { block() }
+    private suspend fun until(what: String, ok: () -> Boolean) =
+        assertTrue(what, withTimeoutOrNull(5_000) { while (!onMain { ok() }) delay(10); true } == true)
+
+    private suspend fun started() {
+        val servers = StoredServers(listOf(JellyfinConfig("http://s", "tok", "u1", "me", "s", "S")))
+        music = onMain {
+            Music(
+                scope, flowOf(servers), away, allowed, { AppSettings() }, { _, _ -> listOf(Source()) }, out, memory,
+                object : Music.ThemeHold { override fun hold() { theme += "hold" } override fun free() { theme += "free" } },
+            )
+        }
+    }
+    private suspend fun playing() {
+        started()
+        until("offered") { music.active.value }
+        onMain { music.player.play(listOf(track), 0) }
+        until("playing") { out.playing }
+        until("kept") { memory.kept.containsKey(QueueMemory.Part.QUEUE) }
+    }
+
+    @Test fun switchingToKidsSilencesItAndKeepsTheQueueForLater() = runBlocking {
+        playing()
+        onMain { music.player.seek(40_000) }
+        allowed.value = false
+        until("silent") { !out.held && music.player.state.value == PlayState.IDLE && !music.active.value }
+        assertNull("nothing on the bar", music.player.now.value)
+        assertTrue(memory.kept.containsKey(QueueMemory.Part.QUEUE))
+        allowed.value = true
+        until("there again, paused") { music.player.state.value == PlayState.PAUSED }
+        assertEquals(40_000L, onMain { music.player.positionMs })
+        assertFalse(out.playing)
+    }
+
+    @Test fun inKidsNothingIsAskedListedOrPlayed() = runBlocking {
+        playing()
+        allowed.value = false
+        until("silent") { !out.held && !music.active.value }
+        delay(50)
+        val before = calls.size
+        // a page, a key or a search that still runs
+        onMain {
+            music.player.play(listOf(track), 0); music.player.add(listOf(track), true); music.player.resume(); music.undoStop()
+            assertTrue(music.sources.isEmpty())
+            assertNull(music.search("one")); assertNull(music.found("one")); assertNull(music.lyricsOf(track))
+            assertFalse(music.playItem(Album(listOf(ref), "First", "Her", null, null, null, null)))
+            assertFalse(music.canHeart(listOf(ref)))
+        }
+        delay(200)
+        assertEquals(calls.toString(), before, calls.size)
+        assertFalse(out.held)
+        assertTrue(onMain { music.player.queue.value.isEmpty })
+    }
+
+    @Test fun startedInKidsNothingIsAskedOrBroughtBack() = runBlocking {
+        playing()
+        onMain { music.player.giveWay() }
+        val first = music
+        calls.clear()
+        allowed.value = false
+        started()
+        delay(300)
+        assertFalse(first === music)
+        assertEquals(emptyList<String>(), calls.filter { it != "report" })
+        assertTrue(onMain { music.player.queue.value.isEmpty })
+    }
+
+    @Test fun aVideoSilencesItAndItStaysSilent() = runBlocking {
+        playing()
+        onMain { music.videoUp() }
+        assertEquals(listOf(false, PlayState.PAUSED), listOf(out.held, onMain { music.player.state.value }))
+        onMain { music.player.resume(); music.player.play(listOf(track), 0) }
+        assertFalse("no double sound", out.held)
+        onMain { music.videoDown() }
+        assertFalse("not by itself", out.held)
+        onMain { music.player.resume() }
+        assertTrue(out.playing)
+        assertEquals("hold", theme.last())
+    }
+
+    @Test fun stopCanBeUndone() = runBlocking {
+        playing()
+        onMain { music.player.seek(20_000); music.stop() }
+        until("forgotten") { memory.kept.isEmpty() }
+        assertFalse(out.held)
+        onMain { music.undoStop() }
+        assertEquals(listOf(true, 20_000L), listOf(out.playing, onMain { music.player.positionMs }))
+        until("seen") { music.stopped.value == null }
+    }
+
+    /** One connection for every server's songs: each gets its own sign-in only. */
+    @Test fun aServersSignInGoesToItAlone() {
+        val a = MockWebServer(); val b = MockWebServer(); val other = MockWebServer()
+        val all = listOf(a, b, other)
+        try {
+            all.forEach { it.enqueue(MockResponse()); it.start() }
+            fun session(s: MockWebServer, tok: String) = JellyfinSession(Server(ServerKind.JELLYFIN, tok, tok), s.url("/").toString(), tok, "u")
+            val c = streamClient(listOf(session(a, "secretA"), session(b, "secretB")), ClientIdentity("dev", "1"))
+            all.forEach { c.newCall(Request.Builder().url(it.url("/Audio/1/stream")).build()).execute().close() }
+            val sent = all.map { it.takeRequest().run { "$requestUrl $headers" } }
+            assertEquals(listOf(true, false, false), sent.map { "secretA" in it })
+            assertEquals(listOf(false, true, false), sent.map { "secretB" in it })
+        } finally { all.forEach { it.shutdown() } }
+    }
+}

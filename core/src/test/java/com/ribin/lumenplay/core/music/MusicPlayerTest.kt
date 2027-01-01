@@ -173,6 +173,17 @@ class MusicPlayerTest {
         assertEquals("a" to 12_000L, out.sounding() to p.positionMs)
     }
 
+    @Test fun copiesFoundLaterCountFromTheNextSongOn() = runTest {
+        val jfFirst = MusicPlayer(backgroundScope, out, { t -> t.refs.sortedByDescending { it.kind }.mapNotNull { r -> both.firstOrNull { it.server.key == r.serverKey } } }, { blocked }, { true })
+        jfFirst.play(abcd, 0)
+        val now = jfFirst.now.value!!.entry.id
+        jfFirst.learn { refs -> refs + MusicRef(ServerKind.JELLYFIN, "s", refs[0].id) }
+        assertEquals("a" to "b(jf)", out.sounding() to out.next!!.stream.url)
+        assertEquals(listOf(1, 2) to now, listOf(out.opened, jfFirst.now.value!!.track.refs.size) to jfFirst.now.value!!.entry.id)
+        out.l.failed(out.now!!.id)
+        assertEquals("a(jf)", out.sounding())
+    }
+
     @Test fun previousGoesToTheStartFirst() = runTest {
         val p = player()
         p.play(abcd, 1)
@@ -230,6 +241,24 @@ class MusicPlayerTest {
         q.stop()
         runCurrent()
         assertNull("Stop forgets it", kept(m))
+    }
+
+    @Test fun heldKeysMoveThePlaceAtOnceAndTheSoundOnce() = runTest {
+        val p = player()
+        p.play(abcd, 0)
+        repeat(3) { p.step(MusicPlayer.SEEK_MS); advanceTimeBy(100) }
+        assertEquals(listOf(30_000L, 0L, true), listOf(p.positionMs, out.positionMs, p.chosen))
+        advanceTimeBy(300)
+        assertEquals(30_000L, out.positionMs)
+        p.step(-60_000)
+        assertEquals(0L, p.positionMs)
+        p.next()
+        advanceTimeBy(300)
+        assertEquals("the next song isn't sought in", "b" to 0L, out.sounding() to out.positionMs)
+        out.positionMs = 2_000
+        repeat(1) { p.prev() }
+        p.prev()
+        assertEquals("back to the start isn't a place on the line", listOf("a", false), listOf(out.sounding(), p.chosen))
     }
 
     @Test fun someoneElseSigningInGetsNothing() = runTest {
