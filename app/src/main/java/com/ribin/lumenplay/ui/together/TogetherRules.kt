@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.together
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.watch.GroupLink
 import com.ribin.lumenplay.core.watch.OpenGroup
 import com.ribin.lumenplay.core.watch.TogetherState
@@ -36,7 +37,7 @@ object TogetherRules {
     fun target(ui: DetailsUiState, s: TogetherState): MediaItem? {
         val t = ui.playTarget?.let(ui::toPlay) ?: return null
         val copies = if (ui.item?.type == MediaType.SERIES && t.type == MediaType.EPISODE) {
-            ui.episodesElsewhere.filter { it.seasonNumber == t.seasonNumber && it.episodeNumber == t.episodeNumber }
+            ui.episodesElsewhere.filter { PlayableFiles.sameNumber(it, t) }
         } else ui.versions
         return s.offer(listOf(t) + copies)
     }

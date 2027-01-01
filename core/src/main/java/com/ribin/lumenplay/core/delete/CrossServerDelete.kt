@@ -19,14 +19,15 @@ class CrossServerDelete(private val services: (Server) -> DeleteService?) {
             .awaitAll().toMap()
     }
 
-    /** [copies] with each one's verdict (library folders read only where the access depends on them). */
-    suspend fun check(copies: List<MediaItem>): List<DeleteCopy> = coroutineScope {
-        val access = access(copies.map { it.server })
-        copies.map { c ->
+    /** [found] with each one's verdict (library folders read only where the access depends on them); what it already says stays. */
+    suspend fun check(found: List<DeleteCopy>): List<DeleteCopy> = coroutineScope {
+        val access = access(found.map { it.item.server })
+        found.map { copy ->
+            val c = copy.item
             async {
                 val a = access.getValue(c.server)
                 val folders = if (a is DeleteAccess.Folders) services(c.server)?.libraryIds(c)?.getOrNull() else null
-                DeleteCopy(c, DeletePlanner.reasonFor(a, folders))
+                DeleteCopy(c, DeletePlanner.reasonFor(a, folders) ?: copy.reason)
             }
         }.awaitAll()
     }

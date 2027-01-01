@@ -314,7 +314,7 @@ class PlexLibrarySource(
                 async { client.libraryItems(session, lib.id, 0, LibrarySource.FIND_SAME_HITS, filters = mapOf("title" to query)).getOrNull()?.items.orEmpty() }
             }.awaitAll().flatten()
         }
-        if (item.type != MediaType.EPISODE) return@runSuspendCatching hits.filter { TitleIdentity.same(it, item) }
+        if (item.type != MediaType.EPISODE) return@runSuspendCatching hits.filter { TitleIdentity.copies(it, item) }
         // an episode: its show (by title, told apart from same-named shows by [series]' ids /
         // year — the episode's ids aren't the show's), then season / episode numbers
         val season = item.seasonNumber ?: return@runSuspendCatching emptyList()
@@ -522,7 +522,7 @@ class JellyfinLibrarySource(
             else -> return Result.success(emptyList())
         }
         return client.byProviderIds(session, item.ids, types).mapSuspendCatching { found ->
-            val byIds = found.filter { TitleIdentity.same(it, item) }
+            val byIds = found.filter { TitleIdentity.copies(it, item) }
             // (a server that ignores the id filter answers with any titles: one of them may be
             // this one by chance, so its other copies are still looked for by title)
             if (byIds.isNotEmpty() && byIds.size == found.size) return@mapSuspendCatching byIds
@@ -553,7 +553,7 @@ class JellyfinLibrarySource(
                 (byIds + TitleIdentity.sameEpisodes(hits.filter { it.seriesId in shows }, item)).distinctBy { it.key }
             } else {
                 val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching byIds
-                client.search(session, q, types, LibrarySource.FIND_SAME_TITLE_HITS).getOrThrow().filter { TitleIdentity.same(it, item) }
+                client.search(session, q, types, LibrarySource.FIND_SAME_TITLE_HITS).getOrThrow().filter { TitleIdentity.copies(it, item) }
                     .let { (byIds + it).distinctBy { c -> c.key } }
             }
         }

@@ -19,8 +19,8 @@ import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, t
 import { formatClock, type MediaItem } from "../model";
 import { capProblems, sleepEndLeft, sleepExpired, sleepVolume, startDecision } from "../policies";
 import { desktopKeys, platform, type Action } from "../platform";
-import { bestEpisodeFile, choiceKnown, nextEpisodeFile, ownFile, pickEntry, twinEpisodes } from "../titleFiles";
-import { expandFiles, pairEpisodes } from "../playableFiles";
+import { bestEpisodeFile, choiceKnown, listEntry, nextEpisodeFile, ownFile, twinEpisodes } from "../titleFiles";
+import { pairEpisodes, shownEpisode } from "../playableFiles";
 import { conversionCaps, cueCss, cueLayerCss, formatTime, getBool, getNum, getStr, isLanUrl, P, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
@@ -783,14 +783,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       const a = app.apis().filter((x) => x.kind === item.kind)[0];
       // a window around the playing one (shelfEpisodes), never the whole show: a long-running one is over the body cap
       // (one card per episode: a file listed as an episode of its own is another version of it; episodes only the show's other copy has are in too)
-      return a && item.seriesId ? Promise.all([a.shelfEpisodes(item), twinEpisodes(app, item.seriesId, item).catch(() => [])]).then(([l, twins]) => pairEpisodes([l.some((e) => e.key === item.key) ? l : [item].concat(l)].concat(twins)).map((g) => { if (g.length > 1) shelfFiles[g[0].key] = g; return g[0]; })) : Promise.resolve([]);
+      return a && item.seriesId ? Promise.all([a.shelfEpisodes(item), twinEpisodes(app, item.seriesId, item).catch(() => [])]).then(([l, twins]) => pairEpisodes([l.some((e) => e.key === item.key) ? l : [item].concat(l)].concat(twins)).map((g) => { if (g.length > 1) shelfFiles[g[0].key] = g; return shownEpisode(g); })) : Promise.resolve([]);
     },
     positionMs: () => realPos(),
     durationMs: () => durationMs(),
-    play: (e) => {
-      const files = shelfFiles[e.key] ? expandFiles(shelfFiles[e.key]) : [];
-      playEpisode(files.length && !choiceKnown(app, e) ? files[pickEntry(app, files)] : e);
-    },
+    play: (e) => playEpisode(listEntry(app, e, shelfFiles[e.key])),
     changed(on) {
       if (on) { slots[slot].classList.remove("focused"); showOsd(true); } else showOsd(paused());
     },

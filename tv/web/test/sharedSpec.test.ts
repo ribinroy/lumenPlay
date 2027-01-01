@@ -19,14 +19,14 @@ import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLA
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
-import { expandFiles, fileChoice, fileLabels, fileName, nextFiles, pairEpisodes, pickFile, preferredEntry, shownEpisode, sameCut, seriesChoice, seriesChoiceKey, withinCap } from "../src/playableFiles";
+import { expandFiles, fileChoice, fileLabels, fileName, nextFiles, pairEpisodes, pickFile, preferredEntry, shownEpisode, startedEntry, sameCut, seriesChoice, seriesChoiceKey, withinCap } from "../src/playableFiles";
 import { finished, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import { GLIDE_MS, JUMP_MS, SeekGlide, WINDOW_MS } from "../src/seekGlide";
 import type { ResumeMode } from "../src/prefs";
 import { carrySpeed, mediaMs, SPEEDS, speedLabel, speedRowLabel, speedStep, wallMs } from "../src/playbackSpeed";
 import { buttonVisible, upNextAt } from "../src/skip";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
-import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
+import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameOnServer, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
 import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
 import { initialSubtitleTrack, isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
 import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
@@ -182,6 +182,7 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     };
     both("idsMatch", idsMatch);
     both("sameWithinServer", sameWithinServer);
+    both("sameOnServer", sameOnServer);
     for (const k of c.sameName) it(`sameName: ${k.name}`, () => expect([sameName(k.a, k.b), sameName(k.b, k.a)]).toEqual([k.expect, k.expect]));
     for (const k of c.nameKey) it(`nameKey: ${k.input}`, () => expect(nameKey(k.input)).toBe(k.expect));
     for (const k of c.collectionNameKey) it(`collectionNameKey: ${k.input}`, () => expect(collectionNameKey(k.input)).toBe(k.expect));
@@ -385,6 +386,7 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
     for (const k of c.pair) it(`pair: ${k.name}`, () => expect(pairEpisodes((k.lists as J[][]).map((l) => l.map(entry))).map(refs)).toEqual(k.expect));
     for (const k of c.next) it(`next: ${k.name}`, () => expect(refs(nextFiles(entry(k.current), k.own.map(entry), k.others.map(entry)))).toEqual(k.expect));
+    for (const k of c.started) it(`started: ${k.name}`, () => expect(startedEntry(items(k.group))?.id ?? null).toBe(k.expect));
     for (const k of c.sameCut) it(`sameCut: ${k.a} ${k.b}`, () => expect(sameCut(k.a ?? undefined, k.b ?? undefined)).toBe(k.expect));
   });
 

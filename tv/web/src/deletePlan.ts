@@ -13,7 +13,7 @@ import { expandFiles, fileLabels } from "./playableFiles";
 import { KIND_LABEL, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "./model";
 import { serverOf } from "./titleIdentity";
 
-export type DeleteReason = "not-admin" | "deletion-off" | "folder" | "unreachable" | "signed-out";
+export type DeleteReason = "not-admin" | "deletion-off" | "folder" | "unreachable" | "unread" | "signed-out";
 
 export type DeleteAccess =
   | { access: "everywhere" }
@@ -162,6 +162,7 @@ export function deleteMessage(reason: DeleteReason, kind: ServerKind): string {
     case "deletion-off": return jf ? `Deleting is turned off for your ${label} user.` : "“Allow media deletion” is off in Plex's settings.";
     case "folder": return `Your ${label} user can't delete from this library.`;
     case "unreachable": return `Couldn't reach ${label}.`;
+    case "unread": return `Couldn't check on ${label} which files would go.`; // (the entry couldn't be read just now)
     default: return `Not signed in to ${label}.`;
   }
 }

@@ -16,6 +16,8 @@
  *   "watched on any server" (watchedAnywhere), Details' versions from Home (withVersions), the
  *   demo's copies;
  * - [idsMatch]: Identify / Mark as watched / Delete targets (the other servers' copies by id);
+ * - [sameOnServer]: findCopies (a title's other entry on its own server: Details' versions, a
+ *   show's copy in another library);
  * - [sameWithinServer] / [idKeys] / [titleYearKey]: FavoritesBook (hearts, removals);
  * - [sameEpisodes]: Delete (a season's / episode's copy inside each server's show);
  *   [sameShows] / [sameName]: kept with Android's (its findSame episode lookup);
@@ -81,12 +83,25 @@ export const serverOf = (i: MediaItem): string => serverKey(i.kind, i.serverId);
 /** Same family and a shared provider id (rule 1 only — no title fallback). */
 export const idsMatch = (a: MediaItem, b: MediaItem): boolean => family(a.type) === family(b.type) && idVerdict(a, b) === "match";
 
+/** The last episode number [e] covers (its own, unless one file holds several). */
+export const lastNumber = (e: MediaItem): number | undefined => (e.episode == null ? undefined : Math.max(e.episode, e.episodeEnd ?? e.episode));
+
+/**
+ * Two episodes cover the same numbers: a file with two episodes (S1E1-E2) is no copy of either
+ * one. Plex never says where an episode ends, so nothing can be told against one of its.
+ */
+export function sameSpan(a: MediaItem, b: MediaItem): boolean {
+  if (a.type !== "episode" || b.type !== "episode" || a.kind === "plex" || b.kind === "plex") return true;
+  const length = (e: MediaItem) => (lastNumber(e) ?? 0) - (e.episode ?? 0);
+  return length(a) === length(b);
+}
+
 /** Same family and both carry an id of one provider, none matching (rule 2). */
 export const conflicts = (a: MediaItem, b: MediaItem): boolean => family(a.type) === family(b.type) && idVerdict(a, b) === "conflict";
 
 /** The full rule (see the file doc). */
 export function sameTitle(a: MediaItem, b: MediaItem): boolean {
-  if (family(a.type) !== family(b.type)) return false;
+  if (family(a.type) !== family(b.type) || !sameSpan(a, b)) return false;
   const v = idVerdict(a, b);
   if (v !== "unknown") return v === "match";
   if (serverOf(a) === serverOf(b)) return false;
@@ -107,6 +122,23 @@ export function sameWithinServer(a: MediaItem, b: MediaItem): boolean {
   const k = titleYearKey(a);
   return k !== null && k === titleYearKey(b);
 }
+
+/**
+ * Two library entries of ONE server are one title, so the files of both are its versions (two
+ * libraries have it): a shared id. Name and year alone are two films as likely as one: they count
+ * only when neither entry has any id and both run about as long.
+ */
+export function sameOnServer(a: MediaItem, b: MediaItem): boolean {
+  if (serverOf(a) !== serverOf(b) || family(a.type) !== family(b.type) || !sameSpan(a, b)) return false;
+  const v = idVerdict(a, b);
+  if (v !== "unknown") return v === "match";
+  if (idKeys(a).length || idKeys(b).length || !a.durationMs || !b.durationMs) return false;
+  const k = titleYearKey(a);
+  return k !== null && k === titleYearKey(b) && closeLength(a.durationMs, b.durationMs);
+}
+
+/** Two lengths are the same cut's: 3 s / 1 % apart at most. */
+export const closeLength = (aMs: number, bMs: number): boolean => Math.abs(aMs - bMs) <= Math.max(3_000, Math.max(aMs, bMs) / 100);
 
 /** Key for a show's (or any) name on its own — no year, no ids: normalised, null when nothing is left. */
 export function nameKey(name: string | null | undefined): string | null {
@@ -146,9 +178,9 @@ export function sameShows(candidates: MediaItem[], series: MediaItem | null | un
   return sameYear.length === 1 ? sameYear : [];
 }
 
-/** [found] (episodes with the right show + S/E numbers) that can be [episode]: contradicting ids out, a shared id wins. */
+/** [found] (episodes with the right show + S/E numbers) that can be [episode]: contradicting ids and other spans ([sameSpan]) out, a shared id wins. */
 export function sameEpisodes(found: MediaItem[], episode: MediaItem): MediaItem[] {
-  const ok = found.filter((e) => e.type === "episode" && !conflicts(e, episode));
+  const ok = found.filter((e) => e.type === "episode" && !conflicts(e, episode) && sameSpan(e, episode));
   const byId = ok.filter((e) => idVerdict(e, episode) === "match");
   return byId.length ? byId : ok;
 }
@@ -172,7 +204,7 @@ export function titleYearKey(i: MediaItem): string | null {
 export function twinKey(i: MediaItem): string | null {
   if (i.type !== "episode" || i.season == null || i.episode == null) return null;
   const show = nameKey(i.seriesTitle), name = nameKey(i.title);
-  return show && name ? `${serverOf(i)}|${show}|${i.season}|${i.episode}|${name}` : null;
+  return show && name ? `${serverOf(i)}|${show}|${i.season}|${i.episode}-${lastNumber(i)}|${name}` : null;
 }
 
 /** Family-scoped provider id keys ("1:imdb:tt…"): two items share a key ⇔ rule 1 holds. */
@@ -203,7 +235,8 @@ export type Placement =
  */
 export class Grouper {
   private seenKeys: Record<string, true> = {};
-  private byId: Record<string, number> = {};
+  /** Per id, its group — more than one only when it is on episodes of a different span ([sameSpan]). */
+  private byId: Record<string, number[]> = {};
   private byTitle: Record<string, number[]> = {};
   private byTwin: Record<string, number> = {};
   /** Union-find parent of each group (a folded group points at the one it joined). */
@@ -219,6 +252,8 @@ export class Grouper {
     return r;
   }
 
+  private spans(g: number, item: MediaItem): boolean { return this.members[g].every((m) => sameSpan(m, item)); }
+
   place(item: MediaItem): Placement {
     if (this.seenKeys[item.key]) return { kind: "duplicate" };
     this.seenKeys[item.key] = true;
@@ -227,9 +262,10 @@ export class Grouper {
     const twin = twinKey(item);
     const hits: number[] = [];
     for (const k of ids) {
-      if (this.byId[k] === undefined) continue;
-      const h = this.find(this.byId[k]);
-      if (hits.indexOf(h) < 0) hits.push(h);
+      for (const at of this.byId[k] ?? []) {
+        const h = this.find(at);
+        if (hits.indexOf(h) < 0 && this.spans(h, item)) hits.push(h);
+      }
     }
     hits.sort((a, b) => a - b);
     let existing: number | undefined = hits[0];
@@ -250,14 +286,14 @@ export class Grouper {
     const absorbed: number[] = [];
     for (const other of hits.slice(1)) {
       const target = this.members[g];
-      if (this.members[other].some((o) => conflicts(o, item) || target.some((t) => conflicts(t, o)))) continue;
+      if (this.members[other].some((o) => conflicts(o, item) || target.some((t) => conflicts(t, o) || !sameSpan(t, o)))) continue;
       target.push(...this.members[other]);
       this.members[other] = [];
       this.parent[other] = g;
       absorbed.push(other);
     }
     this.members[g].push(item);
-    for (const k of ids) if (this.byId[k] === undefined) this.byId[k] = g;
+    for (const k of ids) { const l = this.byId[k] ?? (this.byId[k] = []); if (!l.some((x) => this.spans(this.find(x), item))) l.push(g); }
     if (twin && this.byTwin[twin] === undefined) this.byTwin[twin] = g;
     if (tk) { const l = this.byTitle[tk] || (this.byTitle[tk] = []); if (l.indexOf(g) < 0) l.push(g); }
     // (byId / byTitle may still name a folded group: lookups resolve it with find)

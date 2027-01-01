@@ -108,7 +108,8 @@
     {"reason": "deletion-off", "kind": "plex", "expect": "“Allow media deletion” is off in Plex's settings."},
     {"reason": "folder", "kind": "jellyfin", "expect": "Your Jellyfin user can't delete from this library."},
     {"reason": "unreachable", "kind": "plex", "expect": "Couldn't reach Plex."},
-    {"reason": "signed-out", "kind": "jellyfin", "expect": "Not signed in to Jellyfin."}
+    {"reason": "signed-out", "kind": "jellyfin", "expect": "Not signed in to Jellyfin."},
+    {"reason": "unread", "kind": "plex", "expect": "Couldn't check on Plex which files would go."}
   ],
   "edit": [
     {

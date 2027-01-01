@@ -88,11 +88,13 @@ class PlaybackRepository(
 
     /**
      * [item] with the chapters and skip markers of [source], the file that plays. The servers give
-     * the title's first file's: another file brings its own (Jellyfin / Emby), or keeps those only
-     * when it is the same cut.
+     * those of the item's own file (Jellyfin / Emby: the source with the item's id, which isn't
+     * always listed first; Plex: the first): another file brings its own, or keeps those only when
+     * it is the same cut.
      */
     suspend fun forSource(session: ServerSession, item: PlaybackItem, source: PlaybackSource): PlaybackItem {
-        val first = item.sources.firstOrNull() ?: return item
+        val first = (if (session is JellyfinSession) item.sources.firstOrNull { it.id.substringAfter("mediasource_") == item.item.id } else null)
+            ?: item.sources.firstOrNull() ?: return item
         if (item.sources.size < 2) return item
         val file = PlayableFiles.choose(item.item, source.id).let { if (it.durationMs == null) it.copy(durationMs = source.durationMs) else it }
         if (source.id == first.id) return item.copy(item = file)
