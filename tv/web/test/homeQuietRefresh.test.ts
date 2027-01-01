@@ -46,7 +46,12 @@ beforeEach(async () => {
   watch = new MutationObserver(note);
   watch.observe(root, { childList: true, subtree: true });
 });
-afterEach(() => { watch.disconnect(); root.remove(); try { localStorage.clear(); } catch { /* none */ } });
+afterEach(() => {
+  watch.disconnect();
+  app.reset({ el: document.createElement("div"), action: () => false }); // closes Home: its timers must not outlive the page
+  root.remove();
+  try { localStorage.clear(); } catch { /* none */ }
+});
 
 describe("Home refresh", () => {
   it("the same rows again: nothing is touched", () => {
