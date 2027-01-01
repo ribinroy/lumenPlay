@@ -550,6 +550,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (p.playWhenReady) p.pause() else p.play()
     }
 
+    /** Uptime of the last seek (skips, the group's): the bar glides there, and only then. */
+    var seekedAt = 0L
+        private set
+
     fun seekTo(targetMs: Long) {
         val d = durationMs()
         if (!together.seek(if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L))) seekHere(targetMs)
@@ -557,6 +561,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** This player alone (the group says so, or there is none). */
     private fun seekHere(targetMs: Long) {
+        seekedAt = SystemClock.uptimeMillis()
         val d = durationMs()
         val t = if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L)
         val p = player

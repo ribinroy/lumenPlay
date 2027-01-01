@@ -24,6 +24,8 @@ export interface SeekHost {
   backMs(): number;
   fwdMs(): number;
   durationMs(): number;
+  /** The target is about to jump (a press, a tap, back to the video): the bar glides. */
+  jumps(): void;
   /** Where the video is now. */
   realPos(): number;
   /** Seek the video (the demo: its clock) to [ms]. */
@@ -81,6 +83,7 @@ export class PlayerSeek {
 
   /** ⏪ / ⏩ on the controls: their step added to the scrub target, one seek once the presses stop (Android). */
   stepBy(deltaMs: number): void {
+    this.host.jumps();
     this.pending = this.clamp(this.positionMs() + deltaMs);
     this.repeats = 0;
     this.host.showOsd(true);
@@ -103,6 +106,7 @@ export class PlayerSeek {
     if (!holding) {
       this.stopMotor();
       this.repeats = 0;
+      this.host.jumps();
       this.pending = this.clamp(this.positionMs() + dir * this.tapStreak.step(dir, now, dir > 0 ? this.host.fwdMs() : this.host.backMs()));
     } else {
       this.tapStreak.reset(); // a hold is not a tap: the next press starts a new streak
@@ -122,15 +126,20 @@ export class PlayerSeek {
     this.scheduleCommit(this.motor ? RELEASE_COMMIT_MS : TAP_COMMIT_MS);
   }
 
-  /** A finger on the scrubber (phones): the target follows it exactly; nothing lands until [commit]. */
-  scrubTo(ms: number): void {
+  /**
+   * A finger on the scrubber (phones): the target follows it exactly; nothing lands until [commit].
+   * [down]: it was just put there (the bar glides under it).
+   */
+  scrubTo(ms: number, down = false): void {
     if (this.commitTimer) clearTimeout(this.commitTimer);
+    if (down) this.host.jumps();
     this.pending = ms;
-    this.repeats = 1; // the preview follows the finger exactly
+    this.repeats = down ? 0 : 1;
   }
 
   /** The finger left without a scrub to land. */
   dropScrub(): void {
+    this.host.jumps();
     this.pending = null;
     this.repeats = 0;
   }
@@ -138,6 +147,7 @@ export class PlayerSeek {
   /** Back while seeking: the target is dropped, the video stays where it is. */
   cancel(): void {
     this.stopMotor();
+    if (this.pending !== null) this.host.jumps();
     this.pending = null;
     this.repeats = 0;
     if (this.commitTimer) clearTimeout(this.commitTimer);
@@ -180,6 +190,7 @@ export class PlayerSeek {
     if (this.commitTimer) { clearTimeout(this.commitTimer); this.commitTimer = undefined; }
     const at = this.pending;
     if (at === null) return;
+    this.host.jumps(); // (landing elsewhere, e.g. on a keyframe, glides too)
     this.host.seekVideo(at);
     this.host.afterSeek(at);
     this.committed = { pos: at, at: Date.now() };

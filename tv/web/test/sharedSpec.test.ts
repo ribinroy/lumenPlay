@@ -19,6 +19,7 @@ import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLA
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
+import { GLIDE_MS, JUMP_MS, SeekGlide, WINDOW_MS } from "../src/seekGlide";
 import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { carrySpeed, mediaMs, SPEEDS, speedLabel, speedRowLabel, speedStep, wallMs } from "../src/playbackSpeed";
@@ -53,7 +54,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -444,6 +445,20 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
         if (typeof p === "string") streak.reset(); else got.push(streak.step(p[0], p[1], 10_000));
       }
       expect(got).toEqual(k.expect);
+    });
+  });
+
+  describe("seek-glide", () => {
+    const c = load("seek-glide");
+    it("constants", () => expect({ glideMs: GLIDE_MS, jumpMs: JUMP_MS, windowMs: WINDOW_MS }).toEqual(c.constants));
+    for (const r of c.runs) it(r.name, () => {
+      const g = new SeekGlide();
+      for (const k of r.steps) {
+        if (k.seeked !== undefined) g.seeked(k.seeked);
+        else if (k.place !== undefined) g.place(k.place, k.scale, k.now, !!k.follow, !!k.still);
+        else if (k.at !== undefined) expect({ at: Math.round(g.at(k.at)), moving: g.moving(k.at) }).toEqual({ at: k.expect, moving: k.moving });
+        else g.reset();
+      }
     });
   });
 

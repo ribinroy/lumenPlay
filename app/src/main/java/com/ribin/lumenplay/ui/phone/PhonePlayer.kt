@@ -17,6 +17,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.ribin.lumenplay.ui.player.BarTarget
+import com.ribin.lumenplay.ui.player.rememberBarGlide
+import android.os.SystemClock
+import androidx.compose.runtime.snapshotFlow
+import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.ribin.lumenplay.ui.player.ShelfKeys
 import com.ribin.lumenplay.ui.player.ShelfUi
 import com.ribin.lumenplay.ui.player.Thumbnails
@@ -252,6 +259,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onShelfOpen = vm::loadShelf,
             onEpisode = vm::playEpisode,
             position = { position.longValue },
+            seekedAt = { vm.seekedAt },
             onShownChange = { osdShown.value = it },
             onScrubbing = { host?.subtitlesHidden = it },
             topEnd = castButton,
@@ -372,6 +380,8 @@ fun PlayerChrome(
      * in the gesture handlers, so a position tick doesn't recompose the whole chrome.
      */
     position: () -> Long = { s.positionMs },
+    /** Uptime of the player's last seek (Skip intro, a group's): the bar glides there. */
+    seekedAt: () -> Long = { 0L },
     /** Whether the controls show (the player polls the position faster while they do). */
     onShownChange: (Boolean) -> Unit = {},
     /** The scrub preview shows / went (the subtitles under it step aside meanwhile, as on the TV). */
@@ -396,6 +406,18 @@ fun PlayerChrome(
     // the latest state for the long-lived gesture handlers
     val now0 by rememberUpdatedState(s)
     val positionNow by rememberUpdatedState(position)
+    // a seek of this screen's until the position is there (the poll is up to 250 ms behind, a group
+    // longer): the bar and the times show the target meanwhile, never the old position again
+    var landingMs by remember { mutableStateOf<Long?>(null) }
+    val soughtAt = remember { longArrayOf(0L) }
+    val seekedAtNow by rememberUpdatedState(seekedAt)
+    val onSeekNow by rememberUpdatedState(onSeek)
+    val seek: (Long) -> Unit = remember { { ms -> soughtAt[0] = SystemClock.uptimeMillis(); landingMs = ms; onSeekNow(ms) } }
+    LaunchedEffect(landingMs) {
+        val to = landingMs ?: return@LaunchedEffect
+        withTimeoutOrNull(8_000L) { snapshotFlow { positionNow() }.first { abs(it - to) < 1_500L } }
+        landingMs = null
+    }
     val show = !hidden && (visible || pinned || !s.playing || scrubMs != null || shelfOpen)
     val shownChanged by rememberUpdatedState(onShownChange)
     LaunchedEffect(show) { shownChanged(show) }
@@ -422,7 +444,7 @@ fun PlayerChrome(
                             val step = if (side < 0) st.backSec else st.fwdSec
                             val to = PlayerGestures.doubleTapTarget(prev?.targetMs ?: positionNow(), st.durationMs, side, st.backSec, st.fwdSec)
                             flash = SkipFlash(side, (prev?.totalSec ?: 0) + step, to, System.nanoTime())
-                            onSeek(to)
+                            seek(to)
                         }
                     },
                     onLongPress = { if (onHoldFast(true)) { fast = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress) } },
@@ -481,7 +503,7 @@ fun PlayerChrome(
                             }
                         }
                     }
-                    if (drag == PlayerGestures.Drag.SCRUB) scrubMs?.let { ms -> scrubMs = null; onSeek(ms); touchedAt = System.nanoTime() }
+                    if (drag == PlayerGestures.Drag.SCRUB) scrubMs?.let { ms -> seek(ms); scrubMs = null; touchedAt = System.nanoTime() }
                     if (drag != null && drag != PlayerGestures.Drag.SCRUB) scope.launch { delay(700); level = null }
                 }
             },
@@ -535,9 +557,9 @@ fun PlayerChrome(
                     },
                 )
                 if (!shelfOpen) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                    RoundIcon(Glyph.BACK10, "${s.backSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(position(), s.durationMs, -1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
+                    RoundIcon(Glyph.BACK10, "${s.backSec}", big = false) { seek(PlayerGestures.doubleTapTarget(landingMs ?: position(), s.durationMs, -1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
                     RoundIcon(if (s.playing) Glyph.PAUSE else Glyph.PLAY, null, big = true) { onToggle(); touchedAt = System.nanoTime() }
-                    RoundIcon(Glyph.FWD30, "${s.fwdSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(position(), s.durationMs, 1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
+                    RoundIcon(Glyph.FWD30, "${s.fwdSec}", big = false) { seek(PlayerGestures.doubleTapTarget(landingMs ?: position(), s.durationMs, 1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
                 }
                 // the TV control panel: dark glass rising from the bottom edge
                 Column(
@@ -549,8 +571,8 @@ fun PlayerChrome(
                         .shelfSwipe(shelf != null, onOpen = openShelf, onClose = { shelfOpen = false })
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
                 ) {
-                    ScrubberAndTimes({ scrubMs ?: position() }, s.durationMs, s.chapters,
-                        onScrub = { scrubMs = it }, onRelease = { ms -> scrubMs = null; onSeek(ms); touchedAt = System.nanoTime() })
+                    ScrubberAndTimes({ scrubMs ?: landingMs ?: position() }, { maxOf(soughtAt[0], seekedAtNow()) }, { scrubMs != null }, s.durationMs, s.chapters,
+                        onScrub = { scrubMs = it }, onRelease = { ms -> seek(ms); scrubMs = null; touchedAt = System.nanoTime() })
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         s.audio?.let { OsdChip(Glyph.AUDIO, it.first, it.second, onClick = onAudio) }
                         OsdChip(Glyph.SUBS, s.subtitles.first, s.subtitles.second, onClick = onSubtitles)
@@ -591,9 +613,10 @@ fun PlayerChrome(
 
 /** The scrubber and its two time labels: the only part of the panel that follows the position. */
 @Composable
-private fun ScrubberAndTimes(shownMs: () -> Long, durationMs: Long, chapters: List<Chapter>, onScrub: (Long) -> Unit, onRelease: (Long) -> Unit) {
+private fun ScrubberAndTimes(shownMs: () -> Long, seekedAt: () -> Long, dragging: () -> Boolean, durationMs: Long, chapters: List<Chapter>, onScrub: (Long) -> Unit, onRelease: (Long) -> Unit) {
     val ms = shownMs()
-    Scrubber(ms, durationMs, chapters, Modifier.fillMaxWidth(), onScrub = onScrub, onRelease = onRelease)
+    val barMs = rememberBarGlide { BarTarget(shownMs(), durationMs, seekedAt(), exact = dragging()) }
+    Scrubber({ barMs.value }, durationMs, chapters, Modifier.fillMaxWidth(), onScrub = onScrub, onRelease = onRelease)
     Row(Modifier.fillMaxWidth()) {
         Txt(clock(ms), TimeStyle)
         Box(Modifier.weight(1f))
@@ -672,7 +695,7 @@ private fun Tech(t: TechLine, kind: ServerKind) {
 
 /** The TV's chaptered scrubber (played white, track 25 % white, knob): drag to scrub, tap to jump. */
 @Composable
-private fun Scrubber(posMs: Long, durMs: Long, chapters: List<Chapter>, modifier: Modifier, onScrub: (Long) -> Unit, onRelease: (Long) -> Unit) {
+private fun Scrubber(posMs: () -> Double, durMs: Long, chapters: List<Chapter>, modifier: Modifier, onScrub: (Long) -> Unit, onRelease: (Long) -> Unit) {
     var last by remember { mutableLongStateOf(0L) }
     fun at(x: Float, w: Int) = if (durMs <= 0 || w <= 0) 0L else ((x / w).coerceIn(0f, 1f) * durMs).toLong().coerceAtMost((durMs - 1000).coerceAtLeast(0))
     Canvas(
@@ -689,7 +712,7 @@ private fun Scrubber(posMs: Long, durMs: Long, chapters: List<Chapter>, modifier
     ) {
         val h = 4.dp.toPx()
         val y = size.height / 2 - h / 2
-        val f = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+        val f = if (durMs > 0) (posMs() / durMs).toFloat().coerceIn(0f, 1f) else 0f
         val gap = 4.dp.toPx()
         val bounds = chapters.filter { durMs > 0 && it.startMs in 1 until durMs }.map { it.startMs.toFloat() / durMs }
         val edges = (listOf(0f) + bounds + listOf(1f)).distinct().sorted()

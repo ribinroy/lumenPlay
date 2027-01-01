@@ -1,0 +1,50 @@
+{
+  "topic": "seek-glide",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/SeekGlide.kt",
+  "about": "Where the player's bar is drawn. Steps run in order on one SeekGlide: {seeked: now} | {reset: true} | {place: posMs, scale, now, follow?, still?} | {at: now, expect: ms rounded, moving}. A jump of 750 ms or more within 8 s of a seek glides there in 180 ms (the distance left = (1 - t)^3); anything else shows at once.",
+  "constants": {"glideMs": 180, "jumpMs": 750, "windowMs": 8000},
+  "runs": [
+    {"name": "opening and resuming: at once", "steps": [
+      {"place": 0, "scale": 7200000, "now": 1000}, {"at": 1000, "expect": 0, "moving": false},
+      {"place": 2400000, "scale": 7200000, "now": 1250}, {"at": 1250, "expect": 2400000, "moving": false}]},
+    {"name": "a press glides and eases out", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1100},
+      {"place": 610000, "scale": 7200000, "now": 1100}, {"at": 1100, "expect": 600000, "moving": true},
+      {"at": 1190, "expect": 608750, "moving": true}, {"at": 1279, "expect": 610000, "moving": true},
+      {"at": 1280, "expect": 610000, "moving": false}]},
+    {"name": "a second press goes on from where the bar is", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1000},
+      {"place": 610000, "scale": 7200000, "now": 1000}, {"seeked": 1090},
+      {"place": 620000, "scale": 7200000, "now": 1090}, {"at": 1090, "expect": 608750, "moving": true},
+      {"at": 1180, "expect": 618594, "moving": true}, {"at": 1270, "expect": 620000, "moving": false}]},
+    {"name": "playback runs on under a glide and is never behind after it", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1000},
+      {"place": 610000, "scale": 7200000, "now": 1000}, {"place": 610090, "scale": 7200000, "now": 1090},
+      {"at": 1090, "expect": 608840, "moving": true}, {"place": 610250, "scale": 7200000, "now": 1250},
+      {"at": 1250, "expect": 610250, "moving": false}]},
+    {"name": "a held key: no glide of its own, the press's runs out on top", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1000},
+      {"place": 610000, "scale": 7200000, "now": 1000}, {"place": 614000, "scale": 7200000, "now": 1090, "follow": true},
+      {"at": 1090, "expect": 612750, "moving": true}, {"place": 630000, "scale": 7200000, "now": 1200, "follow": true},
+      {"at": 1200, "expect": 630000, "moving": false}, {"place": 630000, "scale": 7200000, "now": 1210},
+      {"at": 1210, "expect": 630000, "moving": false}]},
+    {"name": "the video lands on an earlier keyframe: one glide there", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1000},
+      {"place": 630000, "scale": 7200000, "now": 1000}, {"place": 626000, "scale": 7200000, "now": 3000},
+      {"at": 3000, "expect": 630000, "moving": true}, {"at": 3090, "expect": 626500, "moving": true},
+      {"at": 3180, "expect": 626000, "moving": false}]},
+    {"name": "a jump long after the seek: at once", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1000},
+      {"place": 700000, "scale": 7200000, "now": 9001}, {"at": 9001, "expect": 700000, "moving": false}]},
+    {"name": "another title right after a seek: at once", "steps": [
+      {"place": 7100000, "scale": 7200000, "now": 1000}, {"seeked": 1000},
+      {"place": 0, "scale": 3000000, "now": 2000}, {"at": 2000, "expect": 0, "moving": false}]},
+    {"name": "lightweight mode, reduced motion, a finger: at once, also mid-glide", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1000},
+      {"place": 610000, "scale": 7200000, "now": 1000}, {"place": 612000, "scale": 7200000, "now": 1050, "still": true},
+      {"at": 1050, "expect": 612000, "moving": false}]},
+    {"name": "the controls were away: at once", "steps": [
+      {"place": 600000, "scale": 7200000, "now": 1000}, {"seeked": 1000}, {"reset": true},
+      {"place": 690000, "scale": 7200000, "now": 4000}, {"at": 4000, "expect": 690000, "moving": false}]}
+  ]
+}
