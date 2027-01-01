@@ -384,12 +384,14 @@ export class Ambient {
   private tick: ReturnType<typeof setInterval> | undefined;
   private lastAt = 0;
 
-  constructor(color: string = DEFAULT_AMBIENT) {
+  /** [tame]: keeps the colour dark enough for the text over it (music: covers of any colour). */
+  constructor(color: string = DEFAULT_AMBIENT, private tame: (hex: string) => string = (c) => c) {
+    color = tame(color);
     this.el.appendChild(this.canvas);
     this.el.appendChild(h("div", { class: "amb-vignette" }));
     this.now = this.from = this.to = rgb(color);
     this.wanted = this.shown = color;
-    const carried = lastTint;
+    const carried = lastTint && rgb(tame(`#${lastTint.map((v) => `0${Math.round(v).toString(16)}`.slice(-2)).join("")}`));
     if (carried && (carried[0] !== this.now[0] || carried[1] !== this.now[1] || carried[2] !== this.now[2])) {
       this.now = this.from = this.to = carried;
       this.shown = "";
@@ -420,7 +422,7 @@ export class Ambient {
 
   /** Retarget the tint (at most every 250 ms, so gliding along a row doesn't strobe). */
   set(color: string): void {
-    this.wanted = color;
+    this.wanted = this.tame(color);
     if (this.timer) return;
     const wait = Math.max(0, 250 - (Date.now() - this.lastAt));
     this.timer = setTimeout(() => {

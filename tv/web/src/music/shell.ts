@@ -8,6 +8,7 @@ import { favoritesActive } from "../favoritesStore";
 import { liveActive } from "../live/store";
 import type { Action } from "../platform";
 import { dominantColor } from "../screens/ambientColor";
+import { GLOW, tame } from "./contrast";
 import { openTab } from "../screens/tabs";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs, topNav } from "../ui/chrome";
 import { h } from "../ui/dom";
@@ -32,7 +33,7 @@ export interface Shell extends Acts {
 }
 
 export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(first: boolean): void; destroy?(): void; down?(): void; start(): HTMLElement | null } ): Shell {
-    const ambient = new Ambient(DEFAULT_AMBIENT);
+    const ambient = new Ambient(DEFAULT_AMBIENT, (c) => tame(c, GLOW));
   const nav = tab ? topNav("music", favoritesActive(app), liveActive(app), musicActive(app)) : null;
   const tabs = tab ? null : headerTabs();
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers(), tabs || undefined);

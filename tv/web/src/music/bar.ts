@@ -12,6 +12,7 @@ import { Focus } from "../ui/focus";
 import { favNotice } from "../ui/favoriteUi";
 import { heart, paintHearts, toggleHeart } from "./hearts";
 import { artistPage, albumPage } from "./open";
+import { BAR, rgbOf, tame } from "./contrast";
 import { clock } from "./model";
 import { artSrc, cover, equaliser, setCover, setGlyph, slider, type Glyph } from "./parts";
 import { music } from "./store";
@@ -147,8 +148,7 @@ export function installMusicBar(app: App): MusicBar {
       const key = tinted = t.art || "";
       void dominantColor(`music:${key}`, artSrc(t.art, 240)).then((hex) => {
         if (tinted !== key) return;
-        const n = parseInt(hex.slice(1), 16);
-        el.style.setProperty("--mu-tint", `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`);
+        el.style.setProperty("--mu-tint", rgbOf(tame(hex, BAR)).join(", "));
       });
     }
   }

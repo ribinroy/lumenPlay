@@ -18,7 +18,7 @@ export function demoCover(spec: string, px: number): string {
   canvas.width = canvas.height = size;
   const c = canvas.getContext("2d");
   if (!c) return "";
-  const [slug, title, artist] = spec.split("|");
+  const slug = spec.split("|")[0]; // no words on it: wherever it is large, its name stands beside it
   const seed = khash(slug), rnd = new KRandom(seed);
   const [ground, second, mark, light] = INKS[seed % INKS.length];
   const s = size, r = (): number => rnd.nextFloat();
@@ -59,11 +59,6 @@ export function demoCover(spec: string, px: number): string {
   } else { // two overlapping bodies
     disc(s * 0.38, s * 0.42, s * 0.28, second); c.globalAlpha = 0.82; disc(s * 0.62, s * 0.55, s * 0.28, mark); c.globalAlpha = 1;
     c.strokeStyle = light; c.lineWidth = s * 0.006; c.beginPath(); c.moveTo(s * 0.08, s * 0.5); c.lineTo(s * 0.92, s * 0.5); c.stroke();
-  }
-  if (title && size >= 400) { // small type, as a sleeve carries it
-    const shade = c.createLinearGradient(0, s * 0.8, 0, s); shade.addColorStop(0, "rgba(0,0,0,0)"); shade.addColorStop(1, ground); c.fillStyle = shade; c.fillRect(0, s * 0.8, s, s * 0.2);
-    c.fillStyle = light; c.textBaseline = "alphabetic"; c.font = `800 ${s * 0.052}px Manrope, sans-serif`; c.fillText(title, s * 0.065, s * 0.915, s * 0.87);
-    c.font = `500 ${s * 0.036}px Manrope, sans-serif`; c.globalAlpha = 0.8; c.fillText(artist || "", s * 0.065, s * 0.958, s * 0.87); c.globalAlpha = 1;
   }
   return (cache[key] = canvas.toDataURL("image/jpeg", 0.9));
 }

@@ -146,7 +146,7 @@ html.m .np-words.plain .np-text { padding: 30px 6px 90px; }
 html.m .np-words.plain .np-line { padding: 2px 10px; font-size: 18px; line-height: 27px; }
 html.m:not(.m-kbd) .np-line.focused, html.m:not(.m-kbd) .np-words.focused { background: none; box-shadow: none; }
 html.m:not(.m-kbd) .np-line.focused:not(.on) { color: rgba(255, 255, 255, .5); }
-html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; position: absolute; right: -8px; top: 4px; width: 46px; height: 46px; font-size: 27px; color: rgba(var(--c-text2-rgb), .8); }
+html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; position: absolute; right: -8px; top: 4px; width: 46px; height: 46px; font-size: 27px; }
 html.m .np-count { margin-left: 10px; font-size: 13px; }
 html.m .np-clear { height: 36px; line-height: 36px; padding: 0 12px; font-size: 14px; }
 html.m .np .np-shut { display: flex; width: 44px; height: 44px; font-size: 25px; }
