@@ -8,6 +8,7 @@ import { App } from "../src/app";
 import type { MediaItem } from "../src/model";
 import { playerScreen } from "../src/screens/player";
 import { playerSubtitles } from "../src/screens/playerSubtitles";
+import { audioPick, pickedLanguages, rememberLanguage } from "../src/showLanguage";
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const BASE = "http://192.168.0.20:8096";
@@ -27,8 +28,11 @@ beforeEach(() => {
   vi.spyOn(proto, "currentTime", "set").mockImplementation((s: number) => { at = s; });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     calls.push({ method: init?.method ?? "GET", url: new URL(url), body: String(init?.body ?? "") });
-    const next = new URL(url).pathname === "/Shows/show/Episodes" ? [{ Id: "ep-2", Name: "Part 2", Type: "Episode", SeriesId: "show", SeriesName: "Show", ParentIndexNumber: 1, IndexNumber: 2, RunTimeTicks: 3e10, UserData: {},
-      MediaSources: [{ Id: "src-2", Bitrate: 30_000_000, Container: "mkv", MediaStreams: [{ Type: "Video", Codec: "h264", Width: 1920, Height: 1080, Index: 0 }] }] }] : [];
+    const u = new URL(url);
+    const n = Number((u.searchParams.get("StartItemId") ?? "ep-1").slice(3)) + 1; // the show goes on for ever
+    const next = u.pathname === "/Shows/show/Episodes" ? [{ Id: `ep-${n}`, Name: `Part ${n}`, Type: "Episode", SeriesId: "show", SeriesName: "Show", ParentIndexNumber: 1, IndexNumber: n, RunTimeTicks: 3e10, UserData: {},
+      MediaSources: [{ Id: `src-${n}`, Bitrate: 30_000_000, Container: "mkv", MediaStreams: [{ Type: "Video", Codec: "h264", Width: 1920, Height: 1080, Index: 0 },
+        { Type: "Audio", Codec: "aac", Language: "eng", IsDefault: true, Index: 1 }, { Type: "Audio", Codec: "aac", Language: "ger", Index: 2 }] }] }] : [];
     return new Response(JSON.stringify({ Items: next }), { status: 200, headers: { "Content-Type": "application/json" } });
   });
 });
@@ -41,7 +45,7 @@ const episode = (n: number, over: Partial<MediaItem> = {}): MediaItem => ({
   ...over,
 } as unknown as MediaItem);
 
-async function mount(item = episode(1), prefs: Record<string, string | boolean> = {}) {
+async function mount(item = episode(1), prefs: Record<string, string | boolean | number> = {}) {
   const root = document.createElement("div");
   document.body.appendChild(root);
   const app = new App(root, "?nodemo");
@@ -153,6 +157,50 @@ describe("quality in the player", () => {
     expect(off.chip().style.display).toBe("none");
     const trailer = await mount(episode(1, { type: "other" } as never));
     expect(trailer.chip().style.display).toBe("none");
+  });
+});
+
+describe("with the language per show and \"Still watching?\"", () => {
+  const GERMAN = audioPick({ id: "2", language: "de" } as never);
+  const query = (t: Awaited<ReturnType<typeof mount>>) => { const q = t.src().searchParams; return [t.src().pathname, q.get("VideoBitrate"), q.get("AudioStreamIndex")]; };
+  const prompt = () => document.querySelector(".pp-layer.in .resume-panel .rp-title");
+  /** The episode plays to its end, untouched. */
+  async function runsOut(t: Awaited<ReturnType<typeof mount>>) { t.frames(); await wait(20); t.video().dispatchEvent(new Event("ended")); await wait(20); }
+
+  // as Chrome and Firefox: <video> can't switch the file's audio, the server sends the track wanted
+  const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "audioTracks");
+  beforeEach(() => { delete (HTMLMediaElement.prototype as { audioTracks?: unknown }).audioTracks; });
+  afterEach(() => { if (own) Object.defineProperty(HTMLMediaElement.prototype, "audioTracks", own); });
+
+  it("a stream reopened in another quality keeps the language picked for the show", async () => {
+    rememberLanguage(episode(9), { audio: GERMAN });
+    const t = await mount();
+    expect(t.src().searchParams.get("AudioStreamIndex")).toBe("2");
+    t.frames();
+    t.pick("1080p · 8 Mbps");
+    expect(query(t)).toEqual(["/Videos/ep-1/master.m3u8", "8000000", "2"]);
+    t.frames();
+    t.pick("Original"); // the file's own track is English: the server still sends the German one
+    expect(t.src().searchParams.get("AudioStreamIndex")).toBe("2");
+    expect(pickedLanguages(episode(1)).audio).toMatchObject({ language: GERMAN.language });
+  });
+
+  it("both go on from episode to episode, through the question too; the reopened stream is no episode of its own", async () => {
+    rememberLanguage(episode(9), { audio: GERMAN });
+    const t = await mount(episode(1), { "playback.still_watching": 2 });
+    t.frames();
+    t.pick("720p · 4 Mbps");
+    await runsOut(t); // (its stream opened twice)
+    expect(query(t)).toEqual(["/Videos/ep-2/master.m3u8", "4000000", "2"]);
+    await runsOut(t);
+    expect(query(t)).toEqual(["/Videos/ep-3/master.m3u8", "4000000", "2"]);
+    expect(prompt()).toBeNull();
+    await runsOut(t);
+    expect(prompt()!.textContent).toBe("Still watching?");
+    expect(t.src().pathname).toBe("/Videos/ep-3/master.m3u8");
+    t.app.dispatch("ok", false);
+    await wait(20);
+    expect(query(t)).toEqual(["/Videos/ep-4/master.m3u8", "4000000", "2"]);
   });
 });
 

@@ -1,0 +1,33 @@
+{
+  "topic": "music-queue",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/PlayQueue.kt",
+  "about": "The music play queue. Songs are single letters; steps run one after the other from an empty queue: load [songs, start or null = any, shuffled], shuffle [on], repeat [] (off, all, one), jump [place], insert [songs, next: behind the playing one, else at the end], move [from, to], next [place]: move it behind the playing one, remove [place], only [songs whose copy is still there]. Every random number is 0. expect: the songs in play order, the playing one's place (-1 = nothing), and where stated what follows by itself (ended), when asked for (after) and before.",
+  "cases": [
+    {"name": "plays from where it was started", "steps": [["load", "abcd", 2, false]], "expect": "abcd", "at": 2, "ended": 3, "after": 3, "before": 1},
+    {"name": "the end is the end", "steps": [["load", "abcd", 3, false]], "expect": "abcd", "at": 3, "ended": null, "after": null, "before": 2},
+    {"name": "repeat all starts over, both ways", "steps": [["load", "abcd", 3, false], ["repeat"]], "expect": "abcd", "at": 3, "ended": 0, "after": 0},
+    {"name": "repeat all before the first is the last", "steps": [["load", "abcd", 0, false], ["repeat"]], "expect": "abcd", "at": 0, "before": 3},
+    {"name": "repeat one plays again, but Next moves on", "steps": [["load", "abcd", 1, false], ["repeat"], ["repeat"]], "expect": "abcd", "at": 1, "ended": 1, "after": 2},
+    {"name": "three times repeat is off again", "steps": [["load", "abcd", 3, false], ["repeat"], ["repeat"], ["repeat"]], "expect": "abcd", "at": 3, "ended": null},
+    {"name": "shuffled, the chosen song comes first", "steps": [["load", "abcd", 2, true]], "expect": "cbda", "at": 0},
+    {"name": "shuffled with none chosen", "steps": [["load", "abcd", null, true]], "expect": "acdb", "at": 0},
+    {"name": "shuffle keeps the song and mixes the rest", "steps": [["load", "abcd", 2, false], ["shuffle", true]], "expect": "cbda", "at": 0},
+    {"name": "shuffle off is the list's own order again", "steps": [["load", "abcd", 2, false], ["shuffle", true], ["shuffle", false]], "expect": "abcd", "at": 2},
+    {"name": "Play next and Add to queue", "steps": [["load", "abcd", 1, false], ["insert", "xz", true], ["insert", "y", false]], "expect": "abxzcdy", "at": 1},
+    {"name": "into nothing plays", "steps": [["insert", "xy", false]], "expect": "xy", "at": 0},
+    {"name": "removing what played", "steps": [["load", "abcd", 2, false], ["remove", 0], ["remove", 0]], "expect": "cd", "at": 0},
+    {"name": "the playing one can't be removed", "steps": [["load", "abcd", 1, false], ["remove", 1]], "expect": "abcd", "at": 1},
+    {"name": "a song moved over the playing one", "steps": [["load", "abcd", 1, false], ["move", 0, 3]], "expect": "bcda", "at": 0},
+    {"name": "and back before it", "steps": [["load", "abcd", 1, false], ["move", 3, 0]], "expect": "dabc", "at": 2},
+    {"name": "the playing one itself", "steps": [["load", "abcd", 1, false], ["move", 1, 3]], "expect": "acdb", "at": 3},
+    {"name": "past the end is the end", "steps": [["load", "abcd", 1, false], ["move", 2, 99]], "expect": "abdc", "at": 1},
+    {"name": "Play next of a later one", "steps": [["load", "abcd", 1, false], ["next", 3]], "expect": "abdc", "at": 1},
+    {"name": "Play next of an earlier one", "steps": [["load", "abcd", 1, false], ["next", 0]], "expect": "bacd", "at": 0},
+    {"name": "a new order lasts over shuffle", "steps": [["load", "abcd", 0, false], ["move", 3, 1], ["shuffle", true], ["shuffle", false]], "expect": "adbc", "at": 0},
+    {"name": "moved while shuffled, the list's order stays", "steps": [["load", "abcd", 0, true], ["move", 3, 1], ["shuffle", false]], "expect": "abcd", "at": 0},
+    {"name": "added while shuffled, it stays behind its song", "steps": [["load", "abcd", 0, true], ["insert", "x", true], ["shuffle", false]], "expect": "axbcd", "at": 0},
+    {"name": "a server gone, the next song that is left", "steps": [["load", "abcd", 1, false], ["only", "ad"]], "expect": "ad", "at": 1},
+    {"name": "nothing left after it: the first", "steps": [["load", "abcd", 3, false], ["only", "ab"]], "expect": "ab", "at": 0},
+    {"name": "nothing left at all", "steps": [["load", "abcd", 3, false], ["only", ""]], "expect": "", "at": -1}
+  ]
+}

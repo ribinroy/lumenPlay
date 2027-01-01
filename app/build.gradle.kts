@@ -92,7 +92,8 @@ android {
         versionName = appVersionName
         // Public repo the in-app updater checks for releases (owner/repo): this repo — CI
         // publishes the signed APK to its GitHub Releases (see RELEASING.md).
-        buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumenPlay\"")
+        // -PUPDATE_FEED=http://10.0.2.2:… : the updater asks a local pretend release (emulator tests only)
+        buildConfigField("String", "UPDATE_FEED", "\"${project.findProperty("UPDATE_FEED") ?: "https://api.github.com/repos/ribinroy/lumenPlay/releases/latest"}\"")
         // -PTEXTURE_VIDEO=true (test builds): video in a TextureView so adb screenshots capture it
         // -PPROFILEABLE=true (test builds): adb / perfetto may trace this build
         manifestPlaceholders["devLaunch"] = "false"

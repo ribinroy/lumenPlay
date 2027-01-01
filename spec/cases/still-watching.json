@@ -1,0 +1,16 @@
+{
+  "topic": "still-watching",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/StillWatching.kt (next)",
+  "about": "\"Still watching?\": each case starts with an episode the person chose; every step is one episode running out with the next one due by itself. touched = a key, touch, click or pointer move during that episode; together = in a Watch together group; timer = a sleep timer is set. expect: 'play' = the next one starts, 'ask' = the player pauses and asks (Continue is an input, so the count starts again).",
+  "closeAfterMs": 300000,
+  "cases": [
+    {"name": "three start by themselves, then it asks", "limit": 3, "steps": [{}, {}, {}, {}], "expect": ["play", "play", "play", "ask"]},
+    {"name": "after two", "limit": 2, "steps": [{}, {}, {}], "expect": ["play", "play", "ask"]},
+    {"name": "off never asks", "limit": 0, "steps": [{}, {}, {}, {}, {}, {}], "expect": ["play", "play", "play", "play", "play", "play"]},
+    {"name": "touching it during the first, chosen episode changes nothing", "limit": 2, "steps": [{"touched": true}, {}, {}], "expect": ["play", "play", "ask"]},
+    {"name": "any input starts the count again", "limit": 2, "steps": [{}, {}, {"touched": true}, {}, {}], "expect": ["play", "play", "play", "play", "ask"]},
+    {"name": "Continue starts the count again", "limit": 2, "steps": [{}, {}, {}, {}, {}, {}], "expect": ["play", "play", "ask", "play", "play", "ask"]},
+    {"name": "never in a group, and the count starts again after it", "limit": 2, "steps": [{}, {}, {"together": true}, {}, {}, {}], "expect": ["play", "play", "play", "play", "play", "ask"]},
+    {"name": "a sleep timer already ends the evening", "limit": 2, "steps": [{}, {}, {"timer": true}, {"timer": true}], "expect": ["play", "play", "play", "play"]}
+  ]
+}

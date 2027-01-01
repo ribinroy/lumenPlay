@@ -126,7 +126,7 @@ fun PhonePerson(vm: PersonViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         if (!ui.loading && ui.movies.isEmpty() && ui.shows.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                             Txt(if (ui.error) "Couldn't load their titles" else "No titles with ${ui.name.ifEmpty { "them" }} on your servers", PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2)
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "bottom") { Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "bottom") { Box(Modifier.pageFoot()) }
                     }
                 }
                 if (ui.ref == null && ui.loading) Spinner(Modifier.align(Alignment.Center), size = 28.dp)

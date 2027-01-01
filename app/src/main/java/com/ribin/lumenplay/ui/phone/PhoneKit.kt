@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.PlayPause
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.width
@@ -236,6 +238,19 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
 enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, CHEVRON_UP, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, SPEED, ZOOM, STACK, CAST, CAST_ON, STOP, MINUS, PLUS, PEOPLE, QUALITY }
 
+private fun DrawScope.drawPlay(color: Color) {
+    val u = size.width / 24f
+    drawPath(Path().apply { moveTo(7f * u, 4.5f * u); lineTo(19.5f * u, 12f * u); lineTo(7f * u, 19.5f * u); close() }, color)
+}
+private fun DrawScope.drawPause(color: Color) {
+    val u = size.width / 24f
+    for (x in listOf(6f, 14f)) drawRoundRect(color, Offset(x * u, 4.5f * u), Size(4f * u, 15f * u), CornerRadius(1.5f * u))
+}
+
+/** Play and pause turning into each other ([PlayPause]), as the phone draws them. */
+@Composable
+internal fun PlayPauseIcon(playing: Boolean, color: Color, size: Dp, modifier: Modifier = Modifier) = PlayPause(playing, size, modifier, play = { drawPlay(color) }, pause = { drawPause(color) })
+
 @Composable
 fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, stroke: Dp = 2.2.dp) {
     Canvas(modifier.size(size)) {
@@ -258,14 +273,8 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
             Glyph.MINUS -> line(5f, 12f, 19f, 12f)
             Glyph.PLUS -> { line(5f, 12f, 19f, 12f); line(12f, 5f, 12f, 19f) }
             Glyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
-            Glyph.PLAY -> {
-                val p = Path().apply { moveTo(7f * u, 4.5f * u); lineTo(19.5f * u, 12f * u); lineTo(7f * u, 19.5f * u); close() }
-                drawPath(p, color)
-            }
-            Glyph.PAUSE -> {
-                drawRoundRect(color, Offset(6f * u, 4.5f * u), Size(4f * u, 15f * u), CornerRadius(1.5f * u))
-                drawRoundRect(color, Offset(14f * u, 4.5f * u), Size(4f * u, 15f * u), CornerRadius(1.5f * u))
-            }
+            Glyph.PLAY -> drawPlay(color)
+            Glyph.PAUSE -> drawPause(color)
             Glyph.REPLAY -> {
                 drawArc(color, -200f, 290f, false, topLeft = Offset(4f * u, 4f * u), size = Size(16f * u, 16f * u), style = st)
                 line(3.5f, 4.5f, 3.8f, 9.2f, 8.5f, 9f)

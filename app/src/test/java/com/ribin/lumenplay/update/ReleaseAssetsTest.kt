@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.update
 
+import com.ribin.lumenplay.core.update.ReleaseAsset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

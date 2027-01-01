@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.Composable
@@ -19,12 +20,12 @@ val PLAIN_ROW_PITCH = 156.dp
 
 /**
  * Row tops (dp, from the anchor line) at each row's own height — a heading + carousel row
- * of that card style at [scale]; null = [PLAIN_ROW_PITCH]. One extra entry = the total.
+ * of that card style at [scale]; null = [PLAIN_ROW_PITCH]; [own]: a row that knows its height. One extra entry = the total.
  */
-fun rowTops(styles: List<CardStyle?>, scale: Float): FloatArray {
+fun rowTops(styles: List<CardStyle?>, scale: Float, own: List<Dp?> = emptyList()): FloatArray {
     val tops = FloatArray(styles.size + 1)
     styles.forEachIndexed { r, st ->
-        val pitch = if (st == null) PLAIN_ROW_PITCH else railRowPitch(cardHeight(st, scale))
+        val pitch = own.getOrNull(r) ?: if (st == null) PLAIN_ROW_PITCH else railRowPitch(cardHeight(st, scale))
         tops[r + 1] = tops[r] + pitch.value
     }
     return tops

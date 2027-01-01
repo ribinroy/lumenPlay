@@ -1,0 +1,30 @@
+{
+  "topic": "music-failures",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/MusicPlayer.kt",
+  "about": "What the music player does when a song can't be played, and when its server can't be reached. songs: [title, its copies: p = Plex, j = Jellyfin], 100 s each; the first one plays, repeat is off. Steps: at = it has played up to this many ms; broken = what is open can't be decoded; lost = the connection to its server failed; down / up = from now on nothing that is opened sounds / it does again; wait = ms pass; pause, resume, next = the user. is: after the step [what is open and meant to sound (server:title, :mp3 = converted by it) or null, state, song, place in ms]. said: the messages, in order (skipped TITLE, unreachable TITLE). log: what the servers were told (start / stop TITLE@seconds).",
+  "cases": [
+    {"name": "broken everywhere: converted, then passed over; each play is ended at its server", "songs": [["a", "p"], ["b", "p"]],
+      "steps": [["at", 40000], ["broken", null, ["plex:a:mp3", "playing", "a", 40000]], ["broken", null, ["plex:b", "playing", "b", 0]]],
+      "said": ["skipped a"], "log": ["start a@0", "stop a@40", "start a@40", "stop a@40", "start b@0"]},
+    {"name": "the connection comes back: same song, same place", "songs": [["a", "p"], ["b", "p"]],
+      "steps": [["at", 40000], ["lost", null, [null, "loading", "a", 40000]], ["wait", 2000, ["plex:a", "playing", "a", 40000]]],
+      "said": [], "log": ["start a@0", "stop a@40", "start a@40"]},
+    {"name": "it stays away: paused in its place, and Play tries again", "songs": [["a", "p"], ["b", "p"]],
+      "steps": [["at", 40000], ["down"], ["lost"], ["wait", 2000, ["plex:a", "loading", "a", 40000]], ["lost"], ["wait", 5000], ["lost"], ["wait", 10000], ["lost", null, [null, "paused", "a", 40000]],
+        ["wait", 60000, [null, "paused", "a", 40000]], ["up"], ["resume", null, ["plex:a", "playing", "a", 40000]]],
+      "said": ["unreachable a"], "log": ["start a@0", "stop a@40", "start a@40"]},
+    {"name": "another server's copy takes over", "songs": [["a", "pj"]],
+      "steps": [["at", 40000], ["lost", null, ["jellyfin:a", "playing", "a", 40000]]],
+      "said": [], "log": ["start a@0", "stop a@40", "start a@40"]},
+    {"name": "broken on one, away on the other: it waits for that one", "songs": [["a", "pj"], ["b", "p"]],
+      "steps": [["at", 40000], ["broken", null, ["jellyfin:a", "playing", "a", 40000]], ["down"], ["lost", null, ["plex:a:mp3", "loading", "a", 40000]], ["broken", null, [null, "loading", "a", 40000]],
+        ["up"], ["wait", 2000, ["jellyfin:a", "playing", "a", 40000]]],
+      "said": [], "log": ["start a@0", "stop a@40", "start a@40", "stop a@40", "start a@40"]},
+    {"name": "Pause ends the trying", "songs": [["a", "p"]],
+      "steps": [["at", 40000], ["lost"], ["pause", null, [null, "paused", "a", 40000]], ["wait", 60000, [null, "paused", "a", 40000]], ["resume", null, ["plex:a", "playing", "a", 40000]]],
+      "said": [], "log": ["start a@0", "stop a@40", "start a@40"]},
+    {"name": "so does another song", "songs": [["a", "p"], ["b", "p"]],
+      "steps": [["at", 40000], ["lost"], ["next", null, ["plex:b", "playing", "b", 0]], ["wait", 60000, ["plex:b", "playing", "b", 0]]],
+      "said": [], "log": ["start a@0", "stop a@40", "start b@0"]}
+  ]
+}

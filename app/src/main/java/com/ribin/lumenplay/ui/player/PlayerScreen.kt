@@ -174,6 +174,14 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         delay(400)
         if (!exitFlag[0]) { exitFlag[0] = true; onHome() }
     }
+    // "Still watching?": nothing but the question, Continue focused
+    LaunchedEffect(ui.phase) {
+        if (ui.phase != PlayerPhase.STILL_WATCHING) return@LaunchedEffect
+        osd.promptRow = 0
+        osd.panel = null; osd.sleepRow = null; osd.speedRow = null; osd.qualityRow = null; osd.togetherRow = null; osd.timingRow = null; osd.shelf = null
+        if (ui.subSearch != null) vm.closeSubtitleSearch()
+        osd.visible = false
+    }
     // the subtitle search sheet closed itself (subtitle added, next episode): drop its focus
     LaunchedEffect(ui.subSearch == null) {
         if (ui.subSearch == null && osd.searchRow != null) { osd.searchRow = null; osd.languageRow = null; osd.touch() }
@@ -388,6 +396,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             )
         }
         ResumePrompt(ui.title, ui.resumeAskMs.takeIf { ui.phase == PlayerPhase.ASK_RESUME }, osd.promptRow, osd.pressed != null)
+        StillWatchingPrompt(ui.stillNext.takeIf { ui.phase == PlayerPhase.STILL_WATCHING }, osd.promptRow, osd.pressed != null)
         ErrorCard(ui.error.takeIf { ui.phase == PlayerPhase.ERROR }, osd.pressed != null)
     }
 }

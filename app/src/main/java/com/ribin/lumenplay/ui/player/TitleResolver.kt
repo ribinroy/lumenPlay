@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.playback.Codecs
 import com.ribin.lumenplay.core.playback.DecisionInput
 import com.ribin.lumenplay.core.playback.DeviceCaps
 import com.ribin.lumenplay.core.playback.HdrKind
+import com.ribin.lumenplay.core.playback.LanguagePick
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.playback.PlaybackDecider
@@ -27,7 +28,7 @@ import java.util.Locale
  * Turns a title loaded from its server into what to play: the newest resume point (local
  * memory, the other server's copy, "watched anywhere"), the best version for this device
  * (plus subtitles downloaded earlier) and the audio / subtitle tracks (the subtitle saved for the
- * title first, then Settings). Touches no player state.
+ * title first, then the language picked for its show, then Settings). Touches no player state.
  */
 class TitleResolver(private val graph: AppGraph) {
     /** [fileId] = the file chosen on Details (null, or no longer there: the remembered choice, else the best one). */
@@ -44,13 +45,15 @@ class TitleResolver(private val graph: AppGraph) {
         val watchedSomewhere = graph.settings.state.value.home.watchedAnywhere &&
             (listOf(local) + others).any { WatchedAnywhere.watched(it, book) }
         val title = fromServer.copy(item = if (watchedSomewhere) crossed.copy(played = true, resumePositionMs = 0L) else crossed)
-        val file = title.sources.firstOrNull { it.id == fileId } ?: pickSource(s, title, settings, caps, graph.versionChoices::pick) ?: return null
+        // the language picked while watching this show (or movie), on any server
+        val picked = graph.showLanguages.find(title.item)
+        val file = title.sources.firstOrNull { it.id == fileId } ?: pickSource(s, title, settings, caps, picked?.audio, graph.versionChoices::pick) ?: return null
         val loaded = graph.playback().forSource(s, title, file)
         val src = withDownloaded(file, loaded.item)
-        val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
-        // the subtitle picked for this title last time (off included) wins over Settings
+        val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language, picked?.audio)
+        // the subtitle picked for this title last time (off included) wins over its show's language and Settings
         val saved = graph.subtitleChoices.find(loaded.item.key, src.id)
-        val sub = TrackPicker.initialSubtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language, saved)
+        val sub = TrackPicker.initialSubtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language, saved, picked?.subtitle)
         return Resolved(loaded, src, a, sub, saved?.takeIf { it.sameSource }?.choice?.offsets.orEmpty())
     }
 
@@ -67,13 +70,13 @@ class TitleResolver(private val graph: AppGraph) {
          * (direct play, else direct stream, else converted; the quality caps count).
          */
         fun pickSource(
-            s: ServerSession, p: PlaybackItem, settings: AppSettings, caps: DeviceCaps,
+            s: ServerSession, p: PlaybackItem, settings: AppSettings, caps: DeviceCaps, language: LanguagePick? = null,
             pick: (List<MediaItem>, (MediaItem) -> Boolean) -> Int = { e, fits -> PlayableFiles.pick(e, null, null, fits) },
         ): PlaybackSource? {
             if (p.sources.size < 2) return p.sources.firstOrNull()
             val local = PlaybackRepository.isLocal(s)
             val levels = p.sources.associate { src ->
-                val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
+                val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language, language)
                 val first = PlaybackDecider.plan(DecisionInput(s.server.kind, src, a, null, caps, settings.playback, settings.audio, settings.subtitles, local)).first()
                 src.id to when { first.bestEffort -> 0; first.method == PlayMethod.DIRECT_PLAY -> 3; first.method == PlayMethod.DIRECT_STREAM -> 2; else -> 1 }
             }
