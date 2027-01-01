@@ -117,6 +117,7 @@ import com.ribin.lumenplay.core.prefs.ResumeMode
 import com.ribin.lumenplay.core.prefs.SubtitleMode
 import com.ribin.lumenplay.core.prefs.SubtitleSettings
 import com.ribin.lumenplay.core.resume.ResumeBook
+import com.ribin.lumenplay.core.time.TimeZones
 import com.ribin.lumenplay.core.weather.Place
 import com.ribin.lumenplay.core.weather.WeatherNow
 import com.ribin.lumenplay.core.weather.WeatherLocationCopy
@@ -147,7 +148,7 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.random.Random
 import java.io.File
-import java.time.ZoneOffset
+import java.time.Instant
 
 /**
  * The behaviour contract shared with the web app: every `spec/cases/<topic>.json` replayed
@@ -904,6 +905,30 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun timeZone() = topic("time-zone") { c, fail ->
+        fun at(k: JsonObject, key: String = "at") = Instant.parse(k.s(key)!!).toEpochMilli()
+        fun offset(zone: String?, ms: Long) = JsonPrimitive(TimeZones.offsetText((TimeZones.offsetMs(ms, zone!!) / 60_000).toInt()))
+        check(fail, "cities", JsonArray(c.list("cities").map { it.getValue("zone") }), JsonArray(TimeZones.CITIES.map { JsonPrimitive(it.id) }))
+        c.list("cities").forEach { k ->
+            check(fail, "cities/${k.s("zone")}: January", k["jan"], offset(k.s("zone"), Instant.parse("2027-01-15T12:00:00Z").toEpochMilli()))
+            check(fail, "cities/${k.s("zone")}: July", k["jul"], offset(k.s("zone"), Instant.parse("2027-07-15T12:00:00Z").toEpochMilli()))
+        }
+        c.list("offsets").forEach { k -> check(fail, "offsets/${k.s("zone")} ${k.s("at")}", k["expect"], offset(k.s("zone"), at(k))) }
+        c.list("days").forEach { k ->
+            check(fail, "days/${k.s("name")}", k["expect"], JsonPrimitive(TimeZones.daysAhead(at(k), at(k, "now"), k.s("zone")!!)))
+            check(fail, "days/${k.s("name")}: hour", k["hour"], JsonPrimitive(TimeZones.hour(at(k), k.s("zone")!!)))
+        }
+        c.list("texts").forEach { k ->
+            check(fail, "texts/${k.s("name")}", k["value"], JsonPrimitive(TimeZones.value(k.s("pick")!!, k.s("device")!!, k.l("offsetMin")!!.toInt(), k.s("time")!!)))
+            check(fail, "texts/${k.s("name")}: picker", k["detail"], JsonPrimitive(TimeZones.detail(k.s("pick")!!, k.s("device")!!, k.l("offsetMin")!!.toInt(), k.s("time")!!)))
+        }
+        c.list("known").forEach { k -> check(fail, "known/${k.s("zone")}", k["expect"], JsonPrimitive(TimeZones.known(k.s("zone")!!))) }
+        c.list("search").forEach { k ->
+            check(fail, "search/${k.s("query")}", k["expect"], JsonArray(TimeZones.search(k.s("query")!!, k.a("all").map { it.jsonPrimitive.content }).map(::JsonPrimitive)))
+        }
+        c.list("order").forEach { k -> check(fail, "order/${k.s("at")}", k["expect"], JsonArray(TimeZones.cities(at(k)).filter { id -> k.a("of").any { it.jsonPrimitive.content == id } }.map(::JsonPrimitive))) }
+    }
+
     @Test fun missingEpisodes() = topic("missing-episodes") { c, fail ->
         fun missing(a: JsonArray) = a.map { it.jsonObject }.map { o ->
             MissingEpisode(SERVERS.getValue(o.s("server")!!), o.s("ref")!!, o.s("ref")!!, null, o.l("season")!!.toInt(), o.l("episode")!!.toInt(), o.l("end")?.toInt())
@@ -917,7 +942,7 @@ class SharedSpecCasesTest {
             check(fail, "row/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(when (it) { is EpisodeCell.Real -> it.item.id; is EpisodeCell.Missing -> it.episode.id }) }))
         }
         c.list("air").forEach { k ->
-            val a = MissingEpisodes.air(k.s("premiere"), k.l("nowMs")!!, ZoneOffset.ofTotalSeconds(k.l("offsetMin")!!.toInt() * 60))
+            val a = MissingEpisodes.air(k.s("premiere"), k.l("nowMs")!!) { k.l("offsetMin")!! * 60_000 }
             check(fail, "air/${k.s("name")}", k["expect"], buildJsonObject { put("upcoming", a.upcoming); put("date", a.date?.toString()); put("today", a.today) })
         }
         c.list("tabs").forEach { k ->
@@ -1430,7 +1455,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching", "player-quality", "extras", "library-filters", "profiles")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching", "player-quality", "extras", "library-filters", "profiles", "time-zone")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
