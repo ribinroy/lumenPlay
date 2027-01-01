@@ -3,6 +3,7 @@
  * the status cluster top-right (signed-in avatar chips · clock · Wi-Fi), the top nav, and
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
+import { watchTips } from "./navTip";
 import { HEART_PATH } from "./favoriteUi";
 import { KIDS_COPY } from "../kids";
 import { kidsActive, kidsConfig } from "../kidsState";
@@ -181,15 +182,20 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
   // animating, so the nav doesn't blink; normal transitions return after the first frames
   const el = h("div", { class: "topnav instant" });
   const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f: () => void) => setTimeout(f, 16);
-  raf(() => raf(() => el.classList.remove("instant")));
+  const before = lastTab !== active && TAB_ICONS[active] && !document.documentElement.classList.contains("lite") ? lastTab : null;
+  lastTab = TAB_ICONS[active] ? active : null;
+  const settle = (): void => { const all = el.querySelectorAll(".nav-tab"); for (let i = 0; i < all.length; i++) all[i].classList.toggle("named", all[i].classList.contains("active")); };
+  raf(() => raf(() => { el.classList.remove("instant"); void el.offsetWidth; settle(); }));
   for (const [tab, label] of NAV) {
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
     if (label) {
-      // the icon, and its name beside it on the current tab and on the one in hand (styles.css .nav-name)
+      // the icon; the current tab has its name beside it, the others in a label below (navTip.ts)
       p.classList.add("nav-tab");
       p.setAttribute("aria-label", label);
       p.appendChild(icon(TAB_ICONS[tab] as string, "nav-icon"));
-      p.appendChild(h("span", { class: "nav-name", text: label }));
+      p.appendChild(h("span", { class: "nav-name", text: label, style: `--nav-w:${label.length * 15 + 16}px` }));
+      // a new page: the name slides over from the tab before
+      if (tab === (before === null ? active : before)) p.classList.add("named");
     }
     if (!label) iconPill(p, tab);
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
@@ -199,8 +205,7 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
   }
   syncNavKids(el);
   navRoom(el);
-  keepNames();
-  drawKept(el);
+  watchTips(el);
   return { el, pills };
 }
 
@@ -214,40 +219,8 @@ export function syncNavKids(root: Element): void {
   navRoom(p.parentElement);
 }
 
-/** Names left open behind the mouse, to its right: folding one would pull the tabs left of it along. */
-let kept: NavTab[] = [];
-let foldTimer: ReturnType<typeof setTimeout> | undefined;
-let watching = false;
-/** The mouse is over [tab], in a nav whose current tab is [active]. Pure. */
-export function keptFor(tab: NavTab, before: NavTab[], last: NavTab | null, active: NavTab | null): NavTab[] {
-  const order = NAV.map((n) => n[0]), at = order.indexOf(tab);
-  return order.filter((t, i) => i > at && (before.indexOf(t) >= 0 || t === last || t === active));
-}
-let lastOver: NavTab | null = null;
-function keepNames(): void {
-  if (watching) return;
-  watching = true;
-  document.addEventListener("mouseover", (e) => {
-    const p = e.target instanceof Element ? e.target.closest(".topnav .nav-pill") : null;
-    if (!p) { if (lastOver && !foldTimer) foldTimer = setTimeout(() => { foldTimer = undefined; lastOver = null; kept = []; drawKept(document); }, 300); return; }
-    if (foldTimer) { clearTimeout(foldTimer); foldTimer = undefined; }
-    const tab = p.getAttribute("data-tab") as NavTab, now = (p.parentElement as Element).querySelector(".active");
-    if (tab === lastOver) return;
-    kept = keptFor(tab, kept, lastOver, now ? (now.getAttribute("data-tab") as NavTab) : null);
-    lastOver = tab;
-    drawKept(document);
-  });
-}
-function drawKept(root: ParentNode): void {
-  const tabs = root.querySelectorAll(".nav-tab");
-  for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle("kept", kept.indexOf(tabs[i].getAttribute("data-tab") as NavTab) >= 0);
-}
-
 const PILL_W = 68, PILL_GAP = 8;
-/**
- * The nav hangs on its right end, so a name sliding out moves only what is left of it: whatever the mouse
- * goes to stays under it ([keepNames] for the way back). [el]'s right end for a row in the middle of the stage, a name's width counted in.
- */
+/** The nav hangs on its right end: [el]'s, for a row in the middle of the stage, the current tab's name counted in. */
 function navRoom(el: HTMLElement | null): void {
   if (!el) return;
   const pills = el.querySelectorAll(".nav-pill");
@@ -255,6 +228,9 @@ function navRoom(el: HTMLElement | null): void {
   for (let i = 0; i < pills.length; i++) if (!pills[i].hasAttribute("data-disabled")) w += PILL_W + PILL_GAP;
   el.style.setProperty("--nav-half", `${Math.round(w / 2)}px`);
 }
+
+/** The tab whose name was open last. */
+let lastTab: NavTab | null = null;
 
 /** An icon-only nav pill's glyph (search · settings cog · fullscreen) + its accessible name. */
 function iconPill(p: HTMLElement, tab: NavTab): void {
@@ -302,6 +278,7 @@ export function headerTabs(): HeaderTabs {
     pills.set(p, tab);
     el.appendChild(p);
   }
+  watchTips(el);
   const first = el.firstChild as HTMLElement;
   let last: HTMLElement = first;
   return {

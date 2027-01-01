@@ -85,20 +85,27 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .nav-pill.nav-off { display: none; }
 .nav-pill.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); transform: scale(1.06); }
 .nav-icon { width: 24px; height: 24px; flex: none; }
-/* a tab's name slides out beside its icon, as Details' buttons do; the current tab's stays. 14 px
+/* the current tab's name beside its icon; a new page's slides open as the last one's folds. 14 px
    between the drawn shapes: the margin leaves out what the icon keeps free inside its box */
-.nav-tab.focused { transform: none; }
-.nav-name { display: block; max-width: 0; margin-left: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .12s linear; }
-.nav-tab.active .nav-name, .nav-tab.kept .nav-name { max-width: 180px; margin-left: 12px; opacity: 1; }
-.nav-tab.focused .nav-name { max-width: 180px; margin-left: 12px; opacity: 1; transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .16s linear .06s; }
-.nav-tab.active[data-tab="music"] .nav-name, .nav-tab.kept[data-tab="music"] .nav-name, .nav-tab.focused[data-tab="music"] .nav-name { margin-left: 10px; }
+.nav-tab.active.focused { transform: none; }
+.nav-name { display: block; max-width: 0; margin-left: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .26s var(--ease-out), margin-left .26s var(--ease-out), opacity .16s linear; }
+.nav-tab.named .nav-name { max-width: var(--nav-w, 180px); margin-left: 12px; opacity: 1; }
+.nav-tab.named[data-tab="music"] .nav-name { margin-left: 10px; }
+/* one white pill: the mouse's, else the focus's */
+.has-hover > .nav-pill.focused:not(.hover) { background: rgba(255, 255, 255, 0); color: rgba(var(--c-text2-rgb), .48); transform: none; }
+.has-hover > .nav-pill.active.focused:not(.hover) { color: #fff; }
+.has-hover > .nav-pill.focused:not(.hover) .nav-dot { opacity: 1; }
+/* the others' names: a label under the icon (ui/navTip.ts) */
+.nav-tip { position: absolute; z-index: 70; pointer-events: none; padding: 0 calc(16px * var(--tip-s, 1)); height: calc(40px * var(--tip-s, 1)); line-height: calc(39px * var(--tip-s, 1)); border-radius: calc(12px * var(--tip-s, 1)); background: #171d2a; box-shadow: inset 0 0 0 calc(2px * var(--tip-s, 1)) rgba(255, 255, 255, .13), 0 10px 28px rgba(0, 0, 0, .5); color: var(--c-text); font-size: calc(20px * var(--tip-s, 1)); font-weight: 600; letter-spacing: .2px; white-space: nowrap; opacity: 0; visibility: hidden; transform: translate(-50%, calc(16px * var(--tip-s, 1))); }
+.nav-tip.on { opacity: 1; visibility: visible; transform: translate(-50%, calc(10px * var(--tip-s, 1))); transition: opacity .14s linear, transform .2s var(--ease-out); }
+html.lite .nav-tip.on { transition: none; }
 html.lite .nav-name { transition-duration: .12s; }
 .nav-dot { position: absolute; left: 50%; bottom: -16px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); transition: opacity .11s linear; }
 .topnav.instant .nav-pill, .topnav.instant .nav-name, .topnav.instant .nav-dot { transition: none; }
 .nav-pill.focused .nav-dot { opacity: 0; }
 /* pushed pages (Details, Person, Collection): search · settings in the header row, left of the
    avatars (ui/chrome.ts headerTabs) — the nav's icon pills, a soft shadow over bright backdrops */
-.hdr-tabs { display: flex; align-items: center; margin-right: 4px; }
+.hdr-tabs { position: relative; display: flex; align-items: center; margin-right: 4px; }
 .hdr-tabs > * + * { margin-left: 8px; }
 .hdr-tab { padding: 0 18px; color: rgba(var(--c-text2-rgb), .72); }
 .hdr-tab:not(.focused) .nav-icon { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .55)); }
