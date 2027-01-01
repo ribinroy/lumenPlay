@@ -19,8 +19,8 @@ export function scrollsPage(t: EventTarget | null): boolean {
   return t instanceof Element && (t.classList.contains("screen") || t.matches(INNER));
 }
 
-/** Shows / hides [screen]'s band for where its page is now. */
-export function syncBand(screen: Element | null): void {
+/** Shows / hides [screen]'s band for where its page is now; [atOnce]: without the fade (it was opened there, not scrolled). */
+export function syncBand(screen: Element | null, atOnce = false): void {
   if (!screen) return;
   let y = screen.scrollTop;
   const inner = screen.querySelectorAll(INNER);
@@ -29,5 +29,7 @@ export function syncBand(screen: Element | null): void {
   const behind = !phone ? "" : screen.classList.contains("m-detail") ? "set-side" : "set-pane2";
   for (let i = 0; i < inner.length; i++) if (!behind || !inner[i].classList.contains(behind)) y = Math.max(y, inner[i].scrollTop);
   const was = screen.classList.contains("m-under");
-  if (bandShown(was, y) !== was) screen.classList.toggle("m-under", !was);
+  if (bandShown(was, y) === was) return;
+  screen.classList.toggle("m-band-cut", atOnce);
+  screen.classList.toggle("m-under", !was);
 }

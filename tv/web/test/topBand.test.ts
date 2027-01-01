@@ -41,6 +41,16 @@ describe("the band behind the phone header", () => {
     expect(at(set, ".set-pane2", 0)).toBe(true);
   });
 
+  it("fades while scrolling, but is right at once on a page opened elsewhere", () => {
+    const el = screen("home");
+    el.scrollTop = 300;
+    syncBand(el, true);
+    expect(el.className).toBe("screen home m-band-cut m-under");
+    at(el, "", 0);
+    expect(el.className).toBe("screen home");
+    expect(css("base")).toMatch(/\.m-band-cut \.hdr-logo::before, html\.m \.m-band-cut \.squery::before \{ transition: none; \}/);
+  });
+
   it("ignores rails and sheets", () => {
     const el = screen("home", "track", "sheet-body");
     expect(scrollsPage(el)).toBe(true);
@@ -57,6 +67,6 @@ describe("the band behind the phone header", () => {
     expect(css("search")).toMatch(/\.search\.m-under \.squery::before \{ opacity: 1; \}/);
     expect(css("search")).toMatch(/html\.m \.squery \{[^}]*position: sticky;/);
     // Movies, Shows, Favorites: it ends where the chips stick
-    expect(css("browse")).toMatch(/\.browse \.hdr-logo::before \{ height: var\(--m-top\); \}/);
+    expect(css("browse")).toMatch(/\.browse \.hdr-logo::before \{ height: var\(--m-top\);/);
   });
 });

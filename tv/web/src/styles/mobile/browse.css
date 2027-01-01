@@ -25,7 +25,7 @@ html.m .bchips { position: -webkit-sticky; position: sticky; left: auto; top: va
 /* only while posters pass under it: at rest a band would cut through the page's glow */
 html.m .browse.m-stuck .bchips { background-color: rgba(7, 9, 15, .97); box-shadow: 0 calc(-1 * var(--m-top)) 0 6px rgba(7, 9, 15, .97), 0 1px 0 rgba(255, 255, 255, .06); }
 /* the header's own band ends where the chips stick: never over them */
-html.m .browse .hdr-logo::before { height: var(--m-top); }
+html.m .browse .hdr-logo::before { height: var(--m-top); background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .94) 0, rgba(var(--c-bg-rgb), .9) calc(100% - 12px), rgba(var(--c-bg-rgb), 0)); }
 html.m .bchips::-webkit-scrollbar { display: none; }
 html.m .bchips::after { content: ""; flex: none; width: 1px; height: 1px; margin-left: calc(var(--m-gutter) - 1px); } /* end padding a flex scroller would drop */
 html.m .bchips > * + * { margin-left: 8px; }

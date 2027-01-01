@@ -116,7 +116,7 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
   const queueSync = () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; syncBack(); if (active && app.top) syncBand(app.top.el); });
+    requestAnimationFrame(() => { queued = false; syncBack(); if (active && app.top) syncBand(app.top.el, true); });
   };
   // screens swap and sheets open by DOM changes: re-check then (batched per frame)
   // (+ class changes: the desktop player shows the button only with its controls, "osd-on")

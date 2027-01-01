@@ -63,6 +63,7 @@ html.m .hdr-logo-svg { width: 32px; height: 32px; }
 html.m .hdr-logo::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: calc(var(--m-top) + 16px); z-index: -1; pointer-events: none; opacity: 0; transition: opacity var(--d-fast) linear;
   background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .94) 0, rgba(var(--c-bg-rgb), .82) 65%, rgba(var(--c-bg-rgb), 0) 100%); }
 html.m .m-under .hdr-logo::before { opacity: 1; }
+html.m .m-band-cut .hdr-logo::before, html.m .m-band-cut .squery::before { transition: none; }
 html.m .hdr-status { position: fixed; right: var(--m-gutter); top: calc(var(--m-safe-t) + (var(--m-head) - 32px) / 2); height: 32px; z-index: 31; }
 html.m .hdr-status > * + * { margin-left: 12px; }
 html.m .hdr-users > * + * { margin-left: 4px; }
