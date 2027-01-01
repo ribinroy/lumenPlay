@@ -1,0 +1,94 @@
+/** The music rules shared with Android: spec/cases/music-*.json (there: core MusicSpecCasesTest). */
+import { readFileSync } from "fs";
+import { join } from "path";
+import { describe, expect, it } from "vitest";
+import { BAR, behind, contrast, FAINT, GLOW, tame } from "../src/music/contrast";
+import { fromJellyfin, fromPlex, fromText, lineAt, untilNext, type Lyrics } from "../src/music/lyrics";
+import { MergedList, mergeSongs, sameMusic, sortName } from "../src/music/merge";
+import type { Album, MusicItem, Track } from "../src/music/model";
+import * as Q from "../src/music/queue";
+import { read, write, writePlace, type Owner } from "../src/music/saved";
+import { pairOf } from "../src/music/twins";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type J = any;
+const load = (topic: string): J => JSON.parse(readFileSync(join(process.cwd(), "..", "..", "spec", "cases", `${topic}.json`), "utf8"));
+const ref = (s: string) => ({ kind: s.split(":")[0] as "plex", serverId: "s", id: s.split(":")[1] });
+const song = (title: string, more: Partial<Track> = {}): Track => ({ type: "track", refs: [{ kind: /[A-Z]/.test(title) ? "jellyfin" : "plex", serverId: "s", id: title }], title, artist: "A", album: "B", durationMs: 100_000, ...more });
+const zero = (): number => 0;
+const names = (q: Q.Queue): string => q.entries.map((e) => e.track.title).join("");
+
+describe("music-merge", () => {
+  const c = load("music-merge");
+  const item = (o: J): MusicItem => ({ type: "album", artist: "", ...o, refs: [ref(o.ref)] });
+  for (const k of c.same) it(`same: ${k.name}`, () => expect([sameMusic(item(k.a), item(k.b)), sameMusic(item(k.b), item(k.a))]).toEqual([k.expect, k.expect]));
+  for (const k of c.songs) it(`songs: ${k.name}`, () => expect(mergeSongs([], k.songs.map((s: J) => song(s[1], { refs: [ref(s[0])], durationMs: s[2] }))).map((t) => `${t.title}:${t.refs.length}`)).toEqual(k.expect));
+  for (const k of c.pair) it(`pair: ${k.name}`, () => {
+    const t = (s: J): Track => song(s[0], { durationMs: s[1], disc: s[2] ?? undefined, index: s[3] ?? undefined }), other = k.other.map(t), hit = pairOf(t(k.song), other);
+    expect(hit ? other.indexOf(hit) : null).toBe(k.expect);
+  });
+  for (const [a, b] of c.sortName) it(`sortName: ${a}`, () => expect(sortName(a)).toBe(b));
+  for (const k of c.list) it(`list: ${k.name}`, async () => {
+    const l = new MergedList<Album>(k.servers.map((all: string[] | null, i: number) => (start: number, size: number) => (all
+      ? Promise.resolve({ items: all.slice(start, start + size).map((t) => item({ ref: `${i ? "jellyfin" : "plex"}:${t}`, title: t, artist: "N" }) as Album), next: start + size < all.length ? start + size : null })
+      : Promise.reject(new Error("down")))), k.size);
+    const got: string[] = [];
+    for (let i = 0; i < 20 && !l.done; i++) { await l.more(); got.push(l.items.map((x) => x.title).join("")); }
+    expect([got, l.items.map((x) => x.refs.length), l.failed]).toEqual([k.expect, k.copies, !!k.failed]);
+  });
+});
+
+describe("music-queue", () => {
+  for (const k of load("music-queue").cases) it(k.name, () => {
+    let q = Q.EMPTY;
+    const songs = (s: string): Track[] => s.split("").map((x) => song(x));
+    for (const [op, a, b, c] of k.steps) {
+      if (op === "load") q = Q.load(q, songs(a), b, c, zero);
+      else if (op === "shuffle") q = Q.setShuffle(q, a, zero);
+      else if (op === "repeat") q = Q.cycleRepeat(q);
+      else if (op === "insert") q = Q.insert(q, songs(a), b);
+      else if (op === "move") q = Q.move(q, a, b);
+      else if (op === "next") q = Q.move(q, a, Q.afterCurrent(q, a));
+      else if (op === "remove") q = Q.remove(q, a);
+      else if (op === "only") q = (Q.keepOnly(q, (r) => a.indexOf(r.id) >= 0) || { queue: Q.EMPTY }).queue;
+      else throw new Error(op);
+    }
+    expect([names(q), q.at]).toEqual([k.expect, k.at]);
+    if ("ended" in k) expect(Q.nextAt(q, true)).toBe(k.ended);
+    if ("after" in k) expect(Q.nextAt(q, false)).toBe(k.after);
+    if ("before" in k) expect(Q.prevAt(q)).toBe(k.before);
+  });
+});
+
+describe("music-lyrics", () => {
+  const c = load("music-lyrics"), flat = (l: Lyrics | null): string => (l ? `${l.timed ? "timed" : "plain"} ${l.lines.map((x) => `${x.at}:${x.text}`).join("|")}` : "none");
+  for (const k of c.text) it(`text: ${k.name}`, () => expect(flat(fromText(k.in))).toBe(k.expect));
+  for (const k of c.jellyfin) it(`jellyfin: ${k.name}`, () => expect(flat(fromJellyfin(k.in))).toBe(k.expect));
+  for (const k of c.plex) it(`plex: ${k.name}`, () => expect(flat(fromPlex(k.in))).toBe(k.expect));
+  for (const k of c.follow) it(`follow: ${k.name}`, () => { const l = fromText(k.text)!; expect([k.at.map((t: number) => lineAt(l, t)), k.at.map((t: number) => untilNext(l, t))]).toEqual([k.line, k.next]); });
+});
+
+describe("music-saved", () => {
+  const c = load("music-saved");
+  const owners = (u: J): Owner[] => (["plex", "jellyfin"] as const).filter((k) => u[k]).map((kind) => ({ kind, serverId: "s", user: u[kind] }));
+  const both = owners({ plex: "ann", jellyfin: "ann" });
+  let n = 1e6;
+  for (const k of c.cases) it(k.name, () => {
+    const q = Q.load(Q.EMPTY, k.songs.split("").map((x: string) => song(x)), k.at, !!k.shuffled, zero);
+    const r = read(write(q, k.ms, "S", both), k.place ? writePlace(k.place[0] ? "S" : "other", k.place[1], k.place[2]) : null, k.users ? owners(k.users) : both, () => undefined, () => n++);
+    if (k.expect === null) { expect(r).toBe(null); return; }
+    expect([names(r!.queue), r!.queue.at, r!.positionMs, r!.dropped]).toEqual([k.expect, k.backAt, k.backMs, k.dropped]);
+    if (k.unshuffled) expect(names(Q.setShuffle(r!.queue, false))).toBe(k.unshuffled);
+  });
+  for (const [all, at, first] of c.cut) it(`cut: ${all} at ${at}`, () => {
+    const r = read(write(Q.load(Q.EMPTY, Array.from({ length: all }, (_, i) => song(`t${i}`)), at), 0, "S", both), null, both, () => undefined, () => n++)!;
+    expect([r.queue.entries[0].track.title, r.queue.entries.length, r.queue.at]).toEqual([`t${first}`, Math.min(all, 500), at - first]);
+  });
+});
+
+describe("music-contrast", () => {
+  for (const k of load("music-contrast").cases) it(k.cover, () => {
+    expect([tame(k.cover, GLOW), tame(k.cover, BAR)]).toEqual([k.glow, k.bar]);
+    expect(Math.min(contrast(FAINT, behind(k.glow, GLOW)), contrast(FAINT, behind(k.bar, BAR)))).toBeGreaterThan(4.5);
+  });
+});

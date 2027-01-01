@@ -54,6 +54,18 @@ import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.nav.openDetailsPage
 import com.ribin.lumenplay.ui.nav.openPersonPage
 import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.HeaderUser
+import com.ribin.lumenplay.ui.music.LocalMusicUi
+import com.ribin.lumenplay.ui.music.MusicHost
+import com.ribin.lumenplay.ui.music.MusicItemScreen
+import com.ribin.lumenplay.ui.music.MusicTabScreen
+import com.ribin.lumenplay.ui.music.NowPlayingScreen
+import com.ribin.lumenplay.ui.music.rememberMusicUi
+import com.ribin.lumenplay.ui.nav.MusicOnly
+import com.ribin.lumenplay.ui.nav.NO_BAR
+import com.ribin.lumenplay.ui.nav.page
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import com.ribin.lumenplay.ui.components.LocalHeaderTabs
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.layout.navigationBars
@@ -84,7 +96,7 @@ fun PhoneRoot(graph: AppGraph) {
             if (root.ready && s != null) {
                 // a new profile gets a fresh navigation graph; at launch Home waits behind the picker
                 if (!root.launchGate) androidx.compose.runtime.key(root.activeProfile) {
-                    PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet())
+                    PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet(), users = s.users.map { (server, user) -> HeaderUser(server, user) })
                 }
                 if (root.pickerOpen && !s.isEmpty) PhoneWhoIsWatching(graph.profiles, root.ownerServers)
                 // a play link from another app: "Play <title>?" first
@@ -95,7 +107,7 @@ fun PhoneRoot(graph: AppGraph) {
 }
 
 @Composable
-private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<String>) {
+private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<String>, users: List<HeaderUser>) {
     val nav = rememberNavController()
     val start = rememberStartRoute(configured, DevFlags.forceOnboarding)
     // every server signed out → back to sign-in; lumenplay:// links (LumenTV's cards), as on the TV
@@ -111,13 +123,15 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
     val openTab = actions.openTab
     val openFromHeader = actions.openFromHeader
-    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    val entry = nav.currentBackStackEntryAsState().value
+    val route = entry?.destination?.route
     LockKidsSettings(graph, inSettings = route == null || route == Routes.SETTINGS || route == SETTINGS_SECTION)
     val tab = when (route) {
         Routes.HOME -> NavTab.HOME
         Routes.MOVIES -> NavTab.MOVIES
         Routes.SHOWS -> NavTab.SHOWS
         Routes.LIVE -> NavTab.LIVE
+        Routes.MUSIC -> NavTab.MUSIC
         Routes.FAVORITES -> NavTab.FAVORITES
         Routes.SEARCH -> NavTab.SEARCH
         Routes.SETTINGS, SETTINGS_SECTION -> NavTab.SETTINGS
@@ -139,11 +153,16 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val favoritesActive by graph.favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(graph.favorites)
     val liveActive by graph.liveTv.active.collectAsState()
+    val musicActive by graph.music.active.collectAsState()
+    val musicUi = rememberMusicUi(graph.music, phone = true, nav)
+    val tabs = navTabs(favoritesActive, liveActive, musicActive)
     CompositionLocalProvider(
-        LocalNavTabs provides navTabs(favoritesActive, liveActive),
+        LocalNavTabs provides tabs,
+        LocalMusicUi provides musicUi,
+        LocalMusicBarSpace provides if (musicUi.bar.shown) 66.dp else 0.dp,
         LocalFavorites provides favoritesUi,
         LocalHeaderTabs provides openFromHeader,
-        LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
+        LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset + (if (musicUi.bar.shown) 66.dp else 0.dp) else 0.dp,
         LocalTabReselect provides reselect,
         LocalOpenSheets provides openSheets,
     ) {
@@ -155,41 +174,57 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         popEnterTransition = { fadeIn(tween(Motion.T_UI)) },
         popExitTransition = { fadeOut(tween(Motion.T_FADE)) + slideOutHorizontally(tween(Motion.T_UI, easing = Motion.EaseIn)) { it / 12 } },
     ) {
-        composable(Routes.ONBOARDING) {
+        page(Routes.ONBOARDING) {
             PhoneSignIn(onDone = actions.onboardingDone)
         }
-        composable(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+        page(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneHome(viewModel(), onOpen = openDetails, onPlay = play, onOpenServers = { nav.navigate("psettings/${SettingsSection.SERVERS.id}") { launchSingleTop = true } })
         }
         listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { r ->
-            composable(
+            page(
                 r,
                 arguments = NavArgs.browseKind(r),
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) },
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
-        composable(Routes.LIVE, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+        page(Routes.LIVE, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             LiveTvOnly(graph, nav) { PhoneLiveTv(viewModel(), onWatch = actions.watchLive) }
         }
-        composable(Routes.LIVE_PLAYER, arguments = NavArgs.details, enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) }) {
+        page(Routes.MUSIC, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+            MusicOnly(graph, nav) { MusicTabScreen(viewModel(), musicUi, users, openTab) }
+        }
+        page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
+        composable(
+            Routes.MUSIC_PLAYING, arguments = NavArgs.musicPlaying,
+            // it moves by itself, the page under it stays
+            enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }, popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
+        ) { entry ->
+            MusicOnly(graph, nav) {
+                NowPlayingScreen(
+                    musicUi, entry.arguments?.getBoolean(Routes.ARG_QUEUE) == true,
+                    covered = { runCatching { nav.getBackStackEntry(Routes.MUSIC_PLAYING) }.isSuccess }, onBack = { nav.popBackStack() },
+                )
+            }
+        }
+        page(Routes.LIVE_PLAYER, arguments = NavArgs.details, enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) }) {
             LiveTvOnly(graph, nav) { PhoneLivePlayer(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome) }
         }
-        composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+        page(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.openPersonPage(it) })
         }
-        composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+        page(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneKidsGate(graph, onExit = { nav.popBackStack() }) {
                 PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
             }
         }
-        composable(SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
+        page(SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
             val id = entry.arguments?.getString("section")
             val section = SettingsSection.entries.firstOrNull { it.id == id } ?: SettingsSection.SERVERS
             PhoneKidsGate(graph, onExit = { nav.popBackStack() }) {
                 PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } }, onOpenRequests = actions.openRequests)
             }
         }
-        composable(
+        page(
             Routes.DETAILS,
             arguments = NavArgs.details,
         ) {
@@ -200,23 +235,23 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 nav.openDetailsPage(t)
             }, onOpenPerson = { nav.openPersonPage(it) })
         }
-        composable(
+        page(
             Routes.PERSON,
             arguments = NavArgs.person,
         ) {
             PhonePerson(viewModel(), onOpen = { nav.openDetailsPage(it) }, onPlay = play)
         }
-        composable(
+        page(
             Routes.COLLECTION,
             arguments = NavArgs.collection,
         ) {
             PhoneCollection(viewModel(), onOpen = openDetails, onPlay = play)
         }
-        composable(Routes.REQUEST_TITLE, arguments = NavArgs.requestTitle) {
+        page(Routes.REQUEST_TITLE, arguments = NavArgs.requestTitle) {
             RequestsGate(graph) { PhoneRequestTitle(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests) }
         }
-        composable(Routes.REQUESTS) { RequestsGate(graph) { PhoneRequests(viewModel(), onOpen = openDetails) } }
-        composable(
+        page(Routes.REQUESTS) { RequestsGate(graph) { PhoneRequests(viewModel(), onOpen = openDetails) } }
+        page(
             Routes.PLAYER,
             arguments = NavArgs.player,
             enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
@@ -235,19 +270,24 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
     TogetherHostEffects(nav, touch = true)
     // "Casting to …" above the tab bar (not over the player: it has its own Cast button)
-    if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + navInset)
+    if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + (if (musicUi.bar.shown) 66.dp else 0.dp) + navInset)
     if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastSheet(cast)
     AnimatedVisibility(
         tab != null, Modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
     ) {
-        CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive)) {
+        CompositionLocalProvider(LocalNavTabs provides tabs) {
             TabBar(
                 tab, root,
                 onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
                 modifier = Modifier.graphicsLayer { translationY = size.height * hide },
             )
         }
+    }
+    // the tab bar slides away while scrolling: music's bar comes down to its place; an open sheet has the whole edge
+    val sheet by animateFloatAsState(if (openSheets.intValue > 0) 1f else 0f, tween(Motion.T_DIM), label = "musicAway")
+    CompositionLocalProvider(LocalOpenSheets provides openSheets) {
+        MusicHost(musicUi, barOk = route != null && route !in NO_BAR, page = entry?.id, bottom = navInset + (if (tab != null) TAB_BAR_H * (1f - hide) else 2.dp), away = sheet)
     }
     }
 }

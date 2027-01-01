@@ -38,14 +38,17 @@ class KidsLiveTvTest {
     @Test fun offUntilTheSetupIsReadAndWhileKidsIsWatching() = runTest {
         val kv = InMemoryKeyValueStore()
         KidsStore(kv, Plain).save(KidsConfig(KidsFilter(6), "rec"))
+        fun there(m: KidsManager) = listOf(m.liveTv.value, m.music.value)
+        val yes = listOf(true, true)
+        val no = listOf(false, false)
         val m = KidsManager(KidsStore(kv, Plain))
-        assertFalse("not read yet", m.liveTv.value)
-        m.load(); assertTrue(m.liveTv.value)
-        m.setActive(true); assertFalse(m.liveTv.value)
+        assertEquals("not read yet", no, there(m))
+        m.load(); assertEquals(yes, there(m))
+        m.setActive(true); assertEquals(no, there(m))
         val restarted = KidsManager(KidsStore(kv, Plain))
-        restarted.load(); assertFalse("a restart in Kids", restarted.liveTv.value)
-        m.setActive(false); assertTrue(m.liveTv.value)
-        m.setActive(true); m.remove(); assertTrue(m.liveTv.value)
+        restarted.load(); assertEquals("a restart in Kids", no, there(restarted))
+        m.setActive(false); assertEquals(yes, there(m))
+        m.setActive(true); m.remove(); assertEquals(yes, there(m))
     }
 
     @Test fun aChannelIsNeverAllowed() {

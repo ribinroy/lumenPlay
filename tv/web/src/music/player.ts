@@ -9,7 +9,7 @@ import { refKey, type MusicRef, type Track } from "./model";
 import { current, cycleRepeat, EMPTY, insert, load, move, keepOnly, nextAt, prevAt, remove, setShuffle, type Queue } from "./queue";
 import type { MusicSource, Stream } from "./source";
 
-export type PlayerEvent = "track" | "state" | "time" | "queue" | "volume" | "seek" | "skipped";
+export type PlayerEvent = "track" | "state" | "time" | "queue" | "volume" | "seek" | "skipped" | "unreachable";
 export type PlayState = "idle" | "loading" | "playing" | "paused" | "failed";
 
 export interface PlayerDeps {
@@ -31,8 +31,13 @@ const REPORT_MS = 10_000;
 /** Previous goes back to the start of the song once this much of it has played. */
 export const RESTART_MS = 3000;
 const MAX_FAILS = 3;
+/** A server that can't be reached is tried again after these; then the song waits paused in its place ("unreachable"). */
+const RETRY_MS = [2000, 5000, 10_000];
 
 interface Deck { el: HTMLAudioElement; id: number; stream: Stream; source: MusicSource; session: string; offsetMs: number; /** On its way to this place in the file. */ toMs?: number }
+
+const serverOf = (s: MusicSource): string => `${s.kind}:${s.serverId}`;
+const wayOf = (id: number, s: MusicSource, converted: boolean): string => `${id}|${serverOf(s)}|${converted}`;
 
 export class MusicPlayer {
   queue: Queue = EMPTY;
@@ -51,6 +56,10 @@ export class MusicPlayer {
   /** Where to go on from when the element was given up (a video took over). */
   private heldMs = 0;
   private fails = 0;
+  /** Ways of a queue entry that don't work (`entry|server|converted`), and servers that didn't answer since the last sound. */
+  private bad: Record<string, true> = {};
+  private away: Record<string, true> = {};
+  private retries = 0;
   private reportedAt = 0;
   private reporting = false;
   private listeners: Array<(e: PlayerEvent) => void> = [];
@@ -89,11 +98,14 @@ export class MusicPlayer {
     this.way = 1;
     this.queue = load(this.queue, tracks, start, shuffle, undefined, from);
     this.fails = 0;
+    this.bad = {};
     this.tell("queue");
     this.begin(0);
   }
   jump(i: number, way: 1 | -1 = i < this.queue.at ? -1 : 1): void {
-    if (!this.queue.entries[i] || this.deps.blocked()) return;
+    const e = this.queue.entries[i];
+    if (!e || this.deps.blocked()) return;
+    for (const k of Object.keys(this.bad)) if (k.indexOf(`${e.id}|`) === 0) delete this.bad[k];
     this.way = way;
     this.end();
     this.queue = { ...this.queue, at: i };
@@ -131,7 +143,7 @@ export class MusicPlayer {
   }
   resume(): void {
     if (this.queue.at < 0 || this.on || this.deps.blocked()) return;
-    if (!this.deck) { this.fails = 0; this.begin(this.heldMs); return; }
+    if (!this.deck) { this.fails = 0; this.fresh(); this.bad = {}; this.begin(this.heldMs); return; }
     this.become("playing");
     this.start(this.deck);
     this.report("progress");
@@ -218,33 +230,61 @@ export class MusicPlayer {
     const w = this.warm;
     if (w && w.id === entry.id && !fromMs) { this.warm = null; this.warming = -1; this.take(w, mine); return; }
     this.cool();
-    void this.open(entry.track, entry.id, fromMs, converted, mine, 0);
+    void this.open(entry.track, entry.id, fromMs, converted, mine);
   }
 
-  /** The [attempt]-th way to play it: each copy's file, then each copy converted. */
-  private async open(track: Track, id: number, fromMs: number, converted: boolean, mine: number, attempt: number): Promise<void> {
+  private fresh(): void { this.away = {}; this.retries = 0; }
+
+  /** The first way to play it that isn't known not to work: each copy's file, then each copy converted. */
+  private async open(track: Track, id: number, fromMs: number, converted: boolean, mine: number): Promise<void> {
     const from = this.deps.sources(track);
     const ways = from.map((s) => ({ s, converted: false })).concat(from.map((s) => ({ s, converted: true }))).filter((w) => w.converted || !converted);
-    for (let i = attempt; i < ways.length; i++) {
+    for (let i = 0; i < ways.length; i++) {
+      if (this.away[serverOf(ways[i].s)] || this.bad[wayOf(id, ways[i].s, ways[i].converted)]) continue;
       const session = `lpm${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
       const stream = await ways[i].s.stream(track, ways[i].converted, fromMs, session).catch(() => null);
       if (mine !== this.gen) return;
       if (!stream) continue;
       const el = this.spare.pop() || this.deps.audio();
       const deck: Deck = { el, id, stream, source: ways[i].s, session, offsetMs: stream.converted ? fromMs : 0, toMs: !stream.converted && fromMs > 0 ? fromMs : undefined };
-      el.onerror = () => {
-        if (this.deck !== deck) return;
-        const at = this.positionMs || fromMs;
-        this.release(deck);
-        this.deck = null;
-        void this.open(track, id, at, converted, mine, i + 1);
-      };
+      el.onerror = () => this.broke(deck, track, converted);
       el.src = stream.url;
       if (!stream.converted && fromMs > 0) el.addEventListener("loadedmetadata", () => { if (this.deck !== deck) return; try { el.currentTime = (deck.toMs || 0) / 1000; } catch { /* from the start */ } deck.toMs = undefined; }, { once: true });
       this.take(deck, mine);
       return;
     }
-    this.failed();
+    if (Object.keys(this.away).length) this.hold(track, id, converted, mine);
+    else this.failed();
+  }
+
+  /** What plays stopped by itself: on from the same place, another way. */
+  private broke(deck: Deck, track: Track, converted: boolean): void {
+    if (this.deck !== deck) return;
+    const code = deck.el.error ? deck.el.error.code : 0, mine = this.gen, was = this.on;
+    const at = this.positionMs;
+    this.report("stop");
+    this.drop();
+    this.heldMs = at;
+    const go = (lost: boolean): void => {
+      if (lost) this.away[serverOf(deck.source)] = true; else this.bad[wayOf(deck.id, deck.source, deck.stream.converted)] = true;
+      if (mine !== this.gen || !was) return;
+      void this.open(track, deck.id, this.heldMs, converted, mine);
+    };
+    if (was) this.become("loading");
+    // 2 = the connection broke. 4 = "not supported", which is also said of a server that doesn't answer: ask it
+    if (code === 2) go(true);
+    else if (code === 4) deck.source.available().then(() => go(false), () => go(true));
+    else go(false);
+  }
+
+  /** Its server is away: try again in a while, and in the end wait for Play. */
+  private hold(track: Track, id: number, converted: boolean, mine: number): void {
+    if (this.retries >= RETRY_MS.length) { this.fresh(); this.gen++; this.become("paused"); this.tell("unreachable"); return; }
+    setTimeout(() => {
+      if (mine !== this.gen) return;
+      this.away = {};
+      void this.open(track, id, this.heldMs, converted, mine);
+    }, RETRY_MS[this.retries++]);
   }
 
   private take(deck: Deck, mine: number): void {
@@ -253,7 +293,7 @@ export class MusicPlayer {
     this.loud(deck.el);
     deck.el.onended = () => { if (this.deck === deck) this.ended(); };
     deck.el.ontimeupdate = () => { if (this.deck === deck) this.ticked(); };
-    deck.el.onplaying = () => { if (this.deck === deck) { this.fails = 0; if (this.state === "loading") this.become("playing"); this.report("start"); } };
+    deck.el.onplaying = () => { if (this.deck === deck) { this.fails = 0; this.fresh(); if (this.state === "loading") this.become("playing"); this.report("start"); } };
     deck.el.onwaiting = () => { if (this.deck === deck && this.state === "playing") this.become("loading"); };
     // the browser or the headset paused it, not us
     deck.el.onpause = () => { if (this.deck === deck && this.state === "playing" && !deck.el.ended) this.become("paused"); };
@@ -316,7 +356,7 @@ export class MusicPlayer {
       const el = this.spare.pop() || this.deps.audio();
       el.preload = "auto";
       const deck: Deck = { el, id: e.id, stream, source: s, session, offsetMs: 0 };
-      el.onerror = () => { if (this.warm === deck) { this.warm = null; this.release(deck); } else if (this.deck === deck) { this.drop(); this.begin(0); } };
+      el.onerror = () => { if (this.warm === deck) { this.warm = null; this.release(deck); } else this.broke(deck, e.track, false); };
       el.src = stream.url;
       this.warm = deck;
     }, () => undefined);
@@ -335,7 +375,7 @@ export class MusicPlayer {
     if (this.spare.length < 2) this.spare.push(el);
   }
   private drop(): void { if (this.deck) { const d = this.deck; this.deck = null; this.release(d); } }
-  private end(): void { this.report("stop"); this.gen++; this.drop(); this.heldMs = 0; if (this.on) this.state = "paused"; }
+  private end(): void { this.report("stop"); this.fresh(); this.gen++; this.drop(); this.heldMs = 0; if (this.on) this.state = "paused"; }
 
   private report(e: "start" | "progress" | "stop", leaving = false): void {
     const t = this.track, d = this.deck;

@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.music.rememberPageFocus
+import com.ribin.lumenplay.ui.music.Tunes
+import com.ribin.lumenplay.ui.music.PhoneTunes
+import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.DragInteraction
@@ -68,6 +72,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.requests.RequestRules
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.navIcon
 import com.ribin.lumenplay.ui.components.SourceBadges
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.MenuPlace
@@ -88,6 +93,8 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     val focus = LocalFocusManager.current
+    val musicUi = LocalMusicUi.current
+    val music = musicUi?.music?.active?.collectAsState()?.value == true
     val open: (MediaItem) -> Unit = { focus.clearFocus(); vm.commitRecent(); onOpen(it) }
     // long-press on a result: the TV card menu as a sheet (the keyboard goes away first)
     val menu = rememberPhoneCardMenu()
@@ -116,7 +123,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                 ) {
                     item(key = "field") {
                         Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = dims.gutter, end = dims.gutter)) {
-                            SearchField(ui.query, vm::setQuery, Modifier.focusRequester(fieldFocus), onDone = { focus.clearFocus() })
+                            SearchField(ui.query, if (music) "Movies, shows, people, music" else "Movies, shows, people", vm::setQuery, Modifier.focusRequester(fieldFocus), onDone = { focus.clearFocus() })
                         }
                         // recent searches right under the field (as on TV, above the keyboard): one tap re-runs one
                         if (ui.query.isEmpty() && ui.recent.isNotEmpty()) {
@@ -144,7 +151,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                     if (groups == null) item(key = "intro") {
                         Column(Modifier.padding(start = dims.gutter, end = dims.gutter, top = 30.dp)) {
                             Txt("Search your libraries", LumenType.style(TvScale.sp(15f), FontWeight.ExtraBold, Color.White))
-                            Txt("Movies · Shows · Episodes · People — on every server", PT.HeroMeta, Modifier.padding(top = 6.dp), maxLines = 2)
+                            Txt(if (music) "Movies · Shows · People · Artists · Albums · Songs — on every server" else "Movies · Shows · Episodes · People — on every server", PT.HeroMeta, Modifier.padding(top = 6.dp), maxLines = 2)
                         }
                     }
                     if (groups != null) {
@@ -155,11 +162,15 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         if (groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { focus.clearFocus(); vm.commitRecent(); onOpenPerson(it.primary) } }
                         // what the request server has beyond the libraries
                         if (ui.notOwned.isNotEmpty()) item(key = "requests") { ResultRail(RequestRules.NOT_IN_LIBRARY, "Can be requested", ui.notOwned, CardStyle.PORTRAIT, dims, open, openMenu) }
-                        if (groups.isEmpty && ui.notOwned.isEmpty() && !ui.searching && !ui.requestsSearching) item(key = "none") {
+                        // music last, whenever it comes: what is above it stays where it is
+                        if (musicUi != null) Tunes.of(ui.tunes).forEach { row ->
+                            item(key = "music-${row.id}") { PhoneTunes(musicUi, row, rememberPageFocus(""), dims.gutter) { focus.clearFocus(); vm.commitRecent() } }
+                        }
+                        if (groups.isEmpty && ui.notOwned.isEmpty() && ui.tunes.isEmpty && !ui.searching && !ui.requestsSearching && !ui.musicSearching) item(key = "none") {
                             Txt("Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
                         }
                     }
-                    if (ui.searching) item(key = "searching") {
+                    if (ui.searching || ui.musicSearching && groups != null && groups.isEmpty && ui.notOwned.isEmpty()) item(key = "searching") {
                         Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { Spinner(size = 20.dp) }
                     }
                 }
@@ -176,7 +187,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
 
 /** The web phone mode's search field in the TV glass: icon, the query, a clear ×. */
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier, onDone: () -> Unit) {
+private fun SearchField(query: String, hint: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier, onDone: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val shape = RoundedCornerShape(TvScale.dp(14f))
@@ -201,7 +212,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
             ) {
                 Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, LumenColors.Muted) }
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    if (query.isEmpty()) Txt("Movies, shows, people", LumenType.style(17.sp, FontWeight.Medium, Color(0x808A93A6)))
+                    if (query.isEmpty()) Txt(hint, LumenType.style(17.sp, FontWeight.Medium, Color(0x808A93A6)))
                     inner()
                 }
                 if (query.isNotEmpty()) Box(Modifier.press(0.9f) { onQuery("") }.padding(4.dp)) { GlyphIcon(Glyph.CLOSE, LumenColors.Accent, size = 18.dp) }
