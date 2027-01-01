@@ -64,6 +64,7 @@ import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.scrubberSegments
 import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.PlayPause
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -412,12 +413,8 @@ internal fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focuse
             .then(if (big) Modifier.border(1.dp, lerp(LumenColors.Edge, Color.White, fill), CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        // play/pause morph: cross-fade + 90° rotate (160 ms) — §9
         if (glyph == PlayerGlyph.PLAY || glyph == PlayerGlyph.PAUSE) {
-            val isPause = glyph == PlayerGlyph.PAUSE
-            val m by animateFloatAsState(if (isPause) 1f else 0f, tween(Motion.T_FADE), label = "ppMorph")
-            Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = 90f * (1f - m); alpha = m }) { drawGlyph(PlayerGlyph.PAUSE, fg) }
-            Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = -90f * m; alpha = 1f - m }) { drawGlyph(PlayerGlyph.PLAY, fg) }
+            PlayPause(glyph == PlayerGlyph.PAUSE, 18.dp, play = { drawGlyph(PlayerGlyph.PLAY, fg) }, pause = { drawGlyph(PlayerGlyph.PAUSE, fg) })
         } else {
             Canvas(Modifier.size(20.dp)) { drawGlyph(glyph, fg) }
             if (number != null) Txt(
