@@ -18,7 +18,9 @@ export function sameRows(a: Row[], b: Row[]): boolean {
 export function sameHome(a: Row[], b: Row[]): boolean {
   if (!sameRows(a, b)) return false;
   // what the card shows: "NEW" rather than the raw added date
-  const card = (t: MediaItem) => [t.title, t.seriesTitle, t.durationMs, t.unwatched, (t.alsoOn ?? []).join(","), t.thumb, t.poster, t.backdrop, isNew(t) ? 1 : 0].join("|");
+  const card = (t: MediaItem) => [t.title, t.seriesTitle, t.durationMs, t.unwatched, (t.alsoOn ?? []).join(","), t.thumb, t.poster, t.backdrop, isNew(t) ? 1 : 0,
+    // not shown, but a second file must reach what the card plays and offers
+    (t.files ?? []).map((f) => f.media.id).join(",")].join("|");
   return a.every((r, i) => r.title === b[i].title && r.subtitle === b[i].subtitle && r.style === b[i].style &&
     r.items.every((t, j) => card(t) === card(b[i].items[j])));
 }

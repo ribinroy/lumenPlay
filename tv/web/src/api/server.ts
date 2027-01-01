@@ -55,6 +55,8 @@ export interface MediaServerApi {
   playbackExtras(item: MediaItem): Promise<PlaybackExtras>;
   /** [seasonId]: from [playbackExtras] where the server gives it (Plex). */
   nextEpisode(ep: MediaItem, seasonId?: string): Promise<MediaItem | null>;
+  /** What the server lists after [ep] in its show, a few: the first may be [ep]'s other file (playableFiles nextFiles). */
+  following?(ep: MediaItem, seasonId?: string): Promise<MediaItem[]>;
   thumbSource(): ThumbSource;
   // Subtitles through the server (Plex, Jellyfin / Emby; serverSubtitles.ts).
   /** The server's own subtitle search in [languages]; throws ServerSubtitlesError when it can't help. */

@@ -1,10 +1,9 @@
 package com.ribin.lumenplay.ui.phone
 
-import com.ribin.lumenplay.ui.components.FavoriteBadge
+import com.ribin.lumenplay.ui.components.CardCorner
 import coil3.request.allowHardware
 import coil3.BitmapImage
 import com.ribin.lumenplay.ui.components.LocalFavorites
-import androidx.compose.foundation.layout.Arrangement
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -15,7 +14,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -142,9 +140,8 @@ fun PhoneCard(
             if (spoiler) PhoneArt(item, cardArt(item, style), 16.dp, 9.dp, Modifier.fillMaxSize())
             else PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd)))
-            // top-left: NEW (or the row's tag) or the watched badge, then the ♡ badge (the TV card's)
-            val favorite = LocalFavorites.current.isFavorite(t)
-            Row(Modifier.align(Alignment.TopStart).padding(8.dp * scale), horizontalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+            // top line: NEW (or the row's tag) or the watched badge; the source marks, then ♡ in the right corner (the TV card's)
+            CardCorner(item.key, LocalFavorites.current.isFavorite(t), heartSize = 17.dp * scale, modifier = Modifier.padding(8.dp * scale), scale = 1.3f * scale, lead = {
                 if (tag != null) NewTag(Modifier, scale, tag)
                 else if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier, scale)
                 // Settings → Display → Watched badges (the TV card's tick / unwatched count)
@@ -152,12 +149,9 @@ fun PhoneCard(
                     item.played, item.unwatchedCount, Modifier,
                     watchedOn = listOf(item.server.kind), size = 15.dp * scale,
                 )
-                if (favorite) FavoriteBadge(size = 15.dp * scale)
-            }
-            if (showBadge && !item.fromRequests) SourceBadges(
-                item.server.kind, t.alsoOnKinds,
-                Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,
-            )
+            }, marks = {
+                if (showBadge && !item.fromRequests) SourceBadges(item.server.kind, t.alsoOnKinds, Modifier.graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale)
+            })
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp * scale, end = 10.dp * scale, bottom = (if (style == CardStyle.LANDSCAPE) 12.dp else 10.dp) * scale)) {
                 MarqueeText(label ?: Format.cardTitle(item), PT.CardTitle.copy(fontSize = PT.CardTitle.fontSize * scale, shadow = TextShadowCard), marquee)
                 (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let {

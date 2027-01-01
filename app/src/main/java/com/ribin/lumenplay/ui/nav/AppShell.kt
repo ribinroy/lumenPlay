@@ -295,6 +295,7 @@ object NavArgs {
         navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
         navArgument(Routes.ARG_TRAILER) { type = NavType.BoolType; defaultValue = false },
         navArgument(Routes.ARG_TOGETHER) { type = NavType.BoolType; defaultValue = false },
+        navArgument(Routes.ARG_FILE) { type = NavType.StringType; nullable = true; defaultValue = null },
     )
 
     /** A browse tab's kind (Movies / Shows / Favorites) from its own route. */

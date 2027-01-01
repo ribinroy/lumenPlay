@@ -107,6 +107,8 @@ function orientation(): LockableOrientation | undefined {
   return (typeof screen !== "undefined" ? screen.orientation : undefined) as LockableOrientation | undefined;
 }
 
+const DRAG_PX = 4;
+
 /** Wire the mobile player onto [host] (every browser-build player; behaviour only in `html.m`). */
 export function playerTouch(host: PlayerTouchHost): PlayerTouch {
   const html = document.documentElement;
@@ -175,6 +177,8 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
 
   // ── scrubber: drag by touch (pointer events; the TV / desktop click path stays for mice) ──
   let dragId: number | null = null;
+  /** Where the finger came down, until it has moved [DRAG_PX]: a tap's wobble isn't a drag. */
+  let tapX: number | null = null;
   const at = (x: number) => {
     const r = host.scrub.getBoundingClientRect();
     return scrubTime(x, r.left, r.width, host.durationMs());
@@ -184,11 +188,13 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
     dragId = e.pointerId;
     try { host.scrub.setPointerCapture(e.pointerId); } catch { /* old engine */ }
     host.el.classList.add("mp-scrubbing");
+    tapX = e.clientX;
     host.scrubTo(at(e.clientX), true);
     e.preventDefault();
   };
   const move = (e: PointerEvent) => {
-    if (e.pointerId !== dragId) return;
+    if (e.pointerId !== dragId || (tapX !== null && Math.abs(e.clientX - tapX) < DRAG_PX)) return;
+    tapX = null;
     host.scrubTo(at(e.clientX), false);
   };
   const up = (e: PointerEvent) => {

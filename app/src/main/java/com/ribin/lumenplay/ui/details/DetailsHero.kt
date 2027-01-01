@@ -247,11 +247,11 @@ internal fun Actions(
         // reveal buttons don't zoom (their label slides out and moves the rest along)
         // a fixed label: the time left sits by the progress bar
         LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), maxGrow = 4.dp) {
-            onPlay(target, if (resumable) target.resumePositionMs else 0L)
+            onPlay(ui.toPlay(target), if (resumable) target.resumePositionMs else 0L)
         }
         Spacer(Modifier.width(ActionGap))
         if (resumable) {
-            LumenButton("Play from start", ButtonIcon.RESTART, reveal = true) { onPlay(target, 0L) }
+            LumenButton("Play from start", ButtonIcon.RESTART, reveal = true) { onPlay(ui.toPlay(target), 0L) }
             Spacer(Modifier.width(ActionGap))
         }
         // the best trailer, icon only (after Play from start, before ♡): the server's own in our

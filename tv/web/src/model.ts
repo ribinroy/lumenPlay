@@ -84,6 +84,12 @@ export interface MediaItem {
   partKey?: string;
   /** Jellyfin / Emby: the media source to play. */
   mediaSourceId?: string;
+  /** Plex: which of the title's Media plays (the transcoder's `mediaIndex`; 0 when unset). */
+  mediaIndex?: number;
+  /** Every file of this copy, when it has more than one (playableFiles.ts); [media] and the ids above are the one that plays. */
+  files?: MediaFile[];
+  /** One of [files] was chosen for playing ([MediaInfo.id]): the player doesn't pick again. */
+  fileId?: string;
   /**
    * Browser build: the title's YouTube trailers from Jellyfin / Emby `RemoteTrailers`, the pick
    * first (src/youtubeTrailer.ts); Details' Trailer button opens them when the server has no
@@ -92,7 +98,14 @@ export interface MediaItem {
   youtubeTrailers?: Array<{ id: string; name: string }>;
 }
 
+/** One file of a copy: what to put on the item to play it. */
+export interface MediaFile { mediaSourceId?: string; partKey?: string; mediaIndex?: number; media: MediaInfo }
+
 export interface MediaInfo {
+  /** The server's id for the file (MediaSource / Plex Media), its own name, its length. */
+  id?: string; name?: string; durationMs?: number;
+  /** Jellyfin / Emby: another entry of the library, merged into this title by hand; deleting the title leaves it. */
+  linked?: boolean;
   resolution?: string; hdr?: string; audio?: string; container?: string; sizeBytes?: number;
   /** The file's overall bitrate and picture height, when the server says (direct play vs the quality caps). */
   bitrateKbps?: number; height?: number;

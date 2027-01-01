@@ -70,6 +70,12 @@ plays an episode with recap / intro / credits markers and a next episode:
 set, the built-in rows not listed off; nothing is stored).
 Live TV: `?demo&screen=live` (channels), `?demo&screen=live&view=guide`, `?demo&screen=liveplayer&channel=2`
 (made-up channels and guide; nothing streams), `?demo&rows=on_now` (Home's "On now" row).
+Music (`src/music/`, `src/screens/music.ts`): the music libraries of Plex, Jellyfin and Emby in one tab, which
+shows once a server has any; never in Kids. One player for the whole app (`player.ts`), its bar under every page,
+Now playing at `#/music/playing`. The queue is kept over a reload. Hearts are the server's own favorites: Plex has
+none for music, so there the heart is shown disabled. An album on two servers is shown once and its songs carry both
+copies (`twins.ts`). Lyrics come from the servers only.
+
 Theme music (Settings → Display, on by default; demo titles have none, as on Android):
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).

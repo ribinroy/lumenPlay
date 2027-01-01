@@ -3,6 +3,7 @@
  * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it.
  * Phones: a slim bar over the tab bar; a tap opens Now playing.
  */
+import { BarGlide } from "../screens/barGlide";
 import { calm, movedBy, type Spot } from "./arrive";
 import { stoppedNote } from "./stopped";
 import { showTip } from "../ui/navTip";
@@ -66,22 +67,24 @@ export function controls(app: App, row: string): { el: HTMLElement; sync(): void
 export function seekLine(app: App, row: string): { el: HTMLElement; sync(): void; step(dir: number): void; slide: HTMLElement } {
   const p = music(app).player;
   const now = h("span", { class: "mu-time" }), all = h("span", { class: "mu-time end" });
-  const s = slider({ row, label: "Seek", cls: "seek", set: (v) => p.seek(v * p.durationMs), moving: (v) => { now.textContent = clock(v * p.durationMs); } });
-  let song = -1, was = 0, sought = 0;
+  let dur = 0, song = -1, was = 0;
+  // the video player's glide (src/seekGlide.ts): to a chosen place quickly, all else at once
+  const glide = new BarGlide((ms) => s.draw(dur ? Math.max(0, Math.min(1, ms / dur)) : 0));
+  const to = (v: number, exact: boolean): void => { dur = p.durationMs; now.textContent = clock(v * dur); if (!exact) glide.seeked(); glide.place(v * dur, dur, false, exact); };
+  const s = slider({ row, label: "Seek", cls: "seek", set: (v) => p.seek(v * p.durationMs), press: (v) => to(v, false), moving: (v) => to(v, true) });
   return {
     el: h("div", { class: "mu-seek" }, now, s.el, all), slide: s.el,
     sync() {
-      const d = p.durationMs, at = Math.min(p.positionMs, d || Infinity);
-      if (!s.dragging) now.textContent = clock(at);
+      const d = p.durationMs, at = Math.min(p.positionMs, d || Infinity), e = p.queue.entries[p.queue.at], id = e ? e.id : -1;
       all.textContent = clock(d);
-      const e = p.queue.entries[p.queue.at], same = !!e && e.id === song, off = Math.abs(at - was) > 1500;
-      if (p.sliding) sought = Date.now();
-      // a chosen place; or it landed elsewhere than asked. Another song, or this one over again: at once
-      const glide = same && (p.sliding || off && Date.now() - sought < 5000 && !(at < 1500 && was > d - 3000));
-      if (!same || off && !glide) s.settle();
-      song = e ? e.id : -1;
-      was = at;
-      s.show(d ? at / d : 0, glide);
+      if (s.dragging) return;
+      now.textContent = clock(at);
+      // another song, or this one over again: from the start at once
+      if (id !== song || !p.sliding && at < 1500 && at < was) glide.reset();
+      if (p.sliding) glide.seeked();
+      song = id; was = at; dur = d;
+      s.show(d ? at / d : 0);
+      glide.place(at, d);
     },
     step(dir) { p.seek(p.positionMs + dir * SEEK_MS); },
   };

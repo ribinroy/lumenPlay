@@ -5,7 +5,7 @@ function seeker(pos = 60_000, dur = 3_600_000) {
   const calls: string[] = [];
   let at = pos;
   const host: SeekHost = {
-    backMs: () => 10_000, fwdMs: () => 30_000, durationMs: () => dur, realPos: () => at,
+    backMs: () => 10_000, fwdMs: () => 30_000, durationMs: () => dur, realPos: () => at, jumps: () => undefined,
     seekVideo: (ms) => { at = ms; calls.push(`seek ${ms}`); }, afterSeek: (ms) => calls.push(`after ${ms}`),
     report: () => calls.push("report"), focusScrub: () => calls.push("scrub"), showOsd: () => undefined,
     paint: () => undefined, paintBar: () => undefined, paintPreview: () => undefined, gone: () => false,

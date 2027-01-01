@@ -47,9 +47,9 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-play:active { transform: scale(.96); }
 
 /* the hearts: on a cover the film cards' badge; in a list a button, there on hover and while it is one */
-/* always the card's top right corner; on a round picture its edge at 45°, 14.64 % in from both sides */
-.mu-fav { position: absolute; z-index: 2; right: 10px; top: 10px; }
-.mu-face > .mu-fav { right: calc(14.64% - 13px); top: calc(14.64% - 13px); }
+/* the film cards' corner line (browse.css .pc-top); on a round picture its edge at 45°, 14.64 % in from both sides */
+.mu-top { z-index: 2; pointer-events: none; }
+.mu-face > .mu-fav { position: absolute; z-index: 2; right: calc(14.64% - 13px); top: calc(14.64% - 13px); }
 .mu-fav[data-heart="0"], .mu-fav.off, .mu-heart.off, .lumen-btn.off:not(.why) { display: none; }
 /* the player's and a page's button: faint where there can be none (the label says why); its place stays */
 .mu-love { position: relative; }
@@ -204,7 +204,6 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-fill { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; transform: scaleX(0); transform-origin: 0 50%; }
 /* carries the knob: as wide as the line, moved by its own width */
 .mu-run { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
-.mu-slide.glide .mu-fill, .mu-slide.glide .mu-run { transition: transform .18s cubic-bezier(.2, .7, .3, 1); }
 .mu-slide.hover .mu-fill, .mu-slide.drag .mu-fill, .mu-slide.focused .mu-fill { background: var(--accent); }
 .mu-knob { position: absolute; left: 0; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); transform: scale(0); transition: transform .16s var(--ease); }
 .mu-slide.hover .mu-knob, .mu-slide.drag .mu-knob { transform: none; }

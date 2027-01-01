@@ -223,6 +223,18 @@ internal object DemoCatalog {
             else MediaVersion("v1", "4K", "Dolby Vision", "7.1", "hevc", "mkv", 41_200_000_000L),
         )
 
+    /** Titles with several files, to try the picker: one movie on Jellyfin, half a season on Plex (tv/web/src/demo.ts moreFiles: the same). */
+    private fun moreFiles(kind: ServerKind, slug: String, s: Int = 0, e: Int = 0): List<MediaVersion> = when {
+        kind == ServerKind.JELLYFIN && slug == "glass-orchard" -> listOf(
+            MediaVersion("v2", "1080p", null, "5.1", "hevc", "mkv", 9_100_000_000L, name = "1080p Directors Cut"),
+            MediaVersion("v3", "720p", null, "Stereo", "h264", "mp4", 2_300_000_000L, name = "720p"),
+        )
+        kind == ServerKind.PLEX && slug == "northern-static" && s == 2 && e % 2 == 0 -> listOf(
+            MediaVersion("v2", "720p", null, "Stereo", "h264", "mp4", 1_200_000_000L, name = "720p"),
+        )
+        else -> emptyList()
+    }
+
     /** Cast with ids as the servers give them (a person id per server: the person page opens from them). */
     private fun people(i: Int, kind: ServerKind): List<Person> = buildList {
         for (k in 0 until 6) {
@@ -275,7 +287,7 @@ internal object DemoCatalog {
         releaseDate = "%d-%02d-%02d".format(t.year, 1 + i % 12, 3 + i % 25),
         addedAtMs = now - (i * 2 + (if (kind == ServerKind.PLEX) 1 else 3)) * DAY,
         libraryId = libraries.getValue(kind)[0].id,
-        versions = versionsFor(kind, i),
+        versions = versionsFor(kind, i) + moreFiles(kind, t.slug),
         people = people(i, kind),
         rating = t.rating,
     )
@@ -334,7 +346,7 @@ internal object DemoCatalog {
         genres = t.genres,
         contentRating = t.cert,
         libraryId = series.libraryId,
-        versions = versionsFor(series.server.kind, showIndex + e),
+        versions = versionsFor(series.server.kind, showIndex + e) + moreFiles(series.server.kind, t.slug, s, e),
     )
 
     private val EPISODE_LINES = listOf(

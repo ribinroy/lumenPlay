@@ -237,7 +237,12 @@ object PlexParser {
             audio = if (atmos) "Atmos" else channelsLabel(channels),
             videoCodec = m.str("videoCodec"),
             container = m.str("container"),
-            sizeBytes = part?.long("size")?.takeIf { it > 0 },
+            // (several Parts of one Media are one file cut in pieces: one version, all its bytes)
+            sizeBytes = m.arr("Part")?.objects()?.mapNotNull { it.long("size") }?.sum()?.takeIf { it > 0 },
+            name = m.str("title") ?: part?.str("file"),
+            height = m.int("height")?.takeIf { it > 0 },
+            bitrateKbps = m.int("bitrate")?.takeIf { it > 0 },
+            durationMs = m.long("duration")?.takeIf { it > 0 },
         )
     }
 

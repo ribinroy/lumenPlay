@@ -19,14 +19,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - a season / episode: the show on every server the same way, then the same season number (and
  *   episode number, its ids not contradicting [item]'s) inside each one (a server without that
  *   season / episode has no copy).
- * Each copy is then read in full for its files' sizes. A lookup that fails keeps what is known;
+ * Each copy is then read afresh, in full: the confirmation names the files that go, and a card can be
+ * older than the files. One that can't be read is [DeleteReason.UNREAD] — no delete is offered.
  * [item]'s own copy is always first.
  */
 class DeleteCopies(private val repo: HomeRepository, private val perCallTimeoutMs: Long = 20_000L) {
 
-    suspend fun resolve(item: MediaItem, known: List<MediaItem>, sources: List<LibrarySource>): List<MediaItem> {
+    suspend fun resolve(item: MediaItem, known: List<MediaItem>, sources: List<LibrarySource>): List<DeleteCopy> {
         if (!DeletePlanner.deletable(item.type)) return emptyList()
-        val same = (listOf(item) + known.filter { it.type == item.type }).distinctBy { it.key }
+        val same = (listOf(item.copy(fileId = null)) + known.filter { it.type == item.type }).distinctBy { it.key }
         val copies = when (item.type) {
             MediaType.MOVIE, MediaType.SERIES ->
                 runSuspendCatching { repo.matchTargetsOf(MergedTitle(item, same), sources) }.getOrNull().orEmpty()
@@ -61,14 +62,16 @@ class DeleteCopies(private val repo: HomeRepository, private val perCallTimeoutM
         }
     }
 
-    /** [copies] read in full (files + sizes); a copy that doesn't load stays as it was. */
-    private suspend fun full(copies: List<MediaItem>, sources: List<LibrarySource>): List<MediaItem> = coroutineScope {
+    /** [copies] as their servers have them now (files + sizes). */
+    private suspend fun full(copies: List<MediaItem>, sources: List<LibrarySource>): List<DeleteCopy> = coroutineScope {
         copies.map { c ->
             async {
-                if (c.type == MediaType.SERIES || c.type == MediaType.SEASON || c.versions.any { it.sizeBytes != null }) return@async c
-                val src = sources.firstOrNull { it.server == c.server } ?: return@async c
-                call { src.details(c.id) }?.takeIf { it.type == c.type }
-                    ?.let { d -> d.copy(seriesTitle = d.seriesTitle ?: c.seriesTitle, seriesId = d.seriesId ?: c.seriesId) } ?: c
+                val now = sources.firstOrNull { it.server == c.server }?.let { src -> call { src.details(c.id) } }?.takeIf { it.type == c.type }
+                when {
+                    now == null -> DeleteCopy(c, DeleteReason.UNREAD)
+                    c.type == MediaType.SERIES || c.type == MediaType.SEASON -> DeleteCopy(c) // (its files aren't named one by one)
+                    else -> DeleteCopy(now.copy(seriesTitle = now.seriesTitle ?: c.seriesTitle, seriesId = now.seriesId ?: c.seriesId))
+                }
             }
         }.awaitAll()
     }

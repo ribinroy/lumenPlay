@@ -3,6 +3,7 @@ package com.ribin.lumenplay.core.library
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.ServerKind
 
 /**
  * THE rule for "is this the same title / show / episode?" across servers. Pure and table-tested
@@ -24,6 +25,8 @@ import com.ribin.lumenplay.core.model.MediaType
  *   titles, the Watchlist row (CollectionRows.watchlist), Details' re-read after Identify, and
  *   LibrarySource.findSame (the other servers' copies: Details versions, the player's other
  *   copies, Mark as watched, Identify / Delete targets, "watched on any server");
+ * - [sameOnServer] / [copies]: LibrarySource.findSame (a title's other entry on its own server:
+ *   Details' versions, a show's copy in another library);
  * - [sameWithinServer] / [idKeys] / [titleYearKey]: FavoritesBook (hearts, removals);
  * - [sameName] / [sameShows] / [sameEpisodes]: LibrarySource.findSame for episodes (Plex and
  *   Jellyfin / Emby), DeleteCopies (a season's / episode's copy inside each server's show);
@@ -63,6 +66,21 @@ object TitleIdentity {
         else -> IdVerdict.UNKNOWN
     }
 
+    /**
+     * Two episodes cover the same numbers: a file with two episodes (S1E1-E2) is no copy of either
+     * one. Plex never says where an episode ends, so nothing can be told against one of its.
+     */
+    fun sameSpan(a: MediaItem, b: MediaItem): Boolean {
+        if (a.type != MediaType.EPISODE || b.type != MediaType.EPISODE) return true
+        if (a.server.kind == ServerKind.PLEX || b.server.kind == ServerKind.PLEX) return true
+        return length(a) == length(b)
+    }
+
+    /** The last episode number [e] covers (its own, unless one file holds several). */
+    fun lastNumber(e: MediaItem): Int? = e.episodeNumber?.let { maxOf(it, e.episodeNumberEnd ?: it) }
+
+    private fun length(e: MediaItem): Int = (lastNumber(e) ?: 0) - (e.episodeNumber ?: 0)
+
     /** Same family and both carry an id of one provider, none matching (rule 2). */
     fun conflicts(a: MediaItem, b: MediaItem): Boolean =
         family(a.type) == family(b.type) && idVerdict(a.ids, b.ids) == IdVerdict.CONFLICT
@@ -73,7 +91,7 @@ object TitleIdentity {
 
     /** The full rule (see the class doc). */
     fun same(a: MediaItem, b: MediaItem): Boolean {
-        if (family(a.type) != family(b.type)) return false
+        if (family(a.type) != family(b.type) || !sameSpan(a, b)) return false
         return when (idVerdict(a.ids, b.ids)) {
             IdVerdict.MATCH -> true
             IdVerdict.CONFLICT -> false
@@ -95,6 +113,27 @@ object TitleIdentity {
             IdVerdict.UNKNOWN -> titleYearKey(a)?.let { it == titleYearKey(b) } == true
         }
     }
+
+    /**
+     * Two library entries of ONE server are one title, so the files of both are its versions (two
+     * libraries have it): a shared id. Name and year alone are two films as likely as one: they
+     * count only when neither entry has any id and both run about as long.
+     */
+    fun sameOnServer(a: MediaItem, b: MediaItem): Boolean {
+        if (a.server != b.server || family(a.type) != family(b.type) || !sameSpan(a, b)) return false
+        return when (idVerdict(a.ids, b.ids)) {
+            IdVerdict.MATCH -> true
+            IdVerdict.CONFLICT -> false
+            IdVerdict.UNKNOWN -> a.ids.isEmpty && b.ids.isEmpty && titleYearKey(a)?.let { it == titleYearKey(b) } == true &&
+                a.durationMs != null && b.durationMs != null && closeLength(a.durationMs, b.durationMs)
+        }
+    }
+
+    /** [a] is [b]'s title: another copy on its server ([sameOnServer]), or one on another server ([same]). */
+    fun copies(a: MediaItem, b: MediaItem): Boolean = if (a.server == b.server) sameOnServer(a, b) else same(a, b)
+
+    /** Two lengths are the same cut's: 3 s / 1 % apart at most. */
+    fun closeLength(aMs: Long, bMs: Long): Boolean = kotlin.math.abs(aMs - bMs) <= maxOf(3_000L, maxOf(aMs, bMs) / 100)
 
     /**
      * Key for a show's (or any) name on its own — no year, no ids: [normalize]d, null when
@@ -134,6 +173,18 @@ object TitleIdentity {
         return listOfNotNull(ids.imdb?.let { "$fam:imdb:$it" }, ids.tmdb?.let { "$fam:tmdb:$it" }, ids.tvdb?.let { "$fam:tvdb:$it" })
     }
 
+    /**
+     * One episode listed twice on ONE server (the same show in two libraries, or a second file the
+     * server didn't merge): the same show name, numbers and episode name. Null when any is missing:
+     * two shows of one name are told apart by their episodes' names.
+     */
+    fun twinKey(item: MediaItem): String? {
+        if (item.type != MediaType.EPISODE || item.seasonNumber == null || item.episodeNumber == null) return null
+        val show = nameKey(item.seriesTitle) ?: return null
+        val name = nameKey(item.title) ?: return null
+        return "${item.server.key}|$show|${item.seasonNumber}|${item.episodeNumber}-${lastNumber(item)}|$name"
+    }
+
     /** Titles shorter than this (normalised) never pair by title + year. */
     const val MIN_TITLE_CHARS = 2
 
@@ -162,10 +213,10 @@ object TitleIdentity {
 
     /**
      * [found] (episodes with the right show + S/E numbers) that can be [episode]: ones whose own
-     * ids contradict it are dropped, and a shared id wins over the rest.
+     * ids contradict it or that hold more / fewer episodes ([sameSpan]) are dropped, and a shared id wins over the rest.
      */
     fun sameEpisodes(found: List<MediaItem>, episode: MediaItem): List<MediaItem> {
-        val ok = found.filter { it.type == MediaType.EPISODE && !conflicts(it, episode) }
+        val ok = found.filter { it.type == MediaType.EPISODE && !conflicts(it, episode) && sameSpan(it, episode) }
         val byId = ok.filter { idVerdict(it.ids, episode.ids) == IdVerdict.MATCH }
         return byId.ifEmpty { ok }
     }
@@ -196,8 +247,10 @@ object TitleIdentity {
         }
 
         private val seenKeys = HashSet<String>()
-        private val byId = HashMap<String, Int>()
+        /** Per id, its group — more than one only when it is on episodes of a different span ([sameSpan]). */
+        private val byId = HashMap<String, MutableList<Int>>()
         private val byTitle = HashMap<String, MutableList<Int>>()
+        private val byTwin = HashMap<String, Int>()
         private val members = ArrayList<MutableList<MediaItem>>()
         /** Union-find parent of each group (a folded group points at the one it joined). */
         private val parent = ArrayList<Int>()
@@ -210,12 +263,17 @@ object TitleIdentity {
             return r
         }
 
+        private fun spans(g: Int, item: MediaItem) = members[g].all { sameSpan(it, item) }
+
         fun place(item: MediaItem): Placement {
             if (!seenKeys.add(item.key)) return Placement.Duplicate
             val ids = idKeys(item)
             val tk = titleYearKey(item)
-            val hits = ids.mapNotNull { byId[it]?.let(::find) }.distinct().sorted()
+            val twin = twinKey(item)
+            val hits = ids.flatMap { byId[it].orEmpty() }.map(::find).distinct().filter { spans(it, item) }.sorted()
             val existing = hits.firstOrNull()
+                // the same episode listed twice on this server
+                ?: twin?.let { byTwin[it] }?.let(::find)?.takeIf { g -> members[g].none { conflicts(it, item) } }
                 // no shared id: pair by title + year with a group that has no copy on this
                 // server yet and no version whose ids contradict this one
                 ?: tk?.let { byTitle[it] }?.asSequence()?.map(::find)?.distinct()?.firstOrNull { g ->
@@ -227,14 +285,15 @@ object TitleIdentity {
             val absorbed = ArrayList<Int>(0)
             for (other in hits.drop(1)) {
                 val target = members[g]
-                if (members[other].any { o -> conflicts(o, item) || target.any { conflicts(it, o) } }) continue
+                if (members[other].any { o -> conflicts(o, item) || target.any { conflicts(it, o) || !sameSpan(it, o) } }) continue
                 target += members[other]
                 members[other] = ArrayList(0)
                 parent[other] = g
                 absorbed += other
             }
             members[g] += item
-            ids.forEach { byId.putIfAbsent(it, g) }
+            ids.forEach { id -> byId.getOrPut(id) { ArrayList(1) }.let { l -> if (l.none { spans(find(it), item) }) l += g } }
+            if (twin != null) byTwin.putIfAbsent(twin, g)
             if (tk != null) byTitle.getOrPut(tk) { ArrayList(1) }.let { if (g !in it) it += g }
             // (byId / byTitle may still name a folded group: lookups resolve it with find)
             if (absorbed.isNotEmpty()) return Placement.Merged(g, absorbed)

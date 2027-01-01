@@ -847,9 +847,9 @@ export function homeScreen(app: App): Screen {
   function withVersions(item: MediaItem): MediaItem {
     const all: MediaItem[] = [item];
     for (const r of rows) for (const it of r.items) for (const v of it.versions ?? [it]) {
-      if (sameTitle(item, v) && all.every((x) => x.key !== v.key && x.kind !== v.kind)) all.push(v);
+      if (sameTitle(item, v) && all.every((x) => x.key !== v.key)) all.push(v);
     }
-    return all.length > 1 ? { ...item, versions: all, alsoOn: all.slice(1).map((v) => v.kind) } : item;
+    return all.length > 1 ? { ...item, versions: all, alsoOn: all.map((v) => v.kind).filter((k, i, kinds) => k !== item.kind && kinds.indexOf(k) === i) } : item;
   }
 
   /** OK on a card: a collection opens the collection, anything else its Details. */

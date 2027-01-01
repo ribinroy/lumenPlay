@@ -222,13 +222,26 @@ class JellyfinClient(
             get(
                 url(session, "Users/${session.userId}/Items") {
                     addQueryParameter("ParentId", parentId)
-                    addQueryParameter("Fields", FIELDS)
+                    addQueryParameter("Fields", "$FIELDS,MediaSourceCount") // (how many files; which ones: [files])
                     addQueryParameter("SortBy", "SortName")
                     addQueryParameter("StartIndex", start.toString())
                     addQueryParameter("Limit", size.toString())
                 },
                 session,
             ) { JellyfinParser.items(it, session.server, start) }.getOrThrow()
+        }
+    }
+
+    /** [ids] with every file of each (MediaSources), which listings leave out; a few at a time. */
+    suspend fun files(session: JellyfinSession, ids: List<String>): Result<List<MediaItem>> = runSuspendCatching {
+        ids.chunked(FILES_PAGE).flatMap { some ->
+            get(
+                url(session, "Users/${session.userId}/Items") {
+                    addQueryParameter("Ids", some.joinToString(","))
+                    addQueryParameter("Fields", "$FIELDS,MediaSources")
+                },
+                session,
+            ) { JellyfinParser.items(it, session.server).items }.getOrThrow()
         }
     }
 
@@ -435,6 +448,7 @@ class JellyfinClient(
         /** A listing stops here (no real season / show has more). */
         const val MAX_CHILDREN = 5_000
 
+        private const val FILES_PAGE = 40
         private const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
             "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
         private const val MISSING_FIELDS = "Overview,PremiereDate,ParentBackdropItemId,ParentBackdropImageTags"

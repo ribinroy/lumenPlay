@@ -17,7 +17,10 @@ import com.ribin.lumenplay.core.library.ScreensaverFeed
 import com.ribin.lumenplay.core.library.ScreensaverSlides
 import com.ribin.lumenplay.core.library.NextUpOptions
 import com.ribin.lumenplay.core.library.librarySourceFor
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.playback.PlaybackRepository
+import com.ribin.lumenplay.ui.player.TitleResolver
+import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.core.plex.PlexClient
 import com.ribin.lumenplay.core.plex.PlexDiscover
 import com.ribin.lumenplay.core.prefs.SettingsStore
@@ -34,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -148,6 +152,16 @@ class AppGraph(context: Context) {
         appScope.launch {
             runSuspendCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServers(s.configs.map { it.kind to it.baseUrl }) } }
         }
+        // what plays well here, for a card's Play (VersionChoices.cardCopy)
+        appScope.launch {
+            combine(serverStore.signedInOwner, settingsStore.state) { s, set -> s to set }.collectLatest { (servers, set) ->
+                runSuspendCatching {
+                    val caps = DeviceCapsProbe.get(app)
+                    val rules = servers.sessions.associate { it.server to TitleResolver.fits(it, set, caps) }
+                    versionChoices.cardFits = { e -> rules[e.server]?.invoke(e) ?: true }
+                }
+            }
+        }
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
         appScope.launch {
             settingsStore.state.collect { s ->
@@ -162,7 +176,12 @@ class AppGraph(context: Context) {
     val watchedLookup: WatchedLookup by lazy { WatchedLookup(app) }
 
     /** Details: the version picked per title. */
-    val versionChoices: VersionChoices by lazy { VersionChoices(app) }
+    val versionChoices: VersionChoices by lazy {
+        VersionChoices(app) { PlayableFiles.preferred(it, settingsStore.state.value.servers.preferredSource, !serverHealth.isOffline(it.server)) }
+    }
+
+    /** Which file of an episode plays (next episode, the player's list). */
+    val episodeFiles: EpisodeFiles by lazy { EpisodeFiles(this) }
 
     /** Details theme songs (one lazily-created audio player for the whole app). */
     val themeMusic: ThemeMusic by lazy { ThemeMusic(app, this) }

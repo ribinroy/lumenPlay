@@ -7,6 +7,7 @@ import com.ribin.lumenplay.core.requests.RequestRules
 import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.prefs.DisplaySettings
 import java.util.Locale
 
@@ -85,18 +86,13 @@ object Format {
     }
 
     /** Version chip line 1: "4K HDR10 · Atmos", "1080p · 5.1". */
-    fun versionTitle(v: MediaVersion?): String {
-        v ?: return "Original"
-        val video = listOfNotNull(v.resolution, v.hdr).joinToString(" ")
-        return listOfNotNull(video.ifBlank { null }, v.audio).joinToString(" · ").ifBlank { v.container?.uppercase(Locale.ROOT) ?: "Original" }
-    }
+    fun versionTitle(v: MediaVersion?): String = PlayableFiles.title(v)
 
     /** "58.2 GB". */
-    fun size(bytes: Long?): String? {
-        val b = bytes ?: return null
-        val gb = b / 1_000_000_000.0
-        return if (gb >= 1) String.format(Locale.US, "%.1f GB", gb) else String.format(Locale.US, "%d MB", b / 1_000_000)
-    }
+    fun size(bytes: Long?): String? = PlayableFiles.size(bytes)
+
+    /** "2 versions" on an episode's card: the title can play more than one file. */
+    fun fileCount(n: Int): String? = if (n > 1) "$n versions" else null
 
     /** Settings → Display → "Hide unwatched episode summaries" (spoilers). */
     fun summaryHidden(item: MediaItem, display: DisplaySettings): Boolean =

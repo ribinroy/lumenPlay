@@ -202,7 +202,7 @@ fun ReadOnlyHint(title: String, reason: String, modifier: Modifier = Modifier) {
 @Composable
 fun VersionChip(
     kind: ServerKind, title: String, sub: String, selected: Boolean,
-    modifier: Modifier = Modifier, onClick: () -> Unit,
+    modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit,
 ) {
     val sound = LocalNavSound.current
     var focused by remember { mutableStateOf(false) }
@@ -220,7 +220,7 @@ fun VersionChip(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
-            .focusable()
+            .focusable(enabled)
             .height(40.dp)
             .background(if (selected) LumenColors.Accent.copy(alpha = 0x1A / 255f) else Color(0x0DFFFFFF), shape)
             .border((1f + ring).dp, border, shape)

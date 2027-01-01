@@ -32,6 +32,7 @@ import { sleepExpired, sleepVolume } from "../policies";
 import { clockAt, clockNow, getNum, P } from "../prefs";
 import { clear, h, icon } from "../ui/dom";
 import { screenRect } from "./player";
+import { BarGlide, SeekLanding } from "./barGlide";
 import { noticeToast } from "./playerExtras";
 import { G, playerStatus, roundIcon } from "./playerOsd";
 import { sheetRow } from "./playerPanels";
@@ -176,11 +177,19 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
     el, osd, scrub: bar, video: engine.el instanceof HTMLVideoElement ? engine.el : null,
     // (the bar is the programme's, not the stream's: a drag is read as a fraction of a million)
     durationMs: () => 1_000_000,
-    scrubTo(ms) { drag = Math.min(1, ms / 999_000); paintBar(); showOsd(); },
-    scrubEnd(commit) { const at = drag; drag = null; if (commit && at !== null) seekTo(barTarget(onAir().now, at, endMs(), Date.now())); paint(); showOsd(); },
+    scrubTo(ms, first) { drag = Math.min(1, ms / 999_000); if (first) glide.seeked(); held = !first; paintBar(); showOsd(); },
+    scrubEnd(commit) { const at = drag; drag = null; held = false; glide.seeked(); if (commit && at !== null) seekTo(barTarget(onAir().now, at, endMs(), Date.now())); paint(); showOsd(); },
     fsChanged(on) { if (fsBtn) fsBtn.classList.toggle("fs-on", on); },
   });
   if (fsBtn && (!mp || !mp.pageFullscreen)) { fsBtn.style.display = "none"; delete slotEls.fs; }
+
+  // the bar glides after a seek, as the film player's (barGlide.ts); [held]: a finger drags it
+  let held = false;
+  let fresh = false;
+  let barLen = 1;
+  let barNow = { from: 0, position: 0, live: 1 };
+  const glide = new BarGlide((ms) => drawBar(ms));
+  const landing = new SeekLanding();
 
   // ── position: 0 = tuned in, end = the newest second the server has ──
 
@@ -200,6 +209,9 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
   function seekTo(ms: number): void {
     if (phase !== "playing") return;
     const to = clampSeek(ms, endMs());
+    if (!osdShown()) { glide.reset(); paintBar(); fresh = true; } // (it comes up gliding from here)
+    glide.seeked();
+    landing.start(to);
     if (demo) { if (demoPaused !== null) demoPaused = to; else demoBehind = endMs() - to; } else engine.seek(to);
   }
   function seekBy(d: number): void { seekTo(seekLive(positionMs(), d, endMs())); }
@@ -211,7 +223,7 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
   /** "Live": back to the newest picture, playing. */
   function toLive(): void {
     if (phase !== "playing") return;
-    if (demo) { demoPaused = null; demoBehind = EDGE_MS; return; }
+    if (demo) { glide.seeked(); demoPaused = null; demoBehind = EDGE_MS; return; }
     seekTo(endMs());
     if (engine.paused()) engine.play();
   }
@@ -220,6 +232,7 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
 
   function show(c: LiveChannel): void {
     channel = c;
+    glide.reset();
     row = (live.channels || []).map((x) => x.key).indexOf(c.key);
     live.needAround(row, Date.now());
     clear(logo);
@@ -433,14 +446,23 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
   function setSlot(s: Slot): void { if (s !== slot) navChime(); slot = s; paintSlots(); }
 
   function paintBar(): void {
-    const b = liveBar(onAir().now, positionMs(), endMs(), Date.now());
-    const at = drag !== null ? Math.max(b.from, Math.min(Math.max(b.from, b.live), drag)) : b.position;
+    const on = onAir().now;
+    const b = liveBar(on, landing.position(positionMs(), () => demo || engine.ready()), endMs(), Date.now());
+    const to = drag !== null ? Math.max(b.from, Math.min(Math.max(b.from, b.live), drag)) : b.position;
+    // ms along the bar: the programme's length, without one what the server kept
+    barLen = Math.max(1, on ? on.endMs - on.startMs : endMs());
+    barNow = b;
+    glide.place(to * barLen, on ? on.startMs : 0, false, held);
+    edge.classList.toggle("on", atLive());
+  }
+  function drawBar(ms: number): void {
+    const b = barNow;
+    const at = Math.max(b.from, Math.min(Math.max(b.from, b.live), ms / barLen));
     const part = (e: HTMLElement, from: number, to: number) => { e.style.transform = `translateX(${(from * 100).toFixed(2)}%) scaleX(${Math.max(0, to - from).toFixed(4)})`; };
     part(kept, b.from, b.live);
     part(seen, b.from, at);
     edgePos.style.transform = `translateX(${(b.live * 100).toFixed(2)}%)`;
     knobPos.style.transform = `translateX(${(at * 100).toFixed(2)}%)`;
-    edge.classList.toggle("on", atLive());
   }
 
   function paint(): void {
@@ -468,6 +490,8 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
   /** Controls up; they go after a while unless something holds them (paused, tuning, a sheet, a finger). */
   function showOsd(): void {
     if (phase === "error" || destroyed) return;
+    if (!osdShown() && !fresh) glide.reset(); // it was away: no sliding in
+    fresh = false;
     if (!el.classList.contains("osd-on")) { el.classList.add("osd-on"); paint(); }
     wake();
   }
@@ -475,7 +499,7 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
     if (osdTimer) clearTimeout(osdTimer);
     osdTimer = setTimeout(() => { if (phase === "playing" && (ready || demo) && !paused() && !panel && drag === null) hideOsd(); }, OSD_MS);
   }
-  function hideOsd(): void { el.classList.remove("osd-on"); slot = "play"; paintSlots(); }
+  function hideOsd(): void { fresh = false; el.classList.remove("osd-on"); slot = "play"; paintSlots(); }
   const osdShown = (): boolean => el.classList.contains("osd-on");
 
   function activate(s: Slot): void {
@@ -671,6 +695,7 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
       if (destroyed) return;
       release();
       destroyed = true;
+      glide.destroy();
       setNavChimeQuiet(false);
       unlisten();
       clearInterval(ticker);

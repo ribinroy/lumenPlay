@@ -10,7 +10,8 @@ import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo 
 import { allPages, cappedText, CHILDREN_PAGE, HttpError, json, jsonAt, jsonStatus, MAX_CHILDREN, qs, request } from "../http";
 import { classifyApprove, normalizeApproveCode, type ApproveResult } from "../quickConnectApproval";
 import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
-import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
+import { sameCut, nextFiles } from "../playableFiles";
+import { embyMarkers, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import type { KnownSeason, MissingEpisode } from "../missingEpisodes";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
@@ -407,6 +408,11 @@ export class JellyfinApi implements MediaServerApi {
     }));
   }
 
+  /** Movies / shows named like [title] (confirmed by the caller): the title's other copies here. */
+  async byTitle(title: string, type: "movie" | "show"): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, { searchTerm: title, Recursive: true, IncludeItemTypes: type === "movie" ? "Movie" : "Series", Fields: FIELDS, Limit: 50 }));
+  }
+
   /** GET /Genres → genre names used in a library. */
   async genres(parentId: string): Promise<string[]> {
     const o = await this.get<Record<string, unknown>>("Genres", { UserId: this.cfg.userId, ParentId: parentId, IncludeItemTypes: "Movie,Series", SortBy: "SortName" });
@@ -446,6 +452,19 @@ export class JellyfinApi implements MediaServerApi {
 
   /** The player's extras: chapters (scrubber marks + names) and the trick-play source. */
   async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[] }> {
+    const own = await this.extrasOf(item);
+    const first = own.first;
+    if (!first || first.Id === own.sourceId) return own;
+    // a file other than the item's own (the source with its id, not always the first listed): its chapters and markers are on its own entry (Jellyfin:
+    // the source's id; Emby: the number in "mediasource_123"); none there: the title's, when it is the same cut
+    const id = own.sourceId.replace(/^mediasource_/, "");
+    const file = await this.extrasOf({ ...item, id, mediaSourceId: own.sourceId }).catch(() => null);
+    if (file && (file.chapters.length || file.markers.length)) return { ...file, trickplay: own.trickplay ?? file.trickplay };
+    const same = sameCut(typeof first.RunTimeTicks === "number" ? first.RunTimeTicks / TICKS_PER_MS : undefined, item.durationMs);
+    return { chapters: same ? own.chapters : [], markers: same ? own.markers : [], trickplay: own.trickplay };
+  }
+
+  private async extrasOf(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[]; first?: Record<string, unknown>; sourceId: string }> {
     const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(item.id)}`, { Fields: "Chapters,Trickplay,MediaSources" });
     const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
     const src = sources.filter((s) => s.Id === item.mediaSourceId)[0] ?? sources[0];
@@ -459,15 +478,19 @@ export class JellyfinApi implements MediaServerApi {
     return {
       chapters: jellyfinChapters(o, dur),
       trickplay: this.kind === "emby" ? (hasVideo ? embyTrickplay(item.id, sourceId) : null) : jellyfinTrickplay(o, item.id, sourceId),
-      markers,
+      markers, sourceId, first: sources.length > 1 ? sources.filter((s) => String(s.Id).replace(/^mediasource_/, "") === item.id)[0] ?? sources[0] : undefined,
     };
   }
 
-  /** The episode after [ep] in its show (GET Shows/{seriesId}/Episodes from [ep], two items). */
   async nextEpisode(ep: MediaItem): Promise<MediaItem | null> {
-    if (ep.type !== "episode" || !ep.seriesId) return null;
-    const items = this.items(await this.get(`Shows/${encodeURIComponent(ep.seriesId)}/Episodes`, { UserId: this.cfg.userId, StartItemId: ep.id, IsMissing: false, Limit: 2, Fields: FIELDS }));
-    return jellyfinNextEpisode(items, ep.id);
+    return nextFiles(ep, await this.following(ep), [])[0] ?? null;
+  }
+
+  /** What is listed after [ep] in its show (GET Shows/{seriesId}/Episodes from [ep]; enough to step over a few files of [ep]). */
+  async following(ep: MediaItem): Promise<MediaItem[]> {
+    if (ep.type !== "episode" || !ep.seriesId) return [];
+    const items = this.items(await this.get(`Shows/${encodeURIComponent(ep.seriesId)}/Episodes`, { UserId: this.cfg.userId, StartItemId: ep.id, IsMissing: false, Limit: 6, Fields: FIELDS }));
+    return items.filter((i) => i.id !== ep.id);
   }
 
   /** Where previews come from (token in the query: tile sheets are plain images). */
@@ -554,7 +577,7 @@ export class JellyfinApi implements MediaServerApi {
     let failure: ServerSubtitlesError | undefined;
     for (const lang of remoteSearchLanguages(languages)) {
       try {
-        const o = await this.get<unknown>(`Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
+        const o = await this.get<unknown>(`Items/${encodeURIComponent(fileEntry(item, this.kind))}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
         found = found.concat(parseRemoteSubtitles(o));
       } catch (e) {
         const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name, this.kind);
@@ -568,7 +591,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Have the server download [subtitleId] for [item]: it becomes an external stream of the item. */
   async downloadRemoteSubtitle(item: MediaItem, subtitleId: string): Promise<void> {
-    const res = await request(`${this.cfg.baseUrl}/Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
+    const res = await request(`${this.cfg.baseUrl}/Items/${encodeURIComponent(fileEntry(item, this.kind))}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
       { method: "POST", headers: this.headers(), timeoutMs: 60_000 }).catch(() => null);
     if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server", this.kind);
   }
@@ -762,6 +785,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     favorite: user.IsFavorite === true ? true : undefined,
     mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,
     media: sources[0] ? jfMedia(sources[0]) : undefined,
+    files: sources.length > 1 ? sources.map((s) => ({ mediaSourceId: (s.Id as string | undefined) ?? undefined, media: jfMedia(s) })) : undefined,
     people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp): Person => ({
       name: String(pp.Name ?? ""),
       role: (pp.Type === "Director" ? "Director" : (pp.Role as string | undefined)) || undefined,
@@ -781,6 +805,9 @@ function youTubeList(o: unknown): MediaItem["youtubeTrailers"] {
 }
 
 /** A MediaSource's subtitle streams (undefined: none listed). */
+/** The library entry of the file that plays: a further Jellyfin file is one of its own (the server keeps a subtitle beside that one's file). */
+const fileEntry = (item: MediaItem, kind: string): string => (kind === "jellyfin" && item.fileId !== undefined && item.mediaSourceId ? item.mediaSourceId : item.id);
+
 export function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
   const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
     id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
@@ -805,6 +832,8 @@ export function jfMedia(src: Record<string, unknown>): MediaInfo {
   const layout = ch >= 8 ? "7.1" : ch >= 6 ? "5.1" : ch === 2 ? "Stereo" : ch === 1 ? "Mono" : "";
   const vc = String(v?.Codec ?? "").toLowerCase();
   return {
+    id: (src.Id as string | undefined) || undefined, name: (src.Name as string | undefined) || undefined,
+    durationMs: src.RunTimeTicks ? Math.round(Number(src.RunTimeTicks) / TICKS_PER_MS) : undefined, linked: src.Type === "Grouping" ? true : undefined,
     resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined,
     bitrateKbps: Math.round(Number(src.Bitrate ?? 0) / 1000) || undefined, height: Number(v?.Height ?? 0) || undefined,
     audioLanguage: a && a.Language ? String(a.Language) : undefined,

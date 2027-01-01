@@ -20,7 +20,7 @@ object Routes {
     /** A Plex collection / Jellyfin box set: its titles (merged across servers). */
     const val COLLECTION = "collection/{server}/{id}"
     /** [ARG_TRAILER]: a title's trailer — nothing is reported to the server or remembered locally. */
-    const val PLAYER = "player/{server}/{id}?pos={pos}&trailer={trailer}&together={together}"
+    const val PLAYER = "player/{server}/{id}?pos={pos}&trailer={trailer}&together={together}&file={file}"
     /** A cast / crew member: who they are + their titles on every server ([person]). */
     const val PERSON = "person/{server}/{id}?name={name}&role={role}"
     /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
@@ -45,6 +45,8 @@ object Routes {
     const val ARG_ID = "id"
     const val ARG_POS = "pos"
     const val ARG_TRAILER = "trailer"
+    /** The file to play, when the title has several (a MediaSource / Plex Media id); absent = the player picks. */
+    const val ARG_FILE = "file"
     /** Start a Watch together group with this title. */
     const val ARG_TOGETHER = "together"
     const val ARG_KIND = "kind"
@@ -82,7 +84,7 @@ object Routes {
      */
     fun player(item: MediaItem, positionMs: Long) =
         "player/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}?pos=${positionMs.coerceAtLeast(POS_AUTO)}" +
-            if (item.type == MediaType.OTHER) "&trailer=true" else ""
+            (if (item.type == MediaType.OTHER) "&trailer=true" else "") + (item.fileId?.let { "&file=${Uri.encode(it)}" } ?: "")
 
     /** Deep link targets (server key + item id from a validated lumenplay:// link). */
     fun details(serverKey: String, id: String) = "details/${Uri.encode(serverKey)}/${Uri.encode(id)}"

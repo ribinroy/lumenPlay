@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.home
 
 import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
+import com.ribin.lumenplay.ui.components.versionChoices
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
@@ -590,6 +591,7 @@ fun HomeScreen(
 
         Notice(notice)
 
+        val choices = versionChoices()
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = HomeViewModel.key(item.server) in ui.writable
@@ -598,7 +600,8 @@ fun HomeScreen(
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> onPlay(item, item.resumePositionMs)
-                    MenuId.PLAY, MenuId.START -> onPlay(item, 0L)
+                    MenuId.PLAY, MenuId.START -> onPlay(choices.cardCopy(t), 0L)
+                    MenuId.VERSION -> Unit // (Details' episode cards only)
                     MenuId.DETAILS, MenuId.OPEN -> onOpenDetails(t)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }

@@ -101,7 +101,7 @@ describe("the wrapped API", () => {
 
   it("has a rule for every method of both APIs", () => {
     const known = guardedMethods();
-    const internal = ["constructor", "get", "items", "listPage", "headers"];
+    const internal = ["constructor", "get", "items", "listPage", "headers", "extrasOf"];
     for (const c of [PlexApi, JellyfinApi]) {
       for (const m of Object.getOwnPropertyNames(c.prototype)) if (internal.indexOf(m) < 0) expect(known, `${c.name}.${m}`).toContain(m);
     }

@@ -18,11 +18,12 @@ export interface OptionSheet { el: HTMLElement; action(a: Action): boolean; clos
 
 const CHECK = '<svg viewBox="0 0 24 24" class="osheet-check-glyph"><path d="M5 12.5L10 17.5L19 7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-export function optionSheet(host: HTMLElement, title: string, options: string[], selected: number, onPick: (i: number) => void, onDismiss: () => void): OptionSheet {
+export function optionSheet(host: HTMLElement, title: string, options: Array<string | { text: string; detail: string }>, selected: number, onPick: (i: number) => void, onDismiss: () => void): OptionSheet {
   const visible = Math.min(options.length, MAX_VISIBLE);
   const list = h("div", { class: "osheet-list" });
-  const rows: HTMLElement[] = options.map((text, i) => {
-    const r = h("div", { class: `osheet-row${i === selected ? " checked" : ""}`, "data-row": `o${i}` }, h("span", { text }));
+  const rows: HTMLElement[] = options.map((o, i) => {
+    const text = typeof o === "string" ? o : o.text;
+    const r = h("div", { class: `osheet-row${i === selected ? " checked" : ""}`, "data-row": `o${i}` }, h("span", { text }), typeof o === "string" ? null : h("small", { text: o.detail }));
     if (i === selected) { const c = h("i", { class: "osheet-check" }); c.innerHTML = CHECK; r.appendChild(c); }
     list.appendChild(r);
     return r;

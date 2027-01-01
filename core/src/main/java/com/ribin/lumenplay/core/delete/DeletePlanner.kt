@@ -3,7 +3,9 @@ package com.ribin.lumenplay.core.delete
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
 import com.ribin.lumenplay.core.util.bool
@@ -23,6 +25,8 @@ import java.util.Locale
  *   (Jellyfin / Emby: `Policy.EnableContentDeletion`, or the library folders in
  *   `EnableContentDeletionFromFolders`; Plex: the server setting `allowMediaDeletion`).
  * - [reasonFor]: whether one copy may go (its library folder against [DeleteAccess.Folders]).
+ * - a copy whose entry couldn't be read afresh ([DeleteCopies]) is not offered: what goes is said
+ *   from that read alone, never from what a card remembers;
  * - [plan]: only the copies the user ticked, nothing pre-ticked, never a non-deletable one.
  * - [label] / [total] / [name]: the texts of the pick-servers and confirm sheets.
  */
@@ -81,7 +85,9 @@ object DeletePlanner {
 
     /** A copy's row in the pick-servers sheet: "Plex · 4K HDR10 · MKV · 38.4 GB", "Jellyfin · Season 2". */
     fun label(item: MediaItem): String {
-        val v = item.versions.firstOrNull()
+        val files = going(item)
+        if (files.size > 1) return listOfNotNull(item.server.kind.label(), "${files.size} files", size(sizeOf(item))).joinToString(" · ")
+        val v = files.firstOrNull() ?: item.versions.firstOrNull()
         val video = listOfNotNull(v?.resolution, v?.hdr).joinToString(" ").ifBlank { null }
         val container = v?.container?.uppercase(Locale.ROOT)?.ifBlank { null }
         val what = if (video == null && container == null) scope(item) else null
@@ -104,9 +110,43 @@ object DeletePlanner {
         else -> item.title
     }
 
-    /** The files' size on disk (every version's file; Plex deletes them all), null when unknown. */
+    /**
+     * The files a delete of [item] takes from the disk. Plex deletes every file of the title, and
+     * Jellyfin every file of a movie's folder; what stays is an entry merged into it by hand
+     * ([MediaVersion.linked]), on Jellyfin. Emby isn't known to keep one: there it counts as going.
+     */
+    fun going(item: MediaItem): List<MediaVersion> {
+        val all = item.versions.distinctBy { it.id ?: it }
+        return if (item.server.kind != ServerKind.JELLYFIN) all else all.filterNot { it.linked }.ifEmpty { all }
+    }
+
+    /**
+     * Said before the held confirm when a copy isn't simply one file: which files go, and what of
+     * the title stays ([kept]: its other entries on the same servers). Null = nothing to add.
+     */
+    fun filesNote(items: List<MediaItem>, kept: List<MediaItem> = emptyList()): String? = items.mapNotNull { item ->
+        if (item.type != MediaType.MOVIE && item.type != MediaType.EPISODE) return@mapNotNull null
+        val entries = PlayableFiles.expand(listOf(item.copy(fileId = null)))
+        val titles = PlayableFiles.labels(entries).map { it.title }
+        val goes = going(item).map { v -> v.id }.toSet()
+        val names = titles.filterIndexed { i, _ -> entries[i].versions.firstOrNull()?.id in goes }
+        val merged = entries.size - names.size
+        val others = kept.count { it.server == item.server && it.key != item.key }
+        val text = listOfNotNull(
+            when {
+                names.size > 1 -> "All ${names.size} of its files go: ${names.joinToString(", ")}.".takeIf { merged == 0 } ?: "${names.size} files go: ${names.joinToString(", ")}."
+                merged > 0 || others > 0 -> "Only this file goes: ${names.firstOrNull() ?: titles.firstOrNull()}."
+                else -> null
+            },
+            when { merged == 1 -> "The version merged with it stays."; merged > 1 -> "The $merged versions merged with it stay."; else -> null },
+            when { others == 1 -> "Its other entry there stays."; others > 1 -> "Its $others other entries there stay."; else -> null },
+        ).joinToString(" ")
+        text.ifEmpty { null }?.let { if (items.size > 1) "${item.server.kind.label()}: $it" else it }
+    }.joinToString("\n").ifEmpty { null }
+
+    /** The size on disk of the files that go ([going]), null when unknown. */
     fun sizeOf(item: MediaItem): Long? =
-        item.versions.mapNotNull { it.sizeBytes }.takeIf { it.isNotEmpty() }?.sum()
+        going(item).mapNotNull { it.sizeBytes }.takeIf { it.isNotEmpty() }?.sum()
 
     /** The ticked copies' total: "46.0 GB"; "at least 38.4 GB" when some sizes are unknown; null when none is known. */
     fun total(items: List<MediaItem>): String? {
@@ -132,6 +172,7 @@ object DeletePlanner {
             DeleteReason.DELETION_OFF -> if (kind.jellyfinApi) "Deleting is turned off for your $label user." else "“Allow media deletion” is off in Plex's settings."
             DeleteReason.FOLDER -> "Your $label user can't delete from this library."
             DeleteReason.UNREACHABLE -> "Couldn't reach $label."
+            DeleteReason.UNREAD -> "Couldn't check on $label which files would go."
             DeleteReason.SIGNED_OUT -> "Not signed in to $label."
         }
     }

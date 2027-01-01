@@ -90,7 +90,7 @@ fun DrawScope.drawHeart(filled: Boolean, line: Color, fill: Color = LumenColors.
     }
 }
 
-/** The card's favorite badge: the watched badge's dark square with a filled heart (subtle, top-left). */
+/** The card's favorite badge: the watched badge's dark square with a filled heart (in the card's top right corner, [CardCorner]). */
 @Composable
 fun FavoriteBadge(modifier: Modifier = Modifier, size: Dp = 13.dp) {
     val shape = RoundedCornerShape(size * 0.3f)

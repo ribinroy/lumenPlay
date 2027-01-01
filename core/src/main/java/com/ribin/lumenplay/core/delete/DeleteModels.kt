@@ -23,6 +23,9 @@ enum class DeleteReason(val wire: String) {
     /** The server didn't answer the permission check (asked again next time). */
     UNREACHABLE("unreachable"),
 
+    /** The entry itself couldn't be read just now, so which files would go isn't known. */
+    UNREAD("unread"),
+
     /** Not signed in to that server any more. */
     SIGNED_OUT("signed-out"),
 }

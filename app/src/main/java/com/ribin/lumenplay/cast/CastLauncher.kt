@@ -53,7 +53,7 @@ class CastLauncher(private val graph: AppGraph) {
         val repo = graph.playback()
         val loaded = repo.load(s, item.id).getOrElse { throw CastFailure(if (it is KidsBlockedException) KidsCopy.BLOCKED else "Couldn't load this title from ${s.server.name}.") }
         val settings = graph.settings.read()
-        val res = TitleResolver(graph).resolve(s, item.id, loaded, settings, RECEIVER) ?: throw CastFailure("This title has no playable file.")
+        val res = TitleResolver(graph).resolve(s, item.id, loaded, settings, RECEIVER, item.fileId) ?: throw CastFailure("This title has no playable file.")
         val src = res.src
         val a = audio?.let { want -> src.audio.firstOrNull { it.id == want.id } } ?: res.audio
         val sub = if (keepSubtitle) subtitle?.let { want -> src.subtitles.firstOrNull { it.id == want.id } } else res.subtitle

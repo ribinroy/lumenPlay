@@ -71,16 +71,17 @@ export function canDeleteTitle(item: MediaItem): boolean {
 
 /** Every server's copy of [item] at its level, each with its verdict ([item]'s own first). */
 export async function deleteCopiesOf(app: App, item: MediaItem): Promise<DeleteCopy[]> {
-  const copies = await resolveDeleteCopies(app, item).catch(() => [item]);
+  const found = await resolveDeleteCopies(app, item).catch((): DeleteCopy[] => [{ item, reason: "unread" }]);
+  const copies = found.map((c) => c.item);
   const access: Record<string, DeleteAccess> = {};
   await Promise.all(copies.map(async (c) => {
     const s = serverOf(c);
     if (!access[s]) { const svc = serviceFor(app, s); access[s] = svc ? await svc.access() : { access: "denied", reason: "signed-out" }; known[s] = access[s]; }
   }));
-  return Promise.all(copies.map(async (c): Promise<DeleteCopy> => {
+  return Promise.all(found.map(async ({ item: c, reason: unread }): Promise<DeleteCopy> => {
     const a = access[serverOf(c)];
     const folders = a.access === "folders" ? await (serviceFor(app, serverOf(c))?.libraryIds(c) ?? Promise.resolve(null)).catch(() => null) : null;
-    const reason = deleteReason(a, folders);
+    const reason = deleteReason(a, folders) ?? unread;
     return reason ? { item: c, reason } : { item: c };
   }));
 }
@@ -119,11 +120,13 @@ export function hideDeleted(cards: MediaItem[]): MediaItem[] { return withoutDel
 /**
  * [item] on every server that has it (DeleteCopies): a movie / show through the lookup
  * Identify uses ([resolveMatchTargets]); a season / episode inside each server's copy of the
- * show (same season / episode numbers, an episode's ids not contradicting [item]'s). Copies without a file size are read in full.
+ * show (same season / episode numbers, an episode's ids not contradicting [item]'s). Each copy is then
+ * read afresh, in full: the confirmation names the files that go, and a card can be older than the
+ * files (Home's cache). One that can't be read is "unread" — no delete is offered.
  */
-async function resolveDeleteCopies(app: App, item: MediaItem): Promise<MediaItem[]> {
+async function resolveDeleteCopies(app: App, item: MediaItem): Promise<DeleteCopy[]> {
   if (!deletable(item.type)) return [];
-  if (app.demo) return demoCopies(item);
+  if (app.demo) return demoCopies(item).map((c) => ({ item: c }));
   const same = dedupeServers([item].concat((item.versions ?? []).filter((v) => v.type === item.type)));
   const apis = app.apis();
   const apiOf = (c: MediaItem) => apis.filter((a) => cfgServer(a.cfg as ServerConfig) === serverOf(c))[0];
@@ -139,11 +142,12 @@ async function resolveDeleteCopies(app: App, item: MediaItem): Promise<MediaItem
     }))).filter((x): x is MediaItem => !!x);
   }
   const all = dedupeServers(same.concat(found.filter((f) => f.type === item.type)));
-  return Promise.all(all.map(async (c) => {
-    if ((c.type !== "movie" && c.type !== "episode") || c.media?.sizeBytes) return c;
+  return Promise.all(all.map(async (c): Promise<DeleteCopy> => {
     const api = apiOf(c);
-    const full = api ? await api.item(c.id).catch(() => null) : null;
-    return full && full.type === c.type ? { ...full, seriesTitle: full.seriesTitle ?? c.seriesTitle, seriesId: full.seriesId ?? c.seriesId } : c;
+    const now = api ? await api.item(c.id).catch(() => null) : null;
+    if (!now || now.type !== c.type) return { item: c, reason: "unread" };
+    if (c.type === "show" || c.type === "season") return { item: c }; // (its files aren't named one by one)
+    return { item: { ...now, seriesTitle: now.seriesTitle ?? c.seriesTitle, seriesId: now.seriesId ?? c.seriesId } };
   }));
 }
 

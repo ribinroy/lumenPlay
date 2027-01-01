@@ -20,6 +20,8 @@ import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, t
 import { formatClock, type MediaItem } from "../model";
 import { capProblems, sleepEndLeft, sleepExpired, sleepVolume, startDecision } from "../policies";
 import { desktopKeys, platform, type Action } from "../platform";
+import { bestEpisodeFile, choiceKnown, listEntry, nextEpisodeFile, ownFile, twinEpisodes } from "../titleFiles";
+import { pairEpisodes, shownEpisode } from "../playableFiles";
 import { conversionCaps, cueCss, cueLayerCss, formatTime, getBool, getNum, getStr, isLanUrl, P, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
@@ -46,6 +48,7 @@ import { episodeGrid, episodeGridWanted } from "./playerEpisodeGrid";
 import { playerSubtitles } from "./playerSubtitles";
 import { playerTogether } from "./playerTogether";
 import { setPlayerFactory } from "../watchTogether/appHub";
+import { SeekLanding } from "./barGlide";
 import { PlayerSeek, PREVIEW_HOLD_MS } from "./playerSeek";
 import { demoShowEpisodes } from "../demo";
 
@@ -77,15 +80,16 @@ const SLEEP_HOME_MS = 400;
  * "Start from the beginning" first, as Android's ResumePrompt). [startSpeed]: the playback speed
  * carried over from the episode before.
  */
-export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean } = {}): Screen {
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean; /** The file is settled: no other entry is looked for. */ final?: boolean } = {}): Screen {
   const kids = kidsGate();
   if (kids && !kids.allows(item)) return kidsBlockedScreen(app);
+  item = ownFile(app, item); // several files and none chosen on the way here
   // ── OSD ───────────────────────────────────────────────────────────────────────────────
   // Settings → Playback (skip lengths, direct play / conversion, quality caps) and subtitle look
   const prefs = app.store.settings();
   const SEEK_BACK_S = getNum(prefs, P.SEEK_BACK);
   const SEEK_FWD_S = getNum(prefs, P.SEEK_FORWARD);
-  const view = playerOsd(item, SEEK_BACK_S, SEEK_FWD_S);
+  const view = playerOsd(item, SEEK_BACK_S, SEEK_FWD_S, () => barMoved());
   const { osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, togetherChip, back, playBtn, fwd } = view;
   /** Spinner, pulse glyph, "Reconnecting…", the error card (Android PlayerOverlays). */
   const status = playerStatus();
@@ -110,8 +114,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     backMs: () => SEEK_BACK_S * 1000,
     fwdMs: () => SEEK_FWD_S * 1000,
     durationMs: () => durationMs(),
+    jumps: () => barJumps(),
     realPos: () => realPos(),
-    seekVideo: (ms) => { if (wt.seek(ms)) return; if (app.demo) demoPos = ms; else engine.seek(ms); },
+    seekVideo: (ms) => seekVideo(ms),
     afterSeek: (ms) => afterSeek(ms),
     report: () => session.report("progress"),
     focusScrub: () => setSlot("scrub"),
@@ -215,7 +220,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       view: () => ({ posMs: realPos(), durationMs: durationMs(), playing: !paused(), ready: session.started && !leaving && (app.demo || engine.ready()), canRate: app.demo || speed.canTrim, snaps: !app.demo && !speed.canTrim }),
       play: () => { if (app.demo) { demoPlaying = true; paint(); } else engine.play(); },
       pause: () => { if (app.demo) { demoPlaying = false; paint(); } else engine.pause(); },
-      seek: (ms) => { if (app.demo) demoPos = ms; else engine.seek(ms); afterSeek(ms); if (osdShown()) paint(); },
+      seek: (ms) => { barJumps(); if (app.demo) demoPos = ms; else engine.seek(ms); afterSeek(ms); if (osdShown()) paint(); },
       rate: (r) => speed.trim(r),
       notice: (t) => notice.show(t),
       open: (i, ms) => replaceWith(i, ms),
@@ -233,7 +238,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const mp = BROWSER_BUILD ? playerTouch({
     el, osd, scrub, video: engine.el instanceof HTMLVideoElement ? engine.el : null, durationMs: () => durationMs(),
     scrubTo(ms, first) {
-      seeker.scrubTo(ms);
+      seeker.scrubTo(ms, first);
       if (first) setSlot("scrub", true);
       showOsd(true);
     },
@@ -277,6 +282,22 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     app.pop();
   }
   const positionMs = () => seeker.positionMs();
+  const landing = new SeekLanding();
+  /** What the bar and the times show: the scrub target, a seek under way, else the video. */
+  const shownMs = () => seeker.pending ?? landing.position(realPos(), () => app.demo || engine.ready());
+
+  /** Any seek of the user's; false = the group does it, a moment later. */
+  function seekVideo(ms: number): boolean {
+    const group = wt.seek(ms);
+    if (!group) { if (app.demo) demoPos = ms; else engine.seek(ms); }
+    landing.start(ms, group);
+    return !group;
+  }
+  /** The position is about to jump: the bar glides from where it is (hidden: from where the video is). */
+  function barJumps(): void {
+    if (!osdShown()) { view.bar.reset(); view.paintBar(shownMs(), durationMs()); }
+    view.bar.seeked();
+  }
   const paused = () => (app.demo ? !demoPlaying : engine.paused());
 
   function tick(): void {
@@ -301,9 +322,10 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function paint(): void {
     const d = durationMs();
-    const p = positionMs();
+    const p = shownMs();
     const f = d > 0 ? Math.min(1, p / d) : 0;
-    view.paintTimes(p, d, app.demo ? Math.min(1, f + 0.04) : bufferedFraction(), chapters, paused());
+    view.paintTimes(p, d, app.demo ? Math.min(1, f + 0.04) : bufferedFraction(), chapters, paused(),
+      seeker.pending !== null && seeker.repeats > 0, el.classList.contains("mp-scrubbing") && seeker.repeats > 0);
     paintClock();
     paintPreview();
   }
@@ -316,14 +338,22 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     return hoverMs;
   }
 
+  const previewOnKnob = () => seeker.pending !== null || (!!seeker.committed && Date.now() - seeker.committed.at < PREVIEW_HOLD_MS);
+  /** The bar was drawn (every frame of a glide): the preview goes along. */
+  function barMoved(): void {
+    if (!el.classList.contains("previewing") || !previewOnKnob()) return;
+    if (BROWSER_BUILD && mp && isMobile()) mp.placePreview(preview.el, view.barAt()); else preview.place(view.barAt());
+  }
+
   function paintPreview(): void {
     const p = previewMs();
     const on = slot === "scrub" && p !== null && !panels.isOpen() && el.classList.contains("osd-on");
     el.classList.toggle("previewing", on); // the subtitles make room for it (player-extras.css)
     if (!on || p === null) { preview.hide(); return; }
-    // a held key moves every repeat: follow exactly; taps / the pointer glide
-    preview.show(p, durationMs(), chapters, thumbs, seeker.pending !== null && seeker.repeats > 0);
-    if (BROWSER_BUILD && mp && isMobile()) mp.placePreview(preview.el, durationMs() > 0 ? p / durationMs() : 0);
+    // a seek: it sits on the knob and moves with it; a pointer resting on the bar: it glides there by itself
+    const at = previewOnKnob() ? view.barAt() : durationMs() > 0 ? p / durationMs() : 0;
+    preview.show(p, durationMs(), chapters, thumbs, previewOnKnob(), at);
+    if (BROWSER_BUILD && mp && isMobile()) mp.placePreview(preview.el, at);
   }
 
   /** Chapters + previews: from the server (one GET), or the demo's fixtures. */
@@ -350,7 +380,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /** Episodes: the next one (GETs). Movies have none. */
   function lookUpNext(seasonId: string | undefined): void {
     if (item.type !== "episode" || !api) return;
-    api.nextEpisode(item, seasonId).then((n) => { if (!destroyed) nextEp = n; }, () => undefined);
+    nextEpisodeFile(app, api, item, seasonId).then((n) => { if (!destroyed) nextEp = n; }, () => undefined);
   }
 
   function bufferedFraction(): number {
@@ -432,6 +462,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
 
   function showOsd(stay = false): void {
+    if (!osdShown() && seeker.pending === null) view.bar.reset(); // it was away: no sliding in
     el.classList.add("osd-on");
     const open = panels.isOpen() || shelfOpen();
     if (!open) slots[slot].classList.add("focused");
@@ -476,8 +507,26 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     else stallTimer = setTimeout(() => { if (!destroyed) status.reconnecting(true); }, STALL_MS);
   }
 
+  /**
+   * An episode nobody picked a file of (a Home card, the shelf) whose show has a choice: its
+   * matching file may be another library entry. One in progress goes on in the file it was started in.
+   */
+  function redirect(): boolean {
+    if (app.demo || opts.together || item.type !== "episode" || item.fileId !== undefined || opts.final || (item.positionMs ?? 0) > 0 || startMs > 0 || !api || !api.following || !choiceKnown(app, item)) return false;
+    status.spinner(true);
+    void bestEpisodeFile(app, item).catch(() => item).then((best) => {
+      if (destroyed) return;
+      if (best.key === item.key) { begin(0); return; }
+      leaving = true;
+      screen.destroy!();
+      app.replaceTop(playerScreen(app, best, 0, startSpeed, { final: true }));
+    });
+    return true;
+  }
+
   /** Settings → Resume on the saved position (core ResumePolicy), then the media opens. */
   function open(): void {
+    if (redirect()) return;
     const d = startDecision(startMs, item.positionMs ?? 0, item.durationMs, resumeMode(prefs));
     if ("ask" in d) {
       const at = d.ask;
@@ -532,8 +581,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /** A jump (a click on the scrubber): at once. */
   function seekBy(deltaMs: number): void {
     const target = seeker.clamp(realPos() + deltaMs);
-    if (wt.seek(target)) { showOsd(); return; }
-    if (app.demo) demoPos = target; else engine.seek(target);
+    barJumps();
+    if (!seekVideo(target)) { showOsd(); return; }
     afterSeek(target);
     session.report("progress");
     showOsd();
@@ -607,8 +656,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   function seekTo(t: number): void {
     const d = durationMs();
     const target = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, t));
-    if (wt.seek(target)) return;
-    if (app.demo) demoPos = target; else engine.seek(target);
+    barJumps();
+    if (!seekVideo(target)) return;
     afterSeek(target);
     session.report("progress");
     if (osdShown()) paint();
@@ -727,17 +776,19 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   // episodes: Down from the controls opens the shelf (playerShelf.ts; the browser build: a
   // vertically scrolling grid, playerEpisodeGrid.ts); movies have none
+  const shelfFiles: Record<string, MediaItem[]> = {};
   const shelf = (BROWSER_OR_TEST && episodeGridWanted() ? episodeGrid : episodeShelf)({
     item, osd,
     load() {
       if (app.demo) return Promise.resolve(demoShowEpisodes(item));
       const a = app.apis().filter((x) => x.kind === item.kind)[0];
       // a window around the playing one (shelfEpisodes), never the whole show: a long-running one is over the body cap
-      return a && item.seriesId ? a.shelfEpisodes(item) : Promise.resolve([]);
+      // (one card per episode: a file listed as an episode of its own is another version of it; episodes only the show's other copy has are in too)
+      return a && item.seriesId ? Promise.all([a.shelfEpisodes(item), twinEpisodes(app, item.seriesId, item).catch(() => [])]).then(([l, twins]) => pairEpisodes([l.some((e) => e.key === item.key) ? l : [item].concat(l)].concat(twins)).map((g) => { if (g.length > 1) shelfFiles[g[0].key] = g; return shownEpisode(g); })) : Promise.resolve([]);
     },
     positionMs: () => realPos(),
     durationMs: () => durationMs(),
-    play: (e) => playEpisode(e),
+    play: (e) => playEpisode(listEntry(app, e, shelfFiles[e.key])),
     changed(on) {
       if (on) { slots[slot].classList.remove("focused"); showOsd(true); } else showOsd(paused());
     },
@@ -935,6 +986,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     destroy() {
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
       destroyed = true;
+      view.bar.destroy();
       setNavChimeQuiet(false);
       wt.destroy();
       panels.destroy();

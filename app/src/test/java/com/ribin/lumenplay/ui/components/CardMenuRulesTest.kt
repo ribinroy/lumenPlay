@@ -31,6 +31,16 @@ class CardMenuRulesTest {
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.UNWATCHED), ids(item(jf, MediaType.MOVIE, played = true), MenuPlace.HOME))
     }
 
+    @Test fun anEpisodeWithSeveralFilesOffersThem() {
+        val e = item(jf, MediaType.EPISODE, pos = 40_000L)
+        assertEquals(
+            listOf(MenuId.RESUME, MenuId.START, MenuId.VERSION, MenuId.WATCHED),
+            CardMenuRules.entries(e, MenuPlace.EPISODES, canWrite = true, versions = 2).map { it.id },
+        )
+        assertTrue(MenuId.VERSION !in CardMenuRules.entries(e, MenuPlace.EPISODES, canWrite = true, versions = 1).map { it.id })
+        assertTrue(MenuId.VERSION !in CardMenuRules.entries(e, MenuPlace.HOME, canWrite = true, versions = 2).map { it.id })
+    }
+
     @Test fun aRequestTitleOnlyOpensEverywhere() {
         val i = item(com.ribin.lumenplay.core.requests.Requests.SERVER, MediaType.MOVIE)
         MenuPlace.entries.forEach { assertEquals(listOf(MenuId.OPEN), ids(i, it)) }

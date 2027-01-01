@@ -9,10 +9,11 @@
  * - [copyLabel] / [deleteName] / [deleteTotal]: the pick-servers and confirm texts;
  * - [withoutDeleted]: deleted copies taken out of cards (children follow their show / season).
  */
-import { KIND_LABEL, type MediaItem, type MediaType, type ServerKind } from "./model";
+import { expandFiles, fileLabels } from "./playableFiles";
+import { KIND_LABEL, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "./model";
 import { serverOf } from "./titleIdentity";
 
-export type DeleteReason = "not-admin" | "deletion-off" | "folder" | "unreachable" | "signed-out";
+export type DeleteReason = "not-admin" | "deletion-off" | "folder" | "unreachable" | "unread" | "signed-out";
 
 export type DeleteAccess =
   | { access: "everywhere" }
@@ -85,9 +86,50 @@ export function deleteScope(item: MediaItem): string {
   return "Movie";
 }
 
+/**
+ * The files a delete of [item] takes from the disk. Plex deletes every file of the title, and
+ * Jellyfin every file of a movie's folder; what stays is an entry merged into it by hand
+ * (MediaInfo.linked), on Jellyfin. Emby isn't known to keep one: there it counts as going.
+ */
+export function going(item: MediaItem): MediaInfo[] {
+  const all = item.files && item.files.length ? item.files.map((f) => f.media) : item.media ? [item.media] : [];
+  const own = item.kind === "jellyfin" ? all.filter((m) => !m.linked) : all;
+  return own.length ? own : all;
+}
+function goingSize(item: MediaItem): number | null {
+  const sizes = going(item).map((m) => m.sizeBytes ?? 0).filter((n) => n > 0);
+  return sizes.length ? sizes.reduce((a, b) => a + b, 0) : null;
+}
+
+/**
+ * Said before the held confirm when a copy isn't simply one file: which files go, and what of the
+ * title stays ([kept]: its other entries on the same servers). Null = nothing to add.
+ */
+export function filesNote(items: MediaItem[], kept: MediaItem[] = []): string | null {
+  const lines = items.map((item) => {
+    if (item.type !== "movie" && item.type !== "episode") return "";
+    const entries = expandFiles([{ ...item, fileId: undefined }]);
+    const titles = fileLabels(entries).map((l) => l.title);
+    const goes = going(item).map((m) => m.id);
+    const names = titles.filter((_, i) => goes.indexOf(entries[i].media?.id) >= 0);
+    const merged = entries.length - names.length;
+    const others = kept.filter((k) => serverOf(k) === serverOf(item) && k.key !== item.key).length;
+    const text = [
+      names.length > 1 ? `${merged ? `${names.length} files go` : `All ${names.length} of its files go`}: ${names.join(", ")}.`
+        : merged || others ? `Only this file goes: ${names[0] ?? titles[0]}.` : null,
+      merged === 1 ? "The version merged with it stays." : merged > 1 ? `The ${merged} versions merged with it stay.` : null,
+      others === 1 ? "Its other entry there stays." : others > 1 ? `Its ${others} other entries there stay.` : null,
+    ].filter(Boolean).join(" ");
+    return text && items.length > 1 ? `${KIND_LABEL[item.kind]}: ${text}` : text;
+  }).filter((t) => !!t);
+  return lines.length ? lines.join("\n") : null;
+}
+
 /** A copy's row: "Plex · 4K HDR10 · MKV · 38.4 GB", "Jellyfin · Season 2". */
 export function copyLabel(item: MediaItem): string {
-  const m = item.media;
+  const files = going(item);
+  if (files.length > 1) return [KIND_LABEL[item.kind], `${files.length} files`, sizeText(goingSize(item))].filter(Boolean).join(" · ");
+  const m = files[0] ?? item.media;
   const video = [m?.resolution, m?.hdr].filter(Boolean).join(" ") || null;
   const container = m?.container ? m.container.toUpperCase() : null;
   const what = !video && !container ? deleteScope(item) : null;
@@ -104,7 +146,7 @@ export function deleteName(item: MediaItem): string {
 
 /** Total size: "46.0 GB"; "at least 38.4 GB" when some are unknown; null when none is known. */
 export function deleteTotal(items: MediaItem[]): string | null {
-  const sizes = items.map((i) => (i.media?.sizeBytes && i.media.sizeBytes > 0 ? i.media.sizeBytes : null));
+  const sizes = items.map(goingSize);
   const known = sizes.filter((s): s is number => s != null);
   if (!known.length) return null;
   const text = sizeText(known.reduce((a, b) => a + b, 0)) as string;
@@ -120,6 +162,7 @@ export function deleteMessage(reason: DeleteReason, kind: ServerKind): string {
     case "deletion-off": return jf ? `Deleting is turned off for your ${label} user.` : "“Allow media deletion” is off in Plex's settings.";
     case "folder": return `Your ${label} user can't delete from this library.`;
     case "unreachable": return `Couldn't reach ${label}.`;
+    case "unread": return `Couldn't check on ${label} which files would go.`; // (the entry couldn't be read just now)
     default: return `Not signed in to ${label}.`;
   }
 }

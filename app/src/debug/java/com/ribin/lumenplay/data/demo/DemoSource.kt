@@ -76,6 +76,8 @@ internal class DemoSource(
         return answer { w(resumed(item)) }
     }
 
+    override suspend fun files(items: List<MediaItem>) = answer { items.mapNotNull { i -> (data.byId[i.id] ?: data.episodes.values.flatten().firstOrNull { it.id == i.id })?.let(::w) } }
+
     override suspend fun children(parentId: String) = answer {
         (data.seasons[parentId] ?: data.episodes[parentId].orEmpty()).map { w(resumed(it)) }
     }

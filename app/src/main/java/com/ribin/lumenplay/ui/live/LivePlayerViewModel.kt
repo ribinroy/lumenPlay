@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.live
 import android.app.Application
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -301,7 +302,12 @@ class LivePlayerViewModel(app: Application, saved: SavedStateHandle) : AndroidVi
 
     fun seekBy(deltaMs: Long) = seekTo(LiveBuffer.seek(positionMs(), deltaMs, endMs()))
 
+    /** Uptime of the last seek: the bar glides there ([BarTarget]). */
+    var seekedAt by mutableLongStateOf(0L)
+        private set
+
     fun seekTo(ms: Long) {
+        seekedAt = SystemClock.uptimeMillis()
         val to = LiveBuffer.clamp(ms, endMs())
         if (demo) { if (demoPausedAt != null) demoPausedAt = to else demoBehindMs = endMs() - to; return }
         player?.seekTo(to)
@@ -309,6 +315,7 @@ class LivePlayerViewModel(app: Application, saved: SavedStateHandle) : AndroidVi
 
     /** "Live": back to the newest picture, playing. */
     fun toLive() {
+        seekedAt = SystemClock.uptimeMillis()
         if (demo) { demoPausedAt = null; demoBehindMs = LiveBuffer.EDGE_MS; return }
         seekTo(endMs())
         player?.play()

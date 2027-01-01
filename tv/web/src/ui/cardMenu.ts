@@ -35,7 +35,7 @@ import { Focus, showFocused } from "./focus";
 /** One option of the menu (MenuOption). Disabled options are shown greyed and skipped by focus. */
 export interface MenuOption { id: MenuId; label: string; hint?: string; enabled: boolean }
 
-export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | "fav-add" | "fav-remove" | MatchAction | "delete" | "delete-season";
+export type MenuId = "resume" | "play" | "start" | "version" | "details" | "open" | "watched" | "unwatched" | "fav-add" | "fav-remove" | MatchAction | "delete" | "delete-season";
 
 /**
  * Where the card is: "home" (Home rails: everything plays, a show its next episode), "grid"
@@ -47,6 +47,7 @@ export type MenuPlace = "home" | "grid" | "episodes";
 /**
  * The menu's entries (HomeScreen.kt / BrowseScreen.kt `menuFor`):
  * - Resume (in progress, not watched) or Play; Play from start when resumable;
+ * - Choose version… on Details' episode cards, when the episode has several files;
  * - Details;
  * - Mark as watched / Mark as unwatched (Plex scrobble / unscrobble, Jellyfin / Emby PlayedItems),
  *   written to every server that has the title (watched.ts).
@@ -60,7 +61,7 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only.
  */
-export function menuOptions(item: MediaItem, place: MenuPlace, match = false, del = false, fav: boolean | null = null): MenuOption[] {
+export function menuOptions(item: MediaItem, place: MenuPlace, match = false, del = false, fav: boolean | null = null, versions = false): MenuOption[] {
   if ((place === "home" && !onAServer(item)) || fromRequests(item)) return [{ id: "open", label: "Open", enabled: true }];
   const resumable = isInProgress(item);
   const playable = place === "home" || item.type === "movie" || item.type === "episode";
@@ -69,6 +70,7 @@ export function menuOptions(item: MediaItem, place: MenuPlace, match = false, de
     out.push(resumable ? { id: "resume", label: "Resume", enabled: true } : { id: "play", label: "Play", enabled: true });
     if (resumable) out.push({ id: "start", label: "Play from start", enabled: true });
   }
+  if (place === "episodes" && versions) out.push({ id: "version", label: "Choose version…", enabled: true });
   if (place !== "episodes") out.push({ id: "details", label: "Details", enabled: true });
   if (item.type === "movie" || item.type === "episode" || item.type === "show") {
     out.push(isWatched(item) ? { id: "unwatched", label: "Mark as unwatched", enabled: true } : { id: "watched", label: "Mark as watched", enabled: true });
@@ -163,6 +165,10 @@ export interface CardMenuOpts {
   /** Play [target] from [startMs] (a show: the screen picks the episode). */
   play(target: MediaItem, startMs: number): void;
   details?(): void;
+  /** The episode has several files: choose one (after the menu closed). */
+  versions?(): void;
+  /** What Delete… deletes when it isn't [item] itself (an episode's chosen file). */
+  deletes?: MediaItem;
   /** The server took the new watched state: refresh the rows / card showing [updated]. */
   changed(updated: MediaItem): void;
   /** The menu is gone (picked or dismissed). */
@@ -184,9 +190,9 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
   const restore = () => { if (o.card && o.card.isConnected) showFocused(o.card); o.closed(); };
   let sheet: Sheet | null = null;
   const fav = o.place !== "episodes" && canFavorite(o.app, item) ? isFavorite(item) : null;
-  const menu = cardMenu(o.host, item, menuOptions(item, o.place, canMatchTitle(o.app, item), canDeleteTitle(item), fav), (id) => {
+  const menu = cardMenu(o.host, item, menuOptions(item, o.place, canMatchTitle(o.app, item), canDeleteTitle(item), fav, !!o.versions), (id) => {
     if (id === "delete") {
-      sheet = deleteSheet(o.app, o.host, item, (gone) => {
+      sheet = deleteSheet(o.app, o.host, o.deletes ?? item, (gone) => {
         sheet = null;
         restore();
         if (gone.length) { if (o.deleted) o.deleted(gone); else if (o.matched) o.matched(); else o.changed(item); }
@@ -205,6 +211,7 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
     restore();
     if (id === "resume") o.play(item, item.positionMs ?? 0);
     else if (id === "play" || id === "start") o.play({ ...item, positionMs: 0 }, 0);
+    else if (id === "version") { if (o.versions) o.versions(); }
     else if (id === "details" || id === "open") { if (o.details) o.details(); }
     else if (id === "fav-add" || id === "fav-remove") void toggleFromUi(o.app, item, o.host); // the badges follow the book
     else if (id === "watched" || id === "unwatched") {

@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.LumenPlayApp
@@ -59,6 +60,7 @@ import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CardMenuRules
@@ -131,6 +133,10 @@ fun DetailsScreen(
     var menuFor by remember { mutableStateOf<MediaItem?>(null) }
     var menuFromKey by remember { mutableStateOf<String?>(null) }
     val menuReturn = remember { FocusRequester() }
+    // "Choose version…" of an episode card; and the episode the show page's version row stands for
+    // (the focused card's; null = the one Play plays)
+    var versionsFor by remember { mutableStateOf<MediaItem?>(null) }
+    var versionKey by remember { mutableStateOf<String?>(null) }
     var notice by rememberNotice()
     val favs = LocalFavorites.current
     // an episode no server has: OK shows what is known about it (nothing to play or mark)
@@ -154,7 +160,7 @@ fun DetailsScreen(
     val fix = rememberFixMatch()
     var moreOpen by remember { mutableStateOf(false) }
     val moreFocus = remember { FocusRequester() }
-    val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, ui.versions) } }
+    val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, PlayableFiles.copies(ui.versions)) } }
     val canFix = title != null && fix.canFix(title)
     // "⋯ More" → Delete… (admins only): this title, or a show's shown season; episode cards: that episode
     val del = rememberDelete()
@@ -208,6 +214,7 @@ fun DetailsScreen(
         }
 
         val scroll = rememberScrollState()
+        val rowsFocused = remember { booleanArrayOf(false) } // (the episodes; read while laying out, not state)
         // Scrolled down to the rows (episodes, cast, more like this): a dark veil fades in over
         // the backdrop (under the logo) with the scroll, so the art stops fighting the rows' text. Drawn outside
         // the cached stage and only once scrolled (read in the draw phase: no recomposition).
@@ -289,13 +296,23 @@ fun DetailsScreen(
                 .onFocusChanged {
                     // (focus left the buttons — Down right after reaching them: stop, so the next
                     // focus's own bring-into-view isn't held off by this scroll's priority)
+                    if (it.hasFocus) versionKey = null
                     if (!it.hasFocus) { topJob?.cancel(); topJob = null }
                     else if (scroll.value > 0 && topJob?.isActive != true) topJob = pageScope.launch { scrollToTop(scroll) }
                 }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
                 favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } },
                 together = onTogether, togetherFocus = togetherFocus)
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
-            if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, onMissing, Modifier.padding(top = 18.dp))
+            versionEpisode(ui, versionKey)?.let { e ->
+                // it can come in late (the season just opened is the first with several files): with focus
+                // on the season tabs or an episode, the page scrolls by its height so these stay put
+                val arrived = remember { booleanArrayOf(false) }
+                EpisodeVersions(ui, e, vm::chooseFile, Modifier.onSizeChanged {
+                    if (!arrived[0] && rowsFocused[0]) scroll.dispatchRawDelta(it.height.toFloat())
+                    arrived[0] = true
+                }.padding(start = Grid.EdgeX, top = 20.dp))
+            }
+            if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, onMissing, { versionKey = it }, Modifier.onFocusChanged { rowsFocused[0] = it.hasFocus }.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, castReturnKey, castReturn, onCastOpen, Modifier.padding(top = 16.dp))
@@ -310,14 +327,15 @@ fun DetailsScreen(
         // long press on an episode card: the card menu (no "Details": this is the page)
         menuFor?.let { e ->
             val canWrite = Routes.serverKey(e.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(e, MenuPlace.EPISODES, canWrite, canDelete = del.canDelete(e))) { id ->
+            val options = menuOptions(CardMenuRules.entries(e, MenuPlace.EPISODES, canWrite, canDelete = del.canDelete(e), versions = ui.episodeFiles[e.key]?.size ?: 1)) { id ->
                 menuFor = null
                 when (id) {
-                    MenuId.RESUME -> play(e, e.resumePositionMs)
-                    MenuId.PLAY, MenuId.START -> play(e, 0L)
+                    MenuId.RESUME -> play(ui.toPlay(e), e.resumePositionMs)
+                    MenuId.PLAY, MenuId.START -> play(ui.toPlay(e), 0L)
+                    MenuId.VERSION -> versionsFor = e
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(e, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.DELETE -> del.start(e)
+                    MenuId.DELETE -> del.start(ui.toPlay(e), ui.episodeFiles[e.key].orEmpty()) // (the chosen file's entry)
                     MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH, MenuId.DELETE_SEASON,
                     MenuId.FAVORITE, MenuId.UNFAVORITE -> Unit
                 }
@@ -336,6 +354,7 @@ fun DetailsScreen(
                 when (id) {
                     MenuId.RESUME -> play(s, s.resumePositionMs)
                     MenuId.PLAY, MenuId.START -> play(s, 0L)
+                    MenuId.VERSION -> Unit
                     MenuId.DETAILS, MenuId.OPEN -> onSimilarOpen(t)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(s, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
@@ -358,6 +377,7 @@ fun DetailsScreen(
             }
             CardMenu(title, options, onDismiss = { moreOpen = false })
         }
+        EpisodeVersionSheet(ui, versionsFor, touch = false, onClose = { versionsFor = null }, onChoose = vm::chooseFile)
         FixMatchSheets(fix)
         DeleteSheets(del)
         if (togetherCopy != null) TogetherSheet(togetherOpen, TogetherRules.detailsRows(together, group, togetherCopy), touch = false) {
@@ -385,7 +405,7 @@ fun DetailsScreen(
     }
     // the menu closed: focus goes back to the episode / similar card it was opened on
     var menuWasOpen by remember { mutableStateOf(false) }
-    val cardMenuOpen = menuFor != null || similarMenu != null || missingInfo != null
+    val cardMenuOpen = menuFor != null || similarMenu != null || missingInfo != null || versionsFor != null
     LaunchedEffect(cardMenuOpen) {
         if (cardMenuOpen) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect

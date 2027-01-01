@@ -47,9 +47,9 @@ class DeleteCopiesTest {
         val p = MediaItem(plex, "pm", MediaType.MOVIE, "Dune", ids = ids)
         val pFull = p.copy(versions = listOf(MediaVersion(resolution = "4K", sizeBytes = 38_400_000_000)))
         val j = MediaItem(jf, "jm", MediaType.MOVIE, "Dune", ids = ids, versions = listOf(MediaVersion(resolution = "1080p", sizeBytes = 7_600_000_000)))
-        val got = DeleteCopies(HomeRepository()).resolve(p, emptyList(), listOf(Src(plex, byId = mapOf("pm" to pFull)), Src(jf, same = listOf(j))))
-        assertEquals(listOf("pm", "jm"), got.map { it.id })
-        assertEquals("46.0 GB", DeletePlanner.total(got))
+        val got = DeleteCopies(HomeRepository()).resolve(p, emptyList(), listOf(Src(plex, byId = mapOf("pm" to pFull)), Src(jf, byId = mapOf("jm" to j), same = listOf(j))))
+        assertEquals(listOf("pm", "jm"), got.map { it.item.id })
+        assertEquals("46.0 GB", DeletePlanner.total(got.map { it.item }))
     }
 
     @Test fun anEpisodeIsFoundInsideTheOtherServersShow() = runTest {
@@ -64,11 +64,11 @@ class DeleteCopiesTest {
                 "js2" to listOf(epJ.copy(id = "je4", episodeNumber = 4), epJ)), same = listOf(showJ)),
         )
         val got = DeleteCopies(HomeRepository()).resolve(ep, emptyList(), sources)
-        assertEquals(listOf("pe", "je"), got.map { it.id })
-        assertEquals(listOf(MediaType.EPISODE, MediaType.EPISODE), got.map { it.type })
+        assertEquals(listOf("pe", "je"), got.map { it.item.id })
+        assertEquals(listOf(MediaType.EPISODE, MediaType.EPISODE), got.map { it.item.type })
 
         val season = MediaItem(plex, "ps2", MediaType.SEASON, "Season 2", seriesId = "ps", seriesTitle = "Dark", seasonNumber = 2)
-        assertEquals(listOf("ps2", "js2"), DeleteCopies(HomeRepository()).resolve(season, emptyList(), sources).map { it.id })
+        assertEquals(listOf("ps2", "js2"), DeleteCopies(HomeRepository()).resolve(season, emptyList(), sources).map { it.item.id })
     }
 
     @Test fun anEpisodeWithTheSameNumberButOtherIdsIsNoCopy() = runTest {
@@ -82,10 +82,38 @@ class DeleteCopiesTest {
             Src(plex, byId = mapOf("ps" to showP)),
             Src(jf, kids = mapOf("js" to listOf(seasonJ), "js2" to listOf(epJ)), same = listOf(showJ)),
         )
-        assertEquals(listOf("pe"), DeleteCopies(HomeRepository()).resolve(ep, emptyList(), sources).map { it.id })
+        assertEquals(listOf("pe"), DeleteCopies(HomeRepository()).resolve(ep, emptyList(), sources).map { it.item.id })
     }
 
     @Test fun collectionsAreNotDeletable() = runTest {
         assertTrue(DeleteCopies(HomeRepository()).resolve(MediaItem(plex, "c", MediaType.COLLECTION, "Set"), emptyList(), emptyList()).isEmpty())
+    }
+
+    @Test fun aStaleCardIsReadAfreshSoEveryFileIsNamed() = runTest {
+        val card = MediaItem(plex, "pm", MediaType.MOVIE, "Dune", ids = ids, versions = listOf(MediaVersion(id = "1", resolution = "4K", sizeBytes = 38_000_000_000)))
+        val now = card.copy(versions = card.versions + MediaVersion(id = "2", resolution = "1080p", sizeBytes = 9_000_000_000))
+        val got = DeleteCopies(HomeRepository()).resolve(card, emptyList(), listOf(Src(plex, byId = mapOf("pm" to now)))).single()
+        assertEquals(null, got.reason)
+        assertEquals("All 2 of its files go: 4K, 1080p.", DeletePlanner.filesNote(listOf(got.item)))
+    }
+
+    @Test fun whatCantBeReadIsntOffered() = runTest {
+        val card = MediaItem(plex, "pm", MediaType.MOVIE, "Dune", ids = ids, versions = listOf(MediaVersion(id = "1", resolution = "4K", sizeBytes = 38_000_000_000)))
+        val asked = ArrayList<MediaItem>()
+        val service = object : DeleteService {
+            override val server = plex
+            override suspend fun access() = DeleteAccess.Everywhere
+            override suspend fun libraryIds(item: MediaItem) = Result.success(emptyList<String>())
+            override suspend fun delete(item: MediaItem) = Result.success(Unit).also { asked += item }
+        }
+        for (src in listOf(listOf(Src(plex)), emptyList())) {
+            val cross = CrossServerDelete { service }
+            val copies = cross.check(DeleteCopies(HomeRepository()).resolve(card, emptyList(), src))
+            assertEquals(DeleteReason.UNREAD, copies.single().reason)
+            assertEquals(false, cross.run(copies, setOf(card.key)).anyOk)
+        }
+        assertTrue(asked.isEmpty())
+        val show = MediaItem(plex, "ps", MediaType.SERIES, "Dark", ids = ids)
+        assertEquals(DeleteReason.UNREAD, DeleteCopies(HomeRepository()).resolve(show, emptyList(), listOf(Src(plex))).single().reason)
     }
 }

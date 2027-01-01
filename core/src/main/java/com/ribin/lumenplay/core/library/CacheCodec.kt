@@ -153,9 +153,16 @@ object CacheCodec {
         v.videoCodec?.let { put("vc", it) }
         v.container?.let { put("c", it) }
         v.sizeBytes?.let { put("sz", it) }
+        v.name?.let { put("n", it) }
+        v.height?.let { put("h", it) }
+        v.bitrateKbps?.let { put("br", it) }
+        v.durationMs?.let { put("d", it) }
+        if (v.linked) put("lk", true)
     }
 
-    private fun readVersion(o: JsonObject) = MediaVersion(o.string("id"), o.string("res"), o.string("hdr"), o.string("au"), o.string("vc"), o.string("c"), o.long("sz"))
+    private fun readVersion(o: JsonObject) = MediaVersion(o.string("id"), o.string("res"), o.string("hdr"), o.string("au"), o.string("vc"), o.string("c"), o.long("sz"),
+        name = o.string("n"), height = o.long("h")?.toInt(), bitrateKbps = o.long("br")?.toInt(), durationMs = o.long("d"),
+        linked = o.bool("lk") ?: false)
 
     private fun person(p: Person) = buildJsonObject {
         put("n", p.name)
@@ -215,6 +222,7 @@ object CacheCodec {
         i.sortTitle?.let { put("sortT", it) }
         i.rating?.let { put("rat", it) }
         i.childCount?.let { put("cc", it) }
+        if (i.fileCount > 0) put("fc", i.fileCount)
         i.plexGuid?.let { put("guid", it) }
         if (i.favorite) put("fav", true)
         i.request?.let { put("req", it.name) }
@@ -253,6 +261,7 @@ object CacheCodec {
         remoteTrailerYoutubeIds = o.strings("yt"),
         unwatchedCount = o.int("unw"),
         sortTitle = o.string("sortT"),
+        fileCount = o.int("fc") ?: 0,
         rating = o.double("rat"),
         childCount = o.int("cc"),
         plexGuid = o.string("guid"),
