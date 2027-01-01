@@ -2,6 +2,8 @@ package com.ribin.lumenplay.ui.settings
 
 import android.content.Context
 import androidx.compose.runtime.withFrameNanos
+import com.ribin.lumenplay.core.time.TimeZones
+import com.ribin.lumenplay.ui.components.DayClock
 import com.ribin.lumenplay.core.diag.CrashLogStore
 import com.ribin.lumenplay.core.diag.CrashReport
 import com.ribin.lumenplay.data.CrashGuard
@@ -33,7 +35,7 @@ suspend fun crashReportsSheet(ctx: Context, scope: CoroutineScope, openSheet: (S
         return SheetRequest.Info(TITLE, "Recent crashes and app exits. Nothing leaves this device.", listOf("Log" to "Empty — no crashes, ANRs or low-memory exits recorded."))
     }
     val options = list.map { (name, r) ->
-        SheetOption(name, r.summary.ifBlank { r.kind.label }, "${r.kind.label} · ${CrashLogStore.formatTime(r.timeMs)} · ${r.version}")
+        SheetOption(name, r.summary.ifBlank { r.kind.label }, "${r.kind.label} · ${CrashLogStore.formatTime(TimeZones.wallMs(r.timeMs), DayClock.UTC)} · ${r.version}")
     } + SheetOption(CLEAR, "Clear all reports", "${list.size} saved on this device")
     return SheetRequest.Options(TITLE, "Recent crashes and app exits (last 10). Nothing leaves this device.", options, selected = emptyList()) { id ->
         // the picker closes itself after onPick: open the next sheet a frame later
@@ -51,7 +53,7 @@ suspend fun crashReportsSheet(ctx: Context, scope: CoroutineScope, openSheet: (S
 
 private fun reportSheet(r: CrashReport): SheetRequest.Info {
     val head = listOf(
-        "When" to CrashLogStore.formatTime(r.timeMs),
+        "When" to CrashLogStore.formatTime(TimeZones.wallMs(r.timeMs), DayClock.UTC),
         "What" to r.kind.label,
         "Version" to r.version,
         "Thread" to r.thread,
@@ -65,7 +67,7 @@ private fun reportSheet(r: CrashReport): SheetRequest.Info {
             else -> "" to line
         }
     }
-    return SheetRequest.Info(r.summary.ifBlank { r.kind.label }, "${r.kind.label} · ${CrashLogStore.formatTime(r.timeMs)}", head + body)
+    return SheetRequest.Info(r.summary.ifBlank { r.kind.label }, "${r.kind.label} · ${CrashLogStore.formatTime(TimeZones.wallMs(r.timeMs), DayClock.UTC)}", head + body)
 }
 
 private const val MAX_LINES = 160

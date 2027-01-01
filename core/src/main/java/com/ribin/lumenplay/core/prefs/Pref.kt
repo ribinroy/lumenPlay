@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.kv.MutableKvSnapshot
 import com.ribin.lumenplay.core.kv.stringKey
 import com.ribin.lumenplay.core.kv.booleanKey
 import com.ribin.lumenplay.core.kv.intKey
+import com.ribin.lumenplay.core.time.TimeZones
 
 
 /**
@@ -92,6 +93,15 @@ class LanguagesPref(key: String, get: (AppSettings) -> List<String>) : Pref<List
         fun decode(raw: String): List<String> =
             raw.split(',').mapNotNull { Languages.normalize(it) }.distinct()
     }
+}
+
+/** A time zone: [TimeZones.AUTOMATIC] or a zone id ("Europe/Berlin"). One this device can't show reads as the default. */
+class ZonePref(key: String, get: (AppSettings) -> String) : Pref<String>(key, get) {
+    private val k = stringKey(key)
+    override fun read(p: KvSnapshot): String = p.typed<String>(k)?.takeIf(TimeZones::known) ?: default
+    override fun write(p: MutableKvSnapshot, value: String) { p[k] = value }
+    override fun remove(p: MutableKvSnapshot) { p.remove(k) }
+    override fun isInvalid(p: KvSnapshot) = p.asMap().containsKey(k) && p.typed<String>(k)?.let(TimeZones::known) != true
 }
 
 /** Type-checked read: a value stored with another type reads as absent (never a ClassCastException). */

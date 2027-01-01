@@ -122,6 +122,19 @@ html.m .mu-disc { padding: 0 0 6px 4px; font-size: 12px; letter-spacing: 1.2px; 
 html.m .mu-songs.two { display: block; margin: 0; }
 html.m .mu-songs.two .mu-song { width: auto; margin: 2px 0; }
 
+/* folders */
+html.m .mu-path { height: 24px; font-size: 13.5px; }
+html.m .mu-path span { min-width: 22px; }
+html.m .mu-path i { margin: 0 7px; }
+html.m h1.mu-folder-name, html.m h1.mu-folder-name.long { margin: 2px 0 4px; font-size: 26px; line-height: 32px; letter-spacing: -.4px; white-space: normal; max-height: 64px; }
+html.m .mu-page .mu-folder-top { margin-top: 0; }
+html.m-phone.m-portrait .mu-folder-top { display: block; }
+html.m-phone.m-portrait .mu-folder-top .mu-head-go { margin: 12px 0 16px; }
+html.m-phone.m-portrait .mu-folder-top .lumen-btn { flex: 1; max-width: none; height: 46px; font-size: 15px; }
+html.m .mu-folder .mu-song-art { font-size: 23px; }
+html.m .mu-folder .mu-into { order: 4; margin: 0 2px 0 4px; font-size: 18px; }
+html.m .mu-empty .lumen-btn { height: 44px; margin-top: 22px; font-size: 15px; }
+
 /* seek, volume, buttons */
 html.m .mu-slide { height: 30px; margin: 0; }
 html.m .mu-rule { top: 13px; height: 4px; }

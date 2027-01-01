@@ -81,20 +81,16 @@ import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
-import com.ribin.lumenplay.core.prefs.ClockFormat
 import com.ribin.lumenplay.ui.update.leadsToUpdate
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
-import java.text.SimpleDateFormat
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Date
 
 enum class NetStatus { CONNECTED, ATTENTION, DISCONNECTED }
 
@@ -161,13 +157,6 @@ fun HeaderModal() {
     }
 }
 
-internal fun clockFormatter(ctx: Context, f: ClockFormat): java.text.DateFormat = when (f) {
-    // Settings → Display → Clock format (default: follow the system 12/24 h setting)
-    ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
-    ClockFormat.H12 -> SimpleDateFormat("h:mm a", Locale.getDefault())
-    ClockFormat.H24 -> SimpleDateFormat("HH:mm", Locale.getDefault())
-}
-
 /**
  * Status cluster top-right: signed-in avatar chips (with server marks) · separator · clock
  * (system 12/24 h, soft drop shadow) · Wi-Fi. Drawn ONCE for the whole app (LumenPlayRoot,
@@ -179,13 +168,12 @@ fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val display = LocalAppSettings.current.display
-    val clockFormat = display.clock
-    var clock by remember(clockFormat) { mutableStateOf(clockFormatter(ctx, clockFormat).format(Date())) }
+    val dayClock = rememberDayClock()
+    var clock by remember(dayClock) { mutableStateOf(dayClock.time(System.currentTimeMillis())) }
     var net by remember { mutableStateOf(NetStatus.CONNECTED) }
-    LaunchedEffect(owner, clockFormat) {
+    LaunchedEffect(owner, dayClock) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val fmt = clockFormatter(ctx, clockFormat)
-            launch { while (true) { clock = fmt.format(Date()); delay(1000) } }
+            launch { while (true) { clock = dayClock.time(System.currentTimeMillis()); delay(1000) } }
             while (true) { net = withContext(Dispatchers.IO) { netStatus(ctx) }; delay(5000) }
         }
     }

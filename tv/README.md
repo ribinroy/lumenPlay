@@ -76,6 +76,13 @@ Now playing at `#/music/playing`. The queue is kept over a reload. Hearts are th
 none for music, so there the heart is shown disabled. An album on two servers is shown once and its songs carry both
 copies (`twins.ts`). Lyrics come from the servers only.
 
+Folders (`src/music/folders.ts` the rules, `folder.ts` the pages; `#/music/folders`, `#/music/folder/…`): the same
+music as it lies on each server, nothing merged. Jellyfin / Emby: `Items?ParentId=…` of the music library, not
+recursive. An album there is named by its tags and has its subfolders' songs as its own, so names and missing
+subfolders come from the paths. Plex: `/library/sections/{id}/folder` (after python-plexapi; only run against fakes).
+Up to 5,000 entries of a folder are read, 500 at a time. Play and Shuffle take up to 1,000 songs from a folder and
+everything under it. Shared cases: `spec/cases/music-folders.json`.
+
 Theme music (Settings → Display, on by default; demo titles have none, as on Android):
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).

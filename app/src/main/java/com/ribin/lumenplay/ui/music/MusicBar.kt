@@ -33,10 +33,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -147,7 +145,7 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     else PhoneSheet(menu != null, ui.lastMenu?.title.orEmpty(), ui::closeMenu) {
         val m = ui.lastMenu ?: return@PhoneSheet
         m.sub?.let { Txt(it, LumenType.style(14.sp, FontWeight.Medium, LumenColors.Muted)) }
-        Column(Modifier.verticalScroll(rememberScrollState())) { m.options.forEach { o -> SheetOption(o.label, null, false, o.action) } }
+        m.options.forEach { o -> SheetOption(o.label, null, false, o.action) } // (the sheet scrolls by itself: a second scroll in it crashes)
     }
 }
 
@@ -202,13 +200,15 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
         verticalAlignment = Alignment.CenterVertically,
     ) {
         var onInfo by remember { mutableStateOf(false) }
+        // (each stop by itself: a group that can't have the focus still lets a wide row's Down through to what is in it)
+        val stop = Modifier.focusProperties { canFocus = bar.held }
         Row(
             Modifier.weight(1f).semantics(mergeDescendants = true) {
                 role = Role.Button
                 val length = ui.player.durationMs
                 progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) (at.ms.toFloat() / length).coerceIn(0f, 1f) else 0f, 0f..1f)
             }
-                .musicSpot(ui, spots, "info", onPlay = ui.player::toggle, onFocus = { onInfo = it }) { ui.openPlaying() }
+                .then(stop).musicSpot(ui, spots, "info", onPlay = ui.player::toggle, onFocus = { onInfo = it }) { ui.openPlaying() }
                 .height(37.dp).then(if (onInfo) Modifier.background(Color(0x24FFFFFF), CircleShape).border(1.5.dp, Color(0xF2FFFFFF), CircleShape) else Modifier)
                 .padding(start = 7.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -228,9 +228,9 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
             )
         }
         Spacer(Modifier.width(5.dp))
-        RoundKey(ui, spots, "play", if (state.on) "Pause" else "Play", MiniKeys.main, main = true, plain = true, onClick = { ui.player.toggle() }) { c -> Busy(state == PlayState.LOADING) { MToggle(state.on, c, MiniKeys.mainIcon) } }
+        RoundKey(ui, spots, "play", if (state.on) "Pause" else "Play", MiniKeys.main, stop, main = true, plain = true, onClick = { ui.player.toggle() }) { c -> Busy(state == PlayState.LOADING) { MToggle(state.on, c, MiniKeys.mainIcon) } }
         Spacer(Modifier.width(2.dp))
-        RoundKey(ui, spots, "next", "Next", MiniKeys.skip, onClick = { ui.player.next() }) { MIcon(MGlyph.NEXT, it, MiniKeys.skipIcon) }
+        RoundKey(ui, spots, "next", "Next", MiniKeys.skip, stop, onClick = { ui.player.next() }) { MIcon(MGlyph.NEXT, it, MiniKeys.skipIcon) }
     }
 }
 

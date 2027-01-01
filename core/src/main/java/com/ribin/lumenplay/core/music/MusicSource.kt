@@ -49,6 +49,9 @@ interface MusicSource {
     /** The favorites this server keeps for music; null = it keeps none (Plex has only star ratings, and those are the user's own). */
     val hearts: MusicHearts? get() = null
 
+    /** The music as it lies on the server, where it can say so. */
+    val folders: MusicFolders? get() = null
+
     /** Null = it has none. */
     suspend fun lyrics(track: Track): Lyrics?
 

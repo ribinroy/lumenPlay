@@ -42,7 +42,7 @@ import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenType
-import java.util.Calendar
+import com.ribin.lumenplay.core.time.TimeZones
 
 /**
  * Settings → Display "Card artwork" (library rows as posters or landscape thumbs) and
@@ -80,7 +80,7 @@ internal fun EmptyDetails(loading: Boolean, offline: Boolean) {
     }
 }
 
-private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+private fun greeting(): String = when (TimeZones.hour(System.currentTimeMillis())) {
     in 5..11 -> "Good morning"
     in 12..16 -> "Good afternoon"
     else -> "Good evening"

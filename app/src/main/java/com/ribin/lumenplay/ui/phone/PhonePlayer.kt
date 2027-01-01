@@ -2,7 +2,7 @@ package com.ribin.lumenplay.ui.phone
 
 import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.LocalServerMarks
-import android.text.format.DateFormat
+import com.ribin.lumenplay.ui.components.rememberDayClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -120,7 +120,6 @@ import com.ribin.lumenplay.ui.theme.TextShadowSoft
 import com.ribin.lumenplay.core.watch.WatchTogether
 import com.ribin.lumenplay.ui.together.TogetherRow
 import com.ribin.lumenplay.ui.together.TogetherRules
-import java.util.Date
 import kotlinx.coroutines.delay
 
 /** What the touch OSD shows (stateless, so the demo / screenshots can draw it too). */
@@ -657,12 +656,11 @@ private fun ScrubberAndTimes(shownMs: () -> Long, seekedAt: () -> Long, dragging
 private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifier, speed: Float?) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
-    val ctx = LocalContext.current
-    val timeFmt = remember(ctx) { DateFormat.getTimeFormat(ctx) }
+    val dayClock = rememberDayClock()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Txt(timeFmt.format(Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
+        Txt(dayClock.time(now), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
         if (durationMs > 0) Txt(
-            "  · ends ${timeFmt.format(Date(now + PlaybackSpeed.wallMs((durationMs - position()).coerceAtLeast(0), speed ?: PlaybackSpeed.NORMAL)))}",
+            "  · ends ${dayClock.time(now + PlaybackSpeed.wallMs((durationMs - position()).coerceAtLeast(0), speed ?: PlaybackSpeed.NORMAL))}",
             LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),
         )
     }

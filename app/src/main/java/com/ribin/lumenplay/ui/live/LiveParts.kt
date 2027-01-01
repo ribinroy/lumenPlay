@@ -28,38 +28,32 @@ import coil3.compose.AsyncImage
 import com.ribin.lumenplay.core.livetv.LiveChannel
 import com.ribin.lumenplay.core.livetv.LiveProgram
 import com.ribin.lumenplay.ui.components.LocalArtwork
-import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.components.Txt
-import com.ribin.lumenplay.ui.components.clockFormatter
+import com.ribin.lumenplay.ui.components.DayClock
+import com.ribin.lumenplay.ui.components.rememberDayClock
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
-/** Guide times as Settings → Display → Clock format shows them; [day] names another day than today. */
+/** Guide times as Settings → Display → Clock format and Time zone show them; [day] names another day than today. */
 @Stable
-class LiveClock(private val time: java.text.DateFormat) {
-    private val dayName = SimpleDateFormat("EEE d MMM", Locale.getDefault())
-    fun time(ms: Long): String = time.format(Date(ms))
+class LiveClock(private val clock: DayClock) {
+    private val dayName = SimpleDateFormat("EEE d MMM", Locale.getDefault()).apply { timeZone = DayClock.UTC }
+    fun time(ms: Long): String = clock.time(ms)
     fun range(p: LiveProgram): String = "${time(p.startMs)} – ${time(p.endMs)}"
 
-    fun day(ms: Long, nowMs: Long): String {
-        val a = Calendar.getInstance().apply { timeInMillis = ms }
-        val b = Calendar.getInstance().apply { timeInMillis = nowMs }
-        fun same() = a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
-        if (same()) return "Today"
-        b.add(Calendar.DAY_OF_YEAR, 1)
-        return if (same()) "Tomorrow" else dayName.format(Date(ms))
+    fun day(ms: Long, nowMs: Long): String = when (clock.daysAhead(ms, nowMs)) {
+        0L -> "Today"
+        1L -> "Tomorrow"
+        else -> dayName.format(clock.wall(ms))
     }
 }
 
 @Composable
 fun rememberLiveClock(): LiveClock {
-    val ctx = LocalContext.current
-    val format = LocalAppSettings.current.display.clock
-    return remember(ctx, format) { LiveClock(clockFormatter(ctx, format)) }
+    val clock = rememberDayClock()
+    return remember(clock) { LiveClock(clock) }
 }
 
 /** "5  Harbour One". */

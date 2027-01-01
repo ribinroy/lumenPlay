@@ -4,7 +4,7 @@ import com.ribin.lumenplay.core.player.PlayerPhase
 import android.app.Activity
 import android.content.ContextWrapper
 import android.os.SystemClock
-import android.text.format.DateFormat
+import com.ribin.lumenplay.ui.components.rememberDayClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -49,7 +49,6 @@ import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Date
 
 /**
  * The player screen: full-screen video (VideoHost, under the canvas) + the Compose OSD.
@@ -153,7 +152,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // ── clock ─────────────────────────────────────────────────────────────────────────
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { val t = System.currentTimeMillis(); now.longValue = t; delay(1000L - t % 1000L) } }
-    val timeFmt = remember { DateFormat.getTimeFormat(ctx) }
+    val dayClock = rememberDayClock()
 
     // ── OSD auto-hide: 4 s idle while playing (paused, panels and scrubs keep it up) ─────
     // (scrubbing is read as a derived flag: the motor moves scrubMs every frame and must not
@@ -269,17 +268,17 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         val playback = vm.settings.playback
         val frame = remember(
             ui.item?.server?.kind, ui.title, ui.subtitle, ui.chapters, ui.audio, ui.subtitleTrack, ui.tech, ui.stats,
-            ui.sleep, ui.sleepLeftMs, ui.speed, ui.speedOffered, ui.speedBlocked, ui.quality, osd.scrubLive, playWhenReady, playback.seekBackSec, playback.seekForwardSec, timeFmt, group, togetherRows,
+            ui.sleep, ui.sleepLeftMs, ui.speed, ui.speedOffered, ui.speedBlocked, ui.quality, osd.scrubLive, playWhenReady, playback.seekBackSec, playback.seekForwardSec, dayClock, group, togetherRows,
         ) {
             OsdFrame(
                 kind = ui.item?.server?.kind,
                 title = ui.title,
                 subtitle = ui.subtitle,
-                clock = { timeFmt.format(Date(now.longValue)) },
+                clock = { dayClock.time(now.longValue) },
                 endsAt = {
                     val dur = vm.durationMs()
                     val remaining = (dur - (osd.settleMs ?: position.longValue)).coerceAtLeast(0L)
-                    if (dur > 0) timeFmt.format(Date(now.longValue + PlaybackSpeed.wallMs(remaining, ui.speed))) else null
+                    if (dur > 0) dayClock.time(now.longValue + PlaybackSpeed.wallMs(remaining, ui.speed)) else null
                 },
                 positionMs = { osd.settleMs ?: position.longValue },
                 bufferedMs = { buffered.longValue },

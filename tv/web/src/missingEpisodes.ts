@@ -4,6 +4,7 @@
  * binds both. A missing episode is deliberately NOT a MediaItem: nothing that plays, counts, marks
  * or casts episodes can take one by mistake. Only Details reads these.
  */
+import { zoneOffset } from "./timeZone";
 import type { MediaItem, ServerKind } from "./model";
 import { orderTabs, seasonLabel, type SeasonTab } from "./seasonTabs";
 
@@ -100,15 +101,13 @@ function parsePremiere(s: string | undefined | null): number | null {
 }
 
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-/** Minutes the device's clock is ahead of UTC at [ms]. */
-const deviceOffset = (ms: number): number => -new Date(ms).getTimezoneOffset();
 
 /**
- * What a server's premiere date means at [now] ([offset]: the viewer's minutes ahead of UTC).
+ * What a server's premiere date means at [now] ([offset]: the viewer's minutes ahead of UTC, Settings → Display → Time zone).
  * Midnight (UTC, or the viewer's own) is a bare date: that calendar day, not a time — today still
  * counts as upcoming. Any other time of day is a real moment: upcoming until it has passed.
  */
-export function airOf(premiere: string | undefined | null, now: number, offset: (ms: number) => number = deviceOffset): Air {
+export function airOf(premiere: string | undefined | null, now: number, offset: (ms: number) => number = zoneOffset): Air {
   const p = parsePremiere(premiere);
   if (p == null) return { upcoming: false, date: null, today: false };
   const today = isoDay(now + offset(now) * MINUTE);
