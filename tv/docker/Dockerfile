@@ -19,12 +19,15 @@ COPY tv/web/ ./
 COPY tv/samsung-tizen/icon.png ../samsung-tizen/icon.png
 # the LG .ipk packager, for its test (test/ipk.test.ts)
 COPY tv/scripts/ipk.mjs tv/scripts/ipk.d.mts ../scripts/
+# the demo-data guard (run below on the built files; its test)
+COPY scripts/check-demo.mjs scripts/check-demo.d.mts /src/scripts/
 # the shared spec cases (repo spec/) the parity tests replay: `npm test` reads ../../spec
 COPY spec/ /src/spec/
 # the release tag (vX.Y.Z, build arg from release.yml) sets the app's version, as for the other builds
 ARG VERSION=
 RUN if [ -n "$VERSION" ]; then npm version "${VERSION#v}" --no-git-tag-version --allow-same-version; fi
-RUN npm test && VITE_TARGET=browser npm run build
+# no VITE_DEMO: the image has no `?demo` and none of its titles or art (checked)
+RUN npm test && VITE_TARGET=browser npm run build && node /src/scripts/check-demo.mjs out dist
 
 # ── serve ──
 # nginx:1.30-alpine — the current stable line (same image as nginx:stable-alpine)

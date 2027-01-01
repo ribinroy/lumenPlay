@@ -19,7 +19,8 @@
  *  - A server-scaled 1280×720 image (Plex photo transcoder / Jellyfin maxWidth+maxHeight), not
  *    the 1920×1080 the item carries for Details: the box is 1280×720 px.
  */
-import { artUrl } from "../demo";
+import { DEMO_BUILD } from "../buildTarget";
+import { artUrl } from "../artUrl";
 import type { MediaItem } from "../model";
 import { h } from "./dom";
 
@@ -58,7 +59,7 @@ export function backdropOf(item: MediaItem | null | undefined): string | undefin
  */
 export function sizedArt(url: string | undefined, w: number, hh: number): string | undefined {
   if (!url) return undefined;
-  if (url.indexOf("demo:") === 0) return artUrl(url, w, hh);
+  if (DEMO_BUILD && url.indexOf("demo:") === 0) return artUrl(url, w, hh);
   const q = url.indexOf("?");
   if (q < 0) return url;
   const path = url.slice(0, q);

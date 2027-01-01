@@ -3,7 +3,7 @@
  * PlayerOverlays.kt SkipButton + UpNextCard at 2× the 960×540 dp canvas). The player decides
  * when they show and which one OK acts on (screens/player.ts); here only the look.
  */
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import type { MediaItem } from "../model";
 import { h } from "../ui/dom";
 

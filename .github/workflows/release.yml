@@ -137,6 +137,9 @@ jobs:
           trap 'rm -f "$LUMEN_KEYSTORE"' EXIT
           ./gradlew :app:assembleRelease --no-daemon
 
+      - name: No demo data in the APK
+        run: node scripts/check-demo.mjs out app/build/outputs/apk/release/app-release.apk
+
       - name: Name the APK
         # Two identical assets: lumenplay-<version>.apk, and a fixed-name lumenplay.apk so
         # https://github.com/<repo>/releases/latest/download/lumenplay.apk always serves the
@@ -224,6 +227,7 @@ jobs:
         # tv/scripts/ipk.mjs (Node's standard library only: no packager dependency to install)
         run: |
           node tv/scripts/package.mjs webos
+          node scripts/check-demo.mjs out tv/build/*.ipk
           cp "tv/build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "lumenplay-${VERSION_NAME}-lg-webos.ipk"
 
       - name: Hand the .ipk to the attach job

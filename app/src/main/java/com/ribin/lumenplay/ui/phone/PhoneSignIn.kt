@@ -84,7 +84,6 @@ import com.ribin.lumenplay.ui.settings.connect.TileSpec
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -102,12 +101,12 @@ private enum class Sheet { NONE, EMBY, JF_PASSWORD, JF_SERVERS, JF_ADDRESS }
 @Composable
 fun PhoneSignIn(onDone: () -> Unit) {
     // debug demo mode: fictional codes and server, nothing goes to plex.tv or the network
-    val model: SignInModel = if (DemoMode.active) remember { DemoSignIn() }
+    val model: SignInModel = if (DemoMode.active) remember { demoSignIn() }
     else { val vm: OnboardingViewModel = viewModel(); remember(vm) { VmSignIn(vm) } }
     PhoneSignIn(model, onDone)
 }
 
-/** What the phone sign-in screen drives: the TV's flows ([VmSignIn]) or the demo ([DemoSignIn]). */
+/** What the phone sign-in screen drives: the TV's flows ([VmSignIn]) or the demo ([demoSignIn]). */
 interface SignInModel {
     val codes: Boolean
     val plex: StateFlow<CodeState>
@@ -144,33 +143,6 @@ class VmSignIn(private val vm: OnboardingViewModel) : SignInModel {
     override suspend fun addJellyfinAddress(raw: String) = vm.jellyfin.addManual(raw)
     override suspend fun jellyfinPassword(user: String, password: String) = vm.jellyfin.signInWithPassword(user, password)
     override suspend fun connectEmby(address: String, user: String, password: String) = vm.connectEmby(listOf(address, user, password))
-}
-
-/** Debug demo mode (screenshots): the web demo's fictional codes and "Media Room" server. */
-class DemoSignIn : SignInModel {
-    override var codes by mutableStateOf(false)
-        private set
-    private val at = System.currentTimeMillis()
-    override val plex = MutableStateFlow<CodeState>(CodeState.Idle)
-    override val jellyfin = MutableStateFlow<CodeState>(CodeState.Idle)
-    override val discovery = MutableStateFlow(Discovery(
-        servers = JellyfinConnect.DEMO_RECENTS.map { ServerChoice(it.name, it.url, it.id, recent = true) } +
-            ServerChoice("Media Room", "http://192.168.0.20:8096", "demo-jellyfin"),
-        selected = "http://192.168.0.20:8096",
-    ))
-    override fun startCodes() { codes = true; newCodes() }
-    override fun newCodes() {
-        plex.value = CodeState.Code("N687", at + 15 * 60_000L)
-        jellyfin.value = CodeState.Code("427143", at + 10 * 60_000L)
-    }
-    override fun back() { codes = false }
-    override fun pickPlex(c: ServerChoice) = Unit
-    override fun selectJellyfin(url: String) = Unit
-    override val lastEmbyAddress = ""
-    override fun forgetRecent(url: String) { discovery.value = discovery.value.let { d -> d.copy(servers = d.servers.filterNot { it.recent && it.url == url }) } }
-    override suspend fun addJellyfinAddress(raw: String): String? = "Demo mode: no server is contacted."
-    override suspend fun jellyfinPassword(user: String, password: String): String? = JellyfinAuth.WRONG_CREDENTIALS
-    override suspend fun connectEmby(address: String, user: String, password: String): String? = JellyfinAuth.WRONG_CREDENTIALS
 }
 
 @Composable

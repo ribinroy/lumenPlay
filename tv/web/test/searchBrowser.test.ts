@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // The browser build (desktop): Search is a full-width search field under the top nav — no
 // on-screen keyboard (the webOS / Tizen packages keep it: screens.test.ts).
-vi.mock("../src/buildTarget", () => ({ BROWSER_BUILD: true, BROWSER_OR_TEST: true }));
+vi.mock("../src/buildTarget", () => ({ BROWSER_BUILD: true, BROWSER_OR_TEST: true, DEMO_BUILD: true }));
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 

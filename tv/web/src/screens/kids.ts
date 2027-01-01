@@ -4,10 +4,10 @@
  * the gate in front of Settings and the sign-in it turns into the page it guards.
  */
 import type { App, Screen } from "../app";
-import { ageLabel, KIDS_COPY, KIDS_AGES } from "../kids";
+import { ageLabel, KIDS_COPY } from "../kids";
 import { PIN_LENGTH } from "../kidsPin";
 import {
-  checkKidsPin, kidsActive, kidsConfig, kidsLocked, kidsWaitMs, lockKidsSettings, openKidsSettings, removeKids, setKidsActive, useKids, memoryKids, KIDS_KEY,
+  checkKidsPin, kidsActive, kidsConfig, kidsLocked, kidsWaitMs, lockKidsSettings, openKidsSettings, removeKids, setKidsActive, KIDS_KEY,
 } from "../kidsState";
 import type { Action } from "../platform";
 import { KIND_LABEL, type ServerKind } from "../model";
@@ -273,17 +273,4 @@ export function installKids(app: App): void {
     lock();
   });
   if (!app.demo) window.addEventListener("storage", (e) => { if (e.key === KIDS_KEY || e.key === null) location.reload(); });
-}
-
-/** The demo's PIN, 1234 (few rounds: nothing to protect). */
-const DEMO_PIN = "pbkdf2-sha256$1000$000102030405060708090a0b0c0d0e0f$2240ea2a22754a3c4610356ef8e4d7acf25af2ac3d2d11866de97a8b7812c52c";
-
-/** `?demo&kids=12`: the demo in Kids up to 12 (PIN 1234); `&kidsoff`: set up, not started; `&unrated`: unrated titles shown. */
-export function demoKids(params: URLSearchParams): void {
-  const kv = memoryKids();
-  const age = Number(params.get("kids"));
-  if (params.get("kids") && KIDS_AGES.indexOf(age) >= 0) {
-    kv.setItem(KIDS_KEY, JSON.stringify({ maxAge: age, showUnrated: params.has("unrated"), pin: DEMO_PIN, active: !params.has("kidsoff") }));
-  }
-  useKids(kv);
 }

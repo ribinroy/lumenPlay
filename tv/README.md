@@ -40,8 +40,24 @@ npm install
 npm run dev            # http://localhost:5173/?demo — fictional titles, arrow keys + Enter + Esc
 npm test               # unit tests
 npm run build          # dist/: index.html + app.js + style.css + fonts
-VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see below
+VITE_TARGET=browser npm run build   # the browser version (Docker image), see below
+VITE_TARGET=browser VITE_DEMO=1 npm run build   # the public website (GitHub Pages): with ?demo
 ```
+
+### The demo is only on the website
+
+`?demo` (fictional servers, titles, art) is in the GitHub Pages build, the dev server and the tests. The LG and
+Samsung packages and the Docker image are built without `VITE_DEMO`: no demo code, art or words in
+them, and `?demo` in the address does nothing. To preview a build with it, set `VITE_DEMO=1`.
+
+- Demo code and words go in a file whose name starts with `demo` (`src/**/demo*.ts`); nothing else has
+  to be listed. Other code calls it behind `app.demo`, or `DEMO_BUILD` (`src/buildTarget.ts`) where
+  there is no `app`. Without `VITE_DEMO` both are the constant false, and the build fails, naming the
+  file, if a demo module is still reached (`demoOut` in `vite.config.ts`).
+- `scripts/check-demo.mjs out|in <file or folder>` looks inside finished packages (.apk, .ipk, .wgt, a
+  folder) for words of the demo: CI, the release, the Docker build and `package.mjs` run it. New demo
+  data: add one of its words to `MARKERS` there.
+- Android: the demo is in `app/src/debug`, its empty counterparts in `app/src/release`.
 
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
