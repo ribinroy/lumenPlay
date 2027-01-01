@@ -213,6 +213,9 @@ class BarState {
         internal set
     /** "Stopped · Undo" stands in its place. */
     internal var undo by mutableStateOf(false)
+    /** The Music page's row with what plays (TV), while that page is there; [rowHere]: it is on screen, in the mini player's stead. */
+    internal var row by mutableStateOf<RowState?>(null)
+    internal var rowHere by mutableStateOf(false)
     /** It has the focus (TV). */
     var held by mutableStateOf(false)
         internal set
@@ -268,6 +271,7 @@ class BarState {
     internal var slide = 0f
     /** Where its cover lies at rest, in the root; Now playing comes out of it and goes back into it. */
     internal fun spot(slidePx: Float): Rect? {
+        row?.cover()?.let { return it }
         val c = art?.takeIf { it.isAttached && it.size.width > 0 } ?: return null
         val r = c.boundsInRoot()
         val k = r.width / c.size.width
