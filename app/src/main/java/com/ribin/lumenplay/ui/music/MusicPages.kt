@@ -96,6 +96,7 @@ import com.ribin.lumenplay.ui.phone.TopBar
 import com.ribin.lumenplay.ui.phone.backdropSource
 import com.ribin.lumenplay.ui.phone.rememberBackdrop
 import com.ribin.lumenplay.ui.phone.rememberDims
+import com.ribin.lumenplay.ui.phone.scrolled
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -137,7 +138,7 @@ private fun MusicFrame(
                         ) { content(w) }
                     }
                 }
-                if (tab) { ScrollToTopOnReselect(NavTab.MUSIC) { list.animateScrollToItem(0) }; TopBar(users) } else PhoneHeaderTabs()
+                if (tab) { ScrollToTopOnReselect(NavTab.MUSIC) { list.animateScrollToItem(0) }; TopBar(users, list::scrolled) } else PhoneHeaderTabs()
             }
         }
         return

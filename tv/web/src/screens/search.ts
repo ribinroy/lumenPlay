@@ -186,7 +186,6 @@ export function searchScreen(app: App): Screen {
     el.addEventListener("scroll", () => {
       if (!el.isConnected) return;
       pageY = el.scrollTop;
-      el.classList.toggle("m-stuck", pageY > 2); // phones: the field gets its band while results pass under it
     }, { passive: true });
   }
 

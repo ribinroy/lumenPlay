@@ -56,11 +56,13 @@ html.m .amb { position: fixed; width: 100%; height: 100%; }
 html.m .amb-layer { width: 100%; height: 100%; transform: none; }
 html.m .amb-vignette { width: 100%; height: 100%; background: radial-gradient(120% 90% at 30% 20%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, .55) 100%); }
 
-/* ── header: logo left, status right, over a fading band (fixed: the page scrolls under it) ── */
+/* ── header: logo left, status right (fixed: the page scrolls under it). While it does, a dark band
+   keeps them readable (.m-under, src/mobile/topBand.ts); at the top of a page there is none ── */
 html.m .hdr-logo { position: fixed; left: calc(var(--m-gutter) - 4px); top: calc(var(--m-safe-t) + (var(--m-head) - 44px) / 2); width: 44px; height: 44px; padding: 6px; z-index: 30; }
 html.m .hdr-logo-svg { width: 32px; height: 32px; }
-html.m .hdr-logo::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: calc(var(--m-top) + 16px); z-index: -1; pointer-events: none;
+html.m .hdr-logo::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: calc(var(--m-top) + 16px); z-index: -1; pointer-events: none; opacity: 0; transition: opacity var(--d-fast) linear;
   background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .94) 0, rgba(var(--c-bg-rgb), .82) 65%, rgba(var(--c-bg-rgb), 0) 100%); }
+html.m .m-under .hdr-logo::before { opacity: 1; }
 html.m .hdr-status { position: fixed; right: var(--m-gutter); top: calc(var(--m-safe-t) + (var(--m-head) - 32px) / 2); height: 32px; z-index: 31; }
 html.m .hdr-status > * + * { margin-left: 12px; }
 html.m .hdr-users > * + * { margin-left: 4px; }
