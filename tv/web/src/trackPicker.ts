@@ -7,13 +7,19 @@
  *  - Subtitles per mode (Settings → Subtitles → "Show subtitles automatically"): preferred (a
  *    track in a preferred language whenever there is one, full before forced) / always (that,
  *    else the file's default track, else the first) / smart / default ("As the file says") /
- *    forced / off. [initialSubtitleTrack] puts a title's saved pick first.
+ *    forced / off.
+ *  - What the user picked while watching goes before Settings: a title's own saved subtitle
+ *    ([initialSubtitleTrack]), then the language picked for its show (showLanguage.ts).
  */
 import { effectiveLangs, normalizeLang } from "./prefs";
+import { audioByPick, subtitleByPick, type LanguagePick } from "./showLanguage";
 import type { SubtitleOffset } from "./subtitleTiming";
 
 export interface AudioCandidate {
   language?: string | null;
+  title?: string | null;
+  /** The server's own name for it, when [title] is a label of ours (showLanguage.ts reads it first). */
+  name?: string | null;
   channels?: number | null;
   isDefault?: boolean;
   isSelected?: boolean;
@@ -21,6 +27,9 @@ export interface AudioCandidate {
 
 export interface SubtitleCandidate {
   language?: string | null;
+  title?: string | null;
+  /** The server's own name for it, when [title] is a label of ours (showLanguage.ts reads it first). */
+  name?: string | null;
   isDefault?: boolean;
   isForced?: boolean;
   isHearingImpaired?: boolean;
@@ -42,8 +51,11 @@ const matches = (lang: string | null | undefined, l: string): boolean => {
   return n !== null && n === normalizeLang(l);
 };
 
-export function pickAudioTrack<T extends AudioCandidate>(tracks: T[], playDefaultTrack: boolean, languages: string[], deviceLanguage: string | null | undefined): T | null {
+/** [picked] = the language picked for this show or movie: before Settings, when a track has it. */
+export function pickAudioTrack<T extends AudioCandidate>(tracks: T[], playDefaultTrack: boolean, languages: string[], deviceLanguage: string | null | undefined, picked?: LanguagePick | null): T | null {
   if (!tracks.length) return null;
+  const byPick = audioByPick(picked, tracks);
+  if (byPick) return byPick;
   const serverPick = tracks.filter((t) => t.isSelected)[0] ?? tracks.filter((t) => t.isDefault)[0] ?? null;
   if (playDefaultTrack && serverPick) return serverPick;
   for (const lang of effectiveLangs(languages, deviceLanguage)) {
@@ -74,7 +86,7 @@ export interface SubtitleChoice {
 /** A saved choice found for a title: [sameSource] = made on this very version (its ids are valid). */
 export interface SavedChoice { choice: SubtitleChoice; sameSource: boolean }
 /** A track as [restoreSubtitle] compares it. */
-export interface RestoreCandidate extends SubtitleCandidate { id?: string; codec?: string | null; title?: string | null }
+export interface RestoreCandidate extends SubtitleCandidate { id?: string; codec?: string | null }
 
 /**
  * [saved] on this version's [tracks]: `{ off }`, `{ track }`, or null (nothing saved / the track
@@ -97,12 +109,12 @@ export function restoreSubtitle<T extends RestoreCandidate>(saved: SavedChoice |
   return hit ? { track: hit } : null;
 }
 
-/** The subtitle a title opens with: the saved choice (off included) > Settings' mode > none. */
+/** The subtitle a title opens with: the saved choice > the language picked for its show (each: off included) > Settings' mode > none. */
 export function initialSubtitleTrack<T extends RestoreCandidate>(
   tracks: T[], audioLanguage: string | null | undefined, mode: SubtitleMode, languages: string[], deviceLanguage: string | null | undefined,
-  saved: SavedChoice | null | undefined,
+  saved: SavedChoice | null | undefined, picked?: LanguagePick | null,
 ): T | null {
-  const r = restoreSubtitle(saved, tracks);
+  const r = restoreSubtitle(saved, tracks) ?? subtitleByPick(picked, tracks);
   if (r) return "off" in r ? null : r.track;
   return pickSubtitleTrack(tracks, audioLanguage, mode, languages, deviceLanguage);
 }
