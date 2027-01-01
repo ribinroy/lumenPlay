@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.core.kids.KidsCopy
+import com.ribin.lumenplay.core.library.Extra
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import androidx.compose.foundation.rememberScrollState
@@ -228,6 +229,7 @@ fun PhoneDetails(
                             }
                             if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) item(key = "episodes") { Episodes(ui, item, dims, onPlay, vm::selectSeason, { missingInfo = it }) { e -> versionKey = e.key; menu.open(MergedTitle(e, PlayableFiles.copies(listOf(e) + ui.episodeFiles[e.key].orEmpty()))) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
+                            if (ui.extras.isNotEmpty()) item(key = "extras") { ExtrasRow(ui.extras, dims) { onPlay(it.item, 0L) } }
                             // loaded after the rest; nothing found → no row (no empty header)
                             if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
                             item(key = "bottom") { Spacer(Modifier.pageFoot()) }
@@ -498,6 +500,22 @@ internal fun Cast(people: List<Person>, item: MediaItem, dims: Dims, onOpenPerso
                     Txt(p.name, PT.CardTitle.copy(fontSize = 13.sp, textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
                     p.role?.let { Txt(it, PT.Small.copy(fontSize = 11.5.sp, textAlign = TextAlign.Center)) }
                 }
+            }
+        }
+    }
+}
+
+/** "Extras" (the TV's DetailsRows.Extras): the episodes' landscape cards; a tap plays one from the start. */
+@Composable
+private fun ExtrasRow(extras: List<Extra>, dims: Dims, onPlay: (Extra) -> Unit) {
+    Column(Modifier.padding(top = 16.dp)) {
+        Txt("EXTRAS", PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+        LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(extras, key = { it.key }) { e ->
+                PhoneCard(
+                    MergedTitle(e.item), CardStyle.LANDSCAPE, dims.landW * 0.86f, dims.landH * 0.86f,
+                    onClick = { onPlay(e) }, label = e.title, subLabel = e.line, showBadge = false,
+                )
             }
         }
     }

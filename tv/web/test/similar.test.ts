@@ -146,7 +146,8 @@ describe("Details: More like this (demo)", () => {
     await tick(30);
     const row = root.querySelector(".det-similar") as HTMLElement;
     expect(row).not.toBeNull();
-    expect(row.previousElementSibling?.classList.contains("det-cast")).toBe(true);
+    expect(row.previousElementSibling?.classList.contains("det-extras")).toBe(true); // Extras above it, Cast above that
+    expect(row.previousElementSibling?.previousElementSibling?.classList.contains("det-cast")).toBe(true);
     expect(row.querySelector(".det-section")?.textContent).toBe("MORE LIKE THIS");
     const cards = row.querySelectorAll(".pcard");
     expect(cards.length).toBeGreaterThan(3);

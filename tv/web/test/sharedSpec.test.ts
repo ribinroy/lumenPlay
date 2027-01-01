@@ -48,6 +48,7 @@ import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, S
 import { airOf, episodeCells, selectMissing, withMissingSeasons, type MissingEpisode } from "../src/missingEpisodes";
 import { initialTab, playTarget, seasonLabel, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
+import { buildExtras, EXTRAS_LIMIT, EXTRA_KINDS, extraLabel, extraLength, extraLine, extraTitle, jellyfinExtraKind, plexExtraKind, type Extra } from "../src/extras";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { mergeNextEpisodes } from "../src/homeRows";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
@@ -59,7 +60,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "player-quality", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "still-watching", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "extras", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "player-quality", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "still-watching", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -698,6 +699,19 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("similar", () => {
     const c = load("similar");
     for (const k of c.build) it(`build: ${k.name}`, () => expect(groups(buildSimilar(items(k.versions), perServer(k.perServer), k.limit ?? SIMILAR_LIMIT))).toEqual(k.expect));
+  });
+
+  describe("extras", () => {
+    const c = load("extras");
+    const kindOf = (label: string) => EXTRA_KINDS.filter((k) => extraLabel(k) === label)[0];
+    const extra = (o: J): Extra => ({ item: item({ type: "other", ...o }), kind: kindOf(o.kind) });
+    it("order", () => expect(EXTRA_KINDS.map(extraLabel)).toEqual(c.order));
+    for (const k of c.plexKind) it(`plexKind: ${k.subtype} / ${k.extraType}`, () => expect(extraLabel(plexExtraKind(k.subtype, k.extraType))).toBe(k.expect));
+    for (const k of c.jellyfinKind) it(`jellyfinKind: ${k.extraType}`, () => { const g = jellyfinExtraKind(k.extraType); expect(g && extraLabel(g)).toBe(k.expect); });
+    for (const k of c.length) it(`length: ${k.ms}`, () => expect(extraLength(k.ms)).toBe(k.expect));
+    for (const k of c.texts) it(`texts: ${k.name}`, () => { const e = extra(k.extra); expect([extraTitle(e), extraLine(e)]).toEqual(k.expect); });
+    for (const k of c.build) it(`build: ${k.name}`, () =>
+      expect(buildExtras(k.perServer.map((l: J[]) => l.map(extra)), k.limit ?? EXTRAS_LIMIT).map((e) => [e.item.id, extraLabel(e.kind)])).toEqual(k.expect));
   });
 
   describe("home-rows", () => {

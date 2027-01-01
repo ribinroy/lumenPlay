@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app";
+import { asExtra } from "../src/extras";
 import type { MediaItem } from "../src/model";
 import { playerScreen } from "../src/screens/player";
 import { playerSubtitles } from "../src/screens/playerSubtitles";
@@ -37,6 +38,11 @@ beforeEach(() => {
   });
 });
 afterEach(() => { for (const a of apps) a.popToRoot(); apps = []; vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); document.body.innerHTML = ""; });
+
+// as Chrome and Firefox: <video> can't switch the file's audio, the server sends the track wanted
+const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "audioTracks");
+beforeEach(() => { delete (HTMLMediaElement.prototype as { audioTracks?: unknown }).audioTracks; });
+afterEach(() => { if (own) Object.defineProperty(HTMLMediaElement.prototype, "audioTracks", own); });
 
 const episode = (n: number, over: Partial<MediaItem> = {}): MediaItem => ({
   key: `jellyfin:s1:ep-${n}`, id: `ep-${n}`, kind: "jellyfin", serverId: "s1", serverName: "Thia", mediaSourceId: `src-${n}`,
@@ -167,11 +173,6 @@ describe("with the language per show and \"Still watching?\"", () => {
   /** The episode plays to its end, untouched. */
   async function runsOut(t: Awaited<ReturnType<typeof mount>>) { t.frames(); await wait(20); t.video().dispatchEvent(new Event("ended")); await wait(20); }
 
-  // as Chrome and Firefox: <video> can't switch the file's audio, the server sends the track wanted
-  const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "audioTracks");
-  beforeEach(() => { delete (HTMLMediaElement.prototype as { audioTracks?: unknown }).audioTracks; });
-  afterEach(() => { if (own) Object.defineProperty(HTMLMediaElement.prototype, "audioTracks", own); });
-
   it("a stream reopened in another quality keeps the language picked for the show", async () => {
     rememberLanguage(episode(9), { audio: GERMAN });
     const t = await mount();
@@ -201,6 +202,24 @@ describe("with the language per show and \"Still watching?\"", () => {
     t.app.dispatch("ok", false);
     await wait(20);
     expect(query(t)).toEqual(["/Videos/ep-4/master.m3u8", "4000000", "2"]);
+  });
+});
+
+describe("an extra counts as a trailer", () => {
+  it("no Quality, no \"Still watching?\", nothing next; a language picked there isn't kept for the show", async () => {
+    const extra = asExtra(episode(7, { title: "The Director" }), "interview", episode(1)).item;
+    const t = await mount(extra, { "playback.still_watching": 2 });
+    t.frames();
+    await wait(20);
+    expect(t.chip().style.display).toBe("none");
+    t.app.click(document.querySelector('[data-slot="audio"]') as HTMLElement);
+    t.app.click(Array.from(document.querySelectorAll(".pp-layer.in .sheet-row")).filter((r) => /German|Deutsch/.test(r.textContent!))[0] as HTMLElement);
+    expect(t.src().searchParams.get("AudioStreamIndex")).toBe("2"); // played…
+    expect([pickedLanguages(extra), pickedLanguages(episode(1))]).toEqual([{}, {}]); // …not remembered
+    t.frames();
+    t.video().dispatchEvent(new Event("ended"));
+    expect([t.app.depth, document.querySelector(".resume-panel")]).toEqual([1, null]);
+    expect(calls.filter((c) => c.url.pathname.indexOf("/Sessions/") === 0 || c.url.pathname.indexOf("/Episodes") >= 0)).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.jellyfin
 
 import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.library.Extra
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
@@ -391,6 +392,12 @@ class JellyfinClient(
         url(session, "Users/${session.userId}/Items/$itemId/LocalTrailers"),
         session,
     ) { JellyfinParser.itemArray(it, session.server) }
+
+    /** GET /Users/{uid}/Items/{id}/SpecialFeatures → the extras of the title [of] (Jellyfin and Emby). */
+    suspend fun specialFeatures(session: JellyfinSession, of: MediaItem): Result<List<Extra>> = get(
+        url(session, "Users/${session.userId}/Items/${of.id}/SpecialFeatures"),
+        session,
+    ) { JellyfinParser.specialFeatures(it, of) }
 
     /** GET /Users/{uid}/Items/{id} → item details (with versions, people, trailers). */
     suspend fun item(session: JellyfinSession, itemId: String): Result<MediaItem> = get(

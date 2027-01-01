@@ -12,6 +12,7 @@ import { classifyApprove, normalizeApproveCode, type ApproveResult } from "../qu
 import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import { sameCut, nextFiles } from "../playableFiles";
 import { embyMarkers, jellyfinSegments, type Marker } from "../skip";
+import { asExtra, jellyfinExtraKind, type Extra, type ExtraKind } from "../extras";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import type { KnownSeason, MissingEpisode } from "../missingEpisodes";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
@@ -270,6 +271,26 @@ export class JellyfinApi implements MediaServerApi {
     const list = (Array.isArray(o) ? o : ((o as Record<string, unknown>).Items ?? [])) as Record<string, unknown>[];
     const it = list[0] ? parseItem({ ...list[0], Type: "Movie" }, this.cfg) : null;
     return it ? { ...it, type: "other" } : null;
+  }
+
+  /**
+   * GET /Users/{uid}/Items/{id}/SpecialFeatures (Jellyfin and Emby; without samples and themes) and
+   * the local trailers; one list failing still leaves the other.
+   */
+  async extras(item: MediaItem): Promise<Extra[]> {
+    const ask = async (path: string): Promise<Record<string, unknown>[]> => {
+      const o = await this.get<unknown>(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(item.id)}/${path}`, { Fields: FIELDS });
+      return (Array.isArray(o) ? o : ((o as Record<string, unknown>).Items ?? [])) as Record<string, unknown>[];
+    };
+    const [own, trailers] = await Promise.all(["SpecialFeatures", "LocalTrailers"].map((p) => ask(p).catch(() => null)));
+    const out: Extra[] = [];
+    const add = (o: Record<string, unknown>, kind: ExtraKind | null): void => {
+      const it = kind ? parseItem({ ...o, Type: "Movie" }, this.cfg) : null;
+      if (it && kind) out.push(asExtra(it, kind, item));
+    };
+    (own ?? []).forEach((o) => add(o, jellyfinExtraKind(o.ExtraType)));
+    (trailers ?? []).forEach((o) => add(o, "trailer"));
+    return out;
   }
 
   /** A show: its first unwatched episode (else the first one). */

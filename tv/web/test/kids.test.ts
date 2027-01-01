@@ -157,6 +157,13 @@ describe("the wrapped API", () => {
     await expect(a.item("bad")).rejects.toSatisfy(isKidsBlocked);
     expect(await a.trailer(bad)).toBeNull();
     expect((await a.trailer(good))!.id).toBe("trail");
+    // extras, as the trailer: the title decides, and only its own may play
+    const g = gate();
+    const x = (id: string) => it0(id, undefined, { type: "other" });
+    const e = guardApi(fake(new PlexApi(PLEX, ID), { extras: (i: MediaItem) => [{ item: x(`extra-${i.id}`), kind: "interview" }] }), g);
+    expect(await e.extras(bad)).toEqual([]);
+    expect((await e.extras(good)).map((i) => i.item.id)).toEqual(["extra-good"]);
+    expect([g.allows(x("extra-good")), g.allows(x("extra-bad"))]).toEqual([true, false]);
     expect((await a.firstEpisode(show("x", "G")))!.id).toBe("e2");
     expect(await a.nextEpisode(ep("e2", "G", "x"))).toBeNull();
     expect(() => a.hlsUrl(bad, "s")).toThrow(KIDS_COPY.BLOCKED);
