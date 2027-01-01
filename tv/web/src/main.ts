@@ -22,7 +22,7 @@ import "./styles/together.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { installMobile, mobileFit } from "./mobile/index";
 import { installPageFullscreen } from "./pageFullscreen";
-import { BASE_STAGE_W, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } from "./ui/stage"; // browser build only (stubbed out of the TV builds)
+import { BASE_STAGE_W, DESKTOP_EDGE, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } from "./ui/stage"; // browser build only (stubbed out of the TV builds)
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
 import { castTitle, installCast, setCastStateForDemo } from "./cast";
@@ -67,9 +67,13 @@ const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
 
 /** Browser build: the canvas [w]×[h] stage px (#app, `--s-canvas-w` / `-h`, ui/stage.ts); 1920×1080 = the stylesheet's own. */
-function setCanvasSize(w: number, h: number): void {
-  setStageSize(w, h);
+function setCanvasSize(w: number, h: number, desktop = false): void {
+  setStageSize(w, h, desktop ? DESKTOP_EDGE : undefined);
   const css = document.documentElement.style;
+  // the page margin and what lines up with it; the Wi-Fi glyph keeps 5 px free inside its box
+  for (const [name, px] of [["edge-x", DESKTOP_EDGE], ["side-x", DESKTOP_EDGE], ["side-r", DESKTOP_EDGE], ["bar-x", DESKTOP_EDGE], ["header-side", DESKTOP_EDGE - 5]] as const) {
+    if (desktop) css.setProperty(`--s-${name}`, `${px}px`); else css.removeProperty(`--s-${name}`);
+  }
   root.style.width = w === BASE_STAGE_W ? "" : `${w}px`;
   root.style.height = h === STAGE_H ? "" : `${h}px`;
   if (w === BASE_STAGE_W) css.removeProperty("--s-canvas-w"); else css.setProperty("--s-canvas-w", `${w}px`);
@@ -82,7 +86,7 @@ function fit(): void {
   // browser: a window wider / narrower than 16:9 widens / heightens the canvas (ui/stage.ts); the TVs: always 1920×1080
   const w = BROWSER_BUILD ? stageWidthFor(window.innerWidth, window.innerHeight) : BASE_STAGE_W;
   const ch = BROWSER_BUILD ? stageHeightFor(window.innerWidth, window.innerHeight) : STAGE_H;
-  if (BROWSER_BUILD) setCanvasSize(w, ch);
+  if (BROWSER_BUILD) setCanvasSize(w, ch, true);
   const s = Math.min(window.innerWidth / w, window.innerHeight / ch);
   root.style.transform = `scale(${s})`;
   if (BROWSER_BUILD) stage.style.setProperty("--lp-s", String(s)); // desktop Back button (styles/browser.css)

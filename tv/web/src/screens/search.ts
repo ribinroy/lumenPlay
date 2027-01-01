@@ -11,7 +11,7 @@
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
 import { kidsActive } from "../kidsState";
-import { stageW } from "../ui/stage";
+import { EDGE, stageW } from "../ui/stage";
 import { requestsHub } from "../requests/hub";
 import { NOT_IN_YOUR_LIBRARY, notOwned } from "../requests/rules";
 import { serverMarks } from "../serverMarks";
@@ -55,7 +55,6 @@ import { music, musicActive } from "../music/store";
 import { onLibraryChanged, onServersChanged, serversEpoch } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 
-const EDGE = 96;
 /** Results area: x = 282 dp, top = 52 dp, rows anchored 14 dp inside it. */
 const RESULTS_W = 1920 - 564;
 const ROW_ANCHOR = 28;
@@ -590,7 +589,7 @@ export function searchScreen(app: App): Screen {
         });
       }
       rowEl.appendChild(track);
-      const view: RowView = { row, el: rowEl, track, tiles, widths, gap: row.people ? 20 : 24, start: row.people ? 80 : EDGE, top: y, index: 0, scrollX: 0 };
+      const view: RowView = { row, el: rowEl, track, tiles, widths, gap: row.people ? 20 : 24, start: row.people ? EDGE - 16 : EDGE, top: y, index: 0, scrollX: 0 };
       tiles.forEach((t, i) => tileOf.set(t, { view, i }));
       const mem = rowMemory[row.key];
       if (mem !== undefined) scrollRail(view, Math.min(mem, tiles.length - 1), false);

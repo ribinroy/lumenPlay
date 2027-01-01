@@ -263,12 +263,15 @@ export interface GridSpec { cols: number; cellW: number; cellH: number; gapX: nu
 
 /**
  * Posters 101 × 152 dp at card size L (Display → Card artwork = Landscape: thumbs 190 × 107, 18 dp
- * row gap), as many columns as fit with ≥ 20 dp gutters.
+ * row gap), as many columns as fit with ≥ 20 dp gutters. [desktop] (a browser window): the width between its
+ * margins; narrower gutters, and the posters grow a little to fill it.
  */
-export function gridSpec(scale: number, landscape = false): GridSpec {
-  const w = (landscape ? 190 : 101) * scale, hh = (landscape ? 107 : 152) * scale;
-  const avail = 960 - 48 * 2;
-  const cols = Math.max(2, Math.floor((avail + 20) / (w + 20)));
+export function gridSpec(scale: number, landscape = false, desktop = 0): GridSpec {
+  let w = (landscape ? 190 : 101) * scale, hh = (landscape ? 107 : 152) * scale;
+  const avail = desktop || 960 - 48 * 2;
+  const min = desktop ? 12 : 20;
+  const cols = Math.max(2, Math.floor((avail + min) / (w + min)));
+  if (desktop) { const k = Math.max(1, Math.min(1.16, (avail - 14 * (cols - 1)) / cols / w)); w *= k; hh *= k; }
   const gapY = Math.max(landscape ? 18 : 16, 16 - 9 + hh * 0.05);
   return { cols, cellW: w, cellH: hh, gapX: (avail - w * cols) / (cols - 1), gapY, pitch: hh + gapY, anchor: 16 + hh * 0.05 };
 }

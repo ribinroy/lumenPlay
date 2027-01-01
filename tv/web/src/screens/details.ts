@@ -9,7 +9,7 @@ import { isKidsBlocked } from "../kidsGate";
 import { kidsGate } from "../kidsState";
 import { kidsBlockedScreen } from "./kids";
 import { scoreText } from "../titleMeta";
-import { barRoom, stageW, stageH } from "../ui/stage";
+import { EDGE, barRoom, stageW, stageH } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -59,7 +59,6 @@ import { fromRequests } from "../requests/rules";
 import { castConnect, castState, castTitle, onCastChange } from "../cast";
 import { castIcon } from "../ui/castUi";
 
-const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
 const SEASON_SWITCH_MS = 200;
 const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …

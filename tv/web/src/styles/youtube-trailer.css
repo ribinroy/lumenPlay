@@ -11,7 +11,7 @@
 html.lite .yt-video, html.lite .yt-panel, html.lite .yt-hint, html.lite .ytshelf { transition: none; }
 
 /* header: [‹ Back] TRAILER · NAME / Title ………… clock */
-.yt-head { position: absolute; left: 256px; right: 96px; top: 34px; height: 72px; display: flex; align-items: center; white-space: nowrap; }
+.yt-head { position: absolute; left: calc(var(--s-edge-x) + 160px); right: var(--s-edge-x); top: 34px; height: 72px; display: flex; align-items: center; white-space: nowrap; }
 .yt-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .yt-kicker { overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: rgba(var(--c-muted-rgb), .8); }
 .yt-title { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; font-size: 32px; font-weight: 800; letter-spacing: -.2px; color: var(--c-text); }

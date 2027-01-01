@@ -5,7 +5,7 @@
 .mu-scroll { position: absolute; left: 0; right: 0; top: 112px; bottom: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 26px); }
 .mu-scroll::-webkit-scrollbar, .mu-rail::-webkit-scrollbar { display: none; }
-.mu-in { position: relative; padding: 30px 96px 80px; }
+.mu-in { position: relative; padding: 30px var(--s-edge-x) 80px; }
 html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-wait { margin: 140px auto; width: 44px; height: 44px; }
 .mu-empty { padding: 120px 0; text-align: center; font-size: 26px; font-weight: 500; color: var(--muted); }
@@ -73,11 +73,11 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .s-col > .mu-song + .mu-song { margin-top: 4px; }
 
 /* rails */
-.mu-rail-box { position: relative; margin: 0 -96px; }
-.mu-rail { display: flex; overflow-x: auto; overflow-y: hidden; padding: 12px 96px; margin: -12px 0; scrollbar-width: none; overscroll-behavior-x: contain; position: relative; }
+.mu-rail-box { position: relative; margin: 0 calc(-1 * var(--s-edge-x)); }
+.mu-rail { display: flex; overflow-x: auto; overflow-y: hidden; padding: 12px var(--s-edge-x); margin: -12px 0; scrollbar-width: none; overscroll-behavior-x: contain; position: relative; }
 .mu-rail > .mu-tile { flex: none; width: 212px; }
 .mu-rail > .mu-tile + .mu-tile { margin-left: 30px; }
-.mu-rail > .mu-tile:last-child { margin-right: 96px; } /* a flex scroller drops its own end padding */
+.mu-rail > .mu-tile:last-child { margin-right: var(--s-edge-x); } /* a flex scroller drops its own end padding */
 .mu-arrow { position: absolute; z-index: 3; top: 12px; height: 212px; width: 84px; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--d-fade) linear; cursor: pointer; }
 .mu-arrow.prev { left: 0; background: linear-gradient(90deg, rgba(5, 7, 13, .8), rgba(5, 7, 13, 0)); }
 .mu-arrow.next { right: 0; background: linear-gradient(270deg, rgba(5, 7, 13, .8), rgba(5, 7, 13, 0)); }
@@ -191,10 +191,10 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-volume .mu-slide { margin: 0 8px 0 10px; }
 
 /* ── the now-playing bar: a pane of glass over the page's foot, tinted by the cover ── */
-.mu-bar { --mu-tint: 47, 111, 176; position: absolute; z-index: 12; left: 28px; right: 28px; bottom: 24px; height: 112px; opacity: 0; transform: translateY(150px); visibility: hidden; transition: transform .42s var(--spring-row-e), opacity var(--d-ui) linear, visibility 0s linear .42s; }
+.mu-bar { --mu-tint: 47, 111, 176; position: absolute; z-index: 12; left: var(--s-bar-x); right: var(--s-bar-x); bottom: 24px; height: 112px; opacity: 0; transform: translateY(150px); visibility: hidden; transition: transform .42s var(--spring-row-e), opacity var(--d-ui) linear, visibility 0s linear .42s; }
 .mu-bar.on { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
 /* the page fades out under the bar */
-.mu-bar::before { content: ""; position: absolute; left: -28px; right: -28px; top: -50px; bottom: -24px; background: linear-gradient(180deg, rgba(5, 7, 13, 0) 0, rgba(5, 7, 13, .88) 70%); pointer-events: none; }
+.mu-bar::before { content: ""; position: absolute; left: calc(-1 * var(--s-bar-x)); right: calc(-1 * var(--s-bar-x)); top: -50px; bottom: -24px; background: linear-gradient(180deg, rgba(5, 7, 13, 0) 0, rgba(5, 7, 13, .88) 70%); pointer-events: none; }
 .mu-bar-glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; padding: 0 26px 0 16px; border-radius: 26px; background: linear-gradient(90deg, rgba(var(--mu-tint), .34) 0, rgba(var(--mu-tint), .1) 38%, rgba(var(--mu-tint), 0) 60%), rgba(13, 17, 26, .96); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .1), 0 22px 60px rgba(0, 0, 0, .55); }
 .mu-bar-info { flex: 1; min-width: 0; height: 84px; display: flex; align-items: center; padding-right: 20px; border-radius: 16px; }
 .mu-bar-info.focused { background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .95); }
@@ -215,7 +215,7 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-bar-thin { display: none; }
 
 /* ── Now playing ── */
-.np-body { position: absolute; left: 96px; right: 96px; top: 120px; bottom: 56px; display: flex; }
+.np-body { position: absolute; left: var(--s-edge-x); right: var(--s-edge-x); top: 120px; bottom: 56px; display: flex; }
 .np-left { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-right: 72px; }
 .np-art { flex: none; width: 530px; height: 530px; border-radius: 26px; box-shadow: 0 40px 110px rgba(0, 0, 0, .6); transform: scale(.94); transition: transform .5s var(--spring-row-e); }
 html.mu-playing .np-art { transform: none; }

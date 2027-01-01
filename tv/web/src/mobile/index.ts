@@ -104,6 +104,7 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
     html.classList.toggle("m-can-back", active && can);
     // desktop (mouse): the same button in the logo's place; in the player only with its controls
     const player = !!top && top.el.classList.contains("player");
+    html.classList.toggle("d-in-player", player);
     html.classList.toggle("d-can-back", !active && can && (!player || overlay || top!.el.classList.contains("osd-on")));
   }
   let queued = false;

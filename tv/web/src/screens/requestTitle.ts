@@ -21,7 +21,7 @@ import { clear, h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { scrolledBy } from "../ui/pointer";
 import { glassRow, pillButton, sideSheet, type Sheet } from "../ui/sheet";
-import { stageH, stageW } from "../ui/stage";
+import { EDGE, stageH, stageW } from "../ui/stage";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { demoUsers, detailsScreen, meta, titleBlock } from "./details";
 import { kidsActive } from "../kidsState";
@@ -29,7 +29,6 @@ import { kidsBlockedScreen } from "./kids";
 import { requestsScreen } from "./requests";
 import { openTab } from "./tabs";
 
-const EDGE = 96;
 /** "Press again to cancel" goes back by itself. */
 const ARM_MS = 4000;
 

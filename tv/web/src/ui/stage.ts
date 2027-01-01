@@ -18,6 +18,13 @@ export const MIN_STAGE_ASPECT = 1;
 let width = BASE_STAGE_W;
 let height = STAGE_H;
 
+/** The page margin, left and right (stage px): 5% on the TVs, whose picture may be cut at the edges. */
+export const TV_EDGE = 96;
+/** In a desktop browser: as far from the sides as the logo is from the top. */
+export const DESKTOP_EDGE = 52;
+/** The page margin now (CSS: `--s-edge-x`). */
+export let EDGE = TV_EDGE;
+
 /** The canvas width now (stage px). */
 export function stageW(): number { return width; }
 
@@ -25,7 +32,7 @@ export function stageW(): number { return width; }
 export function stageH(): number { return height; }
 
 /** main.ts fit(): the size for this window. */
-export function setStageSize(w: number, h: number): void { width = w; height = h; }
+export function setStageSize(w: number, h: number, edge = TV_EDGE): void { width = w; height = h; EDGE = edge; }
 
 /** The canvas height for a [vw]×[vh] window: 1080 from 16:9 on, taller for narrower windows down to square. Pure. */
 export function stageHeightFor(vw: number, vh: number): number {

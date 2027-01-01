@@ -14,7 +14,7 @@
  * (nothing to play).
  */
 import { kidsTag } from "../kidsState";
-import { stageW } from "../ui/stage";
+import { EDGE, stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -66,7 +66,6 @@ import { musicActive } from "../music/store";
 import { primeMatchCaps } from "../identify";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
-const EDGE = 96;            // Grid.EdgeX: content left edge / carousel anchor
 const ANCHOR = 40;          // the focused row's heading rests here, inside the rows area
 const GAP = 24;             // card spacing
 

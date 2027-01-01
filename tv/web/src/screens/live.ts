@@ -27,7 +27,7 @@ import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../u
 import { clear, h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { sideSheet, type Sheet } from "../ui/sheet";
-import { stageH, stageW } from "../ui/stage";
+import { EDGE, stageH, stageW } from "../ui/stage";
 import { kidsBlockedScreen } from "./kids";
 import { livePlayerScreen } from "./livePlayer";
 import { openTab } from "./tabs";
@@ -40,7 +40,6 @@ interface Dims { row: number; gap: number; listRow: number; listGap: number; cha
 const TV: Dims = { row: 92, gap: 8, listRow: 92, listGap: 8, channelW: 344, minute: 9.8, ruler: 40 };
 const PHONE: Dims = { row: 58, gap: 4, listRow: 98, listGap: 8, channelW: 76, minute: 3.4, ruler: 24 };
 
-const EDGE = 96;
 const BODY_TOP = 356;
 const TICK_MS = 15_000;
 /** The layers' glide (styles/live.css); rows and hours left behind go after it. */
