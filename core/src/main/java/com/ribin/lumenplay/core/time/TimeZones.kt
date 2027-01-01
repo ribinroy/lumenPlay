@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.time
 
+import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.SUNDAY
@@ -19,7 +20,7 @@ object TimeZones {
     const val AUTOMATIC = "auto"
     const val AUTOMATIC_LABEL = "Automatic"
     const val SEARCH_LABEL = "Find a city"
-    const val SEARCH_PLACEHOLDER = "City"
+    const val SEARCH_PLACEHOLDER = "City or country"
     const val NO_MATCH = "No time zone with that name"
     /** Letters before a search starts, and the most rows it shows. */
     const val MIN_CHARS = 2
@@ -44,6 +45,14 @@ object TimeZones {
     }
 
     class City internal constructor(val id: String, val name: String, private val standardMin: Int, private val summer: Summer?) {
+        /** "India: Bharat, Calcutta, …" */
+        val place = TIME_ZONE_PLACES[id].orEmpty()
+        private val country = place.substringBefore(": ")
+        /** "Kolkata, India"; "Singapore". */
+        val label = if (country.isEmpty() || country == name) name else "$name, $country"
+        /** Its other names, as typed: country, regions, large cities, old spellings. */
+        internal val also: List<String> = place.split(": ", ", ").filter { it.isNotEmpty() }.map(::fold)
+
         fun offsetMin(ms: Long): Int {
             val s = summer ?: return standardMin
             val year = LocalDate.ofEpochDay(Math.floorDiv(ms + standardMin * MINUTE_MS, DAY_MS)).year
@@ -54,6 +63,8 @@ object TimeZones {
         }
     }
 
+    // before CITIES, which folds its names with it
+    private val ACCENTS = Regex("[\\u0300-\\u036f]")
     private fun city(id: String, standardMin: Int, summer: Summer? = null, name: String = lastPart(id)) = City(id, name, standardMin, summer)
 
     val CITIES: List<City> = listOf(
@@ -139,6 +150,9 @@ object TimeZones {
     /** A zone's city ("Berlin"); null when the id names no place ("Etc/Unknown", "GMT+01:00", "UTC"). */
     fun placeName(id: String): String? = listed(id)?.name ?: if (PLACE.matches(id)) lastPart(id) else null
 
+    /** A zone in the picker: "Kolkata, India"; the city alone when it isn't a listed one. */
+    fun placeLabel(id: String): String? = listed(id)?.label ?: placeName(id)
+
     /** A stored pick that can be shown. */
     fun known(id: String): Boolean = id == AUTOMATIC || listed(id) != null || (PLACE.matches(id) && id in TimeZone.getAvailableIDs())
 
@@ -175,15 +189,35 @@ object TimeZones {
     /** The main cities from west to east, as their clocks are at [ms]. */
     fun cities(ms: Long): List<String> = CITIES.sortedBy { it.offsetMin(ms) }.map { it.id }
 
-    /** The main cities and [all] the system knows whose name has [query] in it, one per place, by name. */
+    /**
+     * The main cities and [all] the system knows that [query] finds, one per place: by name, and the
+     * main cities by [City.also] too. Words that start with it come first, main cities before others.
+     */
     fun search(query: String, all: Collection<String>): List<String> {
-        val q = query.trim().lowercase()
+        val q = fold(query.trim())
         if (q.length < MIN_CHARS) return emptyList()
-        return (CITIES.map { it.id } + all.filter { PLACE.matches(it) && listed(it) == null }).distinct()
-            .filter { q in "${placeName(it)} ${it.replace('_', ' ')}".lowercase() }
-            .sortedBy { lastPart(it) }
-            .take(MAX_RESULTS)
+        // the system's second names for a main city (Asia/Istanbul, America/Montreal) would be there twice
+        val taken = CITIES.flatMap { it.also + fold(it.name) }.toSet()
+        return (CITIES.map { it.id } + all.filter { PLACE.matches(it) && listed(it) == null && fold(lastPart(it)) !in taken }).distinct()
+            .mapNotNull { id -> rank(id, q)?.let { id to it } }
+            .sortedWith(compareBy({ it.second }, { lastPart(it.first) }))
+            .take(MAX_RESULTS).map { it.first }
     }
+
+    private fun rank(id: String, q: String): Int? {
+        val city = listed(id)
+        // without the id's first part: "india" isn't after every Indian/… island
+        val name = fold(" ${placeLabel(id)} ${id.substringAfter('/').replace('_', ' ').replace('/', ' ')}")
+        val other = if (city == null) 1 else 0
+        return when {
+            " $q" in name || city?.also.orEmpty().any { " $q" in " $it" } -> other
+            q in name -> 2 + other
+            else -> null
+        }
+    }
+
+    /** Lower case without accents: "Łódź" → "lodz". */
+    private fun fold(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "").replace('ł', 'l')
 
     private const val MINUTE_MS = 60_000L
     private const val DAY_MS = 86_400_000L
