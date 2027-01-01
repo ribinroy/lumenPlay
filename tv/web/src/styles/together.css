@@ -14,6 +14,6 @@ html.m .wt-hint { padding: 12px 12px 2px; font-size: 13px; }
 .osd-left > .pchip + .pchip { margin-left: 16px; }
 /* touch has no focus to reveal the label on, and the icon alone says too little (Android PhoneDetails) */
 html.m .lumen-btn.reveal[data-role="together"] { padding: 0 22px 0 18px; }
-html.m .lumen-btn.reveal[data-role="together"] .btn-label, html.m .lumen-btn.reveal[data-role="together"].focused .btn-label { max-width: none; margin-left: 10px; opacity: 1; }
+html.m .lumen-btn.reveal[data-role="together"] .btn-label, html.m .lumen-btn.reveal[data-role="together"].focused .btn-label { max-width: none; margin-left: 6px; opacity: 1; }
 /* in a group everyone plays at 1×: the speed chip says so when pressed */
 .pchip.blocked { opacity: .45; }

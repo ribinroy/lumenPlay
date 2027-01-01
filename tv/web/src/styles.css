@@ -451,7 +451,9 @@ html.lite .amb-layer { will-change: auto; }
 .det-skel-card { flex: none; display: block; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
 .det-skel-face { display: block; width: 128px; height: 128px; margin: 0 auto; border-radius: 50%; background: rgba(255, 255, 255, .06); }
 .det-skel-btn { width: 236px; height: 76px; border-radius: 20px; background: rgba(255, 255, 255, .06); }
-.lumen-btn.with-icon .btn-icon { width: 26px; height: 26px; margin-right: 16px; }
+/* the play triangle fills only 7–20 of its 24 wide box: the margins take the empty sides back, so 14 px
+   show between it and the label, as on the buttons beside it (Android TrimmedIcon) */
+.lumen-btn.with-icon .btn-icon { width: 30px; height: 30px; margin: 0 9px 0 -9px; }
 /* Details' ♡ and ⋯: square, icon only (Android LumenButton iconOnly, 38 dp) */
 /* Details' Play from start · ♡ · ⋯ (Android LumenButton reveal): a 76 px square — (76 − 30) / 2 each
    side — until focused, then the label slides out (max-width + opacity: no layout work per frame
@@ -460,7 +462,7 @@ html.lite .amb-layer { will-change: auto; }
 .lumen-btn.reveal .btn-icon { width: 30px; height: 30px; flex: none; }
 .lumen-btn.reveal .btn-label { display: block; max-width: 0; margin-left: 0; opacity: 0; overflow: hidden;
   transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .12s linear; }
-.lumen-btn.reveal.focused .btn-label { max-width: 320px; margin-left: 16px; margin-right: 13px; opacity: 1;
+.lumen-btn.reveal.focused .btn-label { max-width: 320px; margin-left: 10px; margin-right: 13px; opacity: 1;
   transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .16s linear .06s; }
 html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .btn-sub { margin-left: 16px; opacity: .6; font-weight: 600; }
