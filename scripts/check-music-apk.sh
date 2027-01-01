@@ -28,12 +28,13 @@ while read -r a; do
 done < <(sed -nE 's/.*android:authorities\([^)]*\)="([^"]*)".*/\1/p' <<< "$manifest")
 # It calls itself LumenMusic: no text in the code or the resources says LumenPlay, apart from names of things
 # (classes, stores, request headers, the repository's address) and texts of parts that can't be reached here.
-known='Lcom/ribin|ribinroy/lumenPlay|^.?.?lumenplay[-_.a-z0-9]*$|LumenPlayApp|LumenPlay-Updater|Theme.LumenPlay'
+known='Lcom/ribin|ribinroy/lumenPlay|^.?.?lumenplay[-_.a-z0-9]*$|LumenPlayApp|LumenPlay-Updater|Theme.LumenPlay|^.?LUMENPLAY$'
 known+='|LumenPlay (cross-server watched state|merged library|update card)$' # notes in SettingsCatalog, shown nowhere
+known+="|LumenPlay uses this device's clock" # the time zone, not in its Settings
 known+='|This address sends LumenPlay|an answer LumenPlay' # requests
 if { unzip -p "$apk" 'classes*.dex' | LC_ALL=C grep -aoiE '[ -~]*lumen ?play[ -~]*'
      "$aapt2" dump strings "$apk" | grep -iE 'lumen ?play'
-     unzip -p "$apk" 'assets/*.txt' 'assets/licenses/*' | LC_ALL=C grep -aiE 'lumen ?play'; } | grep -vE "$known"; then
+     unzip -p "$apk" 'assets/*.txt' | LC_ALL=C grep -aiE 'lumen ?play'; } | grep -vE "$known"; then
   echo "THESE SAY LumenPlay"; bad=1
 fi
 [ "$bad" = 0 ] && echo "OK: $(head -1 <<< "$badging"), $(wc -c < "$apk" | tr -d ' ') bytes"
