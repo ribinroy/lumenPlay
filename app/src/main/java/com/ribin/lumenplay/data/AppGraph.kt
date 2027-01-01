@@ -254,6 +254,12 @@ class AppGraph(context: Context) {
     /** Live TV (Jellyfin / Emby): the channels, the guide and the one tuner. */
     val liveTv: LiveTv by lazy { LiveTv(this) }
 
+    /** Music (Plex / Jellyfin / Emby music libraries): the sources, the queue and the one player. Main thread. */
+    private val musicMade = lazy { com.ribin.lumenplay.music.musicOf(this) }
+    val music: com.ribin.lumenplay.music.Music by musicMade
+    /** Null until a screen that has music was there: for keys and the app's comings and goings, which must not start it. */
+    val musicIfMade: com.ribin.lumenplay.music.Music? get() = if (musicMade.isInitialized()) musicMade.value else null
+
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
 

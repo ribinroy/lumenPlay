@@ -10,6 +10,9 @@ import com.ribin.lumenplay.core.livetv.LiveProgram
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
 import kotlinx.coroutines.CoroutineScope
+import okhttp3.OkHttpClient
+import com.ribin.lumenplay.core.music.HeartBook
+import com.ribin.lumenplay.core.music.MusicSource
 import com.ribin.lumenplay.core.delete.DeleteService
 import com.ribin.lumenplay.core.identify.MatchService
 import com.ribin.lumenplay.core.watch.GroupClient
@@ -127,6 +130,10 @@ object DemoMode {
 
     fun deleteService(server: Server): DeleteService = DemoDeleteService(server)
     fun matchService(server: Server): MatchService = DemoMatchService(server)
+
+    // Music: its sources, and what answers for their songs
+    fun musicSource(server: Server, book: HeartBook): MusicSource? = DemoMusic(server, book)
+    val musicClient: OkHttpClient? get() = DemoMusicSound.client
 
     // Watch together
     fun groupClient(scope: CoroutineScope): GroupClient = DemoGroupClient(scope)

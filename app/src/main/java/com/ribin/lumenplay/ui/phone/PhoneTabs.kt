@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.draw.drawBehind
 import com.ribin.lumenplay.ui.components.LocalNavTabs
+import com.ribin.lumenplay.ui.components.navIcon
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +72,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.NavTab
-import com.ribin.lumenplay.ui.components.drawGear
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
@@ -86,6 +87,13 @@ import kotlinx.coroutines.flow.SharedFlow
 /** Height of the bottom tab bar (above the system navigation inset): the web phone mode's 58 px. */
 val TAB_BAR_H: Dp = 58.dp
 
+/** Room the now-playing bar takes at the bottom (0 without one). Already part of [LocalTabBarSpace]. */
+val LocalMusicBarSpace = compositionLocalOf { 0.dp }
+
+/** The foot of a pushed page's scroll: clear of the system's navigation and of the now-playing bar. */
+@Composable
+fun Modifier.pageFoot(): Modifier = windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = LocalMusicBarSpace.current)
+
 /** Bottom space a tab screen leaves for the tab bar (0 on screens without it). */
 val LocalTabBarSpace = staticCompositionLocalOf { 0.dp }
 
@@ -97,7 +105,7 @@ val TOP_BAR_H: Dp = 56.dp
 
 /**
  * The bottom tab bar (web phone mode `html.m-phone .topnav`) in the TV look: Home · Movies ·
- * Shows · search · settings with the TV nav's type, icons and accent dot, on frosted glass with
+ * Shows · … · search · settings as the TV nav's icons with its accent dot, on frosted glass with
  * a lit top rim. [backdrop] is what it blurs (the whole screen above it).
  */
 @Composable
@@ -120,10 +128,7 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
             .border(1.dp, Brush.verticalGradient(0f to LumenColors.Edge, 0.3f to Color.Transparent), RectangleShape),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
-            // with Favorites (six tabs) the icon tabs narrow so every label fits; five tabs: equal slots
-            val weights = tabWeights(tabs)
-            val unit = maxWidth / weights.sum()
-            val starts = weights.runningFold(0f) { a, w -> a + w }
+            val unit = maxWidth / tabs.size
             // the frosted capsule behind the active tab (TV focus pill, on glass): it slides
             // (drawn from the animated position in the draw phase: no recomposition per frame)
             val fillTop = Color(0x2EFFFFFF)
@@ -133,13 +138,9 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
             Spacer(
                 Modifier.fillMaxSize().drawBehind {
                     if (pillA <= 0f) return@drawBehind
-                    val p = pos.value.coerceIn(0f, (weights.size - 1).toFloat())
-                    val i = p.toInt().coerceAtMost(weights.size - 1)
-                    val f = p - i
-                    val j = (i + 1).coerceAtMost(weights.size - 1)
                     val u = unit.toPx()
-                    val x = (starts[i] + (starts[j] - starts[i]) * f) * u + 4.dp.toPx()
-                    val w = (weights[i] + (weights[j] - weights[i]) * f) * u - 8.dp.toPx()
+                    val w = minOf(u - 6.dp.toPx(), 64.dp.toPx())
+                    val x = (pos.value.coerceIn(0f, (tabs.size - 1).toFloat()) + 0.5f) * u - w / 2f
                     val top = 8.dp.toPx()
                     val h = size.height - 16.dp.toPx()
                     val r = CornerRadius(h / 2f)
@@ -152,8 +153,8 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
                 },
             )
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                tabs.forEachIndexed { k, tab ->
-                    TabItem(tab, tab == active, light, Modifier.weight(weights[k])) {
+                tabs.forEach { tab ->
+                    TabItem(tab, tab == active, light, Modifier.weight(1f)) {
                         if (tab != active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onTab(tab)
                     }
@@ -163,13 +164,6 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
         Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
     }
 }
-
-/** Slot widths: equal, except that with six tabs (Favorites shown) the icon tabs give room to the labels. */
-internal fun tabWeights(tabs: List<NavTab>): List<Float> =
-    tabs.map { if (tabs.size > 5 && it.phoneLabel == null) (if (tabs.size > 6) 0.55f else 0.62f) else 1f }
-
-/** A phone's bar has no room for "Live TV" beside the other names: there it is an icon. */
-private val NavTab.phoneLabel: String? get() = label.takeIf { this != NavTab.LIVE }
 
 @Composable
 private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -185,9 +179,7 @@ private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modi
     val fg = lerp(Color(0x8CEEF1F6), Color.White, a)
     Box(modifier.fillMaxHeight().press(0.86f, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }, contentAlignment = Alignment.Center) {
-            val crowded = LocalNavTabs.current.size > 6
-            tab.phoneLabel?.let { Txt(it, LumenType.style(TvScale.sp(if (crowded) 10.6f else 11.5f), FontWeight.Bold, fg)) }
-                ?: Canvas(Modifier.size(22.dp).semantics { contentDescription = tab.label ?: tab.name.lowercase() }) { navIcon(tab, fg) }
+            Canvas(Modifier.size(24.dp).semantics { contentDescription = tab.label }) { navIcon(tab, fg) }
         }
         // the TV nav's accent dot, under the active tab's capsule
         Box(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp).size(4.dp).graphicsLayer { alpha = a; scaleX = a; scaleY = a }.background(LumenColors.Accent, CircleShape))
@@ -216,23 +208,6 @@ val LocalTabReselect = staticCompositionLocalOf<SharedFlow<NavTab>> { MutableSha
 fun ScrollToTopOnReselect(tab: NavTab, scroll: suspend () -> Unit) {
     val flow = LocalTabReselect.current
     LaunchedEffect(flow, tab) { flow.collect { if (it == tab) scroll() } }
-}
-
-/** The TV nav's search / settings glyphs (ui/components/Header TopNav). */
-fun DrawScope.navIcon(tab: NavTab, fg: Color) {
-    val s = size.width / 24f
-    val stroke = Stroke(width = 2.3f * s, cap = StrokeCap.Round)
-    if (tab == NavTab.SEARCH) {
-        drawCircle(fg, radius = 6.5f * s, center = Offset(10.5f * s, 10.5f * s), style = stroke)
-        drawLine(fg, Offset(15.4f * s, 15.4f * s), Offset(20f * s, 20f * s), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
-    } else if (tab == NavTab.LIVE) {
-        // a TV set with its aerial
-        drawRoundRect(fg, Offset(3.5f * s, 8f * s), Size(17f * s, 11.5f * s), CornerRadius(2.6f * s), style = stroke)
-        drawLine(fg, Offset(12f * s, 8f * s), Offset(8f * s, 3.8f * s), strokeWidth = 2.1f * s, cap = StrokeCap.Round)
-        drawLine(fg, Offset(12f * s, 8f * s), Offset(16f * s, 3.8f * s), strokeWidth = 2.1f * s, cap = StrokeCap.Round)
-    } else {
-        drawGear(fg, s)
-    }
 }
 
 /**
@@ -312,7 +287,7 @@ fun BoxScope.PhoneHeaderTabs() {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         HeaderTabList.forEach { tab ->
-            CircleBtn(Modifier.semantics { contentDescription = if (tab == NavTab.SEARCH) "Search" else "Settings" }, size = 36.dp, onClick = { open(tab) }) {
+            CircleBtn(Modifier.semantics { contentDescription = tab.label }, size = 36.dp, onClick = { open(tab) }) {
                 Canvas(Modifier.size(20.dp)) { navIcon(tab, Color.White) }
             }
         }

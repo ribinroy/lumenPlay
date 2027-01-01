@@ -1,0 +1,245 @@
+package com.ribin.lumenplay.ui.music
+
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.navigation.NavHostController
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.music.Album
+import com.ribin.lumenplay.core.music.Artist
+import com.ribin.lumenplay.core.music.MusicItem
+import com.ribin.lumenplay.core.music.MusicPic
+import com.ribin.lumenplay.core.music.MusicPlayer
+import com.ribin.lumenplay.core.music.MusicRef
+import com.ribin.lumenplay.core.music.MusicText
+import com.ribin.lumenplay.core.music.MusicType
+import com.ribin.lumenplay.core.music.PlayState
+import com.ribin.lumenplay.core.music.Playlist
+import com.ribin.lumenplay.core.music.QueueFrom
+import com.ribin.lumenplay.core.music.Track
+import com.ribin.lumenplay.core.music.type
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.music.Music
+import com.ribin.lumenplay.ui.components.MenuOption
+import com.ribin.lumenplay.ui.nav.Routes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** An item a music page was opened with: shown at once while its songs are read. In memory only, the last few. */
+internal object MusicHandoff {
+    private const val MAX = 16
+    private val items = object : LinkedHashMap<String, MusicItem>(MAX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MusicItem>?) = size > MAX
+    }
+    fun put(m: MusicItem) { items["${m.type}:${m.refs[0].key}"] = m }
+    fun get(type: MusicType, ref: MusicRef): MusicItem? = items["$type:${ref.key}"]
+}
+
+/**
+ * What songs and covers do wherever they are shown (the music pages, Search, the bar): open, play,
+ * queue, the heart, the menu, and what is said about it. One per layout root. Web port:
+ * tv/web/src/music/acts.ts.
+ */
+@Stable
+class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostController, private val scope: CoroutineScope) {
+    val player get() = music.player
+
+    class Menu(val title: String, val sub: String?, val pic: MusicPic?, val options: List<MenuOption>, val back: () -> Unit)
+    var menu by mutableStateOf<Menu?>(null)
+        private set
+    /** The menu last open: a phone's sheet still shows it on its way out. */
+    var lastMenu by mutableStateOf<Menu?>(null)
+        private set
+    fun closeMenu() { val m = menu; menu = null; m?.back?.invoke() }
+
+    /** A short word over the page ([noteId]: the same one again). */
+    var note by mutableStateOf<String?>(null)
+        private set
+    var noteId by mutableIntStateOf(0)
+        private set
+    fun say(text: String) { note = text; noteId++ }
+    fun said() { note = null }
+
+    // ---- where to ----
+
+    private fun go(route: String) = nav.navigate(route) { launchSingleTop = true }
+    fun open(m: MusicItem) { MusicHandoff.put(m); nav.navigate(Routes.musicItem(m.type, m.refs[0])) }
+    fun open(type: MusicType, ref: MusicRef) = nav.navigate(Routes.musicItem(type, ref))
+    fun openPlaying(queue: Boolean = false) = go(Routes.musicPlaying(queue))
+
+    /** End the music and empty the queue; "Undo" is offered for a few seconds. Now playing closes with it. */
+    fun stop() {
+        music.stop()
+        if (nav.currentBackStackEntry?.destination?.route == Routes.MUSIC_PLAYING) nav.popBackStack()
+    }
+    internal fun undoStop() = music.undoStop()
+
+    // ---- playing ----
+
+    fun start(m: MusicItem, shuffle: Boolean = false) {
+        scope.launch { if (!music.playItem(m, shuffle)) say(if (m is Playlist) "This playlist is empty" else "Couldn't play this. Is the server on?") }
+    }
+    /** The cover that is playing pauses and goes on; any other starts. */
+    fun toggle(m: MusicItem) { if (player.isFrom(music.twins.all(m.refs))) player.toggle() else start(m) }
+    private fun queue(m: MusicItem, next: Boolean) {
+        scope.launch {
+            runSuspendCatching { music.tracksOf(m) }
+                .onSuccess { if (it.isEmpty()) say("Nothing to play here") else queue(it, next) }
+                .onFailure { say("Couldn't read the songs") }
+        }
+    }
+    private fun queue(songs: List<Track>, next: Boolean) { player.add(songs, next); say(if (next) "Plays next" else "Added to the queue") }
+
+    // ---- hearts ----
+
+    fun canHeart(refs: List<MusicRef>) = music.canHeart(music.twins.all(refs))
+    fun hearted(refs: List<MusicRef>) = music.twins.all(refs).any(music.book::isHearted)
+    fun heart(refs: List<MusicRef>) { scope.launch { music.toggleHeart(refs)?.let(::say) } }
+    /** Why there can be no heart. */
+    fun noHeart(refs: List<MusicRef>) = if (music.twins.all(refs).all { it.kind == ServerKind.PLEX }) Music.NO_PLEX else Music.HEARTS_OFF
+
+    // ---- menus ----
+
+    private fun option(label: String, act: () -> Unit) = MenuOption(label) { closeMenu(); act() }
+    private fun show(title: String, sub: String?, pic: MusicPic?, back: () -> Unit, options: List<MenuOption>) { menu = Menu(title, sub, pic, options, back); lastMenu = menu }
+    private fun heartOption(refs: List<MusicRef>) = if (canHeart(refs)) option(if (hearted(refs)) "Remove from favorites" else "Add to favorites") { heart(refs) } else null
+
+    /** [back]: gives the focus back to what it was opened on. */
+    fun menuOf(m: MusicItem, back: () -> Unit = {}) = show(m.title, MusicText.subtitle(m), m.pic, back, listOfNotNull(
+        option("Play") { start(m) }, option("Shuffle") { start(m, true) },
+        if (m is Artist) null else option("Play next") { queue(m, true) },
+        if (m is Artist) null else option("Add to queue") { queue(m, false) },
+        if (m is Playlist) null else heartOption(m.refs),
+        (m as? Album)?.artistRef?.let { option("Go to artist") { open(MusicType.ARTIST, it) } },
+    ))
+
+    fun menuOf(t: Track, play: () -> Unit, back: () -> Unit = {}) {
+        val now = t.isSame(player.track)
+        show(t.title, t.artist, t.pic, back, listOf(
+            option(if (now && player.on) "Pause" else "Play") { if (now) player.toggle() else play() },
+            option("Play next") { queue(listOf(t), true) }, option("Add to queue") { queue(listOf(t), false) },
+        ) + rest(t))
+    }
+    private fun rest(t: Track) = listOfNotNull(
+        heartOption(t.refs),
+        t.albumRef?.let { option("Go to album") { open(MusicType.ALBUM, it) } },
+        t.artistRef?.let { option("Go to artist") { open(MusicType.ARTIST, it) } },
+    )
+
+    /** A song in the queue, by its entry's [id]: its place may change while the menu is up. */
+    fun menuOfEntry(id: Long, back: () -> Unit = {}, move: (() -> Unit)? = null) {
+        val q = player.queue.value
+        val i = q.entries.indexOfFirst { it.id == id }
+        val t = q.entries.getOrNull(i)?.track ?: return
+        val now = i == q.at
+        fun place(act: (Int) -> Unit) { val at = player.queue.value.entries.indexOfFirst { it.id == id }; if (at >= 0) act(at) }
+        show(t.title, t.artist, t.pic, back, listOfNotNull(
+            option(if (now && player.on) "Pause" else "Play") { place { if (it == player.queue.value.at) player.toggle() else player.jump(it) } },
+            move?.takeIf { q.entries.size > 1 }?.let { option("Move", it) },
+            if (!now && i != q.at + 1) option("Play next") { place { player.move(it, player.queue.value.afterCurrent(it)) } } else null,
+            if (!now) option("Remove from queue") { place { player.remove(it) } } else null,
+        ) + rest(t))
+    }
+
+    val bar = BarState()
+}
+
+/** The now-playing bar as the pages see it. */
+@Stable
+class BarState {
+    var shown by mutableStateOf(false)
+        internal set
+    /** "Stopped · Undo" stands in its place. */
+    internal var undo by mutableStateOf(false)
+    /** It has the focus (TV). */
+    var held by mutableStateOf(false)
+        internal set
+    internal val spots = PageFocus("play")
+    private var back: () -> Unit = {}
+
+    /** Give the bar (or the Undo in its place) the focus; [back] takes it again. False = there is neither. */
+    fun take(back: () -> Unit): Boolean {
+        if (!shown && !undo) return false
+        this.back = back
+        held = true
+        return true
+    }
+    internal fun leave() { if (!held) return; held = false; val b = back; back = {}; runCatching { b() } }
+    internal fun drop() { held = false; back = {} }
+
+    /** Its cover, and how far down the bar is slid (0 = it stands, 1 = away). */
+    internal var art: LayoutCoordinates? = null
+    internal var slide = 0f
+    /** Where its cover lies at rest, in the root; Now playing comes out of it and goes back into it. */
+    internal fun spot(slidePx: Float): Rect? {
+        val c = art?.takeIf { it.isAttached && it.size.width > 0 } ?: return null
+        val r = c.boundsInRoot()
+        val k = r.width / c.size.width
+        return if (r.isEmpty) null else r.translate(0f, -slide * slidePx * k)
+    }
+    /** Its cover is away with Now playing. */
+    internal var lent by mutableStateOf(false)
+}
+
+/** Room a TV page keeps free at its foot while the bar lies there. */
+@Composable
+internal fun barRoom(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 75.dp else 0.dp
+
+val LocalMusicUi = staticCompositionLocalOf<MusicUi?> { null }
+
+@Composable
+fun rememberMusicUi(music: Music, phone: Boolean, nav: NavHostController): MusicUi {
+    val scope = rememberCoroutineScope()
+    return remember(music, nav, phone) { MusicUi(music, phone, nav, scope) }
+}
+
+/** Recompose the caller with the hearts, and with the copies found on the other server (no scope of its own: that one would recompose alone). */
+@NonRestartableComposable
+@Composable
+internal fun MusicUi.watchHearts() {
+    music.book.hearted.collectAsState().value
+    music.twins.copies.collectAsState().value
+    music.active.collectAsState().value
+}
+
+/** Whether something is what plays or waits, and whether it sounds. */
+internal data class On(val here: Boolean, val sounds: Boolean)
+
+@Composable
+internal fun MusicUi.isOn(refs: List<MusicRef>): On {
+    val q by player.queue.collectAsState()
+    val s by player.state.collectAsState()
+    val from = MusicPlayer.isFrom(q, music.twins.all(refs))
+    return On(from, from && s.on)
+}
+
+@Composable
+internal fun MusicUi.isOn(from: QueueFrom): On {
+    val q by player.queue.collectAsState()
+    val s by player.state.collectAsState()
+    val here = q.from == from && !q.isEmpty
+    return On(here, here && s.on)
+}
+
+@Composable
+internal fun MusicUi.isOn(t: Track): On {
+    val now by player.now.collectAsState()
+    val s by player.state.collectAsState()
+    val here = t.isSame(now?.track)
+    return On(here, here && s.on)
+}
+
+internal val PlayState.on get() = this == PlayState.PLAYING || this == PlayState.LOADING

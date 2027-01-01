@@ -89,7 +89,7 @@ import kotlinx.coroutines.delay
 internal val LIVE_SLEEP = listOf(SleepOption.OFF, SleepOption.M30, SleepOption.M60, SleepOption.M90)
 
 /**
- * The live player's life with its screen (TV and phone): no theme music, the video layer up, and
+ * The live player's life with its screen (TV and phone): no music, the video layer up, and
  * out of sight the tuner is given back ([LivePlayerViewModel.onStop]). [onHome]: the sleep timer.
  */
 @Composable
@@ -97,9 +97,9 @@ internal fun LiveLifecycle(vm: LivePlayerViewModel, ui: LivePlayerUi, onHome: ()
     val ctx = LocalContext.current
     val host = LocalVideoHost.current
     DisposableEffect(Unit) {
-        val theme = (ctx.applicationContext as LumenPlayApp).graph.themeMusic
-        theme.stopForPlayback(block = true)
-        onDispose { theme.unblock() }
+        val music = (ctx.applicationContext as LumenPlayApp).graph.music
+        music.videoUp()
+        onDispose { music.videoDown() }
     }
     DisposableEffect(host) {
         host?.active = !DemoMode.active
