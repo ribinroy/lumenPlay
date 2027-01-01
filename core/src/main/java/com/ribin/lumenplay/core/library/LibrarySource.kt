@@ -77,6 +77,10 @@ interface LibrarySource {
      * ambiguous show name finds nothing.
      */
     suspend fun findSame(item: MediaItem, series: MediaItem? = null): Result<List<MediaItem>>
+
+    /** [items] of this server with every playable file of each ([MediaItem.versions]); empty = nothing to add. */
+    suspend fun files(items: List<MediaItem>): Result<List<MediaItem>> = Result.success(emptyList())
+
     /** A playable trailer item id for [item], if any. */
     suspend fun trailer(item: MediaItem): Result<String?>
 
@@ -266,6 +270,8 @@ class PlexLibrarySource(
     override suspend fun details(id: String) = client.item(session, id)
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
+
+    override suspend fun files(items: List<MediaItem>) = client.files(session, items.map { it.id })
 
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
         if (!capabilities.canWrite) return Result.failure(WriteDisabledException("${server.kind} writes are off"))
@@ -494,6 +500,8 @@ class JellyfinLibrarySource(
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
 
+    override suspend fun files(items: List<MediaItem>) = client.files(session, items.map { it.id })
+
     override val knowsMissing: Boolean get() = true
 
     override suspend fun missingEpisodes(seasonId: String) = client.missingEpisodes(session, seasonId)
@@ -515,15 +523,17 @@ class JellyfinLibrarySource(
         }
         return client.byProviderIds(session, item.ids, types).mapSuspendCatching { found ->
             val byIds = found.filter { TitleIdentity.same(it, item) }
-            if (byIds.isNotEmpty()) return@mapSuspendCatching byIds
+            // (a server that ignores the id filter answers with any titles: one of them may be
+            // this one by chance, so its other copies are still looked for by title)
+            if (byIds.isNotEmpty() && byIds.size == found.size) return@mapSuspendCatching byIds
             // no provider-id hit (the copy here may carry other ids, or the server's id
             // lookup misses it): search by title, confirmed by ids / title + year, or for an
             // episode by its show (title, told apart from same-named shows by [series]) +
             // season / episode numbers
             if (item.type == MediaType.EPISODE) {
                 val show = item.seriesTitle?.takeIf { TitleIdentity.normalize(it).length >= TitleIdentity.MIN_TITLE_CHARS }
-                    ?: return@mapSuspendCatching emptyList()
-                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
+                    ?: return@mapSuspendCatching byIds
+                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching byIds
                 val hits = client.search(session, q, types, LibrarySource.FIND_SAME_HITS).getOrThrow().filter {
                     it.type == MediaType.EPISODE && TitleIdentity.sameName(it.seriesTitle, show) &&
                         it.seasonNumber == item.seasonNumber && it.episodeNumber == item.episodeNumber
@@ -540,10 +550,11 @@ class JellyfinLibrarySource(
                         TitleIdentity.sameShows(candidates, series).map { it.id }
                     }
                 }
-                TitleIdentity.sameEpisodes(hits.filter { it.seriesId in shows }, item)
+                (byIds + TitleIdentity.sameEpisodes(hits.filter { it.seriesId in shows }, item)).distinctBy { it.key }
             } else {
-                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
+                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching byIds
                 client.search(session, q, types, LibrarySource.FIND_SAME_TITLE_HITS).getOrThrow().filter { TitleIdentity.same(it, item) }
+                    .let { (byIds + it).distinctBy { c -> c.key } }
             }
         }
     }

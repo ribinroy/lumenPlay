@@ -147,6 +147,7 @@ private fun BoxScope.ConfirmSheet(s: DeleteState.Step.Confirm, state: DeleteStat
             }
         }
         VSpace(6.dp)
+        state.filesNote(s.chosen)?.let { Txt(it, SK.Body, Modifier.padding(bottom = 6.dp), maxLines = 6) }
         Txt(DeleteCopyText.WARNING, SK.Body.copy(color = SK.Danger), maxLines = 3)
         VSpace(16.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {

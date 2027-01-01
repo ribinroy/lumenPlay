@@ -72,6 +72,10 @@ import com.ribin.lumenplay.link.YoutubeTrailer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -82,6 +86,12 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.PlayableFiles
+import com.ribin.lumenplay.ui.details.EpisodeVersionSheet
+import com.ribin.lumenplay.ui.details.episodeFiles
+import com.ribin.lumenplay.ui.details.episodeSub
+import com.ribin.lumenplay.ui.details.episodeVersionLabel
+import com.ribin.lumenplay.ui.details.versionEpisode
 import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.core.library.PersonPageBuilder
 import com.ribin.lumenplay.core.library.PersonRef
@@ -140,6 +150,9 @@ fun PhoneDetails(
     val display = LocalAppSettings.current.display
     // long-press on an episode card: the TV card menu (Resume / Play from start / watched / Delete)
     val menu = rememberPhoneCardMenu()
+    // its "Choose version…"; the show page's version row stands for that episode then (else for Play's)
+    var versionsFor by remember { mutableStateOf<MediaItem?>(null) }
+    var versionKey by remember { mutableStateOf<String?>(null) }
     // a tap on an episode no server has: what is known about it
     var missingInfo by remember { mutableStateOf<MissingEpisode?>(null) }
     // … and on a "More like this" card: the grids' menu (movies play, every title opens)
@@ -152,7 +165,7 @@ fun PhoneDetails(
     // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
     val fix = rememberFixMatch()
     var moreOpen by remember { mutableStateOf(false) }
-    val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, ui.versions) } }
+    val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, PlayableFiles.copies(ui.versions)) } }
     // … and Delete… (admins only): this title, or a show's shown season
     val del = rememberDelete()
     val season = remember(ui.episodes, item) { DetailsDeletes.season(item, ui.episodes) }
@@ -187,7 +200,13 @@ fun PhoneDetails(
                                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to LumenColors.Bg)))
                             }
                         }
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+                        val page = rememberLazyListState()
+                        // the episode version row can come in late (a season opened by its tab is the first
+                        // with several files): the page scrolls by its height, the tabs stay under the finger
+                        val openedOn = remember { ui.seasonIndex }
+                        val pageScope = rememberCoroutineScope()
+                        val rowThere = remember { booleanArrayOf(false) }
+                        LazyColumn(Modifier.fillMaxSize(), page, contentPadding = PaddingValues(bottom = 28.dp)) {
                             item(key = "top") {
                                 if (dims.landscape) Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 56.dp)) { Head(ui, item, dims) }
                                 else Box {
@@ -200,7 +219,14 @@ fun PhoneDetails(
                             }
                             item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } }, together = onTogether) }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
-                            if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) item(key = "episodes") { Episodes(ui, item, dims, onPlay, vm::selectSeason, { missingInfo = it }) { e -> menu.open(MergedTitle(e)) } }
+                            versionEpisode(ui, versionKey)?.let { e ->
+                                item(key = "episode-versions") { VersionRow(episodeVersionLabel(ui, e), episodeFiles(ui, e), ui.episodePicks[e.key] ?: 0, dims, Modifier.onSizeChanged {
+                                    if (!rowThere[0] && ui.seasonIndex != openedOn && ui.seasonIndex != ui.playSeasonIndex)
+                                        pageScope.launch { page.scrollBy(it.height.toFloat()) } // (a scroll asked for while measuring is lost)
+                                    rowThere[0] = true
+                                }) { vm.chooseFile(e, it) } }
+                            }
+                            if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) item(key = "episodes") { Episodes(ui, item, dims, onPlay, vm::selectSeason, { missingInfo = it }) { e -> versionKey = e.key; menu.open(MergedTitle(e, PlayableFiles.copies(listOf(e) + ui.episodeFiles[e.key].orEmpty()))) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
                             // loaded after the rest; nothing found → no row (no empty header)
                             if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
@@ -227,7 +253,11 @@ fun PhoneDetails(
             TogetherSheet(togetherOpen && togetherCopy != null, togetherCopy?.let { TogetherRules.detailsRows(together, group, it) }.orEmpty(), touch = true) { togetherOpen = false }
             PhoneNotice(notice)
             PhoneMissingInfo(missingInfo) { missingInfo = null }
-            PhoneCardMenu(menu, MenuPlace.EPISODES, onPlay = onPlay, onOpen = {})
+            PhoneCardMenu(
+                menu, MenuPlace.EPISODES, onPlay = { m, pos -> onPlay(ui.toPlay(m), pos) }, onOpen = {},
+                versions = { ui.episodeFiles[it.key]?.size ?: 1 }, onVersions = { versionsFor = it }, deletes = ui::toPlay,
+            )
+            EpisodeVersionSheet(ui, versionsFor, touch = true, onClose = { versionsFor = null }, onChoose = vm::chooseFile)
             PhoneCardMenu(similarMenu, MenuPlace.GRID, onPlay = onPlay, onOpen = onOpen)
         }
     }
@@ -318,9 +348,9 @@ private fun Actions(
         PillBtn(
             label, primary = true,
             leading = { TrimmedIcon(ButtonIcon.PLAY, TvScale.dp(14f)) { LumenColors.OnLight } },
-        ) { onPlay(target, if (resumable) target.resumePositionMs else 0L) }
+        ) { onPlay(ui.toPlay(target), if (resumable) target.resumePositionMs else 0L) }
         if (resumable) {
-            PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
+            PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(ui.toPlay(target), 0L) }
         }
         // the best trailer, icon only (as the TV's): the server's own in our player, else the
         // best YouTube one in the YouTube app (none if nothing can open it)
@@ -348,16 +378,28 @@ private fun Actions(
 
 /** "VERSION · 2 AVAILABLE" — the TV's version chips at touch size. */
 @Composable
-private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
-    Column(Modifier.padding(top = 22.dp)) {
-        Txt("VERSION · ${ui.versions.size} AVAILABLE", PT.Label, Modifier.padding(start = dims.gutter))
-        LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(ui.versions, key = { _, v -> v.key }) { i, v ->
-                val on = i == ui.selected
+private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) =
+    VersionRow("VERSION · ${ui.versions.size} AVAILABLE", ui.versions, ui.selected, dims, onSelect = onSelect)
+
+/** One title's files ([PlayableFiles]); a single one is shown but not picked. */
+@Composable
+private fun VersionRow(heading: String, files: List<MediaItem>, selected: Int, dims: Dims, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val labels = remember(files) { PlayableFiles.labels(files) }
+    // the picked file is in sight when the row comes up (it may be the third or fourth chip)
+    val chips = rememberLazyListState()
+    val title = files.firstOrNull()?.key
+    LaunchedEffect(title, files.size) {
+        val seen = chips.layoutInfo.visibleItemsInfo.firstOrNull { it.index == selected }
+        if (seen == null || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.scrollToItem(selected.coerceAtLeast(0))
+    }
+    Column(modifier.padding(top = 22.dp)) {
+        Txt(heading, PT.Label, Modifier.padding(start = dims.gutter))
+        LazyRow(state = chips, contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            itemsIndexed(files, key = { _, v -> PlayableFiles.entryKey(v) }) { i, v ->
+                val on = i == selected && files.size > 1
                 val shape = RoundedCornerShape(12.dp)
-                val ver = v.versions.firstOrNull()
                 Row(
-                    Modifier.press(0.97f) { onSelect(i) }.height(TvScale.dp(40f))
+                    Modifier.press(0.97f, enabled = files.size > 1) { onSelect(i) }.height(TvScale.dp(40f))
                         .background(if (on) Color(0x1A8FB9FF) else Color(0x0DFFFFFF), shape)
                         .border(if (on) 1.5.dp else 1.dp, if (on) LumenColors.Accent.copy(alpha = 0.75f) else LumenColors.Border, shape)
                         .padding(horizontal = 10.dp),
@@ -365,8 +407,8 @@ private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
                 ) {
                     Box(Modifier.size(TvScale.dp(22f)).background(Color(0x59000000), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) { ServerMark(v.server.kind, size = 14.dp) }
                     Column(Modifier.padding(horizontal = 10.dp)) {
-                        Txt(Format.versionTitle(ver), LumenType.style(TvScale.sp(12f), FontWeight.Bold, Color.White))
-                        Txt(listOfNotNull(v.server.kind.label(), ver?.container?.uppercase(Locale.ROOT), Format.size(ver?.sizeBytes)).joinToString(" · "), PT.Small.copy(color = LumenColors.Muted))
+                        Txt(labels[i].title, LumenType.style(TvScale.sp(12f), FontWeight.Bold, Color.White))
+                        Txt(labels[i].sub, PT.Small.copy(color = LumenColors.Muted))
                     }
                     if (on) Box(Modifier.size(18.dp).background(LumenColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.size(10.dp)) { drawIcon(ButtonIcon.CHECK, LumenColors.OnLight) }
@@ -419,10 +461,10 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
                 val e = (cell as EpisodeCell.Real).item
                 PhoneCard(
                     MergedTitle(e), CardStyle.LANDSCAPE, dims.landW * 0.86f, dims.landH * 0.86f,
-                    onClick = { onPlay(e, if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },
+                    onClick = { onPlay(ui.toPlay(e), if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },
                     selected = e.key == current.key, marquee = e.key == current.key,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
-                    subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
+                    subLabel = episodeSub(ui, e),
                     onLongPress = { onLongPress(e) },
                 )
             }

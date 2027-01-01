@@ -727,3 +727,6 @@ img, svg { -webkit-user-drag: none; }
 .topnav { pointer-events: none; }
 .topnav > * { pointer-events: auto; }
 .instant { transition: none !important; }
+/* a title's only file (the show page's version row for an episode with one): shown, not picked */
+.vchip.only { opacity: .6; }
+.det-versions-row { transition: transform .3s var(--ease-out, ease-out); }

@@ -12,6 +12,7 @@ import { JellyfinMatchService } from "./api/jellyfinMatch";
 import { errorMessage, isBlankQuery, parseMatchQuery, type MatchAction, type MatchCandidate, type MatchService } from "./api/match";
 import { PlexApi } from "./api/plex";
 import { PlexMatchService } from "./api/plexMatch";
+import { copyOf } from "./titleFiles";
 import type { App } from "./app";
 import { demoLibrary } from "./demo";
 import { onAServer } from "./library";
@@ -143,7 +144,12 @@ export async function resolveMatchTargets(app: App, title: MediaItem): Promise<M
  */
 export async function copiesOf(app: App, item: MediaItem): Promise<MediaItem[]> {
   const own = [item].concat((item.versions ?? []).filter((v) => v.type === item.type && serverOf(v) !== serverOf(item)));
-  const onePerServer = (list: MediaItem[]) => list.filter((x, i) => list.map(serverOf).indexOf(serverOf(x)) === i);
+  // (the entries of one server the title is known to have are all the title: two libraries)
+  const twins = (item.versions ?? []).filter((v) => v.type === item.type).map(copyOf);
+  const onePerServer = (list: MediaItem[]) => {
+    const one = list.filter((x, i) => list.map(serverOf).indexOf(serverOf(x)) === i);
+    return one.concat(twins.filter((v, i) => one.every((x) => x.key !== v.key) && twins.map((x) => x.key).indexOf(v.key) === i));
+  };
   if (app.demo) {
     const lib = (["plex", "jellyfin"] as const).map((k) => demoLibrary(k)).reduce((a, l) => a.concat(l.movies, l.shows), [] as MediaItem[]);
     return onePerServer(own.concat(lib.filter((x) => x.type === item.type && own.some((b) => sameTitle(b, x)))));

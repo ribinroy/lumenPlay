@@ -125,6 +125,15 @@ data class MediaVersion(
     val videoCodec: String? = null,
     val container: String? = null,
     val sizeBytes: Long? = null,
+    /** The file's own name as the server gives it (version title or file name); shown only through `PlayableFiles`. */
+    val name: String? = null,
+    /** Picture height and overall bitrate, for the quality caps. */
+    val height: Int? = null,
+    val bitrateKbps: Int? = null,
+    /** This file's length (another cut of the title runs longer or shorter). */
+    val durationMs: Long? = null,
+    /** Jellyfin / Emby: another entry of the library, merged into this title by hand ("Merge versions"); deleting the title leaves it. */
+    val linked: Boolean = false,
 ) : Serializable
 
 enum class PersonKind { ACTOR, DIRECTOR, WRITER, PRODUCER, OTHER }
@@ -191,6 +200,10 @@ data class MediaItem(
     val libraryId: String? = null,
     /** Files / versions (details responses carry the most info; listings at least resolution). */
     val versions: List<MediaVersion> = emptyList(),
+    /** The file to play, when one of several was chosen (`PlayableFiles.expand`: it is then the first of [versions]). */
+    val fileId: String? = null,
+    /** How many files the server says the item has, when a listing gives only the number (Jellyfin / Emby `MediaSourceCount`). */
+    val fileCount: Int = 0,
     /** Cast & crew (details responses only). */
     val people: List<Person> = emptyList(),
     /** Server-side id of a playable trailer, if the server has one (Plex primary extra). */

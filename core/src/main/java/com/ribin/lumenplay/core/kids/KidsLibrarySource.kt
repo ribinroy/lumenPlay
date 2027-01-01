@@ -93,6 +93,8 @@ class KidsLibrarySource(
 
     override suspend fun findSame(item: MediaItem, series: MediaItem?) = inner.findSame(item, series).filtered()
 
+    override suspend fun files(items: List<MediaItem>) = inner.files(items).filtered()
+
     override suspend fun trailer(item: MediaItem): Result<String?> {
         ok(item) ?: return Result.success(null)
         return inner.trailer(item).onSuccess { id -> if (id != null) gate.vouchTrailer(item, id) }

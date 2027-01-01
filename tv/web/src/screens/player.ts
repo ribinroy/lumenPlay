@@ -19,6 +19,8 @@ import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, t
 import { formatClock, type MediaItem } from "../model";
 import { capProblems, sleepEndLeft, sleepExpired, sleepVolume, startDecision } from "../policies";
 import { desktopKeys, platform, type Action } from "../platform";
+import { bestEpisodeFile, choiceKnown, nextEpisodeFile, ownFile, pickEntry, twinEpisodes } from "../titleFiles";
+import { expandFiles, pairEpisodes } from "../playableFiles";
 import { conversionCaps, cueCss, cueLayerCss, formatTime, getBool, getNum, getStr, isLanUrl, P, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
@@ -76,9 +78,10 @@ const SLEEP_HOME_MS = 400;
  * "Start from the beginning" first, as Android's ResumePrompt). [startSpeed]: the playback speed
  * carried over from the episode before.
  */
-export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean } = {}): Screen {
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean; /** The file is settled: no other entry is looked for. */ final?: boolean } = {}): Screen {
   const kids = kidsGate();
   if (kids && !kids.allows(item)) return kidsBlockedScreen(app);
+  item = ownFile(app, item); // several files and none chosen on the way here
   // ── OSD ───────────────────────────────────────────────────────────────────────────────
   // Settings → Playback (skip lengths, direct play / conversion, quality caps) and subtitle look
   const prefs = app.store.settings();
@@ -349,7 +352,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /** Episodes: the next one (GETs). Movies have none. */
   function lookUpNext(seasonId: string | undefined): void {
     if (item.type !== "episode" || !api) return;
-    api.nextEpisode(item, seasonId).then((n) => { if (!destroyed) nextEp = n; }, () => undefined);
+    nextEpisodeFile(app, api, item, seasonId).then((n) => { if (!destroyed) nextEp = n; }, () => undefined);
   }
 
   function bufferedFraction(): number {
@@ -475,8 +478,26 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     else stallTimer = setTimeout(() => { if (!destroyed) status.reconnecting(true); }, STALL_MS);
   }
 
+  /**
+   * An episode nobody picked a file of (a Home card, the shelf) whose show has a choice: its
+   * matching file may be another library entry. One in progress goes on in the file it was started in.
+   */
+  function redirect(): boolean {
+    if (app.demo || opts.together || item.type !== "episode" || item.fileId !== undefined || opts.final || (item.positionMs ?? 0) > 0 || startMs > 0 || !api || !api.following || !choiceKnown(app, item)) return false;
+    status.spinner(true);
+    void bestEpisodeFile(app, item).catch(() => item).then((best) => {
+      if (destroyed) return;
+      if (best.key === item.key) { begin(0); return; }
+      leaving = true;
+      screen.destroy!();
+      app.replaceTop(playerScreen(app, best, 0, startSpeed, { final: true }));
+    });
+    return true;
+  }
+
   /** Settings → Resume on the saved position (core ResumePolicy), then the media opens. */
   function open(): void {
+    if (redirect()) return;
     const d = startDecision(startMs, item.positionMs ?? 0, item.durationMs, resumeMode(prefs));
     if ("ask" in d) {
       const at = d.ask;
@@ -726,17 +747,22 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   // episodes: Down from the controls opens the shelf (playerShelf.ts; the browser build: a
   // vertically scrolling grid, playerEpisodeGrid.ts); movies have none
+  const shelfFiles: Record<string, MediaItem[]> = {};
   const shelf = (BROWSER_OR_TEST && episodeGridWanted() ? episodeGrid : episodeShelf)({
     item, osd,
     load() {
       if (app.demo) return Promise.resolve(demoShowEpisodes(item));
       const a = app.apis().filter((x) => x.kind === item.kind)[0];
       // a window around the playing one (shelfEpisodes), never the whole show: a long-running one is over the body cap
-      return a && item.seriesId ? a.shelfEpisodes(item) : Promise.resolve([]);
+      // (one card per episode: a file listed as an episode of its own is another version of it; episodes only the show's other copy has are in too)
+      return a && item.seriesId ? Promise.all([a.shelfEpisodes(item), twinEpisodes(app, item.seriesId, item).catch(() => [])]).then(([l, twins]) => pairEpisodes([l.some((e) => e.key === item.key) ? l : [item].concat(l)].concat(twins)).map((g) => { if (g.length > 1) shelfFiles[g[0].key] = g; return g[0]; })) : Promise.resolve([]);
     },
     positionMs: () => realPos(),
     durationMs: () => durationMs(),
-    play: (e) => playEpisode(e),
+    play: (e) => {
+      const files = shelfFiles[e.key] ? expandFiles(shelfFiles[e.key]) : [];
+      playEpisode(files.length && !choiceKnown(app, e) ? files[pickEntry(app, files)] : e);
+    },
     changed(on) {
       if (on) { slots[slot].classList.remove("focused"); showOsd(true); } else showOsd(paused());
     },

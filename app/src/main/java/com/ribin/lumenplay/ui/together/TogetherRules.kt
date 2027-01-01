@@ -34,7 +34,7 @@ object TogetherRules {
      * is shown; null = no button.
      */
     fun target(ui: DetailsUiState, s: TogetherState): MediaItem? {
-        val t = ui.playTarget ?: return null
+        val t = ui.playTarget?.let(ui::toPlay) ?: return null
         val copies = if (ui.item?.type == MediaType.SERIES && t.type == MediaType.EPISODE) {
             ui.episodesElsewhere.filter { it.seasonNumber == t.seasonNumber && it.episodeNumber == t.episodeNumber }
         } else ui.versions

@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.details
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.ui.components.CardMenuRules
 import com.ribin.lumenplay.ui.components.MenuEntry
 import com.ribin.lumenplay.ui.components.MenuId
@@ -18,7 +19,7 @@ object DetailsDeletes {
     /** The season whose episodes [episodes] are, as a deletable item of [title]'s show (null: not a show / nothing shown). */
     fun season(title: MediaItem?, episodes: List<MediaItem>): MediaItem? {
         if (title?.type != MediaType.SERIES) return null
-        val e = episodes.firstOrNull { it.seasonId != null && it.server == title.server } ?: return null
+        val e = episodes.firstOrNull { it.seasonId != null && it.server == title.server && (it.seriesId == null || it.seriesId == title.id) } ?: return null // (not a season of the show's copy in another library)
         return MediaItem(
             server = title.server,
             id = e.seasonId!!,
@@ -43,16 +44,22 @@ object DetailsDeletes {
     /** [s] without the [deleted] copies; [DetailsUiState.gone] once no copy of the title is left. */
     fun apply(s: DetailsUiState, deleted: List<MediaItem>): DetailsUiState {
         val versions = s.versions.filterNot { DeleteEdit.gone(deleted, it) }
-        val episodes = s.episodes.filterNot { DeleteEdit.gone(deleted, it) }
-        val playEpisodes = s.playEpisodes.filterNot { DeleteEdit.gone(deleted, it) }
-        if (versions.size == s.versions.size && episodes.size == s.episodes.size && playEpisodes.size == s.playEpisodes.size) return s
+        // an episode's card goes with its last file: another entry of it takes the card over
+        val files = LinkedHashMap<String, List<MediaItem>>()
+        s.episodeFiles.forEach { (_, all) -> all.filterNot { DeleteEdit.gone(deleted, it) }.let { if (it.isNotEmpty()) files[it[0].key] = it } }
+        fun left(e: MediaItem): MediaItem? = if (!DeleteEdit.gone(deleted, e)) e else s.episodeFiles[e.key]?.firstOrNull { !DeleteEdit.gone(deleted, it) }
+        val episodes = s.episodes.mapNotNull(::left)
+        val playEpisodes = s.playEpisodes.mapNotNull(::left)
+        if (versions.size == s.versions.size && files.values.sumOf { it.size } == s.episodeFiles.values.sumOf { it.size } && episodes.size == s.episodes.size && playEpisodes.size == s.playEpisodes.size) return s
         if (versions.isEmpty()) return s.copy(episodes = episodes, playEpisodes = playEpisodes, gone = true)
-        val key = s.item?.key
+        val key = s.item?.let(PlayableFiles::entryKey)
         return s.copy(
             versions = versions,
-            selected = versions.indexOfFirst { it.key == key }.coerceAtLeast(0),
+            selected = versions.indexOfFirst { PlayableFiles.entryKey(it) == key }.coerceAtLeast(0),
             episodes = episodes,
             playEpisodes = playEpisodes,
+            episodeFiles = files.filterValues { it.size > 1 },
+            episodePicks = emptyMap(),
             episodesElsewhere = s.episodesElsewhere.filterNot { DeleteEdit.gone(deleted, it) },
         )
     }

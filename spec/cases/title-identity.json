@@ -33,6 +33,9 @@
     {"name": "native vs latin title never pair", "a": {"ref": "a", "server": "plex:p", "title": "Premalu", "year": 2024}, "b": {"ref": "b", "server": "jellyfin:j", "title": "പ്രേമലു", "year": 2024}, "expect": false}
   ],
   "group": [
+    {"name": "one episode in two libraries of a server: one card", "items": [{"ref": "a", "server": "jellyfin:j", "type": "episode", "title": "Arrival", "seriesTitle": "Lantern Row", "season": 1, "episode": 1}, {"ref": "b", "server": "jellyfin:j", "type": "episode", "title": "Arrival", "seriesTitle": "Lantern Row", "season": 1, "episode": 1}], "expect": [["a", "b"]]},
+    {"name": "two shows of one name on a server: the episode names differ", "items": [{"ref": "a", "server": "jellyfin:j", "type": "episode", "title": "Arrival", "seriesTitle": "Lantern Row", "season": 1, "episode": 1}, {"ref": "b", "server": "jellyfin:j", "type": "episode", "title": "Downsize", "seriesTitle": "Lantern Row", "season": 1, "episode": 1}], "expect": [["a"], ["b"]]},
+    {"name": "one episode twice on a server, contradicting ids", "items": [{"ref": "a", "server": "jellyfin:j", "type": "episode", "title": "Arrival", "seriesTitle": "Lantern Row", "season": 1, "episode": 1, "ids": {"tvdb": "1"}}, {"ref": "b", "server": "jellyfin:j", "type": "episode", "title": "Arrival", "seriesTitle": "Lantern Row", "season": 1, "episode": 1, "ids": {"tvdb": "2"}}], "expect": [["a"], ["b"]]},
     {"name": "imdb/tmdb pair by title + year, a contradicting id splits off", "items": [
       {"ref": "plex-arrival", "server": "plex:p", "title": "Arrival", "year": 2016, "ids": {"imdb": "tt2543164"}},
       {"ref": "jf-arrival", "server": "jellyfin:j", "title": "Arrival", "year": 2016, "ids": {"tmdb": "329865"}},

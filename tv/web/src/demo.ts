@@ -172,6 +172,19 @@ export function demoEpisodes(item: MediaItem): MediaItem[] {
  * Demo clear logos (Android DemoCatalog, same lists): most titles have one; NO_LOGO titles show
  * their name, and JELLYFIN_ONLY_LOGO titles have one on Jellyfin only (the merged card takes it).
  */
+/** Titles with several files, to try the picker (Android DemoCatalog.moreFiles: the same). */
+function filesFor(kind: "plex" | "jellyfin", first: MediaInfo, slug: string, s = 0, e = 0): Pick<MediaItem, "media" | "files"> {
+  const more: MediaInfo[] = kind === "jellyfin" && slug === "glass-orchard" ? [
+    { id: "v2", name: "1080p Directors Cut", resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 9_100_000_000, audioLabel: "English 5.1", audioCodec: "EAC3", videoCodec: "HEVC" },
+    { id: "v3", name: "720p", resolution: "720p", audio: "Stereo", container: "mp4", sizeBytes: 2_300_000_000, audioLabel: "English Stereo", audioCodec: "AAC", videoCodec: "H.264" },
+  ] : kind === "plex" && slug === "northern-static" && s === 2 && e % 2 === 0 ? [
+    { id: "v2", name: "720p", resolution: "720p", audio: "Stereo", container: "mp4", sizeBytes: 1_200_000_000, audioLabel: "English Stereo", audioCodec: "AAC", videoCodec: "H.264" },
+  ] : [];
+  if (!more.length) return { media: first };
+  const all = [{ ...first, id: "v1" }].concat(more as Array<MediaInfo & { id: string }>);
+  return { media: all[0], files: all.map((media) => ({ mediaSourceId: media.id, media })) };
+}
+
 const NO_LOGO = ["northbound", "harbor-line", "small-hours", "kite-season", "ridgeline", "salt-and-cedar"];
 const JELLYFIN_ONLY_LOGO = ["quiet-meridian"];
 function demoLogo(kind: "plex" | "jellyfin", slug: string): string | undefined {
@@ -197,7 +210,7 @@ function build(kind: "plex" | "jellyfin", now: number, gated = true) {
       plexGuid: kind === "plex" ? `plex://movie/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
       addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
-      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i, kind),
+      ...filesFor(kind, mediaFor(kind, i), t.slug), chips: chipsOf(mediaFor(kind, i)), people: people(i, kind),
     });
   });
   const shows: MediaItem[] = [];
@@ -223,7 +236,7 @@ function build(kind: "plex" | "jellyfin", now: number, gated = true) {
           title: EPISODE_WORDS[(i * 7 + s * 5 + e) % EPISODE_WORDS.length], year: t.year + s - 1,
           overview: `${t.name}, season ${s}: ${EPISODE_LINES[(i + s + e) % EPISODE_LINES.length]}`,
           still: `demo:still/${t.slug}-${s}-${e}`, seriesTitle: t.name, seriesId: sh.id, season: s, episode: e,
-          media: mediaFor(kind, i + e), chips: chipsOf(mediaFor(kind, i + e)),
+          ...filesFor(kind, mediaFor(kind, i + e), t.slug, s, e), chips: chipsOf(mediaFor(kind, i + e)),
         });
       }
       episodes[`${t.slug}-${s}`] = list;

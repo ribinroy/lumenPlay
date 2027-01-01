@@ -58,6 +58,7 @@ import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.core.library.EpisodeCell
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.MissingEpisodes
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -82,10 +83,9 @@ internal fun Versions(ui: DetailsUiState, vm: DetailsViewModel, modifier: Modifi
     Column(modifier) {
         Txt("Version · ${ui.versions.size} available".uppercase(Locale.ROOT), LumenType.Label)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val labels = remember(ui.versions) { PlayableFiles.labels(ui.versions) }
             ui.versions.forEachIndexed { i, v ->
-                val ver = v.versions.firstOrNull()
-                val sub = listOfNotNull(v.server.kind.label(), ver?.container?.uppercase(Locale.ROOT), Format.size(ver?.sizeBytes)).joinToString(" · ")
-                VersionChip(v.server.kind, Format.versionTitle(ver), sub, selected = i == ui.selected) { vm.select(i) }
+                VersionChip(v.server.kind, labels[i].title, labels[i].sub, selected = i == ui.selected) { vm.select(i) }
             }
         }
     }
@@ -109,6 +109,8 @@ internal fun Episodes(
     onSeason: (Int) -> Unit,
     /** OK (or held OK) on an episode no server has: what is known about it. */
     onMissing: (MissingEpisode) -> Unit,
+    /** An episode card got focus (its key): the version row follows. */
+    onFocused: (String) -> Unit,
     modifier: Modifier,
 ) {
     // open the row at the episode being looked at / played next
@@ -164,9 +166,10 @@ internal fun Episodes(
                     modifier = (if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier)
                         .then(if (e.key == menuFromKey) Modifier.focusRequester(menuReturn) else Modifier),
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
-                    subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
+                    subLabel = episodeSub(ui, e),
+                    onFocused = { onFocused(e.key) },
                     // an episode tile is an implicit "play": Settings → Resume decides (may ask)
-                    onClick = { onPlay(e, if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },
+                    onClick = { onPlay(ui.toPlay(e), if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },
                     // hold OK: the card menu (Resume / Play / Play from start / Mark as watched)
                     onLongPress = { onLongPress(e) },
                 )

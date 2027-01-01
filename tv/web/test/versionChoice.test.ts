@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../src/app";
 import { demoTitle } from "../src/router";
 import type { MediaItem } from "../src/model";
-import { pickVersion, serverChoiceKey, versionTitleKey } from "../src/policies";
+import { pickFile } from "../src/playableFiles";
+import { serverChoiceKey, versionTitleKey } from "../src/policies";
 import { detailsScreen } from "../src/screens/details";
 import { rememberedVersion, rememberVersion } from "../src/versionChoices";
 
@@ -21,10 +22,10 @@ describe("version choice", () => {
     const t = twoCopies();
     const k = versionTitleKey(t.versions!);
     expect(k).toBe("imdb:tt0113277");
-    expect(pickVersion(t.versions!, rememberedVersion(k, false))).toBe(1); // nothing remembered: the 4K copy
+    expect(pickFile(t.versions!, rememberedVersion(k, false))).toBe(1); // nothing remembered: the 4K copy
     rememberVersion(k, serverChoiceKey(t.versions![0]), false);
     expect(rememberedVersion(k, false)).toBe("PLEX:" + t.versions![0].serverId);
-    expect(pickVersion(t.versions!, rememberedVersion(k, false))).toBe(0);
+    expect(pickFile(t.versions!, rememberedVersion(k, false))).toBe(0);
     expect(rememberedVersion(k, true)).toBeNull();
   });
 

@@ -164,6 +164,17 @@ export function titleYearKey(i: MediaItem): string | null {
   return n.length >= MIN_TITLE_CHARS ? `${family(i.type)}:t:${n}:${i.year}` : null;
 }
 
+/**
+ * One episode listed twice on ONE server (the same show in two libraries, or a second file the
+ * server didn't merge): the same show name, numbers and episode name. Null when any is missing:
+ * two shows of one name are told apart by their episodes' names.
+ */
+export function twinKey(i: MediaItem): string | null {
+  if (i.type !== "episode" || i.season == null || i.episode == null) return null;
+  const show = nameKey(i.seriesTitle), name = nameKey(i.title);
+  return show && name ? `${serverOf(i)}|${show}|${i.season}|${i.episode}|${name}` : null;
+}
+
 /** Family-scoped provider id keys ("1:imdb:tt…"): two items share a key ⇔ rule 1 holds. */
 export function idKeys(i: MediaItem): string[] {
   const f = family(i.type);
@@ -194,6 +205,7 @@ export class Grouper {
   private seenKeys: Record<string, true> = {};
   private byId: Record<string, number> = {};
   private byTitle: Record<string, number[]> = {};
+  private byTwin: Record<string, number> = {};
   /** Union-find parent of each group (a folded group points at the one it joined). */
   private parent: number[] = [];
   readonly members: MediaItem[][] = [];
@@ -212,6 +224,7 @@ export class Grouper {
     this.seenKeys[item.key] = true;
     const ids = idKeys(item);
     const tk = titleYearKey(item);
+    const twin = twinKey(item);
     const hits: number[] = [];
     for (const k of ids) {
       if (this.byId[k] === undefined) continue;
@@ -220,6 +233,11 @@ export class Grouper {
     }
     hits.sort((a, b) => a - b);
     let existing: number | undefined = hits[0];
+    if (existing === undefined && twin && this.byTwin[twin] !== undefined) {
+      // the same episode listed twice on this server
+      const t = this.find(this.byTwin[twin]);
+      if (!this.members[t].some((m) => conflicts(m, item))) existing = t;
+    }
     if (existing === undefined && tk && this.byTitle[tk]) {
       // no shared id: pair by title + year with a group that has no copy on this server yet
       // and no version whose ids contradict this one
@@ -240,6 +258,7 @@ export class Grouper {
     }
     this.members[g].push(item);
     for (const k of ids) if (this.byId[k] === undefined) this.byId[k] = g;
+    if (twin && this.byTwin[twin] === undefined) this.byTwin[twin] = g;
     if (tk) { const l = this.byTitle[tk] || (this.byTitle[tk] = []); if (l.indexOf(g) < 0) l.push(g); }
     // (byId / byTitle may still name a folded group: lookups resolve it with find)
     if (absorbed.length) return { kind: "merged", group: g, absorbed };

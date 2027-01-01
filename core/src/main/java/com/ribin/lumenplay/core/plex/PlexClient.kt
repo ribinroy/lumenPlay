@@ -190,6 +190,15 @@ class PlexClient(
         ),
     ) { PlexParser.items(it, session.server, start) }
 
+    /** GET /library/metadata/{id,id,…} → the titles with every file's streams (HDR, audio), which listings leave out. */
+    suspend fun files(session: PlexSession, ids: List<String>): Result<List<MediaItem>> = runSuspendCatching {
+        ids.chunked(FILES_PAGE).flatMap { some ->
+            get(url(session, "library/metadata/" + some.joinToString(",")) { addQueryParameter("includeGuids", "1") }, session.token) {
+                PlexParser.items(it, session.server).items
+            }.getOrThrow()
+        }
+    }
+
     /** One page of GET /library/metadata/{showId}/allLeaves: a show's episodes in series order. */
     suspend fun allLeaves(session: PlexSession, showId: String, start: Int, size: Int): Result<Page<MediaItem>> = get(
         url(session, "library/metadata/$showId/allLeaves"),
@@ -312,6 +321,7 @@ class PlexClient(
 
         /** Children listings are read this many at a time (well under the body cap). */
         const val CHILDREN_PAGE = 200
+        private const val FILES_PAGE = 20
 
         /** A listing stops here (no real season / show has more). */
         const val MAX_CHILDREN = 5_000

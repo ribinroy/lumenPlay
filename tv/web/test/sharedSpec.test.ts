@@ -19,7 +19,8 @@ import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLA
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
-import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
+import { expandFiles, fileChoice, fileLabels, fileName, nextFiles, pairEpisodes, pickFile, preferredEntry, shownEpisode, sameCut, seriesChoice, seriesChoiceKey, withinCap } from "../src/playableFiles";
+import { finished, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { carrySpeed, mediaMs, SPEEDS, speedLabel, speedRowLabel, speedStep, wallMs } from "../src/playbackSpeed";
 import { buttonVisible, upNextAt } from "../src/skip";
@@ -46,14 +47,14 @@ import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/fa
 import { mergeNextEpisodes } from "../src/homeRows";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
 import { APPROVE_COPY, approveHint, approveMessage, classifyApprove, normalizeApproveCode, type ApproveOutcome } from "../src/quickConnectApproval";
-import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
+import { filesNote, copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -349,12 +350,49 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
   });
 
+  describe("playable-files", () => {
+    const c = load("playable-files");
+    const entry = (o: J): MediaItem => {
+      const files = (o.files as J[] | undefined)?.map((m) => ({ mediaSourceId: m.id, media: m as MediaInfo }));
+      return { ...item(o), media: files?.[0]?.media, files: files && files.length > 1 ? files : undefined };
+    };
+    const entries = (k: J) => expandFiles((k.items as J[]).map(entry));
+    const refs = (l: MediaItem[]) => l.map((e) => e.id + (e.fileId !== undefined ? `#${e.fileId}` : ""));
+    for (const k of c.expand) it(`expand: ${k.name}`, () => {
+      expect(refs(entries(k))).toEqual(k.expect);
+      expect(refs(expandFiles(entries(k)))).toEqual(k.expect);
+    });
+    for (const k of c.labels) it(`labels: ${k.name}`, () => expect(fileLabels(entries(k)).map((l) => [l.title, l.sub])).toEqual(k.expect));
+    for (const k of c.names) it(`names: ${k.file.name}`, () => {
+      const e = { ...item({ ref: "r", server: "jellyfin:j", title: k.title, seriesTitle: k.series, type: k.series ? "episode" : "movie" }), media: k.file as MediaInfo };
+      expect(fileName(e)).toBe(k.expect);
+    });
+    for (const k of c.pick) it(`pick: ${k.name}`, () => {
+      const caps = { maxKbps: k.caps?.maxKbps ?? null, maxHeight: k.caps?.maxHeight ?? null };
+      expect(pickFile(entries(k), k.own, k.series, (e) => withinCap(e.media, caps),
+        (e) => preferredEntry(e, k.prefer ?? "best", (k.offline ?? []).indexOf(`${e.kind}:${e.serverId}`) < 0))).toBe(k.expect);
+    });
+    for (const k of c.shown) it(`shown: ${k.name}`, () => {
+      const e = shownEpisode(items(k.group));
+      expect({ ref: e.id, played: !!e.played, resumeMs: e.positionMs ?? 0 }).toEqual(k.expect);
+    });
+    for (const k of c.choice) it(`choice: ${k.name}`, () => {
+      const e = entries(k)[k.at];
+      expect(fileChoice(e)).toBe(k.expect);
+      if (k.series) expect(seriesChoice(e)).toBe(k.series);
+      expect(seriesChoiceKey(e)).toBe(k.seriesKey ?? null);
+    });
+    for (const k of c.pair) it(`pair: ${k.name}`, () => expect(pairEpisodes((k.lists as J[][]).map((l) => l.map(entry))).map(refs)).toEqual(k.expect));
+    for (const k of c.next) it(`next: ${k.name}`, () => expect(refs(nextFiles(entry(k.current), k.own.map(entry), k.others.map(entry)))).toEqual(k.expect));
+    for (const k of c.sameCut) it(`sameCut: ${k.a} ${k.b}`, () => expect(sameCut(k.a ?? undefined, k.b ?? undefined)).toBe(k.expect));
+  });
+
   describe("version-ranking", () => {
     const c = load("version-ranking");
     for (const k of c.score) it(`score ${JSON.stringify(k.version)}`, () => expect(versionScore(k.version as MediaInfo | null)).toBe(k.expect));
     for (const k of c.pick) it(`pick: ${k.name}`, () => {
       const copies = (k.versions as J[]).map((v, i) => ({ ...item({ ref: `v${i}`, server: v.server, title: "T" }), media: v.version ?? undefined }));
-      expect(pickVersion(copies, k.remembered)).toBe(k.expect);
+      expect(pickFile(copies, k.remembered)).toBe(k.expect);
     });
   });
 
@@ -638,9 +676,14 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
         ? { server: `${s.target.kind}:${s.target.serverId}`, ref: s.target.id, step: s.step, reason: s.reason }
         : { server: `${s.target.kind}:${s.target.serverId}`, ref: s.target.id, step: s.step }))).toEqual(k.expect);
     });
-    for (const k of c.label) it(`label ${k.expect}`, () => expect(copyLabel(item(k.item))).toBe(k.expect));
+    const filed = (o: J): MediaItem => {
+      const files = (o.files as J[] | undefined)?.map((m) => ({ mediaSourceId: m.id, media: m as MediaInfo }));
+      return files ? { ...item(o), media: files[0].media, files: files.length > 1 ? files : undefined } : item(o);
+    };
+    for (const k of c.label) it(`label ${k.expect}`, () => expect(copyLabel(filed(k.item))).toBe(k.expect));
+    for (const k of c.filesNote) it(`filesNote: ${k.name}`, () => expect(filesNote((k.items as J[]).map(filed), (k.kept as J[]).map(filed))).toBe(k.expect));
     for (const k of c.name) it(`name ${k.expect}`, () => expect(deleteName(item(k.item))).toBe(k.expect));
-    for (const k of c.total) it(`total: ${k.name}`, () => expect(deleteTotal(items(k.items))).toBe(k.expect));
+    for (const k of c.total) it(`total: ${k.name}`, () => expect(deleteTotal((k.items as J[]).map(filed))).toBe(k.expect));
     for (const k of c.summary) it(`summary ${k.expect}`, () => expect(deleteSummary(k.results)).toBe(k.expect));
     for (const k of c.message) it(`message ${k.reason} ${k.kind}`, () => expect(deleteMessage(k.reason, k.kind)).toBe(k.expect));
     for (const k of c.edit) it(`edit: ${k.name}`, () => {

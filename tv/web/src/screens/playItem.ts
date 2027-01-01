@@ -7,6 +7,8 @@
  */
 import type { App, Screen } from "../app";
 import type { MediaItem } from "../model";
+import { isInProgress } from "../policies";
+import { cardCopy } from "../titleFiles";
 import { playerScreen, START_AUTO } from "./player";
 
 const inFlight = new WeakMap<App, true>();
@@ -21,14 +23,17 @@ export async function playItem(
   if (inFlight.has(app) || app.top !== owner) return false;
   inFlight.set(app, true);
   try {
-    let target: MediaItem | null = item;
+    // (one in progress goes on in the copy it was started in)
+    const fresh = item.fileId === undefined && (startMs === 0 || !isInProgress(item));
+    const card = fresh ? cardCopy(app, item) : item;
+    let target: MediaItem | null = card;
     if (item.type === "show" && !app.demo) {
       // every shown server, an offline one too: if it answers after all, the title plays
       const api = app.allApis().filter((a) => a.kind === item.kind)[0];
       target = api ? await api.firstEpisode(item).catch(() => null) : null;
     }
     if (!target || app.top !== owner) return false;
-    app.push(make(app, target, target === item ? startMs : START_AUTO));
+    app.push(make(app, target, target === card ? startMs : START_AUTO));
     return true;
   } finally {
     inFlight.delete(app);

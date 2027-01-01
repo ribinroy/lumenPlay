@@ -26,7 +26,7 @@ class DeleteCopies(private val repo: HomeRepository, private val perCallTimeoutM
 
     suspend fun resolve(item: MediaItem, known: List<MediaItem>, sources: List<LibrarySource>): List<MediaItem> {
         if (!DeletePlanner.deletable(item.type)) return emptyList()
-        val same = (listOf(item) + known.filter { it.type == item.type }).distinctBy { it.key }
+        val same = (listOf(item.copy(fileId = null)) + known.filter { it.type == item.type }).distinctBy { it.key }
         val copies = when (item.type) {
             MediaType.MOVIE, MediaType.SERIES ->
                 runSuspendCatching { repo.matchTargetsOf(MergedTitle(item, same), sources) }.getOrNull().orEmpty()

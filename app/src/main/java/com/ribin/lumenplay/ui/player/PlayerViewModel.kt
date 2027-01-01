@@ -26,6 +26,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
+import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.PlaybackDecider
 import androidx.media3.common.Player
@@ -110,6 +111,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
      * server, never writes local resume memory and never falls back to another server's copy.
      */
     private val trailer: Boolean = handle.get<Boolean>(Routes.ARG_TRAILER) ?: false
+
+    /** The file chosen on Details (null: the player picks one). */
+    private val requestedFile: String? = handle[Routes.ARG_FILE]
 
     /** Start a Watch together group with this title once it is loaded (Details → Watch together). */
     private var startTogether: Boolean = handle.get<Boolean>(Routes.ARG_TOGETHER) ?: false
@@ -266,10 +270,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         client = StreamHttp.client(s, identity, plexSessionId = { opener.plexStreamSession })
         progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = !trailer && settings.servers.reportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
         PlayerLog.i { "caps: video=${caps.video.values.map { "${it.codec}:${it.maxWidth}x${it.maxHeight}${if (it.tenBit) "/10b" else ""}" }} hdr=${caps.displayHdr} dv=${caps.dolbyVisionProfiles} audio=${caps.audioDecoders} pt=${caps.passthrough} ch=${caps.maxPcmChannels}" }
-        loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume)
+        loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume, fileId = requestedFile, redirect = !startTogether)
     }
 
-    private suspend fun loadItem(id: String, routePos: Long, resumeMode: ResumeMode) {
+    /** [redirect]: an episode's file choice (its own or its show's) may lead to another library entry of it. */
+    private suspend fun loadItem(id: String, routePos: Long, resumeMode: ResumeMode, fileId: String? = null, redirect: Boolean = false) {
         val s = session ?: return
         val r = repo ?: return
         if (id != loadingId) triedServers.clear() // a new title (next episode): every server is fair game again
@@ -286,7 +291,14 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             // a 401: the server refuses our sign-in (core ServerAuthState) — say how to fix it
             return fail(if (e is KidsBlockedException) KidsCopy.BLOCKED else if ((e as? HttpStatusException)?.code == 401) SignedOutText.play(s.server.name) else "Couldn't load this title from ${s.server.name}.")
         }
-        val res = resolver.resolve(s, id, fromServer, settings, caps) ?: return fail("This title has no playable file.")
+        if (redirect && fileId == null && !trailer && routePos <= 0L) fromServer.item.let { m ->
+            // (an episode in progress goes on in the file it was started in)
+            if (m.type == MediaType.EPISODE && m.resumePositionMs <= 0L && graph.versionChoices.knows(m)) {
+                val best = graph.episodeFiles.best(s, m, TitleResolver.fits(s, settings, caps))
+                if (best.id != id) return loadItem(best.id, routePos, resumeMode, best.fileId)
+            }
+        }
+        val res = resolver.resolve(s, id, fromServer, settings, caps, fileId) ?: return fail("This title has no playable file.")
         val duration = applyResolved(s, r, res)
         val m = res.loaded.item
         when (val d = ResumePolicy.start(routePos, m.resumePositionMs, duration.takeIf { it > 0 }, resumeMode)) {
@@ -320,14 +332,15 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         previews.load(s, r, client, loaded, src, duration, { item?.item?.key == m.key }, { engine?.player?.currentPosition ?: 0L })
         if (m.type == MediaType.EPISODE) viewModelScope.launch {
-            val n = r.nextEpisode(s, m).getOrNull()
+            val n = graph.episodeFiles.next(s, r, m, TitleResolver.fits(s, settings, caps))
             if (item?.item?.key == m.key) { // (not if another title started meanwhile)
                 ownNext = n
                 val g = together.state.value
                 groupNext(if (g.active) g.nextId.orEmpty() else null)
             }
         }
-        shelfLoader.reset(m) { r.episodes(s, m).getOrNull() }
+        // (one card per episode: a file listed as an episode of its own is another version of it)
+        shelfLoader.reset(m) { r.episodes(s, m).getOrNull()?.let { graph.episodeFiles.shelf(s, m, it) }?.map { g -> g[0].copy(fileCount = maxOf(g[0].fileCount, g.size)) } }
         return duration
     }
 
@@ -345,7 +358,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (together.active) return // (the group opens the next title, everyone at once)
         val s = session ?: return
         val r = repo ?: return
-        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, resolver::resolve, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
+        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, { s2, id, loaded, set, c -> resolver.resolve(s2, id, loaded, set, c, n.fileId) }, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
             _ui.value.upNext != null && !upNext.dismissed
         }
     }
@@ -512,7 +525,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 val s2 = graph.serverStore.read().sessions.firstOrNull { it.server == n.server }
                 if (s2 != null && s2.server != session?.server) useServer(s2)
                 loadItem(n.id, startMs, ResumeMode.RESUME)
-            } else loadItem(n.id, ResumePolicy.AUTO, UpNextPrebuffer.nextMode(settings))
+            } else {
+                val s1 = session
+                val e = if (s1 != null && n.fileId == null && n.fileCount > 1) graph.episodeFiles.best(s1, n, TitleResolver.fits(s1, settings, caps)) else n
+                loadItem(e.id, ResumePolicy.AUTO, UpNextPrebuffer.nextMode(settings), e.fileId, redirect = true)
+            }
         }
     }
 

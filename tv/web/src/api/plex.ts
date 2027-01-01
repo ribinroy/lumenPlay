@@ -7,7 +7,7 @@ import { plexAudioStreams } from "../audioTracks";
 import { ultraBlurList } from "../ambientHints";
 import { allPages, CHILDREN_PAGE, cleartextAllowed, HttpError, json, MAX_CHILDREN, qs, request } from "../http";
 import { SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
-import type { MediaItem, MediaType, Person, ServerAudio, ServerSubtitle } from "../model";
+import type { MediaInfo, MediaItem, MediaType, Person, ServerAudio, ServerSubtitle } from "../model";
 import type { PlexConfig } from "../store";
 import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
 import { finished, plexState } from "../policies";
@@ -25,6 +25,7 @@ import { LOGO_MAX_H, LOGO_MAX_W, plexLogo } from "../titleLogo";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
+import { sameCut } from "../playableFiles";
 import { firstEpisode, nextInSeason, plexMarkers, plexNextSeasonKey, type Marker } from "../skip";
 
 const PLEX_TV = "https://plex.tv";
@@ -158,6 +159,14 @@ export class PlexApi implements MediaServerApi {
     const it = this.items(o)[0] ?? null;
     lastExtra = it ? { base: this.cfg.baseUrl, id: it.id, key: primaryExtraKey(o), at: Date.now() } : null;
     return it;
+  }
+
+  /** GET /library/metadata/{id,id,…} → the titles with every file's streams (HDR, audio), which listings leave out. */
+  async files(ids: string[]): Promise<MediaItem[]> {
+    const parts: string[][] = [];
+    for (let i = 0; i < ids.length; i += 20) parts.push(ids.slice(i, i + 20));
+    const got = await Promise.all(parts.map((p) => this.get(`/library/metadata/${p.map(encodeURIComponent).join(",")}`, { includeGuids: 1 }).then((o) => this.items(o))));
+    return ([] as MediaItem[]).concat(...got);
   }
 
   /**
@@ -378,11 +387,18 @@ export class PlexApi implements MediaServerApi {
     const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
     const m = ((mc.Metadata ?? []) as Record<string, unknown>[])[0];
     if (!m) return { chapters: [], trickplay: null, markers: [] };
-    const media = ((m.Media ?? []) as Record<string, unknown>[])[0];
+    const all = (m.Media ?? []) as Record<string, unknown>[];
+    const media = all[item.mediaIndex ?? 0] ?? all[0];
     const part = media ? ((media.Part ?? []) as Record<string, unknown>[])[0] : undefined;
+    const same = !media || media === all[0] || sameCut(Number(all[0].duration) || undefined, Number(media.duration) || undefined); // chapters and markers are the title's first file's
     const dur = item.durationMs ?? (typeof m.duration === "number" ? m.duration : undefined);
     const seasonId = m.parentRatingKey != null ? String(m.parentRatingKey) : undefined;
-    return { chapters: plexChapters(m, dur), trickplay: plexTrickplay(part), markers: plexMarkers(m), seasonId };
+    return { chapters: same ? plexChapters(m, dur) : [], trickplay: plexTrickplay(part), markers: same ? plexMarkers(m) : [], seasonId };
+  }
+
+  async following(ep: MediaItem, seasonId?: string): Promise<MediaItem[]> {
+    const n = await this.nextEpisode(ep, seasonId);
+    return n ? [n] : [];
   }
 
   /** The episode after [ep] in its season, else the first of the next season (GETs only). */
@@ -433,7 +449,7 @@ export class PlexApi implements MediaServerApi {
       subtitleStreamID: opts.burnSubtitle,
       subtitles: opts.burnSubtitle !== undefined ? "burn" : undefined, // Subtitles → Burn in
       fastSeek: 1,
-      mediaIndex: 0,
+      mediaIndex: item.mediaIndex ?? 0, // the chosen version
       partIndex: 0,
       session,
       "X-Plex-Client-Identifier": this.id.deviceId,
@@ -615,8 +631,8 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
   const guids = ((m.Guid ?? []) as Record<string, unknown>[]).map((g) => String(g.id ?? ""));
   if (typeof m.guid === "string") guids.push(m.guid);
   const providers = idRecord(plexGuidIds(guids));
-  const media = ((m.Media ?? []) as Record<string, unknown>[])[0];
-  const part = ((media?.Part ?? []) as Record<string, unknown>[])[0];
+  const medias = (m.Media ?? []) as Record<string, unknown>[];
+  const files = medias.map((x, i) => ({ mediaIndex: i, partKey: (((x.Part ?? []) as Record<string, unknown>[])[0]?.key as string | undefined) ?? undefined, media: plexMedia(x) }));
   const genres = ((m.Genre ?? []) as Record<string, unknown>[]).map((g) => String(g.tag ?? "")).filter(Boolean);
   const isEp = type === "episode";
   const isSeason = type === "season";
@@ -658,17 +674,35 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     score: Number(m.audienceRating ?? m.rating ?? 0) > 0 ? Number(m.audienceRating ?? m.rating) : undefined,
     sortTitle: (m.titleSort as string | undefined) || undefined,
     plexGuid: !isSeason && typeof m.guid === "string" && m.guid.indexOf("plex://") === 0 ? m.guid : undefined,
-    partKey: (part?.key as string | undefined) ?? undefined,
-    media: media ? {
-      resolution: media.videoResolution ? (/^4k$/i.test(String(media.videoResolution)) ? "4K" : /^\d+$/.test(String(media.videoResolution)) ? `${media.videoResolution}p` : String(media.videoResolution).toUpperCase()) : undefined,
-      audio: Number(media.audioChannels) >= 8 ? "7.1" : Number(media.audioChannels) >= 6 ? "5.1" : Number(media.audioChannels) === 2 ? "Stereo" : undefined,
-      container: (media.container as string | undefined) || undefined,
-      sizeBytes: Number(part?.size ?? 0) || undefined,
-      bitrateKbps: Number(media.bitrate ?? 0) || undefined,
-      ...plexStreams(part),
-      height: Number(media.height ?? 0) || undefined,
-    } : undefined,
+    partKey: files[0]?.partKey,
+    media: files[0]?.media,
+    files: files.length > 1 ? files : undefined,
     people: plexPeople(m, cfg),
+  };
+}
+
+/** A Plex `Media` → its file info. Several `Part`s of one Media are one file cut in pieces: one version, all its bytes. */
+function plexMedia(media: Record<string, unknown>): MediaInfo {
+  const parts = (media.Part ?? []) as Record<string, unknown>[];
+  const streams = (parts[0]?.Stream ?? []) as Record<string, unknown>[];
+  const video = streams.filter((s) => s.streamType === 1)[0];
+  const sound = streams.filter((s) => s.streamType === 2 && s.selected)[0] ?? streams.filter((s) => s.streamType === 2 && s.default)[0] ?? streams.filter((s) => s.streamType === 2)[0];
+  const trc = String(video?.colorTrc ?? "").toLowerCase();
+  const atmos = !!sound && /atmos/i.test([sound.displayTitle, sound.extendedDisplayTitle, sound.title].join(" "));
+  const res = String(media.videoResolution ?? "");
+  const channels = Number(media.audioChannels);
+  return {
+    id: media.id != null ? String(media.id) : undefined,
+    name: (media.title as string | undefined) || (parts[0]?.file as string | undefined) || undefined,
+    durationMs: Number(media.duration ?? 0) || undefined,
+    resolution: res ? (/^4k$/i.test(res) ? "4K" : /^\d+$/.test(res) ? `${res}p` : res.toUpperCase()) : undefined,
+    hdr: video ? (video.DOVIPresent === true || video.DOVIPresent === 1 || video.DOVIPresent === "1" ? "Dolby Vision" : trc === "smpte2084" ? "HDR10" : trc === "arib-std-b67" ? "HLG" : undefined) : undefined,
+    audio: atmos ? "Atmos" : channels >= 8 ? "7.1" : channels >= 6 ? "5.1" : channels === 2 ? "Stereo" : undefined,
+    container: (media.container as string | undefined) || undefined,
+    sizeBytes: parts.reduce((n, p) => n + (Number(p.size ?? 0) || 0), 0) || undefined,
+    bitrateKbps: Number(media.bitrate ?? 0) || undefined,
+    ...plexStreams(parts[0]),
+    height: Number(media.height ?? 0) || undefined,
   };
 }
 

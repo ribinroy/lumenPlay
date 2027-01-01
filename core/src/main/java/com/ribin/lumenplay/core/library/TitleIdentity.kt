@@ -134,6 +134,18 @@ object TitleIdentity {
         return listOfNotNull(ids.imdb?.let { "$fam:imdb:$it" }, ids.tmdb?.let { "$fam:tmdb:$it" }, ids.tvdb?.let { "$fam:tvdb:$it" })
     }
 
+    /**
+     * One episode listed twice on ONE server (the same show in two libraries, or a second file the
+     * server didn't merge): the same show name, numbers and episode name. Null when any is missing:
+     * two shows of one name are told apart by their episodes' names.
+     */
+    fun twinKey(item: MediaItem): String? {
+        if (item.type != MediaType.EPISODE || item.seasonNumber == null || item.episodeNumber == null) return null
+        val show = nameKey(item.seriesTitle) ?: return null
+        val name = nameKey(item.title) ?: return null
+        return "${item.server.key}|$show|${item.seasonNumber}|${item.episodeNumber}|$name"
+    }
+
     /** Titles shorter than this (normalised) never pair by title + year. */
     const val MIN_TITLE_CHARS = 2
 
@@ -198,6 +210,7 @@ object TitleIdentity {
         private val seenKeys = HashSet<String>()
         private val byId = HashMap<String, Int>()
         private val byTitle = HashMap<String, MutableList<Int>>()
+        private val byTwin = HashMap<String, Int>()
         private val members = ArrayList<MutableList<MediaItem>>()
         /** Union-find parent of each group (a folded group points at the one it joined). */
         private val parent = ArrayList<Int>()
@@ -214,8 +227,11 @@ object TitleIdentity {
             if (!seenKeys.add(item.key)) return Placement.Duplicate
             val ids = idKeys(item)
             val tk = titleYearKey(item)
+            val twin = twinKey(item)
             val hits = ids.mapNotNull { byId[it]?.let(::find) }.distinct().sorted()
             val existing = hits.firstOrNull()
+                // the same episode listed twice on this server
+                ?: twin?.let { byTwin[it] }?.let(::find)?.takeIf { g -> members[g].none { conflicts(it, item) } }
                 // no shared id: pair by title + year with a group that has no copy on this
                 // server yet and no version whose ids contradict this one
                 ?: tk?.let { byTitle[it] }?.asSequence()?.map(::find)?.distinct()?.firstOrNull { g ->
@@ -235,6 +251,7 @@ object TitleIdentity {
             }
             members[g] += item
             ids.forEach { byId.putIfAbsent(it, g) }
+            if (twin != null) byTwin.putIfAbsent(twin, g)
             if (tk != null) byTitle.getOrPut(tk) { ArrayList(1) }.let { if (g !in it) it += g }
             // (byId / byTitle may still name a folded group: lookups resolve it with find)
             if (absorbed.isNotEmpty()) return Placement.Merged(g, absorbed)

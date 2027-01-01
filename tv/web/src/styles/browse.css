@@ -53,6 +53,8 @@
 .osheet-row { position: relative; display: flex; align-items: center; height: 68px; padding: 0 24px; border-radius: 22px; color: var(--c-button); font-size: 26px; font-weight: 600; transition: background-color .11s linear, color .11s linear; }
 .osheet-row span { padding-right: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .osheet-row.checked span { font-weight: 700; }
+.osheet-row small { margin-left: auto; padding-right: 44px; white-space: nowrap; font-size: 20px; font-weight: 600; color: var(--muted); }
+.osheet-row.focused small { color: inherit; opacity: .7; }
 .osheet-row.focused { background: rgba(255, 255, 255, .92); color: var(--on-light); }
 .osheet-check { position: absolute; right: 20px; top: 20px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-light); display: flex; align-items: center; justify-content: center; }
 .osheet-row.focused .osheet-check { background: var(--on-light); color: #fff; }

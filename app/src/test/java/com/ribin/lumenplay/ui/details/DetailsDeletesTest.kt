@@ -44,4 +44,23 @@ class DetailsDeletesTest {
         val withEps = DetailsUiState(versions = listOf(show), episodes = listOf(ep, ep.copy(id = "e6", episodeNumber = 6)))
         assertEquals(listOf("e6"), DetailsDeletes.apply(withEps, listOf(ep)).episodes.map { it.id })
     }
+
+    @Test fun anEpisodesOtherFileTakesItsCardOver() {
+        val other = ep.copy(id = "e-4k")
+        val s = DetailsUiState(versions = listOf(show), episodes = listOf(ep), episodeFiles = mapOf(ep.key to listOf(ep, other)), episodePicks = mapOf(ep.key to 0))
+        val left = DetailsDeletes.apply(s, listOf(ep))
+        assertEquals(listOf("e-4k"), left.episodes.map { it.id })
+        assertTrue("one file: nothing to choose", left.episodeFiles.isEmpty())
+    }
+
+    @Test fun theShowPagesVersionRowFollowsTheEpisode() {
+        val two = ep.copy(id = "e6", episodeNumber = 6)
+        val files = listOf(two, two.copy(id = "e6b"))
+        val s = DetailsUiState(versions = listOf(show), episodes = listOf(ep, two), playEpisodes = listOf(ep, two), episodeFiles = mapOf(two.key to files), episodePicks = mapOf(two.key to 1))
+        assertEquals("VERSION · S2 · E5 · 1 FILE", episodeVersionLabel(s, versionEpisode(s, null)!!))
+        assertEquals("VERSION · S2 · E6 · 2 AVAILABLE", episodeVersionLabel(s, versionEpisode(s, two.key)!!))
+        assertEquals("e6b", s.toPlay(two).id)
+        assertEquals("S2 · E6 · 2 versions", episodeSub(s, two))
+        assertNull(versionEpisode(s.copy(episodeFiles = emptyMap()), two.key))
+    }
 }
