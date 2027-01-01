@@ -39,6 +39,8 @@ export class MusicPlayer {
   state: PlayState = "idle";
   volume = 1;
   muted = false;
+  /** Where the last change of song went: 1 = on, -1 = back. */
+  way: 1 | -1 = 1;
   /** The song just passed over because no server could play it ("skipped"). */
   skipped = "";
   private deck: Deck | null = null;
@@ -84,24 +86,26 @@ export class MusicPlayer {
   play(tracks: Track[], start: number | null, shuffle: boolean = this.queue.shuffle, from?: Queue["from"]): void {
     if (!tracks.length || this.deps.blocked()) return;
     this.end();
+    this.way = 1;
     this.queue = load(this.queue, tracks, start, shuffle, undefined, from);
     this.fails = 0;
     this.tell("queue");
     this.begin(0);
   }
-  jump(i: number): void {
+  jump(i: number, way: 1 | -1 = i < this.queue.at ? -1 : 1): void {
     if (!this.queue.entries[i] || this.deps.blocked()) return;
+    this.way = way;
     this.end();
     this.queue = { ...this.queue, at: i };
     this.fails = 0;
     this.tell("queue");
     this.begin(0);
   }
-  next(): void { const i = nextAt(this.queue, false); if (i !== null) this.jump(i); }
+  next(): void { const i = nextAt(this.queue, false); if (i !== null) this.jump(i, 1); }
   prev(): void {
     const i = this.positionMs > RESTART_MS ? null : prevAt(this.queue);
     if (i === null) { this.seek(0); return; }
-    this.jump(i);
+    this.jump(i, -1);
   }
   add(tracks: Track[], next: boolean): void {
     if (this.deps.blocked() || !tracks.length) return;
@@ -278,12 +282,14 @@ export class MusicPlayer {
       return;
     }
     this.drop();
+    this.way = 1;
     this.queue = { ...this.queue, at: i };
     this.tell("queue");
     this.begin(0);
   }
   private failed(): void {
     this.fails++;
+    this.way = 1;
     const i = nextAt(this.queue, false);
     if (this.fails < MAX_FAILS && i !== null && i !== this.queue.at) { this.skipped = this.track ? this.track.title : ""; this.tell("skipped"); this.queue = { ...this.queue, at: i }; this.tell("queue"); this.begin(0); return; }
     this.become("failed");

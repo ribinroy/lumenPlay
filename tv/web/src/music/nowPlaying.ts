@@ -1,4 +1,5 @@
 /** Now playing: the cover, the song, the controls, and the queue beside it (phones: a sheet over it). */
+import { clipped, rollText } from "./roll";
 import { showPlaying } from "../ui/playPause";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -41,7 +42,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   const empty = h("div", { class: "mu-empty", text: "Nothing is playing. Pick an album to start." });
   const panel = h("div", { class: "np-queue" }, h("div", { class: "np-queue-head" }, tabs[0], tabs[1], count, clearAll, shut));
   const scrim = h("div", { class: "np-scrim" });
-  const left = h("div", { class: "np-left" }, art, h("div", { class: "np-under" }, h("div", { class: "np-names" }, title, openWords, artist), seek.el, c.el));
+  const left = h("div", { class: "np-left" }, art, h("div", { class: "np-under" }, h("div", { class: "np-names" }, clipped(title), openWords, clipped(artist)), seek.el, c.el));
   // one row, play in its middle: the heart's place at one end stays when there is none, and so does the volume's
   // at the other on a TV. Phones have the queue there.
   c.el.insertBefore(love, c.el.firstChild);
@@ -55,7 +56,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
         const at = queueFirst ? list.at(p.queue.at) : null;
         s.focus.set(at || c.play);
         if (queueFirst && mobile()) sheet(true, "queue");
-      } else { seek.sync(); rows(); look(); }
+      } else { named = -1; sync(); rows(); look(); }
       toCurrent();
     },
     destroy: () => { unlisten(); text.stop(); if (vol) vol.close(); },
@@ -164,13 +165,15 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
     const el = p.queue.at >= 0 ? list.at(p.queue.at) : null;
     if (el && s.scroller.clientHeight) s.scroller.scrollTop = Math.max(0, el.offsetTop - s.scroller.clientHeight * 0.15);
   }
+  let named = -1;
   function sync(): void {
-    const t = p.track;
+    const t = p.track, e = p.queue.entries[p.queue.at], way = e && named >= 0 && named !== e.id ? p.way : 0;
+    named = e ? e.id : -1;
     s.el.classList.toggle("none", !t);
     if (t) {
       setCover(art, t.art, 960);
-      if (title.textContent !== t.title) title.textContent = t.title;
-      artist.textContent = p.state === "failed" ? "This song can't be played" : t.artist;
+      rollText(title, t.title, way);
+      rollText(artist, p.state === "failed" ? "This song can't be played" : t.artist, way);
       s.glow(t.art);
     }
     c.sync(); seek.sync(); if (vol) vol.sync();

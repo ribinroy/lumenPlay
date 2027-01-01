@@ -3,6 +3,7 @@
  * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it.
  * Phones: a slim bar over the tab bar; a tap opens Now playing.
  */
+import { clipped, glide, rollText } from "./roll";
 import { showPlaying } from "../ui/playPause";
 import type { App } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -83,7 +84,8 @@ export function installMusicBar(app: App): MusicBar {
   const p = music(app).player;
   const art = cover("mu-bar-art", undefined, 120);
   const title = h("div", { class: "mu-bar-title", "data-to": "album" }), artist = h("div", { class: "mu-bar-artist", "data-to": "artist" });
-  const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, h("div", { class: "mu-bar-text" }, title, artist), equaliser());
+  const eq = equaliser();
+  const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, h("div", { class: "mu-bar-text" }, clipped(title), clipped(artist)), eq);
   const c = controls(app, "mbar"), seek = seekLine(app, "mseek");
   const vol = BROWSER_OR_TEST ? volumeButton(app, "mbar", "up") : null;
   const small = (name: string, g: Glyph, label: string): HTMLElement => { const b = h("div", { class: "mu-btn small", "data-row": "mbar", "data-do": name, role: "button", "aria-label": label }); setGlyph(b, g); return b; };
@@ -137,6 +139,18 @@ export function installMusicBar(app: App): MusicBar {
     return false;
   };
 
+  let named = -1;
+  /** The song's name and artist; another song's roll in while the bar is there to see. */
+  function names(): void {
+    const e = p.queue.entries[p.queue.at];
+    if (!e) { named = -1; return; }
+    const way = shown && named >= 0 && named !== e.id ? p.way : 0;
+    named = e.id;
+    const by = p.state === "failed" ? "This song can't be played" : e.track.artist;
+    if (title.textContent === e.track.title && artist.textContent === by) return;
+    const put = (): void => { rollText(title, e.track.title, way); rollText(artist, by, way); };
+    if (way) glide(eq, put); else put();
+  }
   let tinted = "";
   function track(): void {
     const t = p.track;
@@ -144,8 +158,7 @@ export function installMusicBar(app: App): MusicBar {
     setCover(art, t.art, 120);
     paintHearts(el);
     if (held && focus.element === love && love.classList.contains("off")) focus.set(queue, true);
-    title.textContent = t.title;
-    artist.textContent = t.artist;
+    names();
     if (tinted !== (t.art || "")) {
       const key = tinted = t.art || "";
       void dominantColor(`music:${key}`, artSrc(t.art, 240)).then((hex) => {
@@ -175,7 +188,7 @@ export function installMusicBar(app: App): MusicBar {
   const sync = (): void => {
     html.classList.toggle("mu-playing", p.state === "playing");
     el.classList.toggle("failed", p.state === "failed");
-    if (p.state === "failed") artist.textContent = "This song can't be played"; else if (p.track) artist.textContent = p.track.artist;
+    names();
     c.sync();
   };
   p.listen((e) => {

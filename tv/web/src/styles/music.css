@@ -249,6 +249,33 @@ html.m .mu-vol { display: none; } /* phones have their own volume keys */
 .mu-bar-end > * + * { margin-left: 8px; }
 .mu-bar-thin { display: none; }
 
+/* a new song's name (src/music/roll.ts): --roll 1 = up from below, -1 = down from above */
+.mu-clip { position: relative; overflow: hidden; padding: 3px 0; margin: -3px 0; }
+.mu-bar-text, .np-names { position: relative; }
+.mu-ghost { position: absolute; margin: 0; box-sizing: border-box; pointer-events: none; }
+.mu-rolls { animation: mu-roll .62s linear both; }
+.mu-ghost > * { animation: mu-roll-out .2s cubic-bezier(.4, 0, .8, .6) both; }
+.mu-bar-artist.mu-rolls, .np-artist.mu-rolls, .mu-ghost > .mu-bar-artist, .mu-ghost > .np-artist { animation-delay: .05s; }
+@keyframes mu-roll {
+  0% { opacity: 0; transform: translateY(calc(var(--roll) * 100%)); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  22% { opacity: 1; }
+  44% { transform: translateY(calc(var(--roll) * -14%)); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  67% { transform: translateY(calc(var(--roll) * 5%)); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  85% { transform: translateY(calc(var(--roll) * -1.5%)); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes mu-roll-out { 0% { opacity: var(--o0, 1); transform: translateY(var(--y0, 0px)); } 100% { opacity: 0; transform: translateY(calc(var(--roll) * -90%)); } }
+@keyframes mu-fade-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes mu-fade-out { 0% { opacity: 1; } 100% { opacity: 0; } }
+html.lite .mu-rolls { animation: mu-fade-in .16s linear both; }
+html.lite .mu-ghost > * { animation: mu-fade-out .12s linear both; }
+html.lite .mu-bar-info .mu-eq { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .mu-rolls { animation: mu-fade-in .16s linear both; }
+  .mu-ghost > * { animation: mu-fade-out .12s linear both; }
+  .mu-bar-info .mu-eq { transition: none !important; }
+}
+
 /* ── Now playing ── */
 .np-body { position: absolute; left: var(--s-edge-x); right: var(--s-edge-x); top: 120px; bottom: 56px; display: flex; }
 .np-left { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-right: 72px; }

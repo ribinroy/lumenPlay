@@ -118,7 +118,8 @@ html.m .np-left { padding: 0; justify-content: space-evenly; }
 html.m .np-art { width: 82vw; height: 82vw; max-width: 46vh; max-height: 46vh; border-radius: 20px; }
 html.m .np-under { width: 100%; max-width: 480px; margin: 0; }
 html.m .np-names { text-align: left; }
-html.m .np-title, html.m .np-artist { margin: 0 -8px; padding: 0 8px; }
+html.m .np-names > .mu-clip:not(.mu-ghost) { margin: -3px -8px; }
+html.m .np-title, html.m .np-artist { margin: 0; padding: 0 8px; }
 html.m .np-title { font-size: 24px; line-height: 32px; letter-spacing: -.3px; }
 html.m .np-artist { font-size: 16px; line-height: 23px; }
 html.m:not(.m-kbd) .np-title.focused { background: none; color: #fff; }
