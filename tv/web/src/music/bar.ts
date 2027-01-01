@@ -1,7 +1,9 @@
 /**
- * The now-playing bar: under every page while something is queued, except in front of a video and on
- * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it.
- * Phones: a slim bar over the tab bar; a tap opens Now playing.
+ * The mini player: over the corner of every page while something is queued, except in front of a video and on
+ * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it. Three stops:
+ * the cover with the names (opens Now playing, where all the rest is), play / pause, next. By remote: Down from a
+ * page's last row, or Back on the menu's own pages (miniBack.ts); Up gives the focus back.
+ * Phones: a slim bar over the tab bar, with Stop; a tap opens Now playing.
  */
 import { BarGlide } from "../screens/barGlide";
 import { calm, movedBy, type Spot } from "./arrive";
@@ -14,21 +16,19 @@ import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import type { Action } from "../platform";
 import { dominantColor } from "../screens/ambientColor";
 import { h } from "../ui/dom";
-import { Focus, revealHighlight } from "../ui/focus";
+import { Focus, restFocus, revealHighlight } from "../ui/focus";
 import { favNotice } from "../ui/favoriteUi";
-import { heart, paintHearts, toggleHeart } from "./hearts";
-import { artistPage, albumPage } from "./open";
 import { BAR, rgbOf, tame } from "./contrast";
-import { clock } from "./model";
-import { artSrc, cover, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
+import { byline, clock } from "./model";
+import { glyph, artSrc, cover, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
 import { music } from "./store";
 import { nowPlayingScreen } from "./nowPlaying";
-import { volumeButton } from "./volume";
+import { miniBack } from "./miniBack";
 
 const SEEK_MS = 10_000;
 const html = document.documentElement;
 
-/** Shuffle · previous · play · next · repeat, kept in step with the player (the bar's and Now playing's). */
+/** Shuffle · previous · play · next · repeat, kept in step with the player. */
 export function controls(app: App, row: string): { el: HTMLElement; sync(): void; ok(f: HTMLElement): boolean; play: HTMLElement } {
   const p = music(app).player;
   const btn = (name: string, g: Glyph, label: string, cls = ""): HTMLElement => {
@@ -63,34 +63,46 @@ export function controls(app: App, row: string): { el: HTMLElement; sync(): void
   };
 }
 
-/** The seek line with its two times. */
-export function seekLine(app: App, row: string): { el: HTMLElement; sync(): void; step(dir: number): void; slide: HTMLElement } {
+/** How far the song is, as a share of it: the video player's glide (src/seekGlide.ts) to a chosen place quickly, all else at once. */
+function songLine(app: App, draw: (share: number) => void): { to(share: number, exact: boolean): void; sync(): void } {
   const p = music(app).player;
-  const now = h("span", { class: "mu-time" }), all = h("span", { class: "mu-time end" });
   let dur = 0, song = -1, was = 0;
-  // the video player's glide (src/seekGlide.ts): to a chosen place quickly, all else at once
-  const glide = new BarGlide((ms) => s.draw(dur ? Math.max(0, Math.min(1, ms / dur)) : 0));
-  const to = (v: number, exact: boolean): void => { dur = p.durationMs; now.textContent = clock(v * dur); if (!exact) glide.seeked(); glide.place(v * dur, dur, false, exact); };
-  const s = slider({ row, label: "Seek", cls: "seek", set: (v) => p.seek(v * p.durationMs), press: (v) => to(v, false), moving: (v) => to(v, true) });
+  const glide = new BarGlide((ms) => draw(dur ? Math.max(0, Math.min(1, ms / dur)) : 0));
   return {
-    el: h("div", { class: "mu-seek" }, now, s.el, all), slide: s.el,
+    to(v, exact) { dur = p.durationMs; if (!exact) glide.seeked(); glide.place(v * dur, dur, false, exact); },
     sync() {
       const d = p.durationMs, at = Math.min(p.positionMs, d || Infinity), e = p.queue.entries[p.queue.at], id = e ? e.id : -1;
-      all.textContent = clock(d);
-      if (s.dragging) return;
-      now.textContent = clock(at);
       // another song, or this one over again: from the start at once
       if (id !== song || !p.sliding && at < 1500 && at < was) glide.reset();
       if (p.sliding) glide.seeked();
       song = id; was = at; dur = d;
-      s.show(d ? at / d : 0);
       glide.place(at, d);
+    },
+  };
+}
+
+/** The seek line with its two times. */
+export function seekLine(app: App, row: string): { el: HTMLElement; sync(): void; step(dir: number): void; slide: HTMLElement } {
+  const p = music(app).player;
+  const now = h("span", { class: "mu-time" }), all = h("span", { class: "mu-time end" });
+  const line = songLine(app, (v) => s.draw(v));
+  const to = (v: number, exact: boolean): void => { now.textContent = clock(v * p.durationMs); line.to(v, exact); };
+  const s = slider({ row, label: "Seek", cls: "seek", set: (v) => p.seek(v * p.durationMs), press: (v) => to(v, false), moving: (v) => to(v, true) });
+  return {
+    el: h("div", { class: "mu-seek" }, now, s.el, all), slide: s.el,
+    sync() {
+      const d = p.durationMs, at = Math.min(p.positionMs, d || Infinity);
+      all.textContent = clock(d);
+      if (s.dragging) return;
+      now.textContent = clock(at);
+      s.show(d ? at / d : 0);
+      line.sync();
     },
     step(dir) { p.seek(p.positionMs + dir * SEEK_MS); },
   };
 }
 
-export interface MusicBar { el: HTMLElement; readonly shown: boolean; focus(back: () => void): boolean;
+export interface MusicBar { el: HTMLElement; readonly shown: boolean;
   /** Its cover at rest (src/music/arrive.ts); null = the bar isn't there. */
   spot(): Spot | null;
   /** Its cover is away with Now playing. */
@@ -99,7 +111,7 @@ export interface MusicBar { el: HTMLElement; readonly shown: boolean; focus(back
   stop(): void;
   readonly stopping: boolean }
 /** The mouse is told what [b] is. */
-function tip(b: HTMLElement): void {
+export function tip(b: HTMLElement): void {
   b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") showTip(b); });
   b.addEventListener("pointerleave", () => showTip(null));
 }
@@ -146,21 +158,23 @@ export const musicBar = (app: App): MusicBar | undefined => bars.get(app);
 export function installMusicBar(app: App): MusicBar {
   const p = music(app).player;
   const art = cover("mu-bar-art", undefined, 120);
-  const title = h("div", { class: "mu-bar-title", "data-to": "album" }), artist = h("div", { class: "mu-bar-artist", "data-to": "artist" });
-  const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, h("div", { class: "mu-bar-text" }, clipped(title), clipped(artist)));
-  const c = controls(app, "mbar"), seek = seekLine(app, "mseek");
-  const vol = BROWSER_OR_TEST ? volumeButton(app, "mbar", "up") : null;
-  const small = (name: string, g: Glyph, label: string): HTMLElement => { const b = h("div", { class: "mu-btn small", "data-row": "mbar", "data-do": name, role: "button", "aria-label": label }); setGlyph(b, g); return b; };
-  const love = heart(app, h("div", { class: "mu-btn small", "data-row": "mbar", "data-do": "heart", role: "button" }), () => p.track);
-  const queue = small("queue", "queue", "Queue"), expand = small("open", "expand", "Now playing"), end = small("stop", "stop", "Stop");
-  tip(end);
-  const thin = h("i", { class: "mu-bar-thin" });
+  const title = h("div", { class: "mu-bar-title" }), artist = h("div", { class: "mu-bar-artist" });
+  const text = h("div", { class: "mu-bar-text" }, clipped(title), clipped(artist));
+  const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, text, h("div", { class: "mu-bar-muted", "aria-hidden": "true" }, glyph("muted")));
+  const btn = (name: string, g: Glyph, label: string, cls = ""): HTMLElement => { const b = h("div", { class: `mu-btn ${cls}`.trim(), "data-row": "mbar", "data-do": name, role: "button", "aria-label": label }); if (name === "toggle") b.appendChild(toggleIcon(p.on)); else setGlyph(b, g); return b; };
+  const prev = btn("prev", "prev", "Previous"), play = btn("toggle", "play", "Play", "main"), next = btn("next", "next", "Next"), end = btn("stop", "stop", "Stop", "small");
+  [info, prev, play, next, end].forEach(tip);
+  const done = h("i"), line = songLine(app, (v) => { done.style.transform = `scaleX(${v.toFixed(4)})`; });
   let tint = h("i", { class: "mu-bar-tint on" });
-  const glass = h("div", { class: "mu-bar-glass" }, tint, thin, info, h("div", { class: "mu-bar-mid" }, c.el, seek.el), h("div", { class: "mu-bar-end" }, love, queue, vol ? vol.el : null, expand, end));
+  const glass = h("div", { class: "mu-bar-glass" }, tint, info, h("i", { class: "mu-bar-thin" }, done), h("div", { class: "mu-bar-keys" }, prev, play, next, end));
   const el = h("div", { class: "mu-bar" }, glass);
+  /** Phones keep their bar (styles/mobile/music.css), with more on it; everything else has the mini player. The one place that says so. */
+  const phone = (): boolean => html.classList.contains("m");
+  const stops = (): HTMLElement[] => (!phone() ? [info, play, next] : html.classList.contains("m-phone") ? [info, play, next, end] : [info, prev, play, next, end]);
   let shown = false, held = false, lately = false;
   let back: (() => void) | null = null;
-  const focus = new Focus(el);
+  // (the Magic Remote's pointer is the focus: it takes it along)
+  const focus = new Focus(el, (_, pointer) => { if (pointer && shown && !held) { back = onPage(); held = true; } });
   const note = stoppedNote();
   // the notices over the page live here too: a page that comes or goes takes nothing with it
   app.dock(h("div", { class: "mu-dock" }, el, note.el));
@@ -168,10 +182,9 @@ export function installMusicBar(app: App): MusicBar {
   window.addEventListener("keydown", () => { keyed = true; }, true);
   window.addEventListener("pointerdown", () => { keyed = false; }, true);
 
-  const open = (queueFirst = false): void => { leave(); app.push(nowPlayingScreen(app, queueFirst)); };
+  const open = (): void => { leave(); app.push(nowPlayingScreen(app)); };
   function leave(): void {
     held = false;
-    if (vol) vol.close();
     if (focus.element) focus.element.classList.remove("focused");
     const b = back;
     back = null;
@@ -181,11 +194,10 @@ export function installMusicBar(app: App): MusicBar {
     if (f.hasAttribute("data-disabled")) return;
     const what = f.getAttribute("data-do");
     if (what === "open") open();
-    else if (what === "queue") open(true);
-    else if (what === "heart") { if (p.track) void toggleHeart(app, p.track).then((say) => { if (say) favNotice(el.parentElement || el, say); }); }
     else if (what === "stop") stop();
-    else if (what === "volume" && vol) vol.toggle();
-    else c.ok(f);
+    else if (what === "prev") p.prev();
+    else if (what === "toggle") p.toggle();
+    else if (what === "next") p.next();
   }
   let stopping = false;
   function stop(): void {
@@ -200,45 +212,65 @@ export function installMusicBar(app: App): MusicBar {
     note.show(() => {
       if (p.queue.at >= 0) return;
       p.restore(queue, ms);
-      if (keyed) hold(onPage());
+      if (keyed) hold(onPage(), play);
     });
     // by remote or keys the Undo is at hand; any other key goes on with the page
     if (keyed && document.activeElement?.tagName !== "INPUT" && !(app.top && app.top.el.querySelector(".osheet-layer.in"))) note.hold(onPage());
   }
-  /** The page gives its focus away; the answer hands it back. */
+  /** The page gives its focus away; the answer hands it back, to where it is by then (the page may have loaded anew). */
   function onPage(): () => void {
     if (BROWSER_OR_TEST) revealHighlight(); // keys are in use: the focus is to be seen, also right after a page came
-    const page = app.top, f = page ? page.el.querySelector(".focused") as HTMLElement | null : null, of = f && Focus.of(f);
-    if (f) f.classList.remove("focused");
-    return () => { if (f && of && f.isConnected && page === app.top) of.set(f); };
+    const page = app.top, of = page ? Focus.of(page.el) : null;
+    if (page) restFocus(page.el, () => { back = null; if (note.held) note.hide(); leave(); });
+    return () => { restFocus(null); if (of && page === app.top) of.set(of.element); };
   }
-  function hold(b: () => void): boolean { if (!shown) { b(); return false; } held = true; back = b; focus.set(c.play); return true; }
+  function hold(b: () => void, first = phone() ? play : info): boolean { if (!shown) { b(); return false; } held = true; back = b; focus.set(first); return true; }
+  /** The page's focus can come here: it is the page's own, not a menu's over it, and nobody is typing. */
+  function free(): HTMLElement | null {
+    const page = app.top, of = page ? Focus.of(page.el) : null;
+    if (!page || !of || !shown && !note.up || document.activeElement instanceof HTMLInputElement) return null;
+    const all = page.el.querySelectorAll(".focused");
+    for (let i = 0; i < all.length; i++) if (Focus.of(all[i]) !== of) return null;
+    return of.element;
+  }
+  const take = (): void => { if (shown) hold(onPage()); else note.hold(onPage()); };
+  app.dockDown = () => {
+    const f = held || note.held ? null : free(), page = app.top;
+    // (not from the menu: under it the page may still be loading)
+    if (!f || !page || f.closest(".topnav")) return null;
+    return () => { if (app.top === page && free() === f && (!page.atFoot || page.atFoot())) take(); };
+  };
+  app.dockBack = () => {
+    const page = app.top;
+    if (BROWSER_BUILD || !page || miniBack({ tab: !!page.tabPage, shown, held }) !== "player") return false;
+    take();
+    return true;
+  };
   if (BROWSER_OR_TEST) swipeDown(el, stop);
   el.addEventListener("click", (e) => {
-    const t = e.target as Element;
-    const f = t.closest("[data-row]") as HTMLElement | null;
-    const to = t.closest("[data-to]");
-    // the song's name leads to its album, the artist's to the artist (phones: the whole bar opens Now playing)
-    if (to && p.track && !html.classList.contains("m")) {
-      const ref = to === title ? p.track.albumRef : p.track.artistRef;
-      if (ref) { leave(); if (to === title) albumPage(app, ref); else artistPage(app, ref); return; }
-    }
-    if (f) ok(f); else if (html.classList.contains("m")) open();
+    const f = (e.target as Element).closest("[data-row]") as HTMLElement | null;
+    if (f) ok(f); else if (phone()) open(); // (phones: the whole bar opens Now playing)
   });
 
-  app.dockKeys = (a: Action): boolean => {
+  app.dockKeys = (a: Action, repeat = false): boolean => {
     if (note.held) {
       if (a === "ok") { note.ok(); return true; }
       note.hide();
       return a === "back";
     }
     if (!held || !shown) return false;
-    const f = focus.element;
-    if (a === "back" || a === "up" && f !== seek.slide) { leave(); return true; }
-    if (f === seek.slide && (a === "left" || a === "right")) { seek.step(a === "left" ? -1 : 1); return true; }
-    if (a === "up" || a === "down") { if (f === seek.slide && a === "up") { focus.set(c.play); return true; } if (a === "down") focus.set(seek.slide); return true; }
-    if (a === "left" || a === "right") { focus.move(a); return true; }
-    if (a === "ok" && f) { ok(f); return true; }
+    const f = focus.element, page = app.top;
+    if (a === "back") {
+      if (repeat) return true;
+      const to = miniBack({ tab: !BROWSER_BUILD && !!page && !!page.tabPage, shown, held });
+      leave();
+      if (to === "page") app.pop();
+      return true;
+    }
+    if (a === "up") { leave(); return true; }
+    if (a === "down") return true;
+    if (a === "left" || a === "right") { const all = stops(), to = f ? all[all.indexOf(f) + (a === "left" ? -1 : 1)] : null; if (to) focus.set(to); return true; }
+    if (a === "ok" && f) { if (!repeat) ok(f); return true; }
     return false;
   };
 
@@ -250,17 +282,16 @@ export function installMusicBar(app: App): MusicBar {
     const way = shown && named >= 0 && named !== e.id ? p.way : 0;
     named = e.id;
     setCover(art, e.track.art, 120, false, false, way);
-    const by = p.state === "failed" ? "This song can't be played" : e.track.artist;
+    const by = p.state === "failed" ? "This song can't be played" : byline(e.track);
     if (title.textContent === e.track.title && artist.textContent === by) return;
     rollText(title, e.track.title, way);
     rollText(artist, by, way);
+    text.classList.toggle("solo", !by); // the name alone stands in the middle
   }
   let tinted = "";
   function track(): void {
     const t = p.track;
     if (!t) return;
-    paintHearts(el);
-    if (held && focus.element === love && love.classList.contains("off")) focus.set(queue, true);
     names();
     if (tinted !== (t.art || "")) {
       const key = tinted = t.art || "";
@@ -276,11 +307,7 @@ export function installMusicBar(app: App): MusicBar {
       });
     }
   }
-  function time(): void {
-    if (!shown) return;
-    seek.sync();
-    thin.style.transform = `scaleX(${p.durationMs ? Math.min(1, p.positionMs / p.durationMs).toFixed(4) : 0})`;
-  }
+  const time = (): void => { if (shown) line.sync(); };
   function place(): void {
     const top = app.top;
     const on = p.queue.at >= 0 && !!top && !top.playsVideo && !top.ownsMusic;
@@ -288,7 +315,7 @@ export function installMusicBar(app: App): MusicBar {
       // whoever takes its place this moment may still start from it
       if (!on && p.queue.at >= 0) { lately = true; void Promise.resolve().then(() => { lately = false; }); }
       shown = on;
-      if (!on && held) leave(); else if (!on && vol) vol.close();
+      if (!on && held) leave();
       const free = on || !top ? null : steady(top.el);
       html.classList.toggle("mu-on", on);
       el.classList.toggle("on", on);
@@ -300,13 +327,16 @@ export function installMusicBar(app: App): MusicBar {
   }
   const sync = (): void => {
     html.classList.toggle("mu-playing", p.state === "playing");
+    el.classList.toggle("muted", p.muted);
     el.classList.toggle("failed", p.state === "failed");
     names();
-    c.sync();
+    showPlaying(play.firstChild as HTMLElement, p.on);
+    play.setAttribute("aria-label", p.on ? "Pause" : "Play");
+    play.classList.toggle("busy", p.state === "loading");
   };
   p.listen((e) => {
     if (e === "time") { time(); return; }
-    if (e === "volume") { if (vol) vol.sync(); return; }
+    if (e === "volume") { el.classList.toggle("muted", p.muted); return; }
     if (e === "seek") return;
     if (e === "skipped") { favNotice(el.parentElement || el, `Skipped “${p.skipped}”: it can't be played`); return; }
     if (e === "unreachable") { favNotice(el.parentElement || el, "Can't reach the server. Play tries again."); return; }
@@ -315,14 +345,13 @@ export function installMusicBar(app: App): MusicBar {
     if (e === "track" || e === "queue") place();
     sync();
   });
-  app.watch((e) => { if (e === "stack") { if (held) { back = null; leave(); } if (note.held) note.hide(); place(); } });
-  track(); sync(); if (vol) vol.sync(); place();
+  app.watch((e) => { if (e === "stack") { restFocus(null); if (held) { back = null; leave(); } if (note.held) note.hide(); place(); } });
+  track(); sync(); place();
 
   let lentTo: unknown = null;
   const bar: MusicBar = {
     el,
     get shown() { return shown; },
-    focus(b) { if (note.up && !shown) { note.hold(b); return true; } return shown && hold(b); },
     spot() {
       const r = art.getBoundingClientRect(), y = movedBy(el)[2];
       return shown || lentTo || lately ? r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 - y * (r.width / art.offsetWidth), w: r.width } : null : null;

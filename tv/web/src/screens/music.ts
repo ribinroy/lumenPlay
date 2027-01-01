@@ -1,6 +1,7 @@
-/** The Music tab: what was played and added last, then all albums, artists and playlists. */
+/** The Music tab: what was played and added last, then all albums, artists, playlists and the folders. */
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
+import { folderSources, showFolder } from "../music/folder";
 import { onHearts } from "../music/heartBook";
 import { heartSources } from "../music/hearts";
 import { byTitle, inTurns, mergeInto, MergedList, mergeSongs } from "../music/merge";
@@ -14,8 +15,8 @@ import { isMobile } from "../mobile/kit";
 import { clear, h } from "../ui/dom";
 import { kidsBlockedScreen } from "./kids";
 
-export type MusicView = "start" | "favorites" | Section;
-const VIEWS: Array<[MusicView, string]> = [["start", "For you"], ["favorites", "Favorites"], ["albums", "Albums"], ["artists", "Artists"], ["playlists", "Playlists"]];
+export type MusicView = "start" | "favorites" | "folders" | Section;
+const VIEWS: Array<[MusicView, string]> = [["start", "For you"], ["favorites", "Favorites"], ["albums", "Albums"], ["artists", "Artists"], ["playlists", "Playlists"], ["folders", "Folders"]];
 const WORD: Record<Section, [string, string]> = { albums: ["album", "albums"], artists: ["artist", "artists"], playlists: ["playlist", "playlists"] };
 
 const MAX_HEARTS = 3000;
@@ -48,8 +49,10 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
 
   function show(v: MusicView, back = false): void {
     const hearts = heartSources(app).length > 0;
+    const files = folderSources(app).length > 0;
     chipOf("favorites").classList.toggle("off", !hearts);
-    if (v === "favorites" && !hearts && m.active) v = "start"; // (not active: the servers have yet to answer a link opened at start)
+    chipOf("folders").classList.toggle("off", !files);
+    if ((v === "favorites" && !hearts || v === "folders" && !files) && m.active) v = "start"; // (not active: the servers have yet to answer a link opened at start)
     const mine = ++gen;
     stale = false;
     view = v;
@@ -64,7 +67,7 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     if (back) s.focus.set(chipOf(v), true);
     const late = setTimeout(() => { if (mine === gen && !body.firstChild) body.appendChild(h("div", { class: "spinner mu-wait" })); }, 400);
     const ready = (): boolean => { clearTimeout(late); if (mine !== gen || !s.alive()) return false; return true; };
-    if (v === "start") void home(ready); else if (v === "favorites") void favorites(ready); else grid(v, ready);
+    if (v === "start") void home(ready); else if (v === "favorites") void favorites(ready); else if (v === "folders") folders(ready); else grid(v, ready);
     const now = m.player.track;
     if (now) s.glow(now.art);
   }
@@ -157,6 +160,11 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     loadNear(body);
   }
 
+  function folders(ready: () => boolean): void {
+    if (!m.active) return;
+    void showFolder(app, s, body, [], ready, () => show("folders", true));
+  }
+
   function grid(v: Section, ready: () => boolean): void {
     const read = (x: MusicSource) => (start: number, size: number): Promise<MusicPage<MusicItem>> =>
       (v === "albums" ? x.albums("title", start, size) : v === "artists" ? x.artists(start, size) : x.playlists(start, size)) as Promise<MusicPage<MusicItem>>;
@@ -182,5 +190,6 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     more();
   }
 
+  s.screen.tabPage = true;
   return s.screen;
 }

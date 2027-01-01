@@ -1,15 +1,15 @@
 /* ════ Music (src/music, screens/music.ts): the tab, album / artist / playlist pages, Now playing and
-   the now-playing bar. TV px on the 1920×1080 stage; phones: styles/mobile/music.css. Motion is
+   the mini player. TV px on the 1920×1080 stage; phones: styles/mobile/music.css. Motion is
    transform / opacity only; no flex `gap`, no backdrop-filter outside html.blur. ════ */
 .mu-i { width: 1em; height: 1em; display: block; }
 .mu-scroll { position: absolute; left: 0; right: 0; top: 112px; bottom: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 26px); }
 .mu-scroll::-webkit-scrollbar, .mu-rail::-webkit-scrollbar { display: none; }
 .mu-in { position: relative; padding: 30px var(--s-edge-x) 80px; }
-html.mu-on .mu-in { padding-bottom: 220px; }
+html.mu-on .mu-in { padding-bottom: 160px; }
 .mu-wait { margin: 140px auto; width: 44px; height: 44px; }
 .mu-empty { padding: 120px 0; text-align: center; font-size: 26px; font-weight: 500; color: var(--muted); }
-.mu-toast { position: absolute; z-index: 46; left: 50%; bottom: 170px; padding: 16px 30px; border-radius: 30px; background: rgba(20, 25, 36, .94); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12); font-size: 22px; font-weight: 600; opacity: 0; transform: translate(-50%, 16px); transition: opacity var(--d-fade) linear, transform .26s var(--ease); pointer-events: none; white-space: nowrap; }
+.mu-toast { position: absolute; z-index: 46; left: 50%; bottom: 56px; padding: 16px 30px; border-radius: 30px; background: rgba(20, 25, 36, .94); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12); font-size: 22px; font-weight: 600; opacity: 0; transform: translate(-50%, 16px); transition: opacity var(--d-fade) linear, transform .26s var(--ease); pointer-events: none; white-space: nowrap; }
 .mu-toast.in { opacity: 1; transform: translate(-50%, 0); }
 
 /* ── the tab ── */
@@ -166,6 +166,23 @@ html.lite .mu-word, html.lite .mu-word b, html.lite .mu-go .pp { transition: non
 .mu-disc { display: flex; align-items: flex-end; padding: 0 0 10px 26px; font-size: 20px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--c-label); }
 .mu-songs.two { display: flex; flex-wrap: wrap; margin: 0 -14px; }
 .mu-songs.two .mu-song { width: calc(50% - 28px); margin: 2px 14px; }
+/* folders (src/music/folder.ts): the way there on top, then folders and songs in one list */
+.mu-folders .mu-in { padding-top: 22px; }
+.mu-path { display: flex; align-items: center; height: 34px; font-size: 22px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.mu-path span { min-width: 34px; overflow: hidden; text-overflow: ellipsis; }
+.mu-path .here { flex-shrink: 4; color: var(--text2); }
+.mu-path i { flex: none; margin: 0 12px; font-style: normal; opacity: .5; }
+.mu-path .up { cursor: pointer; }
+.mu-path .up:hover { color: #fff; text-decoration: underline; }
+h1.mu-folder-name { margin: 6px 0 0; font-size: 58px; line-height: 72px; font-weight: 800; letter-spacing: -1.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h1.mu-folder-name.long { font-size: 42px; letter-spacing: -.6px; }
+.mu-page .mu-folder-top { margin-top: -8px; }
+/* (the numbers' column lines folders and songs up; without songs it is only a gap) */
+.no-songs .mu-n { display: none; }
+.mu-folder .mu-song-art { display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--accent); background: rgba(var(--c-accent-rgb, 143, 185, 255), .12); }
+.mu-folder .mu-into { flex: none; margin: 0 -6px 0 16px; font-size: 26px; color: var(--muted); }
+.mu-folder.focused .mu-into { color: #fff; }
+.mu-empty .lumen-btn { display: inline-flex; margin-top: 34px; color: var(--text); }
 /* the moving equaliser of the playing song; it stands still while paused */
 .mu-eq { display: none; width: 24px; height: 24px; overflow: hidden; }
 .now > .mu-eq, .now > .mu-n > .mu-eq { display: block; }
@@ -213,10 +230,8 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-vol-pop { position: absolute; z-index: 5; width: 72px; height: 264px; padding: 22px 0 10px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, #1a2130, #11161f); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14), 0 22px 60px rgba(0, 0, 0, .6); opacity: 0; visibility: hidden; transform: translateY(10px) scale(.96); transition: opacity var(--d-fast) linear, transform .24s var(--spring-row-e), visibility 0s linear .2s; }
 .mu-vol.open .mu-vol-pop { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .mu-vol-pop::before { content: ""; position: absolute; }
-.mu-vol.up .mu-vol-pop { left: 50%; margin-left: -36px; bottom: calc(100% + 16px); transform-origin: 50% 100%; }
-.mu-vol.up .mu-vol-pop::before { left: 0; right: 0; top: 100%; height: 20px; }
-.mu-vol.right .mu-vol-pop { left: calc(100% + 14px); bottom: -84px; transform-origin: 0 70%; }
-.mu-vol.right .mu-vol-pop::before { right: 100%; top: 0; bottom: 0; width: 18px; }
+.mu-vol-pop { left: 50%; margin-left: -36px; bottom: calc(100% + 16px); transform-origin: 50% 100%; }
+.mu-vol-pop::before { left: 0; right: 0; top: 100%; height: 20px; }
 .mu-vol.open > .mu-btn:not(.focused) { color: #fff; background: rgba(255, 255, 255, .12); }
 .mu-vol-pop .mu-btn { margin-top: 12px; cursor: pointer; }
 .mu-vol-pop .mu-btn:hover { color: #fff; background: rgba(255, 255, 255, .12); }
@@ -227,38 +242,44 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-slide.upright:hover .mu-fill { background: var(--accent); }
 html.m .mu-vol { display: none; } /* phones have their own volume keys */
 
-/* ── the now-playing bar: a pane of glass over the page's foot, tinted by the cover ── */
-.mu-bar { --mu-tint: 47, 111, 176; position: absolute; z-index: 12; left: var(--s-bar-x); right: var(--s-bar-x); bottom: 24px; height: 112px; opacity: 0; transform: translateY(150px); visibility: hidden; transition: transform .42s var(--spring-row-e), opacity var(--d-ui) linear, visibility 0s linear .42s; }
+/* ── the mini player: a small pane of glass over the page's corner, tinted by the cover. Its right and lower edge are
+   the header's margins. The glass is nearly solid: the words are read over a white poster too. ── */
+.mu-bar { --mu-tint: 47, 111, 176; position: absolute; z-index: 12; right: var(--s-header-side); bottom: var(--s-header-top); width: 436px; height: 90px; opacity: 0; transform: translateY(150px); visibility: hidden; transition: transform .42s var(--spring-row-e), opacity var(--d-ui) linear, visibility 0s linear .42s; }
 .mu-bar.on { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
-/* the page fades out under the bar */
-.mu-bar::before { content: ""; position: absolute; left: calc(-1 * var(--s-bar-x)); right: calc(-1 * var(--s-bar-x)); top: -50px; bottom: -24px; background: linear-gradient(180deg, rgba(5, 7, 13, 0) 0, rgba(5, 7, 13, .88) 70%); pointer-events: none; }
 /* the cover's colour, one layer a song: they cross-fade */
-.mu-bar-tint { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(var(--mu-tint), .34) 0, rgba(var(--mu-tint), .1) 38%, rgba(var(--mu-tint), 0) 60%); opacity: 0; transition: opacity .55s linear; pointer-events: none; }
+.mu-bar-tint { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(var(--mu-tint), .34) 0, rgba(var(--mu-tint), .16) 50%, rgba(var(--mu-tint), .08) 100%); opacity: 0; transition: opacity .55s linear; pointer-events: none; }
 .mu-bar-tint.on { opacity: 1; }
 .mu-bar-tint ~ * { position: relative; }
-.mu-bar-glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; padding: 0 26px 0 16px; border-radius: 26px; background: rgba(13, 17, 26, .96); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .1), 0 22px 60px rgba(0, 0, 0, .55); }
-.mu-bar-info { flex: 1; min-width: 0; height: 84px; display: flex; align-items: center; padding-right: 20px; border-radius: 16px; }
-.mu-bar-info.focused { background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .95); }
-.mu-bar-info.hover:not(.focused) { background: none; box-shadow: none; }
-.mu-bar-art { flex: none; width: 80px; height: 80px; margin-left: 2px; border-radius: 14px; }
-.mu-bar-text { min-width: 0; margin: 0 20px; }
-.mu-bar-title { font-size: 24px; line-height: 32px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mu-bar-artist { font-size: 20px; line-height: 27px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pointer-on .mu-bar-title:hover, .pointer-on .mu-bar-artist:hover { text-decoration: underline; }
+.mu-bar-glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; padding: 0 18px 0 8px; border-radius: 45px; background: rgba(13, 17, 26, .96); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .17), 0 16px 44px rgba(0, 0, 0, .5); }
+.mu-bar-info { flex: 1; min-width: 0; height: 74px; display: flex; align-items: center; padding: 0 24px 0 16px; border-radius: 37px; cursor: pointer; transition: background-color .11s linear; }
+.mu-bar-info.focused { background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .95); }
+.mu-bar-info.hover:not(.focused) { background: rgba(255, 255, 255, .09); box-shadow: none; }
+.mu-bar-art { flex: none; width: 58px; height: 58px; border-radius: 13px; }
+.mu-bar-text { flex: 1; min-width: 0; margin-left: 14px; padding-bottom: 13px; transition: transform .34s var(--ease); }
+.mu-bar-text.solo { transform: translateY(11.5px); } /* half the line it does without */
+.mu-bar-title { font-size: 21px; line-height: 27px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-bar-artist { font-size: 18px; line-height: 23px; min-height: 23px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mu-bar.lent .mu-bar-art { visibility: hidden; } /* it is on its way to Now playing, or back */
-.mu-bar-end > [data-do="stop"] { margin-left: 18px; }
+/* silence has a reason: the music is muted */
+.mu-bar-muted { display: none; flex: none; margin: 0 0 13px 8px; font-size: 24px; color: var(--muted); }
+.mu-bar.muted .mu-bar-muted { display: flex; }
 .mu-bar.failed .mu-bar-artist { color: var(--danger); }
-.mu-bar-mid { flex: none; width: 760px; }
-.mu-bar-mid .mu-controls { height: 62px; margin-top: 4px; }
-.mu-bar-mid .mu-controls > * + * { margin-left: 12px; }
-.mu-bar-mid .mu-seek { margin-top: -2px; }
-.mu-bar-end { flex: 1; display: flex; align-items: center; justify-content: flex-end; }
-.mu-bar-end > * + * { margin-left: 8px; }
-.mu-bar-thin { display: none; }
+/* under the names (from 96 px to 160 px before the glass's right end) */
+.mu-bar-thin { position: absolute; left: 96px; right: 160px; bottom: 17px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .22); pointer-events: none; }
+.mu-bar-thin i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: 0 50%; }
+.mu-bar-keys { flex: none; display: flex; align-items: center; margin-left: 10px; }
+.mu-bar-keys > * + * { margin-left: 4px; }
+.mu-bar .mu-btn { width: 52px; height: 52px; font-size: 32px; color: #fff; }
+.mu-bar .mu-btn.main { margin: 0; font-size: 36px; background: none; }
+.mu-bar .mu-btn.focused, .mu-bar .mu-btn.main.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); box-shadow: none; transform: scale(1.08); }
+.mu-bar .mu-btn.hover:not(.focused), .mu-bar .mu-btn.main.hover:not(.focused) { background: rgba(255, 255, 255, .12); color: #fff; transform: none; }
+.mu-bar .mu-btn:active, .mu-bar .mu-btn.focused.pressed, .mu-bar .mu-btn.main.focused.pressed { transform: scale(.94); }
+.mu-bar [data-do="prev"], .mu-bar [data-do="stop"] { display: none; } /* the phones' bar has them */
 
 /* a new song's name (src/music/roll.ts): --roll 1 = up from below, -1 = down from above */
 .mu-clip { position: relative; overflow: hidden; padding: 3px 0; margin: -3px 0; }
-.mu-bar-text, .np-names { position: relative; }
+/* (a flex column: two neighbours' negative margins would become one) */
+.mu-bar-text, .np-names { position: relative; display: flex; flex-direction: column; }
 .mu-ghost { position: absolute; margin: 0; box-sizing: border-box; pointer-events: none; }
 .mu-rolls { animation: mu-roll .62s linear both; }
 .mu-ghost > * { animation: mu-roll-out .27s cubic-bezier(.2, .7, .4, 1) both; }
@@ -292,13 +313,13 @@ html.lite .mu-ghost > * { animation: mu-fade-out .12s linear both; }
   .mu-ghost > * { animation: mu-fade-out .12s linear both; }
 }
 
-/* "Stopped · Undo" (src/music/stopped.ts) */
-.mu-stopped { position: absolute; z-index: 46; left: 50%; bottom: 56px; display: flex; align-items: center; padding: 8px 8px 8px 30px; border-radius: 34px; background: rgba(20, 25, 36, .96); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12), 0 16px 44px rgba(0, 0, 0, .45); font-size: 22px; font-weight: 600; opacity: 0; visibility: hidden; transform: translate(-50%, 24px); transition: opacity .2s linear, transform .3s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .3s; }
-.mu-stopped.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: .12s, .12s, 0s; }
+/* "Stopped · Undo" (src/music/stopped.ts), where the mini player was */
+.mu-stopped { position: absolute; z-index: 46; right: var(--s-header-side); bottom: 55px; display: flex; align-items: center; padding: 8px 8px 8px 30px; border-radius: 34px; background: rgba(20, 25, 36, .96); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12), 0 16px 44px rgba(0, 0, 0, .45); font-size: 22px; font-weight: 600; opacity: 0; visibility: hidden; transform: translateY(24px); transition: opacity .2s linear, transform .3s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .3s; }
+.mu-stopped.on { opacity: 1; visibility: visible; transform: none; transition-delay: .12s, .12s, 0s; }
 .mu-undo { margin-left: 22px; padding: 0 26px; height: 52px; line-height: 52px; border-radius: 26px; background: rgba(255, 255, 255, .12); font-weight: 800; cursor: pointer; transition: background-color .11s linear, color .11s linear; }
 .mu-undo:hover { background: rgba(255, 255, 255, .22); }
 .mu-undo.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); }
-html.lite .mu-stopped { transition: opacity .16s linear, visibility 0s linear .16s; transform: translate(-50%, 0); }
+html.lite .mu-stopped { transition: opacity .16s linear, visibility 0s linear .16s; transform: none; }
 
 /* Now playing comes and goes (src/music/arrive.ts): .np-far = not there yet, or no more; .np-set = put there without a move */
 .np .amb { background: var(--bg); }
@@ -333,18 +354,25 @@ html.mu-playing .np-art { transform: none; }
 .np-names { text-align: center; }
 .np-title, .np-artist { display: table; max-width: 100%; margin: 0 auto; padding: 0 18px; border-radius: 14px; table-layout: fixed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color .11s linear, color .11s linear; }
 .np-title { display: block; width: -webkit-fit-content; width: fit-content; font-size: 44px; line-height: 58px; font-weight: 800; letter-spacing: -.8px; }
-.np-artist { display: block; width: -webkit-fit-content; width: fit-content; font-size: 27px; line-height: 40px; font-weight: 500; color: var(--muted); }
+.np-artist { display: block; width: -webkit-fit-content; width: fit-content; font-size: 27px; line-height: 40px; min-height: 40px; font-weight: 500; color: var(--muted); }
 .np-title.focused, .np-artist.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); }
 .np-title.hover:not(.focused), .np-artist.hover:not(.focused) { background: none; color: #fff; text-decoration: underline; }
 .np .mu-seek { margin-top: 18px; }
+/* a song that names nobody: no hole where the line was; the title stays where it is */
+.np-under > * + * { transition: transform .34s var(--ease); }
+.np-under.solo > * + * { transform: translateY(-40px); }
+.np-fly.np-far .np-under.solo > * + * { transform: translateY(-14px); }
 .np .mu-time { font-size: 20px; }
-.np .np-left .mu-controls { margin-top: 16px; justify-content: space-between; }
+.np .np-left .mu-controls { position: relative; margin-top: 16px; justify-content: space-between; }
 .np .np-left .mu-controls > .mu-btn, .np .np-left .mu-vol, .np .np-left .mu-vol > .mu-btn { width: 60px; height: 60px; font-size: 36px; }
 /* at rest only: under the mouse and in focus they look as everywhere */
 .np .np-left .mu-btn:not(.main):not(.lit):not(.hover):not(.focused) { color: rgba(var(--c-text2-rgb), .8); }
 .np .np-left .mu-controls > .mu-btn.main { width: 88px; height: 88px; margin: 0; font-size: 52px; }
 .np .np-left .np-love .mu-i { font-size: 33px; }
 .np .np-left .mu-controls > .np-q { display: none; }
+/* apart from the row, which is even without it */
+.np .np-left .mu-controls > .np-stop { position: absolute; left: calc(100% + 24px); top: 50%; margin-top: -30px; }
+.np .np-stop .mu-i { font-size: 32px; }
 .np-queue { position: relative; flex: none; width: 780px; border-radius: 32px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); }
 .np-queue-head { position: absolute; left: 34px; right: 26px; top: 20px; height: 52px; display: flex; align-items: center; }
 .np-tab { font-size: 28px; line-height: 46px; font-weight: 800; letter-spacing: -.3px; transition: background-color .11s linear, color .11s linear; }
@@ -403,9 +431,7 @@ html.lite .np-text, html.lite .np-line { transition: none; }
 .np.none .np-body { display: none; }
 .np.none > .mu-empty { display: block; }
 html.blur .np-queue, html.blur .mu-bar-glass { -webkit-backdrop-filter: blur(30px) saturate(150%); backdrop-filter: blur(30px) saturate(150%); }
-html.blur .mu-bar-tint { background: linear-gradient(90deg, rgba(var(--mu-tint), .4) 0, rgba(var(--mu-tint), .14) 38%, rgba(var(--mu-tint), .04) 60%); }
+html.blur .mu-bar-tint { background: linear-gradient(90deg, rgba(var(--mu-tint), .4) 0, rgba(var(--mu-tint), .2) 50%, rgba(var(--mu-tint), .1) 100%); }
 html.blur .mu-bar-glass { background: rgba(13, 17, 26, .92); } /* src/music/contrast.ts BAR counts on both numbers */
-/* pages that end at the stage's foot end above the bar instead */
+/* a pane that ends at the stage's foot ends above the mini player instead */
 html.mu-on:not(.m) .set-pane2 { bottom: 150px; }
-html.mu-on:not(.m) .set-side { transform: translateY(-66px); }
-html.mu-on:not(.m) .set-version { opacity: 0; }

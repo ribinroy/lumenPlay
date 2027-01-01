@@ -152,7 +152,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                     PullIndicator(pull, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H))
                 }
             }
-            TopBar(ui.users)
+            TopBar(ui.users, grid::scrolled)
             PhoneSheet(sheet == "sort", "Sort by", { sheet = null }) {
                 BrowseSort.entries.forEach { s -> SheetOption(s.label, selected = s == ui.sort) { vm.setSort(s); sheet = null } }
             }

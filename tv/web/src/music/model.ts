@@ -64,3 +64,8 @@ export function longTime(ms: number): string {
 }
 
 export const songs = (n: number): string => (n === 1 ? "1 song" : `${n} songs`);
+
+/** Who a song or an album is by; "" = nobody is named, and its line goes away. */
+export const byline = (m: { artist: string }): string => m.artist.trim();
+/** An album's songs: those that name nobody are by the album's artist. */
+export const credited = (songs: Track[], a: Album): Track[] => (byline(a) ? songs.map((t) => (byline(t) ? t : { ...t, artist: a.artist, artistRef: t.artistRef || a.artistRef })) : songs);

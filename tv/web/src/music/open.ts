@@ -1,7 +1,7 @@
 /** Opening the music pages and playing what a cover stands for. */
 import type { App } from "../app";
 import { musicPage } from "./page";
-import type { MusicItem, MusicRef, Track } from "./model";
+import { credited, type MusicItem, type MusicRef, type Track } from "./model";
 import { music } from "./store";
 
 export function openItem(app: App, m: MusicItem): void { app.push(musicPage(app, m.type, m.refs[0], m)); }
@@ -16,9 +16,9 @@ export async function tracksOf(app: App, m: MusicItem): Promise<Track[]> {
     const s = music(app).source(ref);
     if (!s) continue;
     try {
-      if (m.type !== "artist") { const t = await s.tracks(m.type, ref); if (t.length) return t; continue; }
+      if (m.type !== "artist") { const t = await s.tracks(m.type, ref); if (t.length) return m.type === "album" ? credited(t, m) : t; continue; }
       const out: Track[] = [];
-      for (const a of (await s.artistAlbums(ref)).slice(0, 30)) out.push(...await s.tracks("album", a.refs[0]).catch((): Track[] => []));
+      for (const a of (await s.artistAlbums(ref)).slice(0, 30)) out.push(...credited(await s.tracks("album", a.refs[0]).catch((): Track[] => []), a));
       if (out.length) return out;
     } catch (e) { failure = e; }
   }

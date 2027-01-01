@@ -44,6 +44,7 @@ export class MusicPlayer {
   state: PlayState = "idle";
   volume = 1;
   muted = false;
+  private hushed = false;
   /** Where the last change of song went: 1 = on, -1 = back. */
   way: 1 | -1 = 1;
   /** The song just passed over because no server could play it ("skipped"). */
@@ -188,6 +189,7 @@ export class MusicPlayer {
   /** Nothing queued any more. */
   stop(): void {
     this.end();
+    if (this.hushed) this.hush(false);
     this.queue = { ...EMPTY, shuffle: this.queue.shuffle, repeat: this.queue.repeat };
     this.heldMs = 0;
     this.become("idle");
@@ -210,6 +212,12 @@ export class MusicPlayer {
     this.muted = muted;
     for (const d of [this.deck, this.warm]) if (d) this.loud(d.el);
     try { if (this.deps.memory) this.deps.memory.setItem(VOLUME_KEY, JSON.stringify({ v: this.volume, m: this.muted })); } catch { /* this session only */ }
+    this.tell("volume");
+  }
+  /** Mute where the volume is the device's own (TVs): the music only, for the songs to come too, until [stop] or the next start. */
+  hush(on: boolean): void {
+    this.hushed = this.muted = on;
+    for (const d of [this.deck, this.warm]) if (d) this.loud(d.el);
     this.tell("volume");
   }
   private loud(el: HTMLAudioElement): void {

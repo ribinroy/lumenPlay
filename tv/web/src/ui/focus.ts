@@ -106,8 +106,23 @@ export function touchedRecently(now: number = Date.now()): boolean {
   return BROWSER_OR_TEST && gate && now - touchAt <= TOUCH_MOUSE_MS;
 }
 
+// ── a page whose focus is elsewhere for a while (the mini player has it) ──────────────────────
+let resting: { root: HTMLElement; woke: () => void } | null = null;
+/**
+ * [root]'s page keeps its focus, and may move it while it loads, but doesn't draw it, until [root] is another
+ * or null. [woke]: the pointer focused something in it, so it has the focus again.
+ */
+export function restFocus(root: HTMLElement | null, woke: () => void = () => undefined): void {
+  resting = root ? { root, woke } : null;
+  if (!root) return;
+  const shown = root.querySelectorAll(".focused");
+  for (let i = 0; i < shown.length; i++) shown[i].classList.remove("focused");
+  if (BROWSER_OR_TEST) pending.forEach((el) => { if (root.contains(el)) pending.delete(el); });
+}
+
 /** Draw [el] as focused — or, while the highlight is hidden, remember it for the reveal. */
 export function showFocused(el: HTMLElement): void {
+  if (resting && resting.root.contains(el)) return;
   if (BROWSER_OR_TEST && gate && hidden) pending.add(el);
   else el.classList.add("focused");
 }
@@ -167,6 +182,7 @@ export class Focus {
    */
   private focusAt(el: HTMLElement | null, fromPointer: boolean, index?: number): void {
     if (!el) return;
+    if (fromPointer && resting && resting.root.contains(el)) { const r = resting; resting = null; r.woke(); }
     if (this.current && this.current !== el) {
       this.current.classList.remove("focused");
       if (BROWSER_OR_TEST) pending.delete(this.current);
@@ -175,8 +191,7 @@ export class Focus {
     this.current = el;
     // browser: a real mouse hover shows the highlight (as before); a touch's emulated one doesn't
     if (BROWSER_OR_TEST && gate && hidden && fromPointer && Date.now() - touchAt > TOUCH_MOUSE_MS) revealHighlight();
-    if (BROWSER_OR_TEST) showFocused(el);
-    else el.classList.add("focused");
+    showFocused(el);
     const row = el.getAttribute("data-row") ?? "";
     this.memory[row] = index ?? this.elements().filter((e) => e.getAttribute("data-row") === row).indexOf(el);
     this.onChange?.(el, fromPointer);

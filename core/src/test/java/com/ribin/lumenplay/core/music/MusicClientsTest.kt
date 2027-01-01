@@ -5,6 +5,7 @@ import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.net.HttpStatusException
 import com.ribin.lumenplay.core.playback.ReportEvent
 import com.ribin.lumenplay.core.playback.UrlSafety
 import kotlinx.coroutines.runBlocking
@@ -35,7 +36,7 @@ class MusicClientsTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 asked += request
                 val hit = answers.firstOrNull { it.first in request.path.orEmpty() } ?: return MockResponse().setResponseCode(404)
-                return if (hit.second == "500") MockResponse().setResponseCode(500) else MockResponse().setBody(hit.second)
+                return if (hit.second.length == 3) MockResponse().setResponseCode(hit.second.toInt()) else MockResponse().setBody(hit.second)
             }
         }
         web.start()
@@ -74,6 +75,53 @@ class MusicClientsTest {
         assertEquals(5000L, mp3.offsetMs)
         for (u in listOf(file, mp3)) assertFalse(UrlSafety.hasCredentials(u.url))
         assertEquals("the sign-in is in a header", true, asked.last().getHeader("Authorization")?.contains("SECRET"))
+    }
+
+    @Test fun jellyfinFolders() = runBlocking {
+        val s = jellyfin()
+        answers = listOf(
+            "/Views" to """{"Items":[{"Id":"m","Name":"Music","CollectionType":"music"},{"Id":"f","Name":"Films","CollectionType":"movies"}]}""",
+            "ParentId=m" to """{"Items":[{"Id":"1","Type":"MusicAlbum","IsFolder":true,"Name":"Hits","Path":"/m/2010"},{"Id":"2","Type":"MusicArtist","IsFolder":true,"Name":"B","Path":"/m/b"},{"Id":"3","Type":"Playlist","IsFolder":true,"Name":"p","Path":"/m/p.m3u"},{"Id":"4","Type":"Photo","Name":"cover"}],"TotalRecordCount":4}""",
+            "ParentId=alb" to """{"Items":[{"Id":"a","Type":"Audio","Name":"A","Path":"/m/x/CD1/2.mp3"},{"Id":"b","Type":"Audio","Name":"B","Path":"/m/x/CD1/1.mp3"},{"Id":"c","Type":"Audio","Name":"C","Path":"/m/x/3.mp3"}],"TotalRecordCount":3}""",
+            "/Items/alb" to """{"Id":"alb","Type":"MusicAlbum","Path":"/m/x"}""",
+            "ParentId=no" to "401",
+        )
+        assertEquals(listOf("Music"), s.folders.roots().map { it.title })
+        // albums and artists are folders under their names on the disk; playlist files aren't any
+        val top = Folders.read(s, MusicRef(s.server, "m"))
+        assertEquals(listOf("2010", "b") to 0, top.folders.map { it.title } to top.songs.size)
+        assertEquals("false", asked.last().requestUrl!!.queryParameterValues("Recursive").single())
+        val album = Folders.read(s, MusicRef(s.server, "alb"))
+        assertEquals(listOf("alb//CD1") to listOf("C"), album.folders.map { it.ref.id } to album.songs.map { it.title })
+        assertEquals(listOf("B", "A"), Folders.read(s, album.folders[0].ref).songs.map { it.title })
+        assertEquals("its path is asked once", 1, paths().count { it == "GET /Users/u/Items/alb" })
+        // 401: the libraries tell whether it is the sign-in
+        assertEquals(401, (runCatching { Folders.read(s, MusicRef(s.server, "no")) }.exceptionOrNull() as HttpStatusException).code)
+        assertEquals("GET /Users/u/Views", paths().last())
+        assertTrue(paths().all { it.startsWith("GET ") })
+    }
+
+    @Test fun largeFoldersComeInPages() = runBlocking {
+        fun page(from: Int) = (from until minOf(from + 500, 1100)).joinToString(",", """{"Items":[""", """],"TotalRecordCount":1100}""") { """{"Id":"$it","Type":"Audio","Name":"x","Path":"/m/$it.mp3"}""" }
+        answers = listOf("StartIndex=1000" to page(1000), "StartIndex=500" to page(500), "StartIndex=0" to page(0), "/Items/" to """{"Type":"CollectionFolder"}""")
+        val heard = ArrayList<Int>()
+        val l = Folders.read(jellyfin(), MusicRef(ServerKind.JELLYFIN, "j", "m")) { n, _ -> heard += n }
+        assertEquals(listOf(1100, "1099", listOf(500, 1000), false), listOf(l.songs.size, l.songs.last().refs[0].id, heard, l.cut))
+    }
+
+    @Test fun plexFolders() = runBlocking {
+        val s = plex()
+        answers = listOf(
+            "parent=12" to """{"MediaContainer":{"size":2,"totalSize":2,"Metadata":[{"key":"/library/sections/7/folder?parent=13","title":"2010"},{"type":"track","ratingKey":"3","key":"/library/metadata/3","title":"One","userRating":8,"Media":[{"Part":[{"key":"/library/parts/3/1/file.flac","file":"/m/Mixes/1.flac"}]}]}]}}""",
+            "/library/sections/7/folder" to """{"MediaContainer":{"size":3,"Metadata":[{"key":"/library/sections/7/folder?parent=12","title":"Mixes"},{"key":"http://evil/library/sections/7/folder?parent=1","title":"no"},{"key":"/library/sections/7/folder?parent=../x","title":"no"}]}}""",
+            "/library/sections" to """{"MediaContainer":{"Directory":[{"type":"movie","key":"1","title":"Films"},{"type":"artist","key":"7","title":"Music"}]}}""",
+        )
+        assertEquals(listOf("7" to "Music"), s.folders.roots().map { it.ref.id to it.title })
+        // the addresses are made here, whatever a key says
+        assertEquals(listOf("7/12" to "Mixes"), Folders.read(s, MusicRef(s.server, "7")).folders.map { it.ref.id to it.title })
+        val l = Folders.read(s, MusicRef(s.server, "7/12"))
+        assertEquals(listOf("7/13") to listOf("One"), l.folders.map { it.ref.id } to l.songs.map { it.title })
+        assertTrue(paths().all { it.startsWith("GET ") })
     }
 
     @Test fun jellyfinSearchAndFavorites() = runBlocking {

@@ -36,6 +36,7 @@ class MusicFailuresTest {
         override fun play() { playing = true; if (!down) l.playing() }
         override fun pause() { playing = false }
         override fun seek(ms: Long) { positionMs = ms }
+        override fun mute(on: Boolean) = Unit
         override fun release() { now = null; playing = false; positionMs = 0 }
     }
 

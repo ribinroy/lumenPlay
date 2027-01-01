@@ -70,7 +70,7 @@ describe("stop", () => {
   it("on Now playing it goes back to the page it came from, and the page leaves filled", async () => {
     const np = nowPlayingScreen(app);
     app.push(np);
-    expect(np.el.querySelector('[aria-label="Stop"]')).toBe(null); // the bar's alone
+    expect(!!np.el.querySelector('.np-stop[aria-label="Stop"]')).toBe(true);
     bar.stop();
     expect([app.top, bar.shown, np.el.classList.contains("none"), np.el.isConnected]).toEqual([page, false, false, true]);
     await wait(ARRIVE_MS + 60);

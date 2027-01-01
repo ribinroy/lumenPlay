@@ -10,6 +10,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.MusicPlayer
 import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.core.music.Repeat
@@ -32,7 +33,7 @@ class MusicSessionPlayer(private val music: Music) : SimpleBasePlayer(Looper.get
         val b = State.Builder().setAvailableCommands(COMMANDS)
         if (now == null || state == PlayState.IDLE) return b.setPlaybackState(Player.STATE_IDLE).build()
         val t = now.track
-        val meta = MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+        val meta = MediaMetadata.Builder().setTitle(t.title).setArtist(MusicText.by(t).ifEmpty { null }).setAlbumTitle(t.album).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .apply { cover?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }.build()
         val item = MediaItemData.Builder(now.entry.id)
             .setMediaItem(MediaItem.Builder().setMediaId(now.entry.id.toString()).setMediaMetadata(meta).build())

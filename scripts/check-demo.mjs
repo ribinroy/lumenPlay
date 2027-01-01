@@ -19,6 +19,7 @@ export const MARKERS = [
   "Night Radio TV", // Live TV
   "Building the Greenhouse", // extras
   "Oslo Hours", // music
+  "Rainy Kitchen Tapes", // music folders
   "Cloud Library", // the sign-in's recent servers
   "Four shy accountants", // the request server
 ];

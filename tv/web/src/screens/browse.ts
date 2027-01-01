@@ -796,6 +796,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   let entered = false;
   const routed: Screen = {
     el,
+    tabPage: true,
     screensaver: true, // as on Android: the grids get the screensaver too
     longPress: (c: HTMLElement) => openMenu(c),
     enter() {

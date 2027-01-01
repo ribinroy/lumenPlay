@@ -229,7 +229,8 @@ private fun LazyItemScope.QueueRow(ui: MusicUi, page: PageFocus, state: QueueSta
         }
         Column(Modifier.weight(1f)) {
             Txt(t.title, mStyle(phone, 24f, 15f, if (past) FontWeight.Medium else FontWeight.SemiBold, if (now) LumenColors.Accent else if (past) LumenColors.Muted else LumenColors.Text, 30f, 20f))
-            Txt(t.artist, mStyle(phone, 19f, 13f, FontWeight.Medium, if (focused) LumenColors.Text2 else LumenColors.Muted, 24f, 17f))
+            val by = MusicText.by(t)
+            if (by.isNotEmpty()) Txt(by, mStyle(phone, 19f, 13f, FontWeight.Medium, if (focused) LumenColors.Text2 else LumenColors.Muted, 24f, 17f))
         }
         if (ui.hearted(t.refs)) Canvas(Modifier.padding(start = 8.dp).size(if (phone) 17.dp else 13.dp)) { drawHeart(true, LumenColors.Favorite) }
         if (!phone) Txt(MusicText.clock(t.durationMs), mStyle(false, 21f, 13f, FontWeight.Medium, if (focused) LumenColors.Text2 else LumenColors.Muted).copy(textAlign = TextAlign.End, fontFeatureSettings = "tnum"), Modifier.width(45.dp))

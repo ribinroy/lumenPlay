@@ -1,5 +1,5 @@
 /**
- * The volume: an icon, and a small pane with an upright slider beside it. The mouse over the icon opens it
+ * The volume: an icon, and a small pane with an upright slider over it. The mouse over the icon opens it
  * until it leaves; a click, or OK, keeps it open until the next one, a click elsewhere, Esc or Back. While it is
  * kept open ↑ ↓ are the volume's. Browser only: a TV's remote and a phone's keys have their own.
  */
@@ -15,14 +15,23 @@ export interface VolumeButton { el: HTMLElement; btn: HTMLElement; readonly open
 
 export const volumeGlyph = (volume: number, muted: boolean): Glyph => (muted || volume <= 0 ? "muted" : volume < 0.5 ? "low" : "volume");
 
-/** [side]: where the pane stands, clear of the play button and the seek line. */
-export function volumeButton(app: App, row: string, side: "up" | "right"): VolumeButton {
+/** The same place where the app can't set the volume (TVs): the music's sound off and on. */
+export function muteButton(app: App, row: string): { btn: HTMLElement; toggle(): void; sync(): void } {
+  const p = music(app).player;
+  const btn = h("div", { class: "mu-btn small np-mute", "data-row": row, "data-do": "mute", role: "button" });
+  return {
+    btn, toggle: () => p.hush(!p.muted),
+    sync() { setGlyph(btn, p.muted ? "muted" : "volume"); btn.setAttribute("aria-label", p.muted ? "Unmute" : "Mute"); btn.classList.toggle("lit", p.muted); },
+  };
+}
+
+export function volumeButton(app: App, row: string): VolumeButton {
   const p = music(app).player;
   const btn = h("div", { class: "mu-btn small", "data-row": row, "data-do": "volume", role: "button", "aria-label": "Volume", "aria-expanded": "false" });
   const s = slider({ label: "Volume", cls: "vol", live: true, upright: true, set: (v) => p.setVolume(v) });
   const mute = h("div", { class: "mu-btn small", role: "button", "aria-label": "Mute" });
   const pop = h("div", { class: "mu-vol-pop" }, s.el, mute);
-  const el = h("div", { class: `mu-vol ${side}` }, btn, pop);
+  const el = h("div", { class: "mu-vol" }, btn, pop);
   let open = false, pinned = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stay = (): void => { if (timer) clearTimeout(timer); timer = undefined; };
