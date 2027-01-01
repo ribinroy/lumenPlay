@@ -6,7 +6,7 @@ import { formatRoute } from "../routes";
 import { kidsBlockedScreen } from "../screens/kids";
 import { h } from "../ui/dom";
 import { mergeInto } from "./merge";
-import { clock, longTime, songs, type Album, type MusicItem, type MusicRef, type Track } from "./model";
+import { byline, clock, longTime, songs, type Album, type MusicItem, type MusicRef, type Track } from "./model";
 import { artistPage, playItem, tracksOf } from "./open";
 import { cover, entry, equaliser, glyph, isTrack, setCover, subtitle, toggleIcon } from "./parts";
 import { makeShell, Windowed } from "./shell";
@@ -20,11 +20,11 @@ const TOP_SONGS = 10;
 /** One song as a row: number (the play glyph under the pointer, the equaliser while it plays), names, length. */
 export function songRow(s: Acts, app: App, t: Track, o: { row: string; n: string; art?: boolean; album?: boolean; artist?: string; play(): void }): HTMLElement {
   const p = music(app).player;
-  const showArtist = !o.artist || t.artist !== o.artist;
-  const el = h("div", { class: `mu-song${o.art ? " art" : ""}${o.album ? " wide" : ""}`, "data-row": o.row, "aria-label": `${t.title}, ${t.artist}` },
+  const by = byline(t), showArtist = !!by && by !== o.artist;
+  const el = h("div", { class: `mu-song${o.art ? " art" : ""}${o.album ? " wide" : ""}`, "data-row": o.row, "aria-label": by ? `${t.title}, ${by}` : t.title },
     h("div", { class: "mu-n" }, h("span", { text: o.n }), toggleIcon(p.on && isTrack(p.track, t)), equaliser()),
     o.art ? cover("mu-song-art", t.art, 120) : null,
-    h("div", { class: "mu-song-names" }, h("b", { text: t.title }), showArtist ? h("span", { text: t.artist }) : null),
+    h("div", { class: "mu-song-names" }, h("b", { text: t.title }), showArtist ? h("span", { text: by }) : null),
     o.album ? h("div", { class: "mu-song-album", text: t.album }) : null,
     heart(app, h("div", { class: "mu-heart", role: "button" }), () => t),
     h("div", { class: "mu-more", "data-more": "", role: "button", "aria-label": "More" }, glyph("more")),
@@ -76,9 +76,9 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
     while (facts.firstChild) facts.removeChild(facts.firstChild);
     const bits: Array<HTMLElement | string> = [];
     if (item.type === "album") {
-      const by = h("span", { class: "mu-by", text: item.artist });
+      const by = h("span", { class: "mu-by", text: byline(item) });
       if (item.artistRef) { by.setAttribute("data-row", "by"); s.act(by, { ok: () => artistPage(app, (item as Album).artistRef as MusicRef) }); }
-      bits.push(by);
+      if (byline(item)) bits.push(by);
       if (item.year) bits.push(String(item.year));
     }
     if (tracks.length && type !== "artist") { bits.push(songs(tracks.length)); const ms = tracks.reduce((n, t) => n + t.durationMs, 0); if (ms) bits.push(longTime(ms)); }

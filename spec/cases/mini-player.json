@@ -1,0 +1,14 @@
+{
+  "topic": "mini-player",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/MiniPlayerBack.kt",
+  "about": "The remote's Back while the mini player (music, bottom right on TVs) may be there. tab = one of the menu's own pages (Home, Movies, Shows, Favorites, Music, Search), not one opened from there; open = a menu or sheet is open on it; shown = something is queued, so the mini player is there; held = it has the focus. expect: 'player' = the focus goes to it, 'return' = the page gets the focus back, 'page' = Back does what it does without music. A browser's Esc and Back never go to it.",
+  "cases": [
+    {"name": "Home, first Back", "tab": true, "open": false, "shown": true, "held": false, "expect": "player"},
+    {"name": "Home, second Back", "tab": true, "open": false, "shown": true, "held": true, "expect": "page"},
+    {"name": "a menu on Home closes first", "tab": true, "open": true, "shown": true, "held": false, "expect": "page"},
+    {"name": "Home without music", "tab": true, "open": false, "shown": false, "held": false, "expect": "page"},
+    {"name": "a details page goes back", "tab": false, "open": false, "shown": true, "held": false, "expect": "page"},
+    {"name": "the mini player over a details page gives the focus back", "tab": false, "open": false, "shown": true, "held": true, "expect": "return"},
+    {"name": "a details page without music", "tab": false, "open": false, "shown": false, "held": false, "expect": "page"}
+  ]
+}

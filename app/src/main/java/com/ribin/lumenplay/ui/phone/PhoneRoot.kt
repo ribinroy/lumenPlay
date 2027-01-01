@@ -200,13 +200,13 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
         page(Routes.MUSIC_FOLDER, arguments = NavArgs.musicFolder) { MusicOnly(graph, nav) { MusicFolderScreen(viewModel(), musicUi) } }
         composable(
-            Routes.MUSIC_PLAYING, arguments = NavArgs.musicPlaying,
+            Routes.MUSIC_PLAYING,
             // it moves by itself, the page under it stays
             enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }, popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
         ) { entry ->
             MusicOnly(graph, nav) {
                 NowPlayingScreen(
-                    musicUi, entry.arguments?.getBoolean(Routes.ARG_QUEUE) == true,
+                    musicUi,
                     covered = { runCatching { nav.getBackStackEntry(Routes.MUSIC_PLAYING) }.isSuccess }, onBack = { nav.popBackStack() },
                 )
             }

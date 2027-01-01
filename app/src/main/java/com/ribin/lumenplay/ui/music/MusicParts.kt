@@ -198,7 +198,8 @@ internal fun MusicTile(ui: MusicUi, m: MusicItem, size: Dp, page: PageFocus, key
             if (!phone || !round) PlaySpot(ui, on, focused, round, Modifier.align(Alignment.BottomEnd)) { ui.toggle(m) }
         }
         Txt(m.title, mStyle(phone, 22f, 14.5f, FontWeight.Bold, if (on.here) LumenColors.Accent else LumenColors.Text, 28f, 19f).copy(textAlign = align), Modifier.padding(top = if (phone) 9.dp else 7.dp).fillMaxWidth())
-        if (!round) Txt(sub ?: MusicText.subtitle(m), mStyle(phone, 19f, 13f, FontWeight.Medium, LumenColors.Muted, 25f, 17f), Modifier.padding(top = 0.5.dp).fillMaxWidth())
+        val line = if (round) "" else sub ?: MusicText.subtitle(m)
+        if (line.isNotEmpty()) Txt(line, mStyle(phone, 19f, 13f, FontWeight.Medium, LumenColors.Muted, 25f, 17f), Modifier.padding(top = 0.5.dp).fillMaxWidth())
     }
 }
 
@@ -242,7 +243,7 @@ internal fun QuickTile(ui: MusicUi, m: MusicItem, page: PageFocus, key: String, 
         Column(Modifier.weight(1f).padding(start = if (phone) 10.dp else 11.dp, end = 8.dp)) {
             val name = mStyle(phone, 22f, 13f, FontWeight.Bold, if (on.here) LumenColors.Accent else LumenColors.Text, 28f, 17f)
             if (phone) Txt(m.title, name, maxLines = 2)
-            else { Txt(m.title, name); Txt(MusicText.subtitle(m), mStyle(false, 19f, 13f, FontWeight.Medium, if (focused) LumenColors.Text2 else LumenColors.Muted, 25f)) }
+            else { Txt(m.title, name); val line = MusicText.subtitle(m); if (line.isNotEmpty()) Txt(line, mStyle(false, 19f, 13f, FontWeight.Medium, if (focused) LumenColors.Text2 else LumenColors.Muted, 25f)) }
         }
         if (!phone) Box(Modifier.padding(end = if (heart) 25.dp else 13.dp)) { PlaySpot(ui, on, focused, false, Modifier, size = 27.dp, inset = 0.dp) {} }
     }
@@ -297,7 +298,8 @@ internal fun SongRow(
         }
         Column(Modifier.weight(if (album && !phone) 1.5f else 1f)) {
             Txt(t.title, mStyle(phone, 24f, 15f, FontWeight.SemiBold, if (on.here) LumenColors.Accent else LumenColors.Text, 30f, 20f))
-            if (artist == null || t.artist != artist) Txt(t.artist, mStyle(phone, 19f, 13f, FontWeight.Medium, soft, 24f, 17f))
+            val by = MusicText.by(t)
+            if (by.isNotEmpty() && by != artist) Txt(by, mStyle(phone, 19f, 13f, FontWeight.Medium, soft, 24f, 17f))
         }
         if (album && !phone) Txt(t.album, mStyle(false, 21f, 13f, FontWeight.Medium, soft), Modifier.weight(1f).padding(start = 15.dp))
         if (ui.hearted(t.refs)) Canvas(Modifier.padding(start = if (phone) 7.dp else 8.dp).size(if (phone) 17.dp else 13.dp)) { drawHeart(true, LumenColors.Favorite) }

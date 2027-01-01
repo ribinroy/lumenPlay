@@ -5,7 +5,7 @@ import { playPause } from "../ui/playPause";
 import { demoArt } from "../demoArt";
 import { clear, h, icon, revealArt } from "../ui/dom";
 import { demoCover } from "./demoArt";
-import { artAt, refKey, songs, type MusicItem, type Track } from "./model";
+import { artAt, byline, refKey, songs, type MusicItem, type Track } from "./model";
 
 const line = (d: string, w = 2): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const fill = (d: string): string => `<path d="${d}" fill="currentColor"/>`;
@@ -133,7 +133,7 @@ export const equaliser = (): HTMLElement => h("i", { class: "mu-eq" }, h("b"), h
 export function subtitle(m: MusicItem): string {
   if (m.type === "artist") return "Artist";
   if (m.type === "playlist") return m.tracks ? songs(m.tracks) : "Playlist";
-  return m.artist;
+  return byline(m);
 }
 
 /** Play, or pause while [playing] (ui/playPause.ts). */

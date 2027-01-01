@@ -78,7 +78,9 @@ import com.ribin.lumenplay.ui.player.DemoTvPlayer
 import com.ribin.lumenplay.ui.player.PlayerScreen
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.music.BackToMusic
 import com.ribin.lumenplay.ui.music.LocalMusicUi
+import com.ribin.lumenplay.ui.music.leadsToMusic
 import com.ribin.lumenplay.ui.music.MusicHost
 import com.ribin.lumenplay.ui.music.MusicFolderScreen
 import com.ribin.lumenplay.ui.music.MusicItemScreen
@@ -210,7 +212,7 @@ private fun AppNav(
     CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive, musicActive), LocalMusicUi provides musicUi, LocalUpdateCard provides update, LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
     Box(Modifier.fillMaxSize()) {
         // fully hidden under the screensaver: skip drawing the screens underneath
-        Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
+        Box(Modifier.fillMaxSize().leadsToMusic(musicUi.bar).drawWithContent { if (!covered) drawContent() }) {
         NavHost(
             navController = nav,
             startDestination = start,
@@ -229,6 +231,7 @@ private fun AppNav(
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
+                BackToMusic(musicUi.bar)
                 val vm: HomeViewModel = viewModel()
                 HomeScreen(
                     vm = vm,
@@ -247,6 +250,7 @@ private fun AppNav(
                     exitTransition = { fadeOut(tween(150)) },
                     popEnterTransition = { fadeIn(tween(184)) },
                 ) {
+                    BackToMusic(musicUi.bar)
                     val vm: BrowseViewModel = viewModel()
                     BrowseScreen(vm, onOpenDetails = { openDetails(it.primary) }, onPlay = play, onOpenTab = openTab)
                 }
@@ -258,18 +262,19 @@ private fun AppNav(
                 popEnterTransition = { fadeIn(tween(184)) },
             ) { LiveTvOnly(graph, nav) { LiveTvScreen(viewModel(), onWatch = actions.watchLive, onOpenTab = openTab) } }
             page(Routes.MUSIC, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+                BackToMusic(musicUi.bar)
                 MusicOnly(graph, nav) { MusicTabScreen(viewModel(), musicUi, emptyList(), openTab) }
             }
             page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
             page(Routes.MUSIC_FOLDER, arguments = NavArgs.musicFolder) { MusicOnly(graph, nav) { MusicFolderScreen(viewModel(), musicUi) } }
             composable(
-                Routes.MUSIC_PLAYING, arguments = NavArgs.musicPlaying,
+                Routes.MUSIC_PLAYING,
                 // it moves by itself, the page under it stays
                 enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }, popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
             ) { entry ->
                 MusicOnly(graph, nav) {
                     NowPlayingScreen(
-                        musicUi, entry.arguments?.getBoolean(Routes.ARG_QUEUE) == true,
+                        musicUi,
                         covered = { runCatching { nav.getBackStackEntry(Routes.MUSIC_PLAYING) }.isSuccess }, onBack = { nav.popBackStack() },
                     )
                 }
@@ -289,6 +294,7 @@ private fun AppNav(
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
+                BackToMusic(musicUi.bar)
                 val vm: SearchViewModel = viewModel()
                 SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab, onPlay = play,
                     onOpenPersonPage = { ref -> nav.openPersonPage(ref) })
@@ -387,7 +393,7 @@ private fun AppNav(
             HeaderStatus(headerUsers)
         }
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
-            MusicHost(musicUi, barOk = route != null && route !in NO_BAR, page = entry?.id)
+            MusicHost(musicUi, barOk = route != null && route !in NO_BAR, page = entry?.id, tab = route in BACK_TO_MUSIC)
         }
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) { UpdateCard(update, graph, route, phone = false) }
         TogetherHostEffects(nav, touch = false)
@@ -401,6 +407,9 @@ private val HEADER_ROUTES = setOf(
     Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.LIVE, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
     Routes.REQUEST_TITLE, Routes.REQUESTS, Routes.MUSIC, Routes.MUSIC_ITEM, Routes.MUSIC_FOLDER, Routes.MUSIC_PLAYING,
 )
+
+/** The menu's own pages, where Back goes to the mini player first (not Live TV's guide). */
+internal val BACK_TO_MUSIC = setOf(Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.MUSIC, Routes.SEARCH)
 
 /** Screens without the now-playing bar: a video's, signing in, and Now playing itself. */
 internal val NO_BAR = setOf(Routes.PLAYER, Routes.LIVE_PLAYER, Routes.ONBOARDING, Routes.MUSIC_PLAYING)
