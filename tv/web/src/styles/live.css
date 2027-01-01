@@ -20,8 +20,8 @@
 .lt-chips { position: absolute; right: var(--s-edge-x); top: 280px; display: flex; z-index: 3; }
 .lt-chips > * + * { margin-left: 12px; }
 .lt-hint { position: absolute; left: var(--s-edge-x); top: 356px; font-size: 26px; font-weight: 500; color: var(--muted); }
-.lt-hint .sk { display: block; width: calc(var(--s-canvas-w) - 192px); height: 92px; margin-bottom: 8px; border-radius: 20px; }
-.lt-body { position: absolute; left: var(--s-edge-x); top: 356px; width: calc(var(--s-canvas-w) - 96px); height: calc(var(--s-canvas-h) - 356px); overflow: hidden; }
+.lt-hint .sk { display: block; width: calc(var(--s-canvas-w) - 2 * var(--s-edge-x)); height: 92px; margin-bottom: 8px; border-radius: 20px; }
+.lt-body { position: absolute; left: var(--s-edge-x); top: 356px; width: calc(var(--s-canvas-w) - var(--s-edge-x)); height: calc(var(--s-canvas-h) - 356px); overflow: hidden; }
 .lt-none .lt-body, .lt-none .lt-chips { visibility: hidden; }
 .lt-size { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
@@ -38,7 +38,7 @@ html.lite .lt-list, html.lite .lg-heads, html.lite .lg-ruler, html.lite .lg-cell
 .lt-body.focused .lt-row.on::before, .lt-body.focused .lg-cell.on::before { opacity: 1; }
 
 /* ── channels: logo and name, what is on, what comes next ── */
-.lt-row { position: absolute; left: 0; width: calc(var(--s-canvas-w) - 192px); height: 92px; padding: 0 28px; border-radius: 20px; display: flex; align-items: center; white-space: nowrap; }
+.lt-row { position: absolute; left: 0; width: calc(var(--s-canvas-w) - 2 * var(--s-edge-x)); height: 92px; padding: 0 28px; border-radius: 20px; display: flex; align-items: center; white-space: nowrap; }
 .lt-row > * { position: relative; }
 .ch-num { flex: none; width: 68px; font-size: 24px; font-weight: 700; color: var(--muted); }
 .ch-name { flex: none; width: 340px; margin-left: 24px; display: flex; align-items: center; font-size: 25px; font-weight: 700; color: var(--text); }

@@ -4,7 +4,7 @@
  * main.ts calls [pressDown] on OK's key-down and [pressUp] on its key-up; a key-up that never
  * comes (focus left the page) is covered by a time-out.
  */
-const PRESSABLE = ".pcard.focused, .lumen-btn.focused";
+const PRESSABLE = ".pcard.focused, .lumen-btn.focused, .mu-btn.focused";
 const MAX_MS = 600;
 
 let pressed: HTMLElement | null = null;

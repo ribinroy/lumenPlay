@@ -15,6 +15,7 @@
  * - keyboards keep working: after a key, the focused element is scrolled into view, and
  *   `html.m-kbd` (keyboard in use) brings the TV focus look back.
  */
+import { showTip } from "../ui/navTip";
 import type { App } from "../app";
 import { focusableAt } from "../ui/pointer";
 import { holdOk } from "../ui/hold";
@@ -36,6 +37,7 @@ import "../styles/mobile/identify.css";
 import "../styles/mobile/delete.css";
 import "../styles/mobile/requests.css";
 import "../styles/mobile/kids.css";
+import "../styles/mobile/music.css"; // Music, the now-playing bar, Now playing
 
 const html = document.documentElement;
 
@@ -84,12 +86,15 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
   back.className = "m-back";
   back.setAttribute("role", "button");
   back.setAttribute("aria-label", "Back");
-  // the label shows on desktop only (a "‹ Back" pill there; a round icon button on phones)
-  back.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg><span class="m-back-label">Back</span>';
+  back.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15.25 5.5 8.75 12l6.5 6.5"/></svg>';
+  // the mouse gets its name below, as on the header's icons
+  back.addEventListener("pointerenter", (e) => { if (!active && e.pointerType === "mouse") showTip(back); });
+  back.addEventListener("pointerleave", () => showTip(null));
   stage.appendChild(back);
   back.addEventListener("click", (e) => {
     e.stopPropagation();
     // a page-level Back: in the player it leaves (the button shows with its controls up)
+    showTip(null);
     app.pageBack();
     syncBack();
   });
@@ -103,6 +108,7 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
     html.classList.toggle("m-can-back", active && can);
     // desktop (mouse): the same button in the logo's place; in the player only with its controls
     const player = !!top && top.el.classList.contains("player");
+    html.classList.toggle("d-in-player", player);
     html.classList.toggle("d-can-back", !active && can && (!player || overlay || top!.el.classList.contains("osd-on")));
   }
   let queued = false;

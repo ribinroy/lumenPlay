@@ -5,7 +5,7 @@
  * servers, GETs only). Down on Shows the page slides up one row. OK opens a title's Details;
  * Play plays it. Opened from Details' cast tiles and Search's People row.
  */
-import { stageW } from "../ui/stage";
+import { EDGE, stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { PlexApi } from "../api/plex";
@@ -32,7 +32,6 @@ import { card, cardArt } from "./cards";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 
-const EDGE = 96;
 const GAP = 24;
 const PORT_H = 250;
 

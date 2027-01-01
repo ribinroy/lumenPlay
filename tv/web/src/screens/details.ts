@@ -9,7 +9,7 @@ import { isKidsBlocked } from "../kidsGate";
 import { kidsGate } from "../kidsState";
 import { kidsBlockedScreen } from "./kids";
 import { scoreText } from "../titleMeta";
-import { stageW, stageH } from "../ui/stage";
+import { EDGE, barRoom, stageW, stageH } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -62,7 +62,6 @@ import { fromRequests } from "../requests/rules";
 import { castConnect, castState, castTitle, onCastChange } from "../cast";
 import { castIcon } from "../ui/castUi";
 
-const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
 const SEASON_SWITCH_MS = 200;
 const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
@@ -184,7 +183,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
     }
     const top = f.offsetTop + offsetIn(f.offsetParent as HTMLElement | null);
     const bottom = top + f.offsetHeight;
-    const view = stageH() - 48;
+    const view = stageH() - 48 - barRoom();
     let y = scrollY;
     if (bottom - y > view) y = bottom - view;
     if (top - y < 152) y = Math.max(0, top - 152);
@@ -216,7 +215,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
       if (nx !== x) { track.setAttribute("data-x", String(nx)); wheelMove(track, `translate3d(${-nx}px, 0, 0)`); }
       return;
     }
-    const y = scrolledBy(scrollY, dy, column.offsetHeight - stageH());
+    const y = scrolledBy(scrollY, dy, column.offsetHeight - stageH() + barRoom());
     if (y === scrollY) return;
     scrollY = y;
     scrolled(y);

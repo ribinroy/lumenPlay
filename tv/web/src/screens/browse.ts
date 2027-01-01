@@ -10,7 +10,7 @@
  * every participating server's favorites merged, the Sort chip only (sorted here, default A–Z),
  * following the book as titles are added / removed.
  */
-import { stageW } from "../ui/stage";
+import { EDGE, stageW } from "../ui/stage";
 import { prefetchLogos } from "../ui/titleLogo";
 import { serverMarks } from "../serverMarks";
 import { PlexApi } from "../api/plex";
@@ -43,6 +43,7 @@ import { detailsContent } from "./heroDetails";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { liveActive } from "../live/store";
+import { musicActive } from "../music/store";
 import { onLibraryChanged, onServersChanged } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 import { FAV_EMPTY, sortFavorites } from "../favorites";
@@ -50,7 +51,6 @@ import { favoriteServers, favoritesActive, favoritesBook, loadFavorites, onFavor
 import { offlineKinds, onlineItems } from "../serverOffline";
 import { TitleBackdrop } from "../ui/titleBackdrop";
 
-const EDGE = 96;
 const INITIAL = 54;
 const PAGE = 54;
 const PREFETCH_AHEAD = 36;
@@ -123,15 +123,23 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   // Display → Card artwork = Landscape: 16:9 thumbs, 4 to a row at L (Android BrowseScreen.gridSpec);
   // phones keep posters (their grid sizes cells from the viewport)
   const land = cardLook().landscape && !(BROWSER_BUILD && isMobile());
-  const g: GridSpec = gridSpec(scale, land);
-  const cellW = g.cellW * 2, cellH = g.cellH * 2, gapX = g.gapX * 2, pitch = g.pitch * 2, anchor = g.anchor * 2;
+  let g: GridSpec, cellW = 0, cellH = 0, gapX = 0, pitch = 0, anchor = 0;
+  /** The grid for the canvas as it is now; false = the same as before. */
+  function measure(): boolean {
+    const n = gridSpec(scale, land, BROWSER_BUILD && !isMobile() ? stageW() / 2 - EDGE : 0);
+    if (g && n.cols === g.cols && n.gapX === g.gapX && n.cellW === g.cellW) return false;
+    g = n;
+    cellW = g.cellW * 2; cellH = g.cellH * 2; gapX = g.gapX * 2; pitch = g.pitch * 2; anchor = g.anchor * 2;
+    return true;
+  }
+  measure();
   const src = sourceFor(app);
 
   const ambient = new Ambient(DEFAULT_AMBIENT);
   // Home's backdrop (ui/titleBackdrop.ts): the focused poster's fanart, top right behind the details
   // block, sliding with the move; it leaves with the details (chips / nav focused)
   const backdrop = new TitleBackdrop();
-  const nav = topNav(K.tab, favoritesActive(app), liveActive(app));
+  const nav = topNav(K.tab, favoritesActive(app), liveActive(app), musicActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const chips = h("div", { class: "bchips" });
@@ -165,7 +173,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   let sheet: OptionSheet | null = null;
   let lastChip: string | null = null;
   /** Grid columns: the TV's, or (mobile mode) as many as the viewport fits. */
-  let cols = g.cols;
+  let cols = g!.cols;
   // mobile mode (browser build): cells sized from the viewport, the page scrolls natively and
   // its scroll position (not focus) picks the rows in the DOM; [pageY] survives a pushed screen
   let mg: MobileGrid | null = null;
@@ -596,7 +604,8 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       const cs = getComputedStyle(grid);
       next = mobileGrid(grid.clientWidth || window.innerWidth - 32, parseFloat(cs.columnGap) || 12, parseFloat(cs.getPropertyValue("--m-pw")) || 112);
     }
-    const changed = gridChanged(mg, next);
+    const fresh = measure();
+    const changed = gridChanged(mg, next) || (!next && fresh);
     mg = next;
     cols = next ? next.cols : g.cols;
     if (!next) grid.style.height = "";

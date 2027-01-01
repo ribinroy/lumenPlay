@@ -27,6 +27,7 @@
  * YouTube" opens it in a new tab, the shelf offers the others. No progress reports, no resume,
  * no theme music (playsVideo).
  */
+import { showPlaying } from "../ui/playPause";
 import { kidsActive } from "../kidsState";
 import { kidsBlockedScreen } from "./kids";
 import type { App, PointerAt, Screen } from "../app";
@@ -144,7 +145,7 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
   const rw = btn(G.back, String(SEEK_S), false, "rw", `Back ${SEEK_S} seconds`);
   const playBtn = btn(G.pause, null, true, "play", "Play / pause");
   const ff = btn(G.fwd, String(SEEK_S), false, "ff", `Forward ${SEEK_S} seconds`);
-  playBtn.classList.add("paused");
+  showPlaying(playBtn, false);
   const ytChip = h("div", { class: "pchip yc-yt", "data-yc": "yt", role: "button", "aria-label": "Watch on YouTube", title: "Watch on YouTube" },
     icon(EXTERNAL, "pc-glyph"), h("span", { class: "pc-label", text: "YouTube" }));
   const trailersChip = many ? h("div", { class: "pchip yc-trailers", "data-yc": "shelf", role: "button", "aria-label": "Trailers", title: "Trailers" },
@@ -344,7 +345,7 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
     const p = formatClock(pos * 1000), l = dur > 0 ? "−" + formatClock(Math.max(0, dur - pos) * 1000) : "";
     if (tPos.textContent !== p) tPos.textContent = p;
     if (tLeft.textContent !== l) tLeft.textContent = l;
-    playBtn.classList.toggle("paused", !isPlaying());
+    showPlaying(playBtn, isPlaying());
     buffering.classList.toggle("on", failed === null && (!ready || state === YT_STATE.BUFFERING));
     const c = formatTime(new Date(), getStr(prefs, P.CLOCK));
     if (clock.textContent !== c) clock.textContent = c;

@@ -112,7 +112,7 @@ export function setDesktopKeys(on: boolean): void { desktopKeys = on; }
 export function registerMediaKeys(): void {
   const input = w.tizen?.tvinputdevice;
   if (!input) return;
-  for (const k of ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind", "MediaTrackNext", "ChannelUp", "ChannelDown", "PreviousChannel"]) {
+  for (const k of ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind", "MediaTrackNext", "MediaTrackPrevious", "ChannelUp", "ChannelDown", "PreviousChannel"]) {
     try { input.registerKey(k); } catch { /* not on this model */ }
   }
 }

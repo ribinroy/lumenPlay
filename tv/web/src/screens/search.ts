@@ -11,7 +11,7 @@
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
 import { kidsActive } from "../kidsState";
-import { stageW } from "../ui/stage";
+import { EDGE, stageW } from "../ui/stage";
 import { requestsHub } from "../requests/hub";
 import { NOT_IN_YOUR_LIBRARY, notOwned } from "../requests/rules";
 import { serverMarks } from "../serverMarks";
@@ -40,16 +40,21 @@ import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { demoReady, demoUsers } from "../demoHome";
 import { dominantColor } from "./ambientColor";
-import { card, cardArt, cardScale } from "./cards";
+import { card, cardArt, cardScale, placeInOrder } from "./cards";
 import { personScreen } from "./person";
 import { openPage, personPageKey } from "../pageChain";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { liveActive } from "../live/store";
+import { makeActs } from "../music/acts";
+import type { MusicItem, Track } from "../music/model";
+import { songRow } from "../music/page";
+import { artSrc, entry } from "../music/parts";
+import { musicFound, searchMusic } from "../music/search";
+import { music, musicActive } from "../music/store";
 import { onLibraryChanged, onServersChanged, serversEpoch } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 
-const EDGE = 96;
 /** Results area: x = 282 dp, top = 52 dp, rows anchored 14 dp inside it. */
 const RESULTS_W = 1920 - 564;
 const ROW_ANCHOR = 28;
@@ -71,7 +76,15 @@ const isRecent = (id: string) => /^r\d+$/.test(id);
 const railCardTop = (cardH: number) => 60 + cardH * 0.05;
 const railRowPitch = (cardH: number) => railCardTop(cardH) + cardH + 36;
 
-interface ResultRow { key: string; title: string; subtitle: string; items?: MediaItem[]; people?: PersonResult[]; land?: boolean }
+interface ResultRow { key: string; title: string; subtitle: string; items?: MediaItem[]; people?: PersonResult[]; land?: boolean; /** Artists, albums or playlists. */ music?: MusicItem[]; songs?: Track[] }
+/** Songs stand under each other, so many to a column; the columns go sideways. */
+const SONGS_HIGH = 4;
+const SONG_H = 68;
+const SONG_PITCH = 72;
+/** Music tiles: a cover (artists: a round one) over its name. */
+const COVER_W = 196;
+const FACE_W = 160;
+const MUSIC_TOP = 54;
 
 // the query and results survive tab switches (Android restores the Search tab's state); results
 // from another set of servers ([serversEpoch]: a sign-in / out, a server shown / hidden / offline)
@@ -137,7 +150,7 @@ export function searchScreen(app: App): Screen {
   const scale = cardScale(app);
   const sources = sourcesFor(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav("search", favoritesActive(app), liveActive(app));
+  const nav = topNav("search", favoritesActive(app), liveActive(app), musicActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
 
   // ── left panel: query line, keyboard, recents ─────────────────────────────────────────
@@ -161,7 +174,7 @@ export function searchScreen(app: App): Screen {
   let pageY = 0;
   if (BROWSER_BUILD) {
     input.setAttribute("enterkeyhint", "search");
-    input.setAttribute("placeholder", isMobile() ? "Movies, shows, people" : "Search movies, shows, people");
+    input.setAttribute("placeholder", `${isMobile() ? "Movies" : "Search movies"}, shows, people${musicActive(app) ? ", music" : ""}`);
     if (isMobile()) input.type = "search";
     input.addEventListener("focus", () => {
       imeActive = true;
@@ -186,6 +199,7 @@ export function searchScreen(app: App): Screen {
   const requests = requestsHub(app);
   let wanted: { query: string; items: MediaItem[] } = { query: "", items: [] };
   let wantedSeq = 0;
+  let musicSeq = 0;
   let recent = readRecent(app);
   let imeActive = false;
   let alive = true;
@@ -392,8 +406,9 @@ export function searchScreen(app: App): Screen {
     renderQuery();
     const norm = q.trim();
     if (timer) clearTimeout(timer);
-    if (norm.length < MIN_LEN) { seq++; wantedSeq++; searching = false; groups = emptyGroups(norm); refresh(); return; }
+    if (norm.length < MIN_LEN) { seq++; wantedSeq++; musicSeq++; searching = false; groups = emptyGroups(norm); refresh(); return; }
     searchRequests(norm);
+    searchSongs(norm);
     const hit = cacheGet(norm.toLowerCase());
     if (hit) { seq++; searching = false; groups = hit; refresh(); return; }
     searching = true;
@@ -421,6 +436,16 @@ export function searchScreen(app: App): Screen {
       });
     }, DEBOUNCE_MS);
   }
+  /** Music for [norm], after the same pause and on its own: the films never wait for it. */
+  function searchSongs(norm: string): void {
+    const mine = ++musicSeq;
+    if (!musicActive(app) || musicFound(app, norm)) return;
+    setTimeout(() => {
+      if (!alive || mine !== musicSeq) return;
+      void searchMusic(app, norm).then(() => { if (alive && mine === musicSeq && !searching) refresh(); }, () => undefined);
+    }, DEBOUNCE_MS);
+  }
+  const offMusic = music(app).listen(() => { if (alive && q.trim().length >= MIN_LEN) { searchSongs(q.trim()); refresh(); } });
   /** Its row: nothing until the library results are in (they say what is owned already). */
   function notOwnedNow(): MediaItem[] {
     if (!requests.connected || searching || wanted.query !== groups.query) return NONE_WANTED;
@@ -464,6 +489,14 @@ export function searchScreen(app: App): Screen {
     ];
     const w = notOwnedNow();
     if (w.length) out.push({ key: `q:${k}:requests`, title: NOT_IN_YOUR_LIBRARY, subtitle: "Can be requested", items: w });
+    // music last, whenever it comes: what is above it stays where it is
+    const m = musicFound(app, g.query);
+    if (m) {
+      if (m.artists.length) out.push({ key: `q:${k}:artists`, title: "Artists", subtitle: "", music: m.artists });
+      if (m.albums.length) out.push({ key: `q:${k}:albums`, title: "Albums", subtitle: "", music: m.albums });
+      if (m.songs.length) out.push({ key: `q:${k}:songs`, title: "Songs", subtitle: "", songs: m.songs });
+      if (m.playlists.length) out.push({ key: `q:${k}:playlists`, title: "Playlists", subtitle: "", music: m.playlists });
+    }
     // Display → Card artwork = Landscape: the Movies / Shows rows too (Android SearchScreen titleStyle)
     const land = cardLook().landscape;
     return visible(out.filter((x): x is ResultRow => !!x)).map((r) => (land && r.items && !r.land ? { ...r, land: true } : r));
@@ -478,8 +511,10 @@ export function searchScreen(app: App): Screen {
     return t.length >= MIN_LEN && (searching || groups.query !== t);
   }
 
+  const contents = (r: ResultRow): unknown => r.items ?? r.people ?? r.music ?? r.songs;
+  const rowSame = (a: ResultRow, b: ResultRow): boolean => a.key === b.key && !a.land === !b.land && contents(a) === contents(b);
   function rowsSame(a: ResultRow[], b: ResultRow[]): boolean {
-    return a.length === b.length && a.every((r, i) => r.key === b[i].key && (r.items ?? r.people) === (b[i].items ?? b[i].people));
+    return a.length === b.length && a.every((r, i) => rowSame(r, b[i]));
   }
 
   /** Re-draw the results for the current state (only when the rows really changed). */
@@ -500,14 +535,26 @@ export function searchScreen(app: App): Screen {
   }
 
   function cardH(land: boolean): number { return (land ? 228 : 250) * scale; }
-  function rowPitch(r: ResultRow): number { return r.people ? PEOPLE_PITCH : railRowPitch(cardH(!!r.land)); }
+  function rowPitch(r: ResultRow): number { if (r.songs) return MUSIC_TOP + Math.min(SONGS_HIGH, r.songs.length) * SONG_PITCH + 40;
+    if (r.music) return r.music[0].type === "artist" ? MUSIC_TOP + FACE_W + 84 : MUSIC_TOP + COVER_W + 108;
+    return r.people ? PEOPLE_PITCH : railRowPitch(cardH(!!r.land)); }
 
   function renderRows(): void {
+    // a row that stays keeps its cards: later answers only add to what is there
+    const old = views;
     tileOf.clear();
-    clear(resInner);
     views = [];
     let y = 0;
     for (const row of rows) {
+      const kept = old.filter((v) => rowSame(v.row, row))[0];
+      if (kept) {
+        kept.row = row; kept.top = y;
+        kept.el.style.top = `${ROW_ANCHOR + y}px`;
+        kept.tiles.forEach((t, i) => tileOf.set(t, { view: kept, i }));
+        views.push(kept);
+        y += rowPitch(row);
+        continue;
+      }
       const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
       const rowEl = h("div", { class: "row srow active", style: `top:${ROW_ANCHOR + y}px;height:${rowPitch(row).toFixed(1)}px` }, head);
       let track: HTMLElement;
@@ -516,6 +563,20 @@ export function searchScreen(app: App): Screen {
       if (row.people) {
         track = h("div", { class: "ptrack" });
         row.people.forEach((p, i) => { const t = personTile(p, row.key, i); tiles.push(t); widths.push(176); track.appendChild(t); });
+      } else if (row.music) {
+        const round = row.music[0].type === "artist", w = round ? FACE_W : COVER_W;
+        track = h("div", { class: "track s-covers", style: `top:${MUSIC_TOP}px;height:${rowPitch(row) - MUSIC_TOP}px` });
+        row.music.forEach((m, i) => { const t = kit.item(m, `res-${row.key}`, { delay: entry(i) }); t.style.width = `${w}px`; tiles.push(t); widths.push(w); track.appendChild(t); });
+      } else if (row.songs) {
+        const list = row.songs, w = Math.min(720, Math.floor((resultsW() - EDGE * 2 - 24) / 2));
+        track = h("div", { class: "track s-songs", style: `top:${MUSIC_TOP}px` });
+        list.forEach((s, i) => {
+          if (i % SONGS_HIGH === 0) { track.appendChild(h("div", { class: "s-col pc-enter", style: `width:${w}px;animation-delay:${entry(i / SONGS_HIGH)}ms` })); widths.push(w); }
+          const t = songRow(kit, app, s, { row: `res-${row.key}`, n: String(i + 1), art: true, play: () => { commitRecent(); music(app).player.play(list, i, false); } });
+          t.style.height = `${SONG_H}px`;
+          tiles.push(t);
+          (track.lastChild as HTMLElement).appendChild(t);
+        });
       } else {
         const ch = cardH(!!row.land);
         const w = Math.round(ch * (row.land ? 16 / 9 : 2 / 3) * 10) / 10;
@@ -528,7 +589,7 @@ export function searchScreen(app: App): Screen {
         });
       }
       rowEl.appendChild(track);
-      const view: RowView = { row, el: rowEl, track, tiles, widths, gap: row.people ? 20 : 24, start: row.people ? 80 : EDGE, top: y, index: 0, scrollX: 0 };
+      const view: RowView = { row, el: rowEl, track, tiles, widths, gap: row.people ? 20 : 24, start: row.people ? EDGE - 16 : EDGE, top: y, index: 0, scrollX: 0 };
       tiles.forEach((t, i) => tileOf.set(t, { view, i }));
       const mem = rowMemory[row.key];
       if (mem !== undefined) scrollRail(view, Math.min(mem, tiles.length - 1), false);
@@ -536,7 +597,12 @@ export function searchScreen(app: App): Screen {
       resInner.appendChild(rowEl);
       y += rowPitch(row);
     }
+    for (const v of old) if (views.indexOf(v) < 0) resInner.removeChild(v.el);
+    placeInOrder(resInner, views.map((v) => v.el)); // phones lay the rows out in this order
+    kit.mark();
   }
+  /** Artists, albums and songs: open, play, menu, heart. */
+  const kit = makeActs(app, el, resInner, commitRecent);
 
   function resultCard(it: MediaItem, row: ResultRow, w: number, shown: number, delay: number): HTMLElement {
     const c = card(it, `res-${row.key}`, !!row.land, w, shown, delay);
@@ -546,6 +612,7 @@ export function searchScreen(app: App): Screen {
   // ── card long-press menu (hold OK >= 450 ms / Magic Remote long click) ────────────────
   let menu: CardMenu | null = null;
   function openMenu(t: HTMLElement): boolean {
+    if (kit.get(t)) return !menu && kit.openMenu(t);
     const hit = tileOf.get(t);
     const item = hit ? (hit.view.row.items ?? [])[hit.i] : undefined;
     if (!hit || !item || menu) return false;
@@ -600,7 +667,8 @@ export function searchScreen(app: App): Screen {
   }
 
   function renderHint(): void {
-    const isPending = pending();
+    // nothing but music may be coming
+    const isPending = pending() || (!rows.length && q.trim().length >= MIN_LEN && musicActive(app) && !musicFound(app, q.trim()));
     clear(skel);
     skel.classList.toggle("on", isPending && !rows.length);
     if (isPending && !rows.length) {
@@ -615,7 +683,7 @@ export function searchScreen(app: App): Screen {
     clear(hint);
     if (rows.length || isPending) return;
     const t = q.trim();
-    const [title, sub] = t.length < MIN_LEN ? ["Search your libraries", "Movies · Shows · Episodes · People — on every server"]
+    const [title, sub] = t.length < MIN_LEN ? ["Search your libraries", musicActive(app) ? "Movies · Shows · People · Artists · Albums · Songs — on every server" : "Movies · Shows · Episodes · People — on every server"]
       : groups.failed && isEmpty(groups) ? ["Can't reach your servers", "Try again in a moment"]
       : ["No results", `Nothing matches “${t}”`];
     hint.appendChild(h("div", { class: "shint-title", text: title }));
@@ -648,7 +716,8 @@ export function searchScreen(app: App): Screen {
 
   function scrollRail(v: RowView, i: number, animate = true): void {
     let left = 0;
-    for (let k = 0; k < i; k++) left += v.widths[k] + v.gap;
+    const n = v.row.songs ? Math.floor(i / SONGS_HIGH) : i;
+    for (let k = 0; k < n; k++) left += v.widths[k] + v.gap;
     const x = Math.max(0, Math.min(left, railMax(v)));
     v.index = i;
     if (x === v.scrollX) return;
@@ -718,6 +787,8 @@ export function searchScreen(app: App): Screen {
     updateLit();
     const item = (hit.view.row.items ?? [])[hit.i];
     if (colorTimer) clearTimeout(colorTimer);
+    const tune = (hit.view.row.music ?? hit.view.row.songs ?? [])[hit.i];
+    if (tune) colorTimer = setTimeout(() => { void dominantColor(`music:${tune.art ?? ""}`, artSrc(tune.art, 240)).then((c) => { if (focus.element === f) ambient.set(c); }); }, 120);
     if (item) {
       colorTimer = setTimeout(() => {
         const ch = cardH(!!hit.view.row.land);
@@ -761,7 +832,7 @@ export function searchScreen(app: App): Screen {
     renderQuery();
     renderRecent();
     refresh();
-    if (q.trim().length >= MIN_LEN) searchRequests(q.trim());
+    if (q.trim().length >= MIN_LEN) { searchRequests(q.trim()); searchSongs(q.trim()); }
     if (again) setQuery(again);
     // desktop browser: a normal search box — the caret is in the field on open
     // (browser: enter() already put the cursor in the field; only if nothing has focus now)
@@ -785,21 +856,24 @@ export function searchScreen(app: App): Screen {
       if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY;
       const f = focus.element;
       if (f) focus.set(f); else focusKb();
+      kit.mark();
     },
     longPress: (t: HTMLElement) => openMenu(t),
     // browser build: a click into the field puts the caret there (the × is a plain click target)
     pointerClick(target: Element): boolean {
+      if (!menu && !kit.menu && kit.click(target, (f) => focus.set(f, true))) return true;
       if (!full || !qBox.contains(target) || clearBtn.contains(target)) return false;
       if (desk()) startIme(); else input.focus();
       return true;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (menu || (BROWSER_BUILD && isMobile())) return false; // nothing scrolls under the menu; mobile scrolls natively
+      if (menu || kit.menu || (BROWSER_BUILD && isMobile())) return false; // nothing scrolls under the menu; mobile scrolls natively
       if (target && results.contains(target)) wheelResults(dx, dy, target);
       return true;
     },
     action(a: Action, repeat: boolean) {
       if (menu) return menu.action(a, repeat);
+      if (kit.menu) return kit.menu.action(a);
       // desktop: a click elsewhere (a card, the ×) took the focus off the field — typing is over
       if (imeActive && desk() && focus.element !== qBox) endIme(() => undefined);
       if (imeActive && desk()) {
@@ -834,6 +908,16 @@ export function searchScreen(app: App): Screen {
       const hit = tileOf.get(f);
       if (hit) {
         const r = views.indexOf(hit.view);
+        if (hit.view.row.songs) {
+          // a column of songs: up and down inside it first, then the rows above and below
+          const at = hit.i % SONGS_HIGH, n = hit.view.tiles.length, to = (i: number): boolean => { focus.set(hit.view.tiles[i]); return true; };
+          if (a === "down" && at < SONGS_HIGH - 1 && hit.i + 1 < n) return to(hit.i + 1);
+          if (a === "up" && at > 0) return to(hit.i - 1);
+          if (a === "left" && hit.i >= SONGS_HIGH) return to(hit.i - SONGS_HIGH);
+          if (a === "right") return hit.i - at + SONGS_HIGH < n ? to(Math.min(n - 1, hit.i + SONGS_HIGH)) : true;
+        }
+        if (a === "left" && hit.view.row.songs) { if (!desk()) focusKb(); return true; }
+        if (kit.get(f) && (a === "ok" || a === "play" || a === "playpause")) { const act = kit.get(f); if (a === "ok") kit.ok(f, repeat, () => focus.element === f); else if (act) (act.play || act.ok)(); return true; }
         if (a === "down") { if (r < views.length - 1) focusRow(r + 1); return true; }
         if (a === "up") { if (r > 0) focusRow(r - 1); else if (desk()) focusKb("field"); else focusNav(); return true; }
         if (a === "left") { if (hit.i > 0) focus.set(hit.view.tiles[hit.i - 1]); else if (!desk()) focusKb(); return true; }
@@ -854,6 +938,8 @@ export function searchScreen(app: App): Screen {
     },
     destroy() {
       alive = false;
+      offMusic();
+      kit.destroy();
       holdOk.cancel();
       // a tab switch keeps the query (Android restores the tab's state); Back to Home forgets it
       saved = leavingForTab && q ? { query: q, results: groups, epoch: serversEpoch() } : null;

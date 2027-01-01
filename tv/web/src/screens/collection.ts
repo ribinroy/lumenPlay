@@ -7,7 +7,7 @@
  */
 import { kidsGate } from "../kidsState";
 import { kidsBlockedScreen } from "./kids";
-import { stageW } from "../ui/stage";
+import { EDGE, stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -31,7 +31,6 @@ import { detailsContent } from "./heroDetails";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 
-const EDGE = 96;
 const GAP = 24;
 const PORT_H = 250;
 

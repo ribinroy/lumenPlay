@@ -49,6 +49,3 @@ html.m-landscape.m-phone .who-row { top: 128px; }
 html.m .kids-honest { margin: 14px 6px 0; font-size: 13px; line-height: 18px; }
 html.m .nav-pill.kids-on .nav-kids { display: none; }
 html.m .nav-pill.kids-on { color: var(--accent); }
-/* seven tabs: the icons give the words room */
-html.m-phone .with-kids .nav-pill { font-size: 12px; letter-spacing: 0; }
-html.m-phone .with-kids .nav-pill[data-tab="search"], html.m-phone .with-kids .nav-pill[data-tab="settings"], html.m-phone .with-kids .nav-pill[data-tab="profiles"] { flex: 0 0 42px; }

@@ -13,7 +13,7 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
-import { stageW } from "../ui/stage";
+import { EDGE, stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -61,10 +61,10 @@ import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
 import { livePlayerScreen } from "./livePlayer";
 import { liveActive, liveTvBlocked } from "../live/store";
+import { musicActive } from "../music/store";
 import { primeMatchCaps } from "../identify";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
-const EDGE = 96;            // Grid.EdgeX: content left edge / carousel anchor
 const ANCHOR = 40;          // the focused row's heading rests here, inside the rows area
 const GAP = 24;             // card spacing
 
@@ -86,7 +86,7 @@ export function homeScreen(app: App): Screen {
   const ambient = new Ambient(DEFAULT_AMBIENT);
   // the focused title's fanart, top right behind the details block, sliding with the move (ui/titleBackdrop.ts)
   const backdrop = new TitleBackdrop();
-  const nav = topNav("home", favoritesActive(app), liveActive(app));
+  const nav = topNav("home", favoritesActive(app), liveActive(app), musicActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });

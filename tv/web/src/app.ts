@@ -39,6 +39,11 @@ export interface Screen {
   /** Removed for good. */
   destroy?(): void;
   /**
+   * Comes and goes over the page below, which stays in sight meanwhile (Now playing). [enter]: it was pushed;
+   * [leave]: Back closed it ([destroy] was called, the page below is there again). Each says when it is [done].
+   */
+  over?: { enter(done: () => void): void; leave(done: () => void): void };
+  /**
    * The app went to the background or is closing (visibilitychange → hidden, pagehide): e.g. the
    * player pauses, reports where it is and releases the TV's decoder. May be called twice.
    */
@@ -84,6 +89,8 @@ export interface Screen {
   channelKeys?: boolean;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
+  /** Now playing: the page is the music's controls itself, so the now-playing bar hides (src/music/bar.ts). */
+  ownsMusic?: boolean;
   /**
    * Details: the keys of the title's copies; a person page: its personPageKey. Opening such a
    * page again pops back to it, and a run of them is capped (src/pageChain.ts).
@@ -196,9 +203,13 @@ export class App {
     if (drop && drop.count > 0 && drop.from > 0) {
       for (const old of this.stack.splice(drop.from, drop.count)) old.destroy?.();
     }
+    const below = this.top, over = s.over;
     this.stack.push(s);
-    this.show();
+    this.show(over && below ? below.el : null);
+    if (over) over.enter(() => { if (below) this.unshow(below.el); });
   }
+  /** [el] was only still there for a move. */
+  private unshow(el: HTMLElement): void { if (el.parentNode === this.root && !(this.top && this.top.el === el)) this.root.removeChild(el); }
 
   /** Replace the whole stack (e.g. onboarding → Home). */
   reset(s: Screen): void {
@@ -230,15 +241,32 @@ export class App {
 
   pop(): void {
     if (this.stack.length <= 1) { exitApp(); return; }
-    this.stack.pop()?.destroy?.();
-    this.show();
+    const gone = this.stack.pop();
+    gone?.destroy?.();
+    const over = gone && gone.over;
+    this.show(over && gone ? gone.el : null);
+    if (over && gone) over.leave(() => this.unshow(gone.el));
   }
 
-  private show(): void {
+  private docked: HTMLElement | null = null;
+  /** [el] stays on the stage whatever screen is shown, over it (the now-playing bar). */
+  dock(el: HTMLElement): void { this.docked = el; this.root.appendChild(el); }
+  /** Where the focus is: in the docked bar, else in the screen on top. */
+  get inHand(): HTMLElement | null { return this.docked && this.docked.querySelector(".focused") ? this.docked : this.top ? this.top.el : null; }
+  /** The docked bar's keys while it has the focus; false = the screen's. */
+  dockKeys?: (a: Action) => boolean;
+
+  /** [stays]: the other page of a move: under a new one, over the one that comes back. */
+  private show(stays: HTMLElement | null = null): void {
     const s = this.top;
     if (!s) return;
-    clear(this.root);
-    this.root.appendChild(s.el);
+    const docked = this.docked;
+    const kept = stays && stays.parentNode === this.root ? stays : null;
+    // the page below may be there still (Back on the way in): it isn't touched then
+    if (docked || kept) for (let n = this.root.firstChild; n;) { const after = n.nextSibling; if (n !== docked && n !== kept && n !== s.el) this.root.removeChild(n); n = after; }
+    else clear(this.root);
+    const back = !!kept && this.stack.every((x) => x.el !== kept);
+    if (!kept || !back || s.el.parentNode !== this.root) this.root.insertBefore(s.el, back ? kept : docked);
     if (BROWSER_OR_TEST) hideHighlight(); // browser: a new screen shows no focus until a key is pressed
     s.enter?.();
     if (BROWSER_OR_TEST && this.changed) this.changed(this.stack);
@@ -320,6 +348,7 @@ export class App {
   dispatch(a: Action, repeat: boolean): void {
     const s = this.top;
     if (!s) return;
+    if (this.dockKeys && this.dockKeys(a)) return;
     if (s.action(a, repeat)) return;
     if (a === "back" && !repeat) this.pop();
   }

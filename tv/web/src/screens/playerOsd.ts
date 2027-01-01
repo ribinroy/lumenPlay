@@ -4,6 +4,7 @@
  * scrubber, times, audio / subtitle / sleep chips, transport (−10 · play / pause · +30) and the
  * tech line (server mark · method · video). Only builds and paints: the player screen decides what it shows.
  */
+import { playPause, showPlaying } from "../ui/playPause";
 import { serverMarks } from "../serverMarks";
 import type { Chapter } from "../chapters";
 import type { PlayMethod } from "../api/server";
@@ -156,7 +157,7 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number, 
       bar.place(pos, dur, follow, exact);
       tPos.textContent = formatClock(pos);
       tLeft.textContent = dur > 0 ? "−" + formatClock(Math.max(0, dur - pos)) : "";
-      playBtn.classList.toggle("paused", paused);
+      showPlaying(playBtn, !paused);
     },
 
     /** "21:40  · ends 23:12" ([endsAt] null = duration unknown). */
@@ -266,7 +267,7 @@ function fullscreenButton(): { el: HTMLElement; set(on: boolean): void } {
  */
 export function roundIcon(glyph: string, num: string | null, big: boolean, slot: string | Record<string, string>): HTMLElement {
   const el = h("div", { class: `ib${big ? " big" : ""}`, ...(typeof slot === "string" ? { "data-slot": slot } : slot) });
-  if (big) { el.appendChild(icon(G.pause, "ib-glyph ib-pause")); el.appendChild(icon(G.play, "ib-glyph ib-play")); }
+  if (big) playPause(G.play, G.pause, true, "ib-glyph", el);
   else { el.appendChild(icon(glyph, "ib-glyph")); if (num) el.appendChild(h("span", { class: "ib-num", text: num })); }
   return el;
 }

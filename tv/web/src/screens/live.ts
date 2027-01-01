@@ -17,6 +17,7 @@ import {
   type GuideCell, type GuideFocus, type LiveChannel, type LiveProgram,
 } from "../live/guide";
 import { liveActive, liveTv, liveTvBlocked } from "../live/store";
+import { musicActive } from "../music/store";
 import { channelLogo, channelName, dayText, metaText, progressBar, rangeText } from "../live/text";
 import { isMobile } from "../mobile/kit";
 import { navChime } from "../navSound";
@@ -26,7 +27,7 @@ import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../u
 import { clear, h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { sideSheet, type Sheet } from "../ui/sheet";
-import { stageH, stageW } from "../ui/stage";
+import { EDGE, stageH, stageW } from "../ui/stage";
 import { kidsBlockedScreen } from "./kids";
 import { livePlayerScreen } from "./livePlayer";
 import { openTab } from "./tabs";
@@ -39,7 +40,6 @@ interface Dims { row: number; gap: number; listRow: number; listGap: number; cha
 const TV: Dims = { row: 92, gap: 8, listRow: 92, listGap: 8, channelW: 344, minute: 9.8, ruler: 40 };
 const PHONE: Dims = { row: 58, gap: 4, listRow: 98, listGap: 8, channelW: 76, minute: 3.4, ruler: 24 };
 
-const EDGE = 96;
 const BODY_TOP = 356;
 const TICK_MS = 15_000;
 /** The layers' glide (styles/live.css); rows and hours left behind go after it. */
@@ -52,7 +52,7 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
   if (liveTvBlocked()) return kidsBlockedScreen(app);
   const live = liveTv(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav("live", favoritesActive(app), liveActive(app));
+  const nav = topNav("live", favoritesActive(app), liveActive(app), musicActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "lt-details" });
   const chipEls: HTMLElement[] = VIEWS.map(([v, label]) => h("div", { class: "fchip", "data-row": "chips", "data-view": v }, h("span", { text: label })));

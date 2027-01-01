@@ -7,7 +7,7 @@
 .bdet-skel i { display: block; border-radius: 999px; background: rgba(255, 255, 255, .08); }
 
 /* chips (FilterChip): glass pill at rest, accent-tinted when selected, white + 1.06× on focus */
-.bchips { position: absolute; left: 96px; top: 368px; height: 44px; display: flex; align-items: center; z-index: 4; }
+.bchips { position: absolute; left: var(--s-edge-x); top: 368px; height: 44px; display: flex; align-items: center; z-index: 4; }
 .bchips > * + * { margin-left: 12px; }
 .bchips > .fchip-sep { margin-left: 24px; margin-right: 12px; }
 .fchip { flex: none; display: flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: rgba(var(--c-text2-rgb), .78); font-size: 21px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .26s var(--spring-press-e); }
@@ -19,7 +19,7 @@
 .fchip b { font-weight: 700; }
 .fchip > .fchip-caret { flex: none; width: 14px; height: 14px; margin-left: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .fchip-sep { flex: none; width: 2px; height: 24px; background: rgba(255, 255, 255, .18); }
-.bcount { position: absolute; right: 96px; top: 376px; font-size: 21px; font-weight: 600; letter-spacing: .4px; color: rgba(var(--c-muted-rgb), .6); white-space: nowrap; z-index: 4; }
+.bcount { position: absolute; right: var(--s-edge-x); top: 376px; font-size: 21px; font-weight: 600; letter-spacing: .4px; color: rgba(var(--c-muted-rgb), .6); white-space: nowrap; z-index: 4; }
 
 /* grid: rows slide under the chips and fade (top mask), the next row peeks under the bottom fade */
 .bgrid { position: absolute; left: 0; top: 412px; width: var(--s-canvas-w); height: calc(var(--s-canvas-h) - 412px); overflow: hidden; z-index: 3;
@@ -62,7 +62,7 @@
 
 /* ── Search (search/SearchScreen.kt, Keyboard.kt, PeopleRail.kt) ── */
 .search { background: var(--bg); }
-.squery { position: absolute; left: 96px; top: 116px; width: 492px; z-index: 4; }
+.squery { position: absolute; left: var(--s-edge-x); top: 116px; width: 492px; z-index: 4; }
 .squery-box { position: relative; height: 64px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
 .squery-text { font-size: 44px; font-weight: 800; letter-spacing: -.4px; color: #fff; }
 .squery-text.empty { color: rgba(255, 255, 255, .28); }
@@ -77,7 +77,7 @@
 .search.ime .squery-line { background: var(--accent); }
 
 /* keys (KeyCap): glass at rest; focus → white fill, near-black glyph, 1.06× */
-.skb { position: absolute; left: 96px; top: 208px; width: 492px; z-index: 4; }
+.skb { position: absolute; left: var(--s-edge-x); top: 208px; width: 492px; z-index: 4; }
 .skb-row { display: flex; height: 60px; }
 .skb-row + .skb-row { margin-top: 12px; }
 .skb-row.actions { margin-top: 16px; }
@@ -102,7 +102,7 @@
 
 /* results: Home-style rows, masked left (under the keyboard), top and bottom */
 .sresults { position: absolute; left: 564px; top: 104px; width: 1356px; height: 976px; overflow: hidden; z-index: 3;
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 28px, #000 896px, rgba(0, 0, 0, .3) 976px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 28px, #000 896px, rgba(0, 0, 0, .3) 976px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) calc(var(--s-edge-x) - 68px), rgba(0, 0, 0, .35) calc(var(--s-edge-x) - 44px), #000 calc(var(--s-edge-x) - 24px));
   -webkit-mask-composite: source-in; }
 .sres-inner { position: absolute; left: 0; top: 0; width: 1356px; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); } /* Android RowStack: springRow */
 .row.srow { width: 1356px; }
@@ -110,12 +110,12 @@
 .sskel.on { opacity: 1; }
 .sskel i { position: absolute; border-radius: 24px; background: rgba(255, 255, 255, .08); }
 .sskel i.line { border-radius: 9px; }
-.shint { position: absolute; left: 96px; top: 36px; }
+.shint { position: absolute; left: var(--s-edge-x); top: 36px; }
 .shint-title { font-size: 40px; font-weight: 800; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .5); white-space: nowrap; }
 .shint-sub { margin-top: 12px; font-size: 26px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 
 /* people (PeopleRail): faces zoom 1.1× with the white rim, the source badge hides on focus */
-.ptrack { position: absolute; left: 80px; top: 48px; display: flex; will-change: transform; transition: transform .34s var(--spring-row-e); }
+.ptrack { position: absolute; left: calc(var(--s-edge-x) - 16px); top: 48px; display: flex; will-change: transform; transition: transform .34s var(--spring-row-e); }
 .ptrack > * + * { margin-left: 20px; }
 .ptile { flex: none; width: 176px; display: flex; flex-direction: column; align-items: center; transition: opacity var(--d-dim) linear; }
 .row.below .ptile { opacity: .72; }

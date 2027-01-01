@@ -19,30 +19,30 @@
 .panes.single { justify-content: center; }
 .panes.single > .pane { max-width: 880px; }
 
-/* Desktop Back button (mouse): the phone mode's .m-back (src/mobile/index.ts) as a "‹ Back" glass
-   pill in the header row, like the top nav's pills, on the content's left edge (96 px, where
+/* Desktop Back button (mouse): the phone mode's .m-back (src/mobile/index.ts), a round glass
+   button in the header row, as high as the top nav's pills, on the content's left edge (--s-edge-x, where
    Details / the player's title start). Shown on pushed screens, sheets and menus, and in the
    player with its controls. The stage is the scaled 1920×1080 canvas: sizes follow its scale
    (--lp-s, main.ts fit()). */
-.m-back-label { display: none; }
-html:not(.m).d-can-back .m-back { display: flex; position: absolute; z-index: 60; align-items: center;
-  left: calc(96px * var(--lp-s, 1)); top: calc(46px * var(--lp-s, 1)); height: calc(48px * var(--lp-s, 1));
-  padding: 0 calc(24px * var(--lp-s, 1)) 0 calc(14px * var(--lp-s, 1)); border-radius: calc(24px * var(--lp-s, 1));
+html:not(.m).d-can-back .m-back { display: flex; position: absolute; z-index: 60; align-items: center; justify-content: center; --tip-s: var(--lp-s, 1);
+  left: calc(var(--s-edge-x) * var(--lp-s, 1)); top: calc(46px * var(--lp-s, 1)); width: calc(48px * var(--lp-s, 1)); height: calc(48px * var(--lp-s, 1)); border-radius: 50%;
   background: rgba(20, 25, 36, .5); box-shadow: inset 0 0 0 calc(2px * var(--lp-s, 1)) rgba(255, 255, 255, .12);
-  color: rgba(var(--c-text2-rgb), .86); font-size: calc(24px * var(--lp-s, 1)); font-weight: 600; letter-spacing: .2px; cursor: pointer;
+  color: rgba(var(--c-text2-rgb), .86); cursor: pointer;
   transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .26s var(--spring-press-e); }
-html:not(.m).d-can-back .m-back svg { width: calc(26px * var(--lp-s, 1)); height: calc(26px * var(--lp-s, 1)); margin-right: calc(6px * var(--lp-s, 1));
+html:not(.m).d-can-back .m-back svg { width: calc(26px * var(--lp-s, 1)); height: calc(26px * var(--lp-s, 1));
   fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-html:not(.m).d-can-back .m-back-label { display: block; }
+/* a finger gets at least 44 px, however small the window */
+html:not(.m).d-can-back .m-back::after { content: ""; position: absolute; left: -8px; right: -8px; top: -8px; bottom: -8px; border-radius: 50%; }
+html:not(.m).d-in-player .m-back { left: calc(96px * var(--lp-s, 1)); } /* the player's controls keep their own margin */
 /* hover = the nav pills' focus look */
-html:not(.m).d-can-back .m-back:hover { background: rgba(255, 255, 255, .94); box-shadow: none; color: var(--on-light); transform: scale(1.04); }
-html:not(.m).d-can-back .m-back:active { transform: scale(.97); }
+html:not(.m).d-can-back .m-back:hover { background: rgba(255, 255, 255, .94); box-shadow: none; color: var(--on-light); transform: scale(1.06); }
+html:not(.m).d-can-back .m-back:active { transform: scale(.96); }
 /* its place: the logo hides; the player's source / title block moves below it */
 html:not(.m).d-can-back .hdr-logo-svg { visibility: hidden; }
 /* the player's title block sits below it for good (TV / desktop layout), not only while
    d-can-back is set: that class follows the controls a frame late (a MutationObserver + rAF) and
    drops the moment they start fading, so the title jumped 60 px on every show / hide — and slow
-   TV browsers (Samsung) left the old copy painted, under the Back pill: a doubled title */
+   TV browsers (Samsung) left the old copy painted, under the Back button: a doubled title */
 html:not(.m) .player .osd-title { top: 116px; }
 
 /* Frosted glass (browser build only, Settings → Display → Background blur, on by default:
@@ -117,7 +117,7 @@ html:not(.m) .sfull.srecent-on:not(.m-hasq) .shint { top: 128px; } /* under the 
    it reaches the details' overview line, whose box ends there. Phones: no wrapper box at all (native scrolling, no fade). */
 html:not(.m) .rows-area.fade-tracks { -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 24px, #000 40px, #000 664px, rgba(0, 0, 0, .3) 744px); }
 .track-fade { position: absolute; left: 0; top: 0; bottom: -40px; width: var(--s-canvas-w); pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px); }
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) calc(var(--s-edge-x) - 68px), rgba(0, 0, 0, .35) calc(var(--s-edge-x) - 44px), #000 calc(var(--s-edge-x) - 24px)); }
 .track-fade > .track { pointer-events: auto; }
 html.m .track-fade { display: contents; }
 

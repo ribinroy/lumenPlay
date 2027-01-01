@@ -2,18 +2,6 @@
    ui/phone/PhoneLiveTv.kt, PhoneLivePlayer.kt). One native scroller for the list and the guide:
    the ruler sticks to its top, the channels to its left. ════ */
 
-/* seven tabs: Live TV as a TV set, the words a little smaller */
-html.m .nav-pill .nav-tv { display: block; }
-.nav-tv, .nav-heart { display: none; }
-html.m .nav-pill[data-tab="live"] span { display: none; }
-html.m-phone .topnav .nav-pill { font-size: 12.5px; letter-spacing: .1px; }
-html.m-phone .topnav .nav-pill[data-tab="live"], html.m-phone .topnav .nav-pill[data-tab="search"], html.m-phone .topnav .nav-pill[data-tab="settings"], html.m-phone .topnav .nav-pill[data-tab="fullscreen"] { flex: .7; }
-html.m-phone .topnav .nav-pill[data-tab="favorites"] { flex: 1.15; }
-/* eight (the Kids face too): Favorites as a heart, so nothing touches at 360 px */
-html.m-phone .with-kids .nav-pill[data-tab="live"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] span { display: none; }
-html.m-phone .with-kids .nav-pill[data-tab="live"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] .nav-heart { display: block; }
-html.m-phone .with-kids .nav-pill[data-tab="live"]:not(.nav-off), html.m-phone .with-kids .nav-pill[data-tab="live"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] { flex: 0 0 42px; }
-
 html.m .lt-details { display: none; }
 html.m .lt-title { display: block; position: absolute; left: var(--m-gutter); top: calc(var(--m-top) + 4px); font-size: 28px; line-height: 44px; font-weight: 800; letter-spacing: -.4px; }
 html.m .lt-chips { right: var(--m-gutter); top: calc(var(--m-top) + 6px); }

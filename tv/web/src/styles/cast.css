@@ -20,7 +20,7 @@ html.m-player .cast-mini, html.m-player .cast-toast { display: none; } /* a play
 .cm-btn:active { transform: scale(.9); }
 .cm-ic { width: 21px; height: 21px; }
 .cm-play { width: 42px; height: 42px; margin: 0 2px; background: #fff; color: #0a0d14; }
-.cm-play .cm-ic { width: 18px; height: 18px; }
+.cm-play .pp { font-size: 18px; }
 .cm-play.busy { opacity: .6; }
 .cm-prog { height: 3px; background: rgba(255, 255, 255, .12); }
 .cm-prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--c-accent), #c9dcff); }

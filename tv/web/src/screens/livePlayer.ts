@@ -12,6 +12,7 @@
  * in [release]: leaving, the background, the sleep timer, an error, another channel; [closing]
  * when the page itself goes.
  */
+import { showPlaying } from "../ui/playPause";
 import type { App, PointerAt, Screen } from "../app";
 import { audioTrackLabel } from "../audioTracks";
 import { BROWSER_BUILD } from "../buildTarget";
@@ -476,7 +477,7 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
     const l = atLive();
     liveChip.set(l ? "Live" : `Live  −${formatClock(Math.max(0, endMs() - positionMs()))}`);
     liveChip.el.classList.toggle("on-air", l);
-    playBtn.classList.toggle("paused", paused());
+    showPlaying(playBtn, !paused());
     sleepChip.set(sleepMin ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min` : "Sleep");
     sleepChip.el.classList.toggle("accent", sleepMin > 0);
     const a = audioNow(), s = subNow();

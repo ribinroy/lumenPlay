@@ -5,6 +5,8 @@
  *   (no hash)                      Home
  *   #/movies · #/shows · #/live · #/favorites · #/search  the top-nav tabs (#/live: also while a channel
  *                                  plays — a reload shows the channels, it never tunes)
+ *   #/music · #/music/albums (artists · playlists · favorites)  the Music tab · #/music/playing  Now playing
+ *   #/music/album/<kind>/<id>      an album (also artist · playlist)
  *   #/settings · #/settings/<sec>  Settings (at a section)
  *   #/movie/<kind>/<id>            Details of a movie (also show · episode · season · title)
  *   #/collection/<kind>/<id>       a collection
@@ -22,6 +24,8 @@ import { parseRef } from "./requests/rules";
 export type Route =
   | { name: "home" }
   | { name: "movies" | "shows" | "live" | "favorites" | "search" }
+  | { name: "music"; view?: string }
+  | { name: "music-item"; type: "album" | "artist" | "playlist"; kind: ServerKind; id: string }
   | { name: "settings"; section?: string }
   | { name: "request"; id: string }
   | { name: "requests" }
@@ -29,6 +33,8 @@ export type Route =
   | { name: "person"; kind: ServerKind; id: string; person: string; role?: string };
 
 const KINDS: ServerKind[] = ["plex", "jellyfin", "emby"];
+const MUSIC_VIEWS = ["favorites", "albums", "artists", "playlists", "playing"];
+const MUSIC_TYPES = ["album", "artist", "playlist"];
 const TITLE_TYPES = ["movie", "show", "episode", "season", "title"];
 
 /** "#/movie/jellyfin/abc" → its route; anything unknown → null (callers fall back to Home). */
@@ -38,6 +44,12 @@ export function parseRoute(hash: string): Route | null {
   const parts = path.split("/").map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   const [head] = parts;
   if ((head === "movies" || head === "shows" || head === "live" || head === "favorites" || head === "search") && parts.length === 1) return { name: head };
+  if (head === "music") {
+    if (parts.length === 1) return { name: "music" };
+    if (parts.length === 2 && MUSIC_VIEWS.indexOf(parts[1]) >= 0) return { name: "music", view: parts[1] };
+    if (parts.length === 4 && MUSIC_TYPES.indexOf(parts[1]) >= 0 && KINDS.indexOf(parts[2] as ServerKind) >= 0 && parts[3]) return { name: "music-item", type: parts[1] as "album", kind: parts[2] as ServerKind, id: parts[3] };
+    return null;
+  }
   if (head === "settings" && parts.length <= 2) return parts[1] ? { name: "settings", section: parts[1] } : { name: "settings" };
   if (head === "requests" && parts.length === 1) return { name: "requests" };
   if (head === "request" && parts.length === 3 && parseRef(`${parts[1]}:${parts[2]}`)) return { name: "request", id: `${parts[1]}:${parts[2]}` };
@@ -59,6 +71,8 @@ export function formatRoute(r: Route): string {
   switch (r.name) {
     case "home": return "";
     case "movies": case "shows": case "live": case "favorites": case "search": return r.name;
+    case "music": return r.view ? `music/${r.view}` : "music";
+    case "music-item": return `music/${r.type}/${r.kind}/${enc(r.id)}`;
     case "settings": return r.section ? `settings/${enc(r.section)}` : "settings";
     case "requests": return "requests";
     case "request": return `request/${r.id.replace(":", "/")}`;
@@ -111,12 +125,13 @@ export function tabTitle(route: string, name?: string): string {
       case "movies": page = "Movies"; break;
       case "shows": page = "Shows"; break;
       case "live": page = "Live TV"; break;
+      case "music": page = r.view === "playing" ? "Now playing" : "Music"; break;
       case "favorites": page = "Favorites"; break;
       case "search": page = "Search"; break;
       case "settings": page = "Settings"; break;
       case "requests": page = "My requests"; break;
       case "person": page = r.person; break;
-      case "title": case "collection": case "play": case "request": page = name; break;
+      case "title": case "collection": case "play": case "request": case "music-item": page = name; break;
     }
   }
   page = page ? page.trim() : "";
