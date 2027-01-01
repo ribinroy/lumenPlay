@@ -204,10 +204,9 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
     /** Debug demo mode: a fictional server and code; no LAN discovery, no Quick Connect request. */
     fun demo(code: String) {
         job?.cancel(); job = null
-        val url = "http://192.168.0.20:8096"
-        found = listOf(ServerChoice("Media Room", url, "demo-jellyfin"))
-        recents = DEMO_RECENTS
-        publish(searching = false, selected = url)
+        found = listOf(DemoMode.foundServer)
+        recents = DemoMode.recentServers
+        publish(searching = false, selected = DemoMode.foundServer.url)
         _state.value = CodeState.Code(code, System.currentTimeMillis() + CODE_LIFETIME_MS)
     }
 
@@ -215,12 +214,12 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
     fun discover(autoStart: Boolean = true) {
         if (discoverJob?.isActive == true) return
         if (DemoMode.active) { // debug demo: fictional recent + LAN servers, no network
-            if (found.isEmpty()) found = listOf(ServerChoice("Media Room", "http://192.168.0.20:8096", "demo-jellyfin"))
-            if (recents.isEmpty()) recents = DEMO_RECENTS
+            if (found.isEmpty()) found = listOf(DemoMode.foundServer)
+            if (recents.isEmpty()) recents = DemoMode.recentServers
             publish(searching = false)
             val sel = _discovery.value.selected ?: _discovery.value.servers.first().url
             publish(searching = false, selected = sel)
-            if (autoStart && _state.value == CodeState.Idle) _state.value = CodeState.Code("427143", System.currentTimeMillis() + CODE_LIFETIME_MS)
+            if (autoStart && _state.value == CodeState.Idle) _state.value = CodeState.Code(DemoMode.JELLYFIN_CODE, System.currentTimeMillis() + CODE_LIFETIME_MS)
             return
         }
         _discovery.value = _discovery.value.copy(searching = true)
@@ -354,12 +353,6 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
     }
 
     companion object {
-        /** Debug demo mode: fictional recent servers (screenshots). */
-        val DEMO_RECENTS = listOf(
-            RecentServer(ServerKind.JELLYFIN, "https://jellyfin.example.com", "Cloud Library", "demo-cloud"),
-            RecentServer(ServerKind.JELLYFIN, "http://192.168.0.31:8096", "Grandma's House", "demo-grandma"),
-        )
-
         /** Jellyfin keeps Quick Connect requests for 10 minutes. */
         const val CODE_LIFETIME_MS = 10 * 60_000L
 

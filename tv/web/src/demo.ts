@@ -2,7 +2,7 @@
  * `?demo`: the Android app's fictional demo library (data/demo/DemoCatalog.kt) — the same
  * titles, servers ("Home Server" on Plex, "Media Room" on Jellyfin), resume points and rows —
  * with the same generated artwork (demoArt.ts), so web and Android demo screenshots compare
- * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl).
+ * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl.ts).
  * Android's demo is the reference: its key facts are exported to spec/demo.json
  * (app DemoSpecExportTest) and test/demoParity.test.ts holds this copy to them.
  */
@@ -10,7 +10,7 @@ import type { MissingEpisode, MissingSource } from "./missingEpisodes";
 import { kidsGate } from "./kidsState";
 import { dedupe, type Row } from "./library";
 import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
-import { demoArt, demoTitles } from "./demoArt";
+import { demoTitles } from "./demoArt";
 
 interface Title { slug: string; name: string; year: number; genres: string[]; overview: string; cert: string; minutes: number; on: string; seasons?: number[] }
 const T = (slug: string, name: string, year: number, genres: string[], overview: string, cert: string, minutes: number, on: string, seasons?: number[]): Title =>
@@ -400,13 +400,6 @@ export function demoSimilar(item: MediaItem, limit: number): MediaItem[] {
     .map((x) => x.m);
 }
 
-/** An image URL for the card / screen: demo art is drawn on demand at the asked size. */
-export function artUrl(url: string | undefined, w: number, h: number): string | undefined {
-  if (!url || url.indexOf("demo:") !== 0) return url;
-  const [kind, slug] = url.slice(5).split("/");
-  return demoArt(kind as "poster", slug, Math.round(w), Math.round(h));
-}
-
 /**
  * Browser build, `?demo`: fictional Jellyfin `RemoteTrailers` for "Kite Season" (Jellyfin only,
  * no local trailer), so Details shows the YouTube trailer button and its shelf. Made-up video ids
@@ -422,3 +415,27 @@ export function demoRemoteTrailers(item: MediaItem): Array<{ url: string; name: 
     { url: "https://m.youtube.com/watch?v=LumenDemo05", name: "Behind the Kites — a featurette about building the map kite" },
   ];
 }
+
+/** `?demo`: a demo title (movie, show or episode) by id. */
+export function demoTitle(kind: string, id: string): MediaItem | null {
+  if (kind !== "plex" && kind !== "jellyfin") return null;
+  const lib = demoLibrary(kind);
+  const all = lib.movies.concat(lib.shows);
+  for (const k of Object.keys(lib.episodes)) all.push(...lib.episodes[k]);
+  return all.filter((m) => m.id === id)[0] ?? null;
+}
+
+/** Demo: every season's episodes of a show (or of an episode's show) — the season tabs. */
+export function demoSeasons(item: MediaItem): MediaItem[] {
+  const seriesId = item.type === "show" ? item.id : item.seriesId;
+  let out: MediaItem[] = [];
+  for (let s = 1; s <= 30; s++) {
+    const eps = demoEpisodes({ ...item, type: "episode", season: s, seriesId });
+    if (!eps.length && s > 1) break;
+    out = out.concat(eps);
+  }
+  return out;
+}
+
+/** The two fictional servers ("<kind>:<serverId>"), as the favorites know them. */
+export const DEMO_SERVERS: Array<[ServerKind, string]> = [["plex", "plex:demo-plex"], ["jellyfin", "jellyfin:demo-jellyfin"]];

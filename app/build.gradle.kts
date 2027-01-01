@@ -100,8 +100,6 @@ android {
         buildConfigField("boolean", "TEXTURE_VIDEO", if (project.findProperty("TEXTURE_VIDEO") == "true") "true" else "false")
         buildConfigField("boolean", "DEV_LOGS", "false")
         buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
-        // Debug demo mode (fictional servers for README screenshots); never in release.
-        buildConfigField("boolean", "DEMO_MODE", "false")
     }
 
     signingConfigs {
@@ -129,7 +127,6 @@ android {
             // the shell-only DevLaunch entry (test extras): only in -PDEV_LOGS=true test builds
             manifestPlaceholders["devLaunch"] = if (devLogs) "true" else "false"
             buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", (project.findProperty("SCREENSAVER_SECONDS") as String? ?: "0")) // -PSCREENSAVER_SECONDS=N: test builds start it after N idle s
-            buildConfigField("boolean", "DEMO_MODE", "false")
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -149,8 +146,8 @@ android {
             // keys off this flag instead. Never logs tokens.
             buildConfigField("boolean", "DEV_LOGS", "true")
             // `am start -S -n com.ribin.lumenplay/.DevLaunch --ez demo true`: fictional
-            // in-memory servers + generated artwork (see data/demo). Debug builds only.
-            buildConfigField("boolean", "DEMO_MODE", "true")
+            // in-memory servers + generated artwork. Its code is in src/debug (data/demo), so no other
+            // build has it; src/release holds the empty counterparts.
             // Testing aid: `-PscreensaverSeconds=20` (or SCREENSAVER_SECONDS in dev.properties)
             // starts the screensaver after that many idle seconds instead of minutes. 0 = off.
             buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS",

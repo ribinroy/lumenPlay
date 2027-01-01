@@ -9,7 +9,7 @@
 import { kidsActive } from "./kidsState";
 import { deleteError, JellyfinDeleteService, PlexDeleteService, type DeleteService } from "./api/deleteMedia";
 import type { App } from "./app";
-import { demoLibrary } from "./demo";
+import { DEMO_DELETE_SERVICES, demoCopies } from "./demoDelete";
 import { deletable, deleteMessage, deleteReason, mayOfferDelete, planDelete, withoutDeleted, type DeleteAccess, type DeleteCopy, type DeleteResult } from "./deletePlan";
 import { resolveMatchTargets } from "./identify";
 import { libraryChanged } from "./libraryEvents";
@@ -28,7 +28,7 @@ const listeners: Array<(deleted: MediaItem[]) => void> = [];
 /** The delete services of the signed-in, shown servers (demo: the two fictional servers). */
 export function deleteServices(app: App): DeleteService[] {
   if (kidsActive()) return []; // not in Kids
-  if (app.demo) return DEMO_SERVICES;
+  if (app.demo) return DEMO_DELETE_SERVICES;
   const hidden = app.store.settings().hidden ?? [];
   const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
   const sig = cfgs.map((c) => `${cfgServer(c)}@${c.baseUrl}#${c.token.length}`).join(",");
@@ -177,36 +177,3 @@ function dedupeServers(list: MediaItem[]): MediaItem[] {
   const seen: string[] = [];
   return list.filter((x) => { const s = serverOf(x); if (seen.indexOf(s) >= 0) return false; seen.push(s); return true; });
 }
-
-// ── ?demo ──────────────────────────────────────────────────────────────────────────────
-
-/** Demo copies: the same title / season / episode on both fictional servers (by ids, else by name). */
-function demoCopies(item: MediaItem): MediaItem[] {
-  const out: MediaItem[] = [item];
-  const slug = (item.poster ?? "").replace(/^demo:poster\//, "");
-  for (const kind of ["plex", "jellyfin"] as const) {
-    if (kind === item.kind) continue;
-    const lib = demoLibrary(kind);
-    if (item.type === "movie") { const m = lib.movies.filter((x) => x.poster === item.poster)[0]; if (m) out.push(m); continue; }
-    const show = lib.shows.filter((x) => x.poster === `demo:poster/${slug}`)[0];
-    if (!show) continue;
-    if (item.type === "show") { out.push(show); continue; }
-    const eps = lib.episodes[`${slug}-${item.season}`] ?? [];
-    if (item.type === "season") { if (eps.length && item.season != null) out.push(seasonItem(show, `${show.id}-s${item.season}`, item.season)); continue; }
-    const e = eps.filter((x) => x.episode === item.episode)[0];
-    if (e) out.push(e);
-  }
-  return out;
-}
-
-/** Demo: Plex may delete everywhere; the Jellyfin user only movies (its show / episode copies are greyed). */
-function demoService(kind: "plex" | "jellyfin"): DeleteService {
-  return {
-    kind, server: `${kind}:demo-${kind}`,
-    access: () => Promise.resolve<DeleteAccess>(kind === "plex" ? { access: "everywhere" } : { access: "folders", folders: ["films"] }),
-    libraryIds: (item) => Promise.resolve(item.type === "movie" ? ["films"] : ["series"]),
-    remove: () => new Promise<void>((r) => setTimeout(r, 700)),
-  };
-}
-
-const DEMO_SERVICES = [demoService("plex"), demoService("jellyfin")];

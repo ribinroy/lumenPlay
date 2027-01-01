@@ -6,7 +6,7 @@ import { App } from "../src/app";
 import type { MediaItem } from "../src/model";
 import { expandFiles } from "../src/playableFiles";
 import { P, withPref } from "../src/prefs";
-import { demoTitle } from "../src/router";
+import { demoTitle } from "../src/demo";
 import { detailsScreen } from "../src/screens/details";
 import { cardCopy, findCopies, nextEpisodeFile, ownFile, pickEntry, rememberEntry, resetTitleFiles } from "../src/titleFiles";
 

@@ -5,7 +5,7 @@
  */
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { isMobile } from "../mobile/kit";
 import type { Action } from "../platform";
 import { errorOf } from "../requests/client";
@@ -19,7 +19,8 @@ import { optionSheet, type Sheet } from "../ui/sheet";
 import { stageH } from "../ui/stage";
 import { wheelMove } from "../ui/wheel";
 import { cardScale } from "./cards";
-import { demoUsers, detailsScreen } from "./details";
+import { demoUsers } from "../demoHome";
+import { detailsScreen } from "./details";
 import { kidsActive } from "../kidsState";
 import { kidsBlockedScreen } from "./kids";
 import { stateTone } from "./requestTitle";

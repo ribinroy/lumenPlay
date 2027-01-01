@@ -14,7 +14,9 @@ import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { itemTabName, titleRoute } from "../routes";
-import { artUrl, demoEpisodes, demoMissingSources, demoRemoteTrailers, demoSimilar } from "../demo";
+import { artUrl } from "../artUrl";
+import { demoEpisodes, demoMissingSources, demoRemoteTrailers, demoSeasons, demoSimilar } from "../demo";
+import { demoUsers } from "../demoHome";
 import { episodeCells, missingCode, missingStatus, missingTitle, MissingLoader, NO_EPISODES, withMissingSeasons, type MissingEpisode, type MissingSource } from "../missingEpisodes";
 import { missingInfo } from "../ui/missingInfo";
 import { rankYouTubeTrailers, type YouTubeTrailer } from "../youtubeTrailer";
@@ -1132,24 +1134,3 @@ function watchedOnLine(kinds: MediaItem["kind"][]): HTMLElement {
   });
   return row;
 }
-
-/** Demo: every season's episodes of a show (or of an episode's show) — the season tabs. */
-function demoSeasons(item: MediaItem): MediaItem[] {
-  const seriesId = item.type === "show" ? item.id : item.seriesId;
-  let out: MediaItem[] = [];
-  for (let s = 1; s <= 30; s++) {
-    const eps = demoEpisodes({ ...item, type: "episode", season: s, seriesId });
-    if (!eps.length && s > 1) break;
-    out = out.concat(eps);
-  }
-  return out;
-}
-
-/** The demo's signed-in servers (the header's avatars on Details and the person page). */
-export function demoUsers() {
-  return [
-    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
-    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
-  ];
-}
-

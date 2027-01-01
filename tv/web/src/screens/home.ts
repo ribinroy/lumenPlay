@@ -17,7 +17,7 @@ import { stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { homeCacheTag, loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type LoadGate } from "../homeLoad";
 import { IDLE_MS, TV_VISIBLE } from "../homeLoadWindow";
 import { lastInput, noteInput, watchInput } from "../idle";

@@ -1,22 +1,14 @@
 /** The app's [TogetherHub]: its servers, the player it opens, notices over whatever screen is up. */
 import type { App, Screen } from "../app";
 import { JellyfinApi } from "../api/jellyfin";
-import { demoPlayable } from "../demo";
 import type { MediaItem } from "../model";
 import { kidsActive, onKidsChange } from "../kidsState";
 import { platform } from "../platform";
 import type { JellyfinLikeConfig } from "../store";
 import { h } from "../ui/dom";
 import { SyncPlayClient } from "./client";
-import { DEMO_CFG, DEMO_TITLE, DemoGroupClient } from "./demoGroup";
+import { DEMO_CFG, DemoGroupClient, demoItem } from "./demoGroup";
 import { TogetherHub, TOGETHER, type HubHost } from "./hub";
-import { guid } from "./protocol";
-
-/** The demo group's title, under the id its queue names it by. */
-function demoItem(id: string): MediaItem | null {
-  const it = demoPlayable(DEMO_TITLE);
-  return it && id === guid(DEMO_TITLE) ? { ...it, id } : null;
-}
 
 const hubs = new WeakMap<App, TogetherHub>();
 type OpenPlayer = (app: App, item: MediaItem, startMs: number) => Screen;

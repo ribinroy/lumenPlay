@@ -17,6 +17,7 @@ on:
       - main
     paths:
       - "tv/web/**"
+      - "scripts/check-demo.mjs"
       - "tv/samsung-tizen/icon.png" # the browser build's icon.png
       - ".github/workflows/pages.yml"
   workflow_dispatch: # also from release.yml after a release tag, so the site shows the new version
@@ -70,7 +71,11 @@ jobs:
       - name: Build the browser version (no secrets)
         env:
           VITE_TARGET: browser
+          VITE_DEMO: "1" # `?demo` (linked from the README): the website is the only build that has it
         run: npm run build # tsc --noEmit && vite build
+
+      - name: The demo is in
+        run: node ../../scripts/check-demo.mjs in dist
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

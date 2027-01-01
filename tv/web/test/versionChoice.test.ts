@@ -1,7 +1,7 @@
 /** Details' version choice (Android DetailsViewModel.defaultIndex / select): remembered copy, else the best. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../src/app";
-import { demoTitle } from "../src/router";
+import { demoTitle } from "../src/demo";
 import type { MediaItem } from "../src/model";
 import { pickFile } from "../src/playableFiles";
 import { serverChoiceKey, versionTitleKey } from "../src/policies";

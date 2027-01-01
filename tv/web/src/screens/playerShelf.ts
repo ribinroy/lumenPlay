@@ -14,7 +14,7 @@
  * the card's zoomed size; moving is one transform on the track.
  */
 import { BROWSER_BUILD } from "../buildTarget";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { SHELF_MAX_CARDS, shelfOrder, shelfSeasonLabels } from "../episodeShelf";
 import { isMobile } from "../mobile/kit";
 import { episodeCode, progress, type MediaItem } from "../model";

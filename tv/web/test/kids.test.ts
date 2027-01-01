@@ -20,7 +20,7 @@ import {
 } from "../src/kidsState";
 import { canDeleteTitle, deleteServices } from "../src/mediaDelete";
 import type { MediaItem } from "../src/model";
-import { demoTitle } from "../src/router";
+import { demoTitle } from "../src/demo";
 import { collectionScreen } from "../src/screens/collection";
 import { detailsScreen } from "../src/screens/details";
 import { homeScreen } from "../src/screens/home";

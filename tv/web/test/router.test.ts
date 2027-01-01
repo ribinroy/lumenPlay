@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type Screen } from "../src/app";
 import type { MediaItem } from "../src/model";
-import { demoTitle, installRouter, type Router } from "../src/router";
+import { demoTitle } from "../src/demo";
+import { installRouter, type Router } from "../src/router";
 import { formatRoute, parseRoute, playRoute, titleRoute } from "../src/routes";
 import { detailsScreen } from "../src/screens/details";
 import { playerScreen } from "../src/screens/player";

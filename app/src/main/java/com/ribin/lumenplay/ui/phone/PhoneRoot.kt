@@ -2,8 +2,6 @@ package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.ui.nav.LiveTvOnly
 import com.ribin.lumenplay.ui.nav.LockKidsSettings
-import androidx.activity.compose.LocalActivity
-import com.ribin.lumenplay.ui.components.metaParts
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.navTabs
@@ -22,23 +20,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -51,15 +42,9 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.data.TitleIndex
-import com.ribin.lumenplay.core.model.ServerKind
-import com.ribin.lumenplay.core.playback.Chapter
-import com.ribin.lumenplay.core.playback.PlayMethod
-import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.data.AppGraph
-import com.ribin.lumenplay.data.demo.DemoCatalog
 import com.ribin.lumenplay.data.demo.DemoMode
-import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.nav.AppNavEffects
 import com.ribin.lumenplay.ui.nav.AppRootHost
 import com.ribin.lumenplay.ui.nav.NavArgs
@@ -76,15 +61,10 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
-import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
-import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.requests.RequestsGate
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.together.TogetherHostEffects
-import com.ribin.lumenplay.ui.together.TogetherRules
-import com.ribin.lumenplay.ui.together.rememberTogether
-import com.ribin.lumenplay.ui.player.rememberDemoPort
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -244,12 +224,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             val exit = actions.exitPlayer
             if (DemoMode.active) {
                 // demo mode has no media: the chrome over the title's art (screenshots)
-                val key = "${entry.arguments?.getString(Routes.ARG_SERVER)}:${entry.arguments?.getString(Routes.ARG_ID)}"
-                val title = remember(key) {
-                    graph.snapshot.value?.find(key)?.primary
-                        ?: DemoCatalog.playable(entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty())
-                }?.takeIf { graph.kids.gateNow()?.allows(it) != false }
-                DemoPlayer(title, exit, together = entry.arguments?.getBoolean(Routes.ARG_TOGETHER) == true)
+                DemoPhonePlayer(
+                    entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty(), exit,
+                    together = entry.arguments?.getBoolean(Routes.ARG_TOGETHER) == true,
+                )
             } else PhonePlayer(viewModel(), onExit = exit)
         }
     }
@@ -276,78 +254,3 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
 
 /** A Settings section page on phones (the TV shows sections side by side instead). */
 private const val SETTINGS_SECTION = "psettings/{section}"
-
-/** Debug demo mode only: the player chrome over the title's backdrop (nothing plays). */
-@Composable
-private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit, together: Boolean = false) {
-    val dims = rememberDims()
-    // the episode shelf from the demo catalogue (a pick switches the shown title)
-    var current by remember(start) { mutableStateOf(start) }
-    val item = current
-    val scope = rememberCoroutineScope()
-    val shelfLoader = remember { EpisodeShelfLoader(scope) }
-    LaunchedEffect(item?.key) { val m = item; shelfLoader.reset(m, prefetchMs = 600L) { m?.let(DemoCatalog::showEpisodes) } }
-    val shelf by shelfLoader.state.collectAsState()
-    // `--ez demo_bright true`: a bright, near-white frame instead of the art (readability check)
-    val bright = LocalActivity.current?.intent?.getBooleanExtra("demo_bright", false) == true
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (bright) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(LumenColors.Text, Color(0xFFE8EEF6), Color(0xFFFFF6E0)))))
-        else if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val w = LocalConfiguration.current.screenWidthDp
-            PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { Dp(it.toFloat()) }, Dp(w * 9f / 16f),
-                Modifier.fillMaxSize())
-        }
-        val overlay = LocalActivity.current?.intent?.getStringExtra("demo_overlay")
-        var playing by remember { mutableStateOf(true) }
-        var zoom by remember { mutableStateOf(false) }
-        var at by remember(item?.key) { mutableLongStateOf(item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L) }
-        // Watch together: a fictional group drives a pretend player (chip, sheet, notices)
-        val hub = rememberTogether().hub
-        val group by hub.state.collectAsState()
-        var notice by remember { mutableStateOf<String?>(null) }
-        var noticeId by remember { mutableIntStateOf(0) }
-        val port = rememberDemoPort(item, together, { playing = it }, { notice = it; noticeId++ }, onExit)
-        LaunchedEffect(Unit) { hub.refresh() }
-        val groupRows = TogetherRules.rows(group, item, hub, port::positionMs)
-        var groupOpen by remember { mutableStateOf(false) }
-        // the Cast button as in the live player (demo devices: `--es demo_cast devices`)
-        val cast by CastHub.state.collectAsState()
-        PlayerChrome(
-            ChromeState(
-                kind = item?.server?.kind ?: ServerKind.JELLYFIN,
-                title = item?.let { Format.cardTitle(it) } ?: "Demo",
-                sub = item?.let { metaParts(it).take(2).joinToString(" · ") { p -> p.text } },
-                playing = playing,
-                positionMs = at,
-                durationMs = item?.durationMs ?: 6_480_000L,
-                chapters = (1..6).map { Chapter(null, it * 1_000_000L, it * 1_000_000L + 1_000_000L) },
-                audio = "English" to "7.1",
-                tech = TechLine(
-                    item?.server?.kind?.label() ?: "Jellyfin",
-                    PlayMethod.DIRECT_PLAY, "4K HEVC", "HDR10",
-                ),
-                zoom = zoom,
-                together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active,
-            ),
-            onBack = onExit, onToggle = { if (!hub.toggle()) playing = !playing }, onSeek = { if (!hub.seek(it)) at = it }, onTogether = { groupOpen = true }, onAudio = {}, onSubtitles = {}, onSleep = {},
-            onZoom = { zoom = it }, pinned = true,
-            shelf = shelf, onShelfOpen = shelfLoader::ensure, onEpisode = { current = it },
-            topEnd = if (cast.buttonVisible) { { CastRound(cast) } } else null,
-        ) { _, lift ->
-            // `--es demo_overlay skip|next`: the Skip / Up Next overlays (screenshots)
-            when (overlay) {
-                "skip" -> PhoneSkipButton("Skip intro", lift) {}
-                "next" -> if (item != null) PhoneUpNextCard(UpNextUi(item, 10_000L, 6_000L, true), lift, {}, {})
-            }
-        }
-        PhoneNotice(notice, noticeId)
-        PhoneTogetherSheet(groupOpen && groupRows.isNotEmpty(), groupRows) { groupOpen = false }
-        CastSheet(cast) { item?.let { CastHub.cast(it, it.resumePositionMs) }; onExit() }
-        if (dims.tablet) Unit
-    }
-    val activity = LocalActivity.current
-    DisposableEffect(activity) {
-        if (activity != null) PhoneWindow.player(activity, true)
-        onDispose { if (activity != null) PhoneWindow.player(activity, false) }
-    }
-}

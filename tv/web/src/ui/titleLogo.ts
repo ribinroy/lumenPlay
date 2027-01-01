@@ -11,7 +11,7 @@
  * shadow (styles.css `.title-logo`; none in lite mode). A logo decoded before shows at once.
  * The name stays in the DOM; the image carries it as `alt`.
  */
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import type { MediaItem } from "../model";
 import { LOGO_MAX_H, LOGO_MAX_W, isDarkLogo, meanLuma, pickLogo } from "../titleLogo";
 import { h } from "./dom";
