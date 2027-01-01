@@ -300,7 +300,7 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     val scope = rememberCoroutineScope()
     val row = remember { RowState(page, list, scope) }
     val playing = now.takeIf { NowRow.shows(!ui.phone, s.view == MusicView.START, it != null) }
-    DisposableEffect(Unit) { if (!ui.phone) ui.bar.row = row; onDispose { if (ui.bar.row === row) ui.bar.row = null } }
+    DisposableEffect(Unit) { if (!ui.phone) ui.bar.row = row; onDispose { if (ui.bar.row === row) { ui.bar.rowLeft = row.forYou && row.near; ui.bar.row = null } } }
     SideEffect { row.forYou = s.view == MusicView.START }
     StaysStill(list, playing != null, below = !page.last.startsWith("chip-") && !page.last.startsWith("now-"))
     playing?.let { AskWords(ui, row, it) }

@@ -98,17 +98,17 @@ import kotlin.math.roundToInt
  * What music puts over every page: the mini player while something is queued (on phones a bar), "Stopped ·
  * Undo", the menu and the short words. Made once per layout root, above the pages, so changing pages never rebuilds
  * it. [barOk]: this page has room for it (not a video's, and not Now playing);
- * [tab]: it is one of the menu's own. Web port:
+ * [tab]: it is one of the menu's own; [rowPage]: the Music page, whose row with what plays stands in for the mini player. Web port:
  * tv/web/src/music/bar.ts.
  */
 @Composable
-fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.dp, away: Float = 0f, tab: Boolean = false) {
+fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.dp, away: Float = 0f, tab: Boolean = false, rowPage: Boolean = false) {
     val allowed by ui.music.allowed.collectAsState()
     if (!allowed) { SideEffect { ui.bar.shown = false; ui.bar.drop(); if (ui.menu != null) ui.closeMenu() }; return }
     val now by ui.player.now.collectAsState()
     val stopped by ui.music.stopped.collectAsState()
     // the Music page's row says it all while it is on screen
-    val rowHere = barOk && ui.bar.row?.let { NowRow.shows(!ui.phone, it.forYou, now != null) && it.near } == true
+    val rowHere = barOk && rowPage && NowRow.shows(!ui.phone, ui.bar.row?.forYou ?: true, now != null) && (ui.bar.row?.near ?: ui.bar.rowLeft)
     val on = NowRow.mini(now != null, barOk || ui.bar.hand != null, rowHere)
     SideEffect { ui.bar.shown = on; ui.bar.rowHere = rowHere; ui.bar.undo = stopped != null && barOk && !on }
     // another page came: the focus is its own

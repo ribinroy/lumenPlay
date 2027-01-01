@@ -230,6 +230,8 @@ class BarState {
     /** The Music page's row with what plays (TV), while that page is there; [rowHere]: it is on screen, in the mini player's stead. */
     internal var row by mutableStateOf<RowState?>(null)
     internal var rowHere by mutableStateOf(false)
+    /** It was on screen when its page was left: so it is again when that one comes back, before it is laid out. */
+    internal var rowLeft = true
     /** It has the focus (TV). */
     var held by mutableStateOf(false)
         internal set
