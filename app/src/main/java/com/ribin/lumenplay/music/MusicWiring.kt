@@ -16,6 +16,10 @@ import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -29,7 +33,7 @@ internal fun musicOf(graph: AppGraph): Music {
         scope = scope,
         servers = graph.serverStore.servers,
         away = graph.serverHealth.unavailable,
-        allowed = graph.kids.music,
+        allowed = musicAllowed(scope, graph.kids.music, graph.profiles.ready, graph.profiles.launchGate),
         settings = { graph.settingsStore.state.value },
         sourcesOf = { s, book ->
             if (DemoMode.active) {
@@ -55,6 +59,15 @@ internal fun musicOf(graph: AppGraph): Music {
     )
     scope.launch { music.player.state.collect { if (music.player.on) MusicService.start(graph.appContext) } }
     return music
+}
+
+/**
+ * Music only for someone who is there: not in Kids, and not before the launch's "Who's watching?" was
+ * answered. Until then the owner's sign-ins are the active ones, whoever holds the remote.
+ */
+internal fun musicAllowed(scope: CoroutineScope, kids: StateFlow<Boolean>, ready: StateFlow<Boolean>, gate: StateFlow<Boolean>): StateFlow<Boolean> {
+    fun now() = kids.value && ready.value && !gate.value // (read together: a change of several is one step)
+    return combine(kids, ready, gate) { _, _, _ -> now() }.stateIn(scope, SharingStarted.Eagerly, now())
 }
 
 /** One client for the queue's mixed addresses: every server's sign-in goes to that server alone. */

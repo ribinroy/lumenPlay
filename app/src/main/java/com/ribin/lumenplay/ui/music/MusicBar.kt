@@ -96,6 +96,7 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     LaunchedEffect(page) { ui.bar.drop() }
     LaunchedEffect(on, stopped) { if (!on && stopped == null) ui.bar.leave() }
     LaunchedEffect(Unit) { ui.player.skipped.collect { ui.say("Skipped “$it”: it can't be played") } }
+    LaunchedEffect(Unit) { ui.player.unreachable.collect { ui.say("Can't reach the server. Play tries again.") } }
 
     // the song it says stays on it while it leaves
     var last by remember { mutableStateOf<NowSong?>(null) }

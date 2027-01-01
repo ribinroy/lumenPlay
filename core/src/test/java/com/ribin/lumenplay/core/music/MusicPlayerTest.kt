@@ -270,4 +270,16 @@ class MusicPlayerTest {
         QueueKeeper(backgroundScope, player(), m, { listOf(own[1], own[0].copy(user = "bob")) }, EmptyCoroutineContext).prune()
         assertEquals("j@0 0", kept(m))
     }
+
+    @Test fun anotherAppTakesTheSoundForAMoment() = runTest {
+        val p = player()
+        p.play(abcd, 0)
+        out.l.paused()
+        assertEquals(PlayState.PAUSED, p.state.value)
+        out.l.playing() // the call is over: the output goes on by itself
+        assertEquals(PlayState.PLAYING, p.state.value)
+        out.l.paused()
+        p.pause()
+        assertFalse("paused by hand meanwhile: it stays so", out.playing)
+    }
 }

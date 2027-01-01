@@ -34,7 +34,10 @@ interface MusicOutput {
         fun movedOn(id: Long)
         /** The last one it had ended. */
         fun ended()
+        /** [id] can't be played in this form. */
         fun failed(id: Long)
+        /** The connection to [id]'s server failed: nothing wrong with the song. */
+        fun lost(id: Long)
     }
 
     fun listen(listener: Listener)
@@ -61,7 +64,8 @@ data class NowSong(val entry: QueueEntry, val way: Int) {
 /**
  * The one music player's head: what plays, what follows, what to try when a song can't be played, and
  * what the servers hear of it. Each copy's own file is tried first, then each copy converted by its
- * server; a song nobody can play is passed over, and said ([skipped]). Web port:
+ * server; a song nobody can play is passed over, and said ([skipped]). A server that can't be reached
+ * is tried again a few times, then the song waits paused in its place ([unreachable]). Web port:
  * tv/web/src/music/player.ts (there without the output's gapless join).
  *
  * One thread only (the app's main one).
@@ -97,6 +101,10 @@ class MusicPlayer(
     /** Titles passed over because no server could play them. */
     val skipped: SharedFlow<String> = _skipped.asSharedFlow()
 
+    private val _unreachable = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Titles that wait paused because their server didn't answer. */
+    val unreachable: SharedFlow<String> = _unreachable.asSharedFlow()
+
     /** Told when the queue changed in any way (the saved queue). */
     var onQueue: () -> Unit = {}
     private fun setQueue(q: PlayQueue) { _queue.value = q; onQueue() }
@@ -119,6 +127,10 @@ class MusicPlayer(
     private data class Way(val serverKey: String, val converted: Boolean)
     /** By queue entry: the ways that are known not to work. */
     private val broken = HashMap<Long, MutableSet<Way>>()
+    /** Servers that didn't answer since the last sound. */
+    private val away = HashSet<String>()
+    private var retries = 0
+    private var retry: Job? = null
     private val outbox = Channel<Pair<MusicSource, MusicReport>>(64, BufferOverflow.DROP_OLDEST)
 
     val track: Track? get() = _queue.value.current?.track
@@ -140,14 +152,18 @@ class MusicPlayer(
             override fun playing() {
                 if (deck == null) return
                 fails = 0
+                fresh()
+                val back = _state.value == PlayState.PAUSED
                 become(PlayState.PLAYING)
                 report(ReportEvent.START)
+                if (back) report(ReportEvent.PROGRESS)
             }
             override fun waiting() { if (deck != null && _state.value == PlayState.PLAYING) become(PlayState.LOADING) }
             override fun paused() { if (deck != null && on) { become(PlayState.PAUSED); report(ReportEvent.PROGRESS); onPlace() } }
             override fun movedOn(id: Long) = this@MusicPlayer.movedOn(id)
             override fun ended() = this@MusicPlayer.ended()
             override fun failed(id: Long) = this@MusicPlayer.failed(id)
+            override fun lost(id: Long) = this@MusicPlayer.lost(id)
         })
         scope.launch { for ((to, r) in outbox) withTimeoutOrNull(REPORT_TIMEOUT_MS) { runSuspendCatching { to.report(r) } } }
     }
@@ -215,8 +231,9 @@ class MusicPlayer(
     fun toggle() { if (on) pause() else resume() }
 
     fun pause() {
+        retry?.cancel()
+        if (deck != null) output.pause() // (also while another app has the sound: it doesn't come back then)
         if (!on) return
-        output.pause()
         become(PlayState.PAUSED)
         report(ReportEvent.PROGRESS)
         onPlace()
@@ -225,7 +242,7 @@ class MusicPlayer(
     fun resume() {
         if (_queue.value.isEmpty || on || blocked()) return
         val d = deck
-        if (d == null) { fails = 0; broken.clear(); begin(heldMs, _now.value?.way ?: 1); return }
+        if (d == null) { fails = 0; fresh(); broken.clear(); begin(heldMs, _now.value?.way ?: 1); return }
         become(PlayState.LOADING)
         output.play()
     }
@@ -314,7 +331,7 @@ class MusicPlayer(
     private fun deck(e: QueueEntry, fromMs: Long, way: Int): Deck? {
         val from = sources(e.track)
         for (converted in listOf(false, true)) for (s in from) {
-            if (broken[e.id]?.contains(Way(s.server.key, converted)) == true) continue
+            if (broken[e.id]?.contains(Way(s.server.key, converted)) == true || s.server.key in away) continue
             val session = UUID.randomUUID().toString().replace("-", "")
             val stream = s.stream(e.track, converted, fromMs, session) ?: continue
             return Deck(e, way, s, MusicOutput.Item(++ids, stream, e.track), session)
@@ -325,11 +342,12 @@ class MusicPlayer(
     private fun isBroken(d: Deck) { broken.getOrPut(d.entry.id) { HashSet() } += Way(d.source.server.key, d.converted) }
 
     private fun begin(fromMs: Long, way: Int) {
+        retry?.cancel()
         val e = _queue.value.current ?: return
         // (only the place in it changed: the song stays the same one for the eye)
         if (_now.value?.entry?.id != e.id) _now.value = NowSong(e, way)
         val again = deck?.entry?.id == e.id
-        val d = deck(e, fromMs, way) ?: run { drop(); heldMs = fromMs; return pass() }
+        val d = deck(e, fromMs, way) ?: run { drop(); heldMs = fromMs; return if (away.isEmpty()) pass() else hold(way) }
         if (!again) reporting = false
         deck = d
         next = null
@@ -392,9 +410,43 @@ class MusicPlayer(
             return
         }
         if (d.item.id != id) return
-        val at = positionMs
         isBroken(d)
+        again(d)
+    }
+
+    private fun lost(id: Long) {
+        val d = deck ?: return
+        if (next?.item?.id == id) { // its turn is still to come; this one plays on as long as it can
+            next = null
+            output.open(d.item, null, output.positionMs, play = on)
+            return
+        }
+        if (d.item.id != id) return
+        away += d.source.server.key
+        again(d)
+    }
+
+    /** What plays stopped by itself: on from the same place, another way. */
+    private fun again(d: Deck) {
+        val at = positionMs
+        report(ReportEvent.STOP, at)
         if (on) begin(at, d.way) else { drop(); heldMs = at }
+    }
+
+    private fun fresh() { retry?.cancel(); retries = 0; away.clear() }
+
+    /** Its server is away: try again in a while, and in the end wait for Play. */
+    private fun hold(way: Int) {
+        val wait = RETRY_MS.getOrNull(retries++)
+        if (wait == null) {
+            fresh()
+            become(PlayState.PAUSED)
+            onPlace()
+            _unreachable.tryEmit(track?.title.orEmpty())
+            return
+        }
+        become(PlayState.LOADING)
+        retry = scope.launch { delay(wait); away.clear(); begin(heldMs, way) }
     }
 
     /** No server can play this one. */
@@ -411,6 +463,7 @@ class MusicPlayer(
 
     private fun drop() {
         if (deck == null) return
+        report(ReportEvent.STOP)
         deck = null
         next = null
         output.release()
@@ -418,6 +471,7 @@ class MusicPlayer(
 
     private fun end() {
         report(ReportEvent.STOP)
+        fresh()
         unaim()
         drop()
         heldMs = 0
@@ -438,6 +492,7 @@ class MusicPlayer(
         private const val STEP_MS = 250L
         private const val END_MS = 250L
         private const val MAX_FAILS = 3
+        private val RETRY_MS = listOf(2_000L, 5_000L, 10_000L)
         private const val TICK_MS = 5_000L
         private const val REPORT_TIMEOUT_MS = 15_000L
 

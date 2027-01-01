@@ -8,8 +8,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
@@ -106,6 +108,12 @@ class ExoMusicOutput(context: Context, /** Adds each server's sign-in to its own
             }
         }
 
+        // a call or a spoken direction: the player is silent and goes on by itself afterwards (onIsPlayingChanged)
+        override fun onPlaybackSuppressionReasonChanged(reason: Int) { if (reason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) to?.paused() }
+
+        // a sound this device has no decoder for raises no error: Media3 would "play" it in silence
+        override fun onTracksChanged(tracks: Tracks) { if (soundless(tracks.groups.map { it.type == C.TRACK_TYPE_AUDIO && it.isSelected })) p.currentMediaItem.id?.let { to?.failed(it) } }
+
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) to?.paused()
         }
@@ -117,7 +125,10 @@ class ExoMusicOutput(context: Context, /** Adds each server's sign-in to its own
             if (player === p && p.currentMediaItemIndex > 0) p.removeMediaItems(0, p.currentMediaItemIndex)
         }
 
-        override fun onPlayerError(error: PlaybackException) { failing(error)?.let { to?.failed(it) } }
+        override fun onPlayerError(error: PlaybackException) { failing(error)?.let { if (isConnection(error.errorCode, statusOf(error))) to?.lost(it) else to?.failed(it) } }
+
+        private fun statusOf(e: Throwable): Int? =
+            generateSequence(e) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
 
         /** The song the error is about: the next one is already being fetched while this one plays. */
         private fun failing(e: PlaybackException): Long? {
@@ -133,4 +144,15 @@ class ExoMusicOutput(context: Context, /** Adds each server's sign-in to its own
         /** About a minute of FLAC, several of anything else. */
         const val BUFFER_BYTES = 8 * 1024 * 1024
     }
+}
+
+/** What is there ([heard]: by track, sound that was selected) can't be heard. None known yet says nothing. */
+internal fun soundless(heard: List<Boolean>): Boolean = heard.isNotEmpty() && heard.none { it }
+
+/** The server didn't answer ([code]: Media3's), or a proxy before it says so ([http] status); not the song's fault. */
+internal fun isConnection(code: Int, http: Int?): Boolean = when (code) {
+    PlaybackException.ERROR_CODE_IO_UNSPECIFIED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> true
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> http in 502..504
+    else -> false
 }
