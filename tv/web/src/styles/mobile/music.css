@@ -130,7 +130,8 @@ html.m .np .np-left .mu-btn { width: 56px; height: 56px; font-size: 38px; }
 html.m .np .np-left .mu-btn.small { width: 46px; height: 46px; font-size: 25px; }
 html.m .np .np-left .mu-btn.main { width: 72px; height: 72px; margin: 0; font-size: 42px; }
 html.m .np-foot { margin-top: 12px; justify-content: space-between; }
-html.m .np .np-left .mu-btn.np-love { margin-left: -6px; }
+html.m .np .np-left .mu-btn.np-love { position: static; margin-left: -6px; }
+html.m .np .np-left .mu-btn.np-love.off ~ .np-w.off ~ .np-q { margin-left: auto; }
 html.m .np-foot .mu-volume { display: none; } /* phones have their own volume keys */
 html.m .np .np-left .mu-btn.np-q { display: flex; margin-right: -4px; }
 /* the queue: a sheet over the page */

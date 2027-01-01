@@ -49,11 +49,8 @@ const ADDED = ["wildflower-radio", "midnight-garage", "northbound", "origami", "
 export const demoSlug = (s: string): string => (typeof s.normalize === "function" ? s.normalize("NFD") : s).replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const art = (slug: string, title: string, artist: string): string => `cover:${slug}|${title}|${artist}|__PX__`;
 
-/** What the demo's listener has given a heart, per server; hearts given while it runs are added. */
-const LOVED: Record<string, string[]> = {
-  plex: ["northbound", "blue-room", "juniper-vale", "paper-weather/3", "northbound/1", "blue-room/2", "tin-roof-dancing/4", "harbour-songs/1", "origami/4"],
-  jellyfin: ["northbound", "wildflower-radio", "night-ferry", "northbound/1", "coastlines/2", "wildflower-radio/1", "live-at-the-boathouse/1", "still-life-with-piano/0"],
-};
+/** What the demo's listener has given a heart on the Jellyfin server; hearts given while it runs are added. */
+const LOVED = ["northbound", "wildflower-radio", "night-ferry", "paper-weather/3", "northbound/1", "coastlines/2", "wildflower-radio/1", "live-at-the-boathouse/1", "still-life-with-piano/0"];
 
 interface Row { slug: string; artist: string; title: string; year: number; where: string; songs: string[] }
 const ROWS: Row[] = SHELF.map((r) => ({ slug: demoSlug(r[1]), artist: r[0], title: r[1], year: Number(r[2]), where: r[3], songs: r[4].split(";") }));
@@ -61,27 +58,26 @@ const sound = (slug: string, i: number): string => `${slug}/${i}`;
 
 export class DemoMusic implements MusicSource {
   readonly serverId: string;
-  private loved: string[];
-  constructor(readonly kind: "plex" | "jellyfin", readonly name: string) { this.serverId = `demo-${kind}`; this.loved = LOVED[kind].slice(); }
-  private ref(id: string): MusicRef { return { kind: this.kind, serverId: this.serverId, id }; }
-  private seen(id: string): MusicRef { const r = this.ref(id); saw(r, this.loved.indexOf(id) >= 0, readStarts()); return r; }
-  private rows(): Row[] { return ROWS.filter((r) => r.where === "b" || r.where === this.kind.charAt(0)); }
-  private album(r: Row): Album {
+  constructor(readonly kind: "plex" | "jellyfin", readonly name: string) { this.serverId = `demo-${kind}`; }
+  protected ref(id: string): MusicRef { return { kind: this.kind, serverId: this.serverId, id }; }
+  protected seen(id: string): MusicRef { return this.ref(id); }
+  protected rows(): Row[] { return ROWS.filter((r) => r.where === "b" || r.where === this.kind.charAt(0)); }
+  protected album(r: Row): Album {
     return { type: "album", refs: [this.seen(r.slug)], title: r.title, artist: r.artist, artistRef: this.ref(demoSlug(r.artist)), year: r.year, tracks: r.songs.length, art: art(r.slug, r.title, r.artist) };
   }
-  private artist(name: string): Artist { return { type: "artist", refs: [this.seen(demoSlug(name))], title: name, art: `face:${demoSlug(name)}|__PX__` }; }
+  protected artist(name: string): Artist { return { type: "artist", refs: [this.seen(demoSlug(name))], title: name, art: `face:${demoSlug(name)}|__PX__` }; }
   private song(r: Row, i: number): Track {
     return {
       type: "track", refs: [this.seen(sound(r.slug, i))], title: r.songs[i], artist: r.slug === "second-summer" && i === 3 ? `${r.artist}, Juniper Vale` : r.artist, album: r.title,
       albumRef: this.ref(r.slug), artistRef: this.ref(demoSlug(r.artist)), disc: 1, index: i + 1, durationMs: demoLength(sound(r.slug, i)), art: art(r.slug, r.title, r.artist), pic: { from: `${this.kind}:${this.serverId}`, path: art(r.slug, r.title, r.artist) },
     };
   }
-  private at(id: string): Track | null { const [slug, i] = id.split("/"); const r = this.rows().filter((x) => x.slug === slug)[0]; return r && r.songs[Number(i)] ? this.song(r, Number(i)) : null; }
+  protected at(id: string): Track | null { const [slug, i] = id.split("/"); const r = this.rows().filter((x) => x.slug === slug)[0]; return r && r.songs[Number(i)] ? this.song(r, Number(i)) : null; }
   private playlist(p: typeof PLAYLISTS[number]): Playlist {
     const first = this.at(p[3][0]);
     return { type: "playlist", refs: [this.ref(p[0])], title: p[1], tracks: p[3].length, durationMs: p[3].reduce((n, s) => n + demoLength(s), 0), art: first ? art(`list-${p[0]}`, p[1], "") : undefined };
   }
-  private page<T>(all: T[], start: number, size: number): Promise<MusicPage<T>> {
+  protected page<T>(all: T[], start: number, size: number): Promise<MusicPage<T>> {
     return Promise.resolve({ items: all.slice(start, start + size), total: all.length, next: start + size < all.length ? start + size : null });
   }
 
@@ -126,19 +122,6 @@ export class DemoMusic implements MusicSource {
       songs: songs.sort((a, b) => Number(has(b.title)) - Number(has(a.title))).slice(0, limit), playlists: PLAYLISTS.filter((p) => p[2] === this.kind && has(p[1])).slice(0, limit).map((p) => this.playlist(p)),
     });
   }
-  favorites(type: "album" | "artist" | "track", start: number, size: number): Promise<MusicPage<Album | Artist | Track>> {
-    const names = this.rows().map((r) => r.artist).filter((a, i, all) => all.indexOf(a) === i);
-    const on = (id: string): boolean => this.loved.indexOf(id) >= 0;
-    const all: Array<Album | Artist | Track> = type === "artist" ? names.filter((n) => on(demoSlug(n))).map((n) => this.artist(n))
-      : type === "album" ? this.rows().filter((r) => on(r.slug)).map((r) => this.album(r)) : this.loved.map((id) => (id.indexOf("/") > 0 ? this.at(id) : null)).filter((t): t is Track => !!t);
-    return this.page(all, start, size);
-  }
-  hearts(ids: string[]): Promise<void> { ids.forEach((id) => this.seen(id)); return Promise.resolve(); }
-  setFavorite(ref: MusicRef, on: boolean): Promise<void> {
-    this.loved = this.loved.filter((x) => x !== ref.id).concat(on ? [ref.id] : []);
-    return Promise.resolve();
-  }
-
   picture(path: string): string { return path; }
   lyrics(t: Track): Promise<Lyrics | null> { const r = t.refs.filter((x) => x.kind === this.kind)[0]; return Promise.resolve(r ? demoWords(r.id, t.durationMs) : null); }
 
@@ -153,5 +136,23 @@ export class DemoMusic implements MusicSource {
       while (this.made.length > 4) URL.revokeObjectURL((this.made.shift() as { url: string }).url); // a few MB each
     }
     return Promise.resolve({ url: m.url, converted: false });
+  }
+}
+
+/** The demo's Jellyfin server: it keeps favorites. */
+export class DemoHearts extends DemoMusic {
+  private loved = LOVED.slice();
+  protected override seen(id: string): MusicRef { const r = this.ref(id); saw(r, this.loved.indexOf(id) >= 0, readStarts()); return r; }
+  favorites(type: "album" | "artist" | "track", start: number, size: number): Promise<MusicPage<Album | Artist | Track>> {
+    const names = this.rows().map((r) => r.artist).filter((a, i, all) => all.indexOf(a) === i);
+    const on = (id: string): boolean => this.loved.indexOf(id) >= 0;
+    const all: Array<Album | Artist | Track> = type === "artist" ? names.filter((n) => on(demoSlug(n))).map((n) => this.artist(n))
+      : type === "album" ? this.rows().filter((r) => on(r.slug)).map((r) => this.album(r)) : this.loved.map((id) => (id.indexOf("/") > 0 ? this.at(id) : null)).filter((t): t is Track => !!t);
+    return this.page(all, start, size);
+  }
+  hearts(ids: string[]): Promise<void> { ids.forEach((id) => this.seen(id)); return Promise.resolve(); }
+  setFavorite(ref: MusicRef, on: boolean): Promise<void> {
+    this.loved = this.loved.filter((x) => x !== ref.id).concat(on ? [ref.id] : []);
+    return Promise.resolve();
   }
 }

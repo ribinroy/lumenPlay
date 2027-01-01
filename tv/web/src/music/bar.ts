@@ -149,6 +149,7 @@ export function installMusicBar(app: App): MusicBar {
     if (!t) return;
     setCover(art, t.art, 120);
     paintHearts(el);
+    if (held && focus.element === love && love.classList.contains("off")) focus.set(queue, true);
     title.textContent = t.title;
     artist.textContent = t.artist;
     if (tinted !== (t.art || "")) {

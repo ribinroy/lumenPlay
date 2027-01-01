@@ -1,7 +1,7 @@
 /**
  * The heart on songs, albums and artists: where it is kept, the button, the badge on covers.
- * Jellyfin / Emby: the server's favorites. Plex has none for music, so there it is the rating its own
- * music app shows: a heart = 5 stars (docs in plex.ts). Only servers whose Settings → Servers "Use
+ * Jellyfin / Emby: the server's favorites. Plex has none for music: what is only there gets no heart, and
+ * what is on both keeps it on the other server alone. Only servers whose Settings → Servers "Use
  * favorites" is on take part, as with films and shows.
  */
 import type { App } from "../app";
@@ -18,33 +18,32 @@ import { music } from "./store";
 export type Heartable = Track | Album | Artist;
 export const heartable = (m: MusicItem | Track): m is Heartable => m.type !== "playlist";
 
+type Keeps = MusicSource & Required<Pick<MusicSource, "favorites" | "setFavorite">>;
+const keeps = (s: MusicSource | null | undefined): s is Keeps => !!s && !!s.favorites && !!s.setFavorite;
 /** The copies of [m] whose server takes part. */
 function kept(app: App, m: MusicItem | Track): MusicRef[] {
   if (!heartable(m)) return [];
   const on = favoriteServers(app);
-  return m.refs.filter((r) => on.indexOf(`${r.kind}:${r.serverId}`) >= 0 && !!music(app).source(r));
+  return m.refs.filter((r) => on.indexOf(`${r.kind}:${r.serverId}`) >= 0 && keeps(music(app).source(r)));
 }
 /** The servers favorites are read from. */
-export function heartSources(app: App): MusicSource[] {
+export function heartSources(app: App): Keeps[] {
   const on = favoriteServers(app);
-  return music(app).sources.filter((s) => on.indexOf(`${s.kind}:${s.serverId}`) >= 0);
+  return music(app).sources.filter(keeps).filter((s) => on.indexOf(`${s.kind}:${s.serverId}`) >= 0);
 }
 export const canHeart = (app: App, m: MusicItem | Track): boolean => kept(app, m).length > 0;
 export const isHearted = (app: App, m: MusicItem | Track): boolean => kept(app, m).some(hearted);
 export const heartWord = (app: App, m: MusicItem | Track): string => (isHearted(app, m) ? FAV_REMOVE : FAV_ADD);
 
-let saidPlex = false;
 /** Turn [m]'s heart over, on every server that has it. Resolves with what to tell the user, if anything. */
 export async function toggleHeart(app: App, m: MusicItem | Track): Promise<string | null> {
   const refs = kept(app, m);
   if (!refs.length) return null;
   const on = !refs.some(hearted);
-  // off: only where it is one, so a copy's own star rating is never touched
   const to = on ? refs : refs.filter(hearted);
-  const done = await Promise.all(to.map((r) => change(r, on, () => (music(app).source(r) as MusicSource).setFavorite(r, on))));
+  const done = await Promise.all(to.map((r) => change(r, on, () => (music(app).source(r) as Keeps).setFavorite(r, on))));
   const failed = to.filter((_, i) => !done[i]).map((r) => KIND_LABEL[r.kind]);
   if (failed.length) return `Couldn't update your favorites on ${failed.filter((k, i) => failed.indexOf(k) === i).sort().join(" and ")}. Try again.`;
-  if (on && !saidPlex && to.some((r) => r.kind === "plex")) { saidPlex = true; return "Saved as 5 stars on Plex"; }
   return null;
 }
 
@@ -57,6 +56,7 @@ function paint(el: Element): void {
   if (!m) return;
   const x = m.of(), can = !!x && canHeart(m.app, x), on = can && isHearted(m.app, x as Track);
   el.classList.toggle("off", !can);
+  if (el.hasAttribute("data-row")) { if (can) el.removeAttribute("data-disabled"); else el.setAttribute("data-disabled", ""); } // the arrows pass it by
   if (el.getAttribute("data-heart") === (on ? "1" : "0")) return;
   el.setAttribute("data-heart", on ? "1" : "0");
   el.setAttribute("aria-label", on ? FAV_REMOVE : FAV_ADD);

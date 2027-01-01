@@ -5,7 +5,7 @@ import { JellyfinApi } from "../src/api/jellyfin";
 import { PlexApi } from "../src/api/plex";
 import { KIDS_KEY, memoryKids, useKids } from "../src/kidsState";
 import { change, forgetHearts, hearted, readStarts, saw } from "../src/music/heartBook";
-import { canHeart, heartSources, isHearted, toggleHeart } from "../src/music/hearts";
+import { canHeart, heart, heartSources, paintHearts, isHearted, toggleHeart } from "../src/music/hearts";
 import { JellyfinMusic } from "../src/music/jellyfin";
 import { Keeper } from "../src/music/keeper";
 import { mergeSongs } from "../src/music/merge";
@@ -201,19 +201,36 @@ describe("hearts", () => {
     saw(ref, false, readStarts());
     expect(hearted(ref)).toBe(false);
   });
-  it("goes to every server that has it and uses favorites; a refusal is said", async () => {
+  it("is kept on Jellyfin alone: none on what is only on Plex, and what is on both is never written there; a refusal is said", async () => {
     const app = demo();
-    const all = music(app).sources, [a, b] = await Promise.all(all.map((s) => s.albums("title", 0, 100)));
-    const x = { ...a.items[0], refs: a.items[0].refs.concat(b.items[0].refs) };
-    for (const r of x.refs) saw(r, false, readStarts());
-    const spy = all.map((s) => vi.spyOn(s, "setFavorite"));
-    expect(await toggleHeart(app, x)).toBe("Saved as 5 stars on Plex");
-    expect([spy[0].mock.calls.length, spy[1].mock.calls.length, isHearted(app, x)]).toEqual([1, 1, true]);
-    app.store.setSettings(withFavorites(app.store.settings(), "plex", false));
+    const all = music(app).sources, plex = all.filter((s) => s.kind === "plex")[0], jf = all.filter((s) => s.kind === "jellyfin")[0];
+    expect([plex.favorites, plex.setFavorite, plex.hearts, "setFavorite" in PlexMusic.prototype, "favorites" in PlexMusic.prototype]).toEqual([undefined, undefined, undefined, false, false]);
     expect(heartSources(app).map((s) => s.kind)).toEqual(["jellyfin"]);
-    spy[1].mockRejectedValueOnce(new Error("x"));
-    expect(await toggleHeart(app, x)).toBe("Couldn't update your favorites on Jellyfin. Try again.");
-    expect([spy[0].mock.calls.length, isHearted(app, x), canHeart(app, { ...x, refs: a.items[0].refs })]).toEqual([1, true, false]);
+    const mine = (await plex.albums("title", 0, 100)).items[0], theirs = (await jf.albums("title", 0, 100)).items[0];
+    const song = (await plex.tracks("album", mine.refs[0]))[0], singer = (await plex.artists(0, 9)).items[0];
+    for (const m of [mine, song, singer]) expect([canHeart(app, m), isHearted(app, m), await toggleHeart(app, m)]).toEqual([false, false, null]);
+    const both = { ...mine, refs: mine.refs.concat(theirs.refs) }, spy = vi.spyOn(jf as Required<MusicSource>, "setFavorite");
+    saw(theirs.refs[0], false, readStarts());
+    expect(await toggleHeart(app, both)).toBe(null);
+    expect([spy.mock.calls, isHearted(app, both), hearted(mine.refs[0])]).toEqual([[[theirs.refs[0], true]], true, false]);
+    spy.mockRejectedValueOnce(new Error("x"));
+    expect(await toggleHeart(app, both)).toBe("Couldn't update your favorites on Jellyfin. Try again.");
+    expect(isHearted(app, both)).toBe(true);
+    app.store.setSettings(withFavorites(app.store.settings(), "jellyfin", false));
+    expect([heartSources(app).length, canHeart(app, both)]).toEqual([0, false]);
+  });
+  it("a heart that can't be given is no stop for the arrows", async () => {
+    const app = demo(), [a, b] = await Promise.all(music(app).sources.map((s) => s.albums("title", 0, 1)));
+    let x = a.items[0];
+    const el = heart(app, document.createElement("div"), () => x);
+    el.setAttribute("data-row", "r");
+    document.body.appendChild(el);
+    paintHearts(document);
+    expect([el.classList.contains("off"), el.hasAttribute("data-disabled")]).toEqual([true, true]);
+    x = b.items[0];
+    paintHearts(document);
+    expect([el.classList.contains("off"), el.hasAttribute("data-disabled")]).toEqual([false, false]);
+    el.remove();
   });
   it("Search: music comes after the films without redrawing them; Kids asks no server", async () => {
     vi.useFakeTimers();
@@ -268,19 +285,13 @@ describe("the servers' calls", () => {
     expect(calls[calls.length - 1]).toBe("DELETE http://nas:8096/Users/u/FavoriteItems/t");
     expect(calls.join()).not.toContain("SECRET");
   });
-  it("Plex: a heart is 5 stars, and gives the old rating back", async () => {
+  it("Plex: search; its ratings are neither read as hearts nor written", async () => {
     const s = new PlexMusic(new PlexApi({ kind: "plex", baseUrl: "http://nas:32400", token: "SECRET", machineId: "p", serverName: "P", userName: "A" }, id), id);
-    answer([["/:/rate", {}], ["/hubs/search", { MediaContainer: { Hub: [{ type: "movie", Metadata: [{ ratingKey: "1", type: "movie" }] }, { type: "playlist", Metadata: [{ ratingKey: "5", playlistType: "video" }] },
-      { type: "track", Metadata: [{ ratingKey: "3", type: "track", title: "Three stars", userRating: 6 }, { ratingKey: "4", type: "track", title: "Five", userRating: 10 }, { ratingKey: "6", type: "track", title: "None" }] }] } }],
-      ["/library/sections/7/all", { MediaContainer: { totalSize: 1, Metadata: [{ ratingKey: "4", type: "track", title: "Five", userRating: 10 }] } }], ["/library/sections", { MediaContainer: { Directory: [{ type: "artist", key: "7" }] } }]]);
+    answer([["/hubs/search", { MediaContainer: { Hub: [{ type: "movie", Metadata: [{ ratingKey: "1", type: "movie" }] }, { type: "playlist", Metadata: [{ ratingKey: "5", playlistType: "video" }] },
+      { type: "track", Metadata: [{ ratingKey: "4", type: "track", title: "Five", userRating: 10 }] }] } }]]);
     const { songs, playlists } = await s.search("x", 5);
-    expect([songs.map((t) => hearted(t.refs[0])), playlists.length]).toEqual([[false, true, false], 0]);
-    const rate = async (i: number, on: boolean): Promise<string> => { await s.setFavorite(songs[i].refs[0], on); return calls[calls.length - 1]; };
-    expect(await rate(0, true)).toBe("PUT http://nas:32400/:/rate?key=3&identifier=com.plexapp.plugins.library&rating=10");
-    expect([await rate(0, false), await rate(1, false), await rate(2, false)].map((c) => c.split("rating=")[1])).toEqual(["6", "-1", "-1"]);
-    await s.favorites("track", 0, 50);
-    expect(calls[calls.length - 1]).toContain("type=10&sort=titleSort&userRating%3E%3E=9");
-    expect(calls.join()).not.toContain("SECRET");
+    expect([songs.length, hearted(songs[0].refs[0]), playlists.length]).toEqual([1, false, 0]);
+    expect(calls.join()).not.toMatch(/SECRET|\/:\/rate|PUT /);
   });
   it("one song on both servers is one result", () => {
     expect(mergeSongs([], [track("a"), track("a", "jellyfin"), track("a"), { ...track("a", "jellyfin"), durationMs: 200_000 }]).map((t) => t.refs.length)).toEqual([2, 1, 1]);

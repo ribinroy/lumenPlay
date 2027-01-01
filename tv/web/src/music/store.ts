@@ -12,7 +12,7 @@ import { Keeper, type Memory } from "./keeper";
 import type { Owner } from "./saved";
 import { kidsActive } from "../kidsState";
 import { onServersChanged } from "../libraryEvents";
-import { DemoMusic } from "./demo";
+import { DemoHearts, DemoMusic } from "./demo";
 import { JellyfinMusic } from "./jellyfin";
 import type { MusicRef, Track } from "./model";
 import { MusicPlayer } from "./player";
@@ -81,7 +81,7 @@ export class Music {
       const all = this.player.queue.entries.map((e) => e.track);
       for (const s of this.sources) {
         const ids = ([] as string[]).concat(...all.map((x) => x.refs.filter((r) => r.kind === s.kind && r.serverId === s.serverId).map((r) => r.id))).filter((x, i, l) => l.indexOf(x) === i);
-        if (ids.length) void s.hearts(ids).catch(() => undefined);
+        if (ids.length && s.hearts) void s.hearts(ids).catch(() => undefined);
       }
     }
     if (this.active === this.told) return;
@@ -101,7 +101,7 @@ export class Music {
       if (this.keeper) this.keeper.prune();
     }
     if (musicBlocked()) { this.offer([]); return; }
-    if (this.app.demo) { this.offer(this.offering.length ? this.offering : [new DemoMusic("plex", "Home Server"), new DemoMusic("jellyfin", "Media Room")]); return; }
+    if (this.app.demo) { this.offer(this.offering.length ? this.offering : [new DemoMusic("plex", "Home Server"), new DemoHearts("jellyfin", "Media Room")]); return; }
     const id = this.app.identity;
     const all: MusicSource[] = [];
     for (const a of this.app.apis()) {

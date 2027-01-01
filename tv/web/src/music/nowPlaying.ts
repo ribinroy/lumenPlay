@@ -186,7 +186,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
       // the focus stays on its song, wherever that went; a removed one hands it to the next
       if (was >= 0 && f) s.focus.set(list.indexOf(f) >= 0 ? f : list.at(Math.min(was, list.size - 1)) || c.play, true);
     }
-    if (e === "track") { toCurrent(); look(); }
+    if (e === "track") { toCurrent(); look(); if (s.focus.element === love && love.classList.contains("off")) s.focus.set(c.play, true); }
     sync();
   });
   s.act(openQueue, { ok: () => { choose("queue"); sheet(true, "queue"); } });

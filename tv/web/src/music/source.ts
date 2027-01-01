@@ -36,10 +36,11 @@ export interface MusicSource {
   artistTracks(ref: MusicRef, limit: number): Promise<Track[]>;
   /** At most [limit] of each. Throws when the server didn't answer. */
   search(text: string, limit: number): Promise<MusicHits>;
-  favorites(type: "album" | "artist" | "track", start: number, size: number): Promise<MusicPage<Album | Artist | Track>>;
-  setFavorite(ref: MusicRef, on: boolean): Promise<void>;
+  /** This and the next two: only where the server keeps favorites for music. Plex doesn't, so its songs have no heart. */
+  favorites?(type: "album" | "artist" | "track", start: number, size: number): Promise<MusicPage<Album | Artist | Track>>;
+  setFavorite?(ref: MusicRef, on: boolean): Promise<void>;
   /** Ask which of these songs are favorites (heartBook.ts hears it): a queue kept over a reload doesn't know. */
-  hearts(ids: string[]): Promise<void>;
+  hearts?(ids: string[]): Promise<void>;
   /** The song's words as this server has them; null = none. Throws when it didn't answer. */
   lyrics(track: Track): Promise<Lyrics | null>;
   /** The address of a picture as [Track.pic] names it. */

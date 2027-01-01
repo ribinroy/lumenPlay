@@ -31,7 +31,6 @@ import { checkServer, type Health } from "../serverHealth";
 import { isKindSignedOut, SIGNED_OUT_STATUS } from "../serverAuth";
 import { favoritesOn, withFavorites, type JellyfinLikeConfig, type ServerConfig, type Settings } from "../store";
 import { switchSummary } from "../favorites";
-import { musicActive } from "../music/store";
 import { LICENCE_TITLES, licenceText, paragraphs, shippedComponents, summary, textsFor } from "../licences";
 import { favoritesChanged } from "../favoritesStore";
 import { checkForUpdate, describe, type UpdateState } from "../update";
@@ -566,7 +565,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     // "Use favorites" (default on): off = favorites are neither read from nor written to this server
     const favOn = favoritesOn(settings(), k);
     const favs = glass("favs", "srv-show srv-favs");
-    favs.append(rowText("Use favorites", switchSummary(k, favOn) + (k === "plex" && musicActive(app) ? (favOn ? " Music: 5-star ratings." : " Nor are music ratings.") : ""), true), toggle(favOn, true));
+    favs.append(rowText("Use favorites", switchSummary(k, favOn), true), toggle(favOn, true));
     handlers.set(favs, () => {
       save(withFavorites(settings(), k, !favOn));
       favoritesChanged(app);
