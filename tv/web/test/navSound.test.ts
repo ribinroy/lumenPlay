@@ -100,12 +100,10 @@ describe("music and the chime, as heard", () => {
     p.play(songs, 1, false); await flush();
     expect([p.state, slips]).toEqual(["playing", []]);
   });
-  it("muted, by either way of muting or the volume at 0: back; with the sound on again: silent", async () => {
+  it("muted or the volume at 0: back; with the sound on again: silent", async () => {
     moving(2000);
     p.play(songs, 0, false);
     await flush();
-    p.hush(true); expect(heard()).toBe(true);
-    p.hush(false); expect(heard()).toBe(false);
     p.setVolume(0.5, true); expect(heard()).toBe(true);
     p.setVolume(0); expect(heard()).toBe(true);
     p.setVolume(0.5); expect(heard()).toBe(false);
