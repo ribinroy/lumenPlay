@@ -14,7 +14,7 @@ import { Keeper, type Memory } from "./keeper";
 import type { Owner } from "./saved";
 import { kidsActive } from "../kidsState";
 import { onServersChanged } from "../libraryEvents";
-import { profileKey, profileSuffix } from "../profileScope";
+import { nobodyPicked, profileKey, profileSuffix } from "../profileScope";
 import { DemoHearts, DemoMusic } from "./demo";
 import { JellyfinMusic } from "./jellyfin";
 import type { MusicRef, Track } from "./model";
@@ -23,11 +23,12 @@ import { PlexMusic } from "./plex";
 import type { MusicSource } from "./source";
 
 /**
- * THE music switch: none while Kids is watching — songs carry no rating to go by. [Music] then
+ * THE music switch: none while Kids is watching — songs carry no rating to go by — nor before
+ * somebody is picked at launch. [Music] then
  * offers, lists and plays nothing and ends what is on; the tab, the pages, the routes, the bar and
  * the keys only reflect it. A Kids setup that can't be read counts as Kids watching (kidsState.ts).
  */
-export function musicBlocked(): boolean { return kidsActive(); }
+export function musicBlocked(): boolean { return kidsActive() || nobodyPicked(); }
 
 const RETRY_MS = 30_000;
 const RETRY_MAX_MS = 10 * 60_000;

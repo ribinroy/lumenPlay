@@ -11,7 +11,7 @@ import { KIND_LABEL } from "../model";
 import type { Action } from "../platform";
 import { favoritesChanged } from "../favoritesStore";
 import { profilesOf, type SelectOpts, type SelectResult } from "../profileManager";
-import { OWNER } from "../profileScope";
+import { OWNER, waitForPick } from "../profileScope";
 import { needsPin, PROFILE_COPY, usersOf, type Profile } from "../profiles";
 import { isSignedOut } from "../serverAuth";
 import { configKey, type JellyfinLikeConfig } from "../store";
@@ -33,6 +33,7 @@ const KIDS = "kids";
 /** [launch]: before Home, when the app starts; Back then goes on as the owner. */
 export function whoIsWatchingScreen(app: App, launch = false): Screen {
   const people = profilesOf(app);
+  if (launch) waitForPick();
   const ambient = new Ambient(DEFAULT_AMBIENT);
   const sub = h("div", { class: "who-sub", "aria-live": "polite" });
   const grid = h("div", { class: "who-grid" });

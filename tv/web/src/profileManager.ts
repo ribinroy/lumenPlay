@@ -240,6 +240,7 @@ export class Profiles {
       if (!this.canRestore(base)) return PROFILE_COPY.KIDS_BASE;
       this.handOver(() => { this.restore(base); setKidsActive(true); });
     }
+    setActiveProfile(base); // (picked, if this is the launch)
     setKidsActive(true);
     return null;
   }

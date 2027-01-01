@@ -17,10 +17,15 @@ const NOT_IN_KEYS = notLetters("-");
 
 let active = OWNER;
 let count = 1;
+let waiting = false;
 
 /** The profile whose sign-ins and saved things are in use (in Kids: the one Kids was set up from). */
 export function activeProfile(): string { return active; }
-export function setActiveProfile(id: string): void { active = id || OWNER; }
+export function setActiveProfile(id: string): void { active = id || OWNER; waiting = false; }
+
+/** "Who's watching?" is open at launch: until somebody is picked the owner's sign-ins are the active ones, whoever holds the remote. */
+export function nobodyPicked(): boolean { return waiting; }
+export function waitForPick(): void { waiting = true; }
 
 /** More than one person: "Who's watching?" has a choice to offer. */
 export function severalProfiles(): boolean { return count > 1; }

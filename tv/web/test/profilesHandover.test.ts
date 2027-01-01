@@ -10,7 +10,7 @@ import { installLiveTv, liveTv } from "../src/live/store";
 import { deleteServices, resetDeletes } from "../src/mediaDelete";
 import type { MediaItem } from "../src/model";
 import { change, forgetHearts, hearted, readStarts, saw } from "../src/music/heartBook";
-import { installMusic, music } from "../src/music/store";
+import { installMusic, music, musicBlocked } from "../src/music/store";
 import { Profiles, useProfileServers } from "../src/profileManager";
 import { activeProfile, OWNER, setActiveProfile, setProfileCount } from "../src/profileScope";
 import { PlexSignInGone, profileServers, WrongPin, type ProfileServers } from "../src/profileServers";
@@ -142,6 +142,18 @@ describe("after a restart as another person", () => {
     const at = (s: string) => { const i = main.indexOf(s); expect(i).toBeGreaterThan(0); return i; };
     expect(at("= startProfiles(")).toBeLessThan(at("\ninstallLiveTv("));
     expect(at("= startProfiles(")).toBeLessThan(at("\ninstallMusic("));
+  });
+  it("no music before somebody is picked at launch: the owner's queue isn't for whoever holds the remote", async () => {
+    installMusic(app, { stopForPlayback: () => undefined, unblock: () => undefined }, () => undefined);
+    app.reset(whoIsWatchingScreen(app, true));
+    expect(musicBlocked()).toBe(true);
+    await people.select(who(OWNER));
+    expect(musicBlocked()).toBe(false);
+    await setUpKids({ maxAge: 6, showUnrated: false }, "4711");
+    app.reset(whoIsWatchingScreen(app, true));
+    expect(people.toKids()).toBeNull();
+    setKidsActive(false);
+    expect(musicBlocked()).toBe(false);
   });
   it("Live TV: channels being read for the last person aren't the next one's", async () => {
     const live = installLiveTv(app, () => undefined);
