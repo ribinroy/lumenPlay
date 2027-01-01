@@ -1,5 +1,6 @@
 package com.ribin.lumenplay
 
+import com.ribin.lumenplay.core.music.MusicPlayer
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -128,10 +129,33 @@ class MainActivity : ComponentActivity() {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) startVoiceSearch()
             return true
         }
+        if (musicKey(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in NavInput.NAV_KEYS) {
             NavInput.lastUserMoveAt = SystemClock.uptimeMillis()
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** The remote's playback keys are music's while it has songs, except under a video (that screen's own). */
+    private fun musicKey(ev: KeyEvent): Boolean {
+        val music = (application as LumenPlayApp).graph.music
+        if (ev.keyCode !in MUSIC_KEYS || !music.active.value || music.videoShowing) return false
+        val p = music.player
+        val key = music.playKey
+        val toggles = ev.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || ev.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
+        if (p.track == null && !(toggles && key != null)) return false
+        if (ev.action != KeyEvent.ACTION_DOWN) return true
+        val first = ev.repeatCount == 0
+        when (ev.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> if (first) key?.invoke() ?: if (ev.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) p.resume() else p.toggle()
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (first) p.pause()
+            KeyEvent.KEYCODE_MEDIA_STOP -> if (first) music.stop()
+            KeyEvent.KEYCODE_MEDIA_NEXT -> if (first) p.next()
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (first) p.prev()
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> p.step(MusicPlayer.SEEK_MS)
+            KeyEvent.KEYCODE_MEDIA_REWIND -> p.step(-MusicPlayer.SEEK_MS)
+        }
+        return true
     }
 
     /** Touches count as input: Home loads its rows outside the screen only once input rests. */
@@ -171,6 +195,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        val MUSIC_KEYS = setOf(
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP,
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND,
+        )
         val VOICE_KEYS = setOf(KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST)
     }
 }

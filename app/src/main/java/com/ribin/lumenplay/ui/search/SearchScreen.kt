@@ -1,5 +1,14 @@
 package com.ribin.lumenplay.ui.search
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.ribin.lumenplay.core.music.CoverContrast
+import com.ribin.lumenplay.ui.music.pitch
+import com.ribin.lumenplay.ui.music.coverColor
+import com.ribin.lumenplay.ui.music.TunesRow
+import com.ribin.lumenplay.ui.music.Tunes
+import com.ribin.lumenplay.ui.music.PageFocus
+import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.mutableIntStateOf
@@ -149,6 +158,12 @@ private data class TitlesRow(val row: HomeRow) : ResultRow {
     override val size get() = row.items.size
 }
 
+private class TunesRowOf(override val key: String, val row: Tunes) : ResultRow {
+    override val title get() = row.title
+    override val subtitle: String? get() = null
+    override val size get() = row.keys.size
+}
+
 private data class PeopleRow(override val key: String, override val title: String, override val subtitle: String?, val people: List<PersonResult>) : ResultRow {
     override val size get() = people.size
 }
@@ -173,11 +188,12 @@ fun SearchScreen(
     val density = LocalDensity.current
     val ctx = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
 
     // ---- rows -----------------------------------------------------------------------
     val cardArt = LocalAppSettings.current.display.cardArt
     val titleStyle = if (cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
-    val rows: List<ResultRow> = LocalServerMarks.current.let { named -> remember(ui.results, ui.requests, ui.requestsQuery, titleStyle, named) { buildRows(ui, titleStyle, named) } }
+    val rows: List<ResultRow> = LocalServerMarks.current.let { named -> remember(ui.results, ui.requests, ui.requestsQuery, ui.tunes, titleStyle, named) { buildRows(ui, titleStyle, named) } }
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -207,12 +223,18 @@ fun SearchScreen(
     val listStates = remember { HashMap<String, LazyListState>() }
     val rowReqs = remember { HashMap<String, FocusRequester>() }
     fun rowReq(key: String) = rowReqs.getOrPut(key) { FocusRequester() }
+    // music's rows keep their own focus: which of their parts takes it
+    val musicUi = LocalMusicUi.current
+    val tunePages = remember { HashMap<String, PageFocus>() }
+    fun tunePage(row: TunesRowOf) = tunePages.getOrPut(row.key) { PageFocus(vm.focusedItemByRow[row.key] ?: row.row.keys[0], rowReq(row.key)) }
+        .also { if (it.last !in row.row.keys) it.last = row.row.keys[0] }
     fun indexIn(row: ResultRow): Int {
         rowIndex[row.key]?.let { return it.coerceIn(0, (row.size - 1).coerceAtLeast(0)) }
         val remembered = vm.focusedItemByRow[row.key]?.let { k ->
             when (row) {
                 is TitlesRow -> row.row.items.indexOfFirst { it.key == k }
                 is PeopleRow -> row.people.indexOfFirst { it.key == k }
+                is TunesRowOf -> row.row.keys.indexOf(k)
             }
         } ?: -1
         return remembered.coerceAtLeast(0)
@@ -220,7 +242,7 @@ fun SearchScreen(
     val restoreKey = remember { if (vm.hasFocused) vm.focusedRowKey?.let { vm.focusedItemByRow[it] } else null }
 
     val scale = cardScale()
-    val tops = remember(rows, scale) { rowTops(rows.map { (it as? TitlesRow)?.row?.style }, scale) }
+    val tops = remember(rows, scale) { rowTops(rows.map { (it as? TitlesRow)?.row?.style }, scale, rows.map { (it as? TunesRowOf)?.row?.pitch }) }
     val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
     val scrollY = rememberRowScroll(targetPx)
     // a new result set starts at its first row; per-row state of old sets is dropped
@@ -228,6 +250,7 @@ fun SearchScreen(
         val live = rows.mapTo(HashSet()) { it.key }
         listStates.keys.retainAll(live)
         rowReqs.keys.retainAll(live)
+        tunePages.keys.retainAll(live)
         rowIndex.keys.retainAll(live)
         if (!resultsHaveFocus && rows.none { it.key == activeRowKey }) { activeRowKey = rows.firstOrNull()?.key; scrollY.snapTo(0f) }
     }
@@ -237,6 +260,13 @@ fun SearchScreen(
     var ambient by remember { mutableStateOf(ambientWanted) }
     var ambientAt by remember { mutableLongStateOf(0L) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
+    // (songs and covers: their picture's colour, known or read)
+    val tune = rows.getOrNull(activeRow).takeIf { resultsHaveFocus }.let { it as? TunesRowOf }?.let { r ->
+        val i = r.row.keys.indexOf(tunePage(r).last)
+        when (val t = r.row) { is Tunes.Covers -> t.items.getOrNull(i)?.pic; is Tunes.Songs -> t.songs.getOrNull(i)?.pic }
+    }
+    val tuneColor = coverColor(tune, CoverContrast.GLOW)
+    LaunchedEffect(tune, tuneColor) { if (tune != null) ambientWanted = tuneColor }
     LaunchedEffect(ambientWanted) {
         val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
         if (wait > 0) delay(wait)
@@ -274,7 +304,7 @@ fun SearchScreen(
     LaunchedEffect(rows) {
         withFrameNanos { }
         // (not while the card menu is up: a watched change re-builds the rows under it)
-        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && !menuOpen) focusKb()
+        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && !menuOpen && musicUi?.menu == null && musicUi?.bar?.held != true) focusKb()
     }
 
     // keyboard D-pad routing (by hand: deterministic, never escapes into results / nav)
@@ -321,6 +351,7 @@ fun SearchScreen(
             }
         }
         if (target != null) { sound.play(); focusKb(target) }
+        else if (down) musicUi?.bar?.take { focusKb(from) }
         return true
     }
 
@@ -340,14 +371,28 @@ fun SearchScreen(
     // stable callbacks for rails
     val rowKeyImpl by rememberUpdatedState { ev: KeyEvent, r: Int, row: ResultRow ->
         if (ev.action != KeyEvent.ACTION_DOWN) false
+        else if (row is TunesRowOf && row.row is Tunes.Songs && tunePage(row).let { p ->
+                // a column of songs: up and down inside it first, then the rows above and below
+                val i = row.row.keys.indexOf(p.last)
+                val at = i % Tunes.HIGH
+                val to = when (ev.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> (i + 1).takeIf { at < Tunes.HIGH - 1 && it < row.size }
+                    KeyEvent.KEYCODE_DPAD_UP -> (i - 1).takeIf { at > 0 }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> (i - Tunes.HIGH).takeIf { it >= 0 }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (i - at + Tunes.HIGH < row.size) minOf(row.size - 1, i + Tunes.HIGH) else i
+                    else -> null
+                }
+                if (to != null && to != i) { p.last = row.row.keys[to]; scope.launch { p.requester.requestWhenAttached(12) } }
+                to != null
+            }) true
         else when (ev.keyCode) {
-            KeyEvent.KEYCODE_DPAD_DOWN -> { if (r < rows.lastIndex) moveToRow(r + 1); true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (r < rows.lastIndex) moveToRow(r + 1) else musicUi?.bar?.take { moveToRow(r) }; true }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (r > 0) moveToRow(r - 1) else { sound.play(); runCatching { navFocus.requestFocus() } }
                 true
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if ((rowIndex[row.key] ?: 0) <= 0) { sound.play(); focusKb(); true } else false
-            KeyEvent.KEYCODE_DPAD_RIGHT -> (rowIndex[row.key] ?: 0) >= row.size - 1
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (row is TunesRowOf && (row.row is Tunes.Songs || tunePage(row).last == row.row.keys[0]) || row !is TunesRowOf && (rowIndex[row.key] ?: 0) <= 0) { sound.play(); focusKb(); true } else false
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (row is TunesRowOf) tunePage(row).last == row.row.keys.last() else (rowIndex[row.key] ?: 0) >= row.size - 1
             else -> false
         }
     }
@@ -504,10 +549,10 @@ fun SearchScreen(
                 }
                 .onFocusChanged { resultsHaveFocus = it.hasFocus },
         ) {
-            val pending = searchPending(ui)
+            val pending = searchPending(ui) || rows.isEmpty() && ui.musicSearching // (nothing but music may be coming)
             SkeletonFade(visible = skeletonVisible(pending, rows.isNotEmpty())) { ResultsSkeleton(titleStyle) }
             if (rows.isEmpty()) {
-                if (!pending) ResultsHint(ui)
+                if (!pending) ResultsHint(ui, musicUi?.music?.active?.collectAsState()?.value == true)
             } else {
                 rows.forEachIndexed { r, row ->
                     if (r < activeRow - 2 || r > activeRow + 3) return@forEachIndexed
@@ -526,6 +571,17 @@ fun SearchScreen(
                             RowHeading(row.title, row.subtitle, lit)
                             val state = listStates.getOrPut(row.key) { LazyListState(firstVisibleItemIndex = idx) }
                             when (row) {
+                                is TunesRowOf -> if (musicUi != null) {
+                                    val p = tunePage(row)
+                                    var inIt by remember { mutableStateOf(false) }
+                                    LaunchedEffect(inIt, p.last) { if (inIt) onFocusIndex(row, row.row.keys.indexOf(p.last).coerceAtLeast(0), p.last) }
+                                    val fade by animateFloatAsState(if (lit) 1f else 0.5f, tween(Motion.T_DIM), label = "tunes")
+                                    TunesRow(
+                                        musicUi, row.row, p, Grid.EdgeX,
+                                        Modifier.padding(top = if (row.row is Tunes.Songs) 27.dp else 23.dp).graphicsLayer { alpha = fade }.onFocusChanged { inIt = it.hasFocus },
+                                        used = vm::commitRecent,
+                                    )
+                                }
                                 is TitlesRow -> Rail(
                                     row = row.row,
                                     state = state,
@@ -677,10 +733,10 @@ private fun ResultsSkeleton(style: CardStyle) {
 
 /** Results area when there are no rows: hint, searching, or nothing found. */
 @Composable
-private fun ResultsHint(ui: SearchUiState) {
+private fun ResultsHint(ui: SearchUiState, music: Boolean) {
     val q = ui.query.trim()
     val (title, sub) = when {
-        q.length < SearchViewModel.MIN_LEN -> "Search your libraries" to "Movies · Shows · Episodes · People — on every server"
+        q.length < SearchViewModel.MIN_LEN -> "Search your libraries" to (if (music) "Movies · Shows · People · Artists · Albums · Songs — on every server" else "Movies · Shows · Episodes · People — on every server")
         ui.results.failedServers.isNotEmpty() && ui.results.isEmpty -> "Can't reach your servers" to "Try again in a moment"
         else -> "No results" to "Nothing matches “$q”"
     }
@@ -703,7 +759,8 @@ private fun buildRows(ui: SearchUiState, titleStyle: CardStyle, named: Boolean =
         g.episodes.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:episodes", HomeRowKind.LIBRARY, "Episodes", servers(it), CardStyle.LANDSCAPE, it)) },
         g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", ServerMarks.rowSubtitle(it.flatMap { p -> p.refs.map { r -> r.server.kind } }, named), it) },
         ui.notOwned.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:requests", HomeRowKind.REQUESTS, RequestRules.NOT_IN_LIBRARY, "Can be requested", titleStyle, it)) },
-    )
+        // music last, whenever it comes: what is above it stays where it is
+    ) + Tunes.of(ui.tunes).map { TunesRowOf("q:$q:${it.id}", it) }
 }
 
 private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
