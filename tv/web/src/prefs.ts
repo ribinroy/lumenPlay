@@ -9,6 +9,7 @@ import type { ServerKind } from "./model";
 import type { Settings } from "./store";
 import { BROWSER_BUILD } from "./buildTarget";
 import { WEATHER_LOCATION } from "./weather";
+import { subtitleByPick, subtitlePick, type LanguagePick } from "./showLanguage";
 import { initialSubtitleTrack, pickAudioTrack, restoreSubtitle, type SavedChoice, type SubtitleChoice, type SubtitleMode } from "./trackPicker";
 
 export interface Choice { id: string; label: string }
@@ -127,6 +128,7 @@ export const P = {
   SHOW_CLOCK: bool("display.show_clock", true),
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
+  UPDATE_NOTICE: bool("display.update_notice", true),
 
   NEXT_IN_CONTINUE: bool("home.next_in_continue", true),
   NEXT_UP_DAYS: { kind: "int", key: "home.next_up_days", def: 365, choices: [30, 90, 180, 365, 0], format: (n: number) => (n === 0 ? "Unlimited" : `${n} days`) } as Pref,
@@ -311,6 +313,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
     { type: "action", id: ACTION_WEATHER_LOCATION, title: WEATHER_LOCATION.title, summary: WEATHER_LOCATION.summary },
+    st(P.UPDATE_NOTICE, "Tell me about updates", "A small card under the menu when a new version is out. Off: look in About."),
   ],
   home: [
     hd("nextup", "Up Next"),
@@ -436,6 +439,8 @@ export function withCaps(url: string, kind: "plex" | "jellyfin" | "emby", caps: 
  */
 export interface PickTrack {
   id: string; label: string; lang?: string; selected: boolean; tag?: string; isDefault?: boolean; channels?: number;
+  /** The server's own name for the track, when [label] says something else. */
+  name?: string;
   /** Subtitle flags the server knows (its stream list); else read from the label / tag. */
   isForced?: boolean; isHearingImpaired?: boolean; isImage?: boolean;
 }
@@ -456,19 +461,22 @@ function normalizeLangName(label: string): string | null {
 }
 
 /** The initial audio track (core TrackPicker.audio, trackPicker.ts). Null = none to choose from. */
-export function pickAudio(tracks: PickTrack[], s: Settings, tvLanguage: string | null | undefined): PickTrack | null {
-  const c = tracks.map((t) => ({ t, language: trackLang(t), channels: channelsOf(t), isDefault: !!t.isDefault, isSelected: t.selected }));
-  const r = pickAudioTrack(c, getBool(s, P.PLAY_DEFAULT_TRACK), getLangs(s, P.AUDIO_LANGUAGES), tvLanguage);
+export function pickAudio(tracks: PickTrack[], s: Settings, tvLanguage: string | null | undefined, picked?: LanguagePick | null): PickTrack | null {
+  const c = tracks.map(audioCandidate);
+  const r = pickAudioTrack(c, getBool(s, P.PLAY_DEFAULT_TRACK), getLangs(s, P.AUDIO_LANGUAGES), tvLanguage, picked);
   return r ? r.t : null;
 }
 
+export const audioCandidate = (t: PickTrack) => ({ t, title: t.label, name: t.name, language: trackLang(t), channels: channelsOf(t), isDefault: !!t.isDefault, isSelected: t.selected });
+
 /**
  * The initial subtitle track (core TrackPicker.initialSubtitle, trackPicker.ts): the choice
- * [saved] for this title (off included), else the Subtitles mode. [audioLang] = the playing
+ * [saved] for this title (off included), else the language [picked] for its show, else the
+ * Subtitles mode. [audioLang] = the playing
  * audio's language (null = unknown). Null = subtitles off.
  */
-export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined, saved?: SavedChoice | null): PickTrack | null {
-  const r = initialSubtitleTrack(tracks.map(subtitleCandidate), audioLang, getStr(s, P.SUB_MODE) as SubtitleMode, getLangs(s, P.SUB_LANGUAGES), tvLanguage, saved);
+export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined, saved?: SavedChoice | null, picked?: LanguagePick | null): PickTrack | null {
+  const r = initialSubtitleTrack(tracks.map(subtitleCandidate), audioLang, getStr(s, P.SUB_MODE) as SubtitleMode, getLangs(s, P.SUB_LANGUAGES), tvLanguage, saved, picked);
   return r ? r.t : null;
 }
 
@@ -478,6 +486,15 @@ export function restoreSubtitleOn(tracks: PickTrack[], saved: SavedChoice | null
   return r ? ("off" in r ? r : { track: r.track.t }) : null;
 }
 
+/** The same for the language picked for the show. */
+export function subtitleByPickOn(tracks: PickTrack[], picked: LanguagePick | null | undefined): { off: true } | { track: PickTrack } | null {
+  const r = subtitleByPick(picked, tracks.map(subtitleCandidate));
+  return r ? ("off" in r ? r : { track: r.track.t }) : null;
+}
+
+/** What the show remembers when the user picks [t] (null = subtitles off). */
+export const subtitlePickOf = (t: PickTrack | null): LanguagePick => subtitlePick(t && subtitleCandidate(t));
+
 /** What to remember when the user picks [t] (null = subtitles off) — SubtitleChoice.of. */
 export function choiceOf(t: PickTrack | null, at: number): SubtitleChoice {
   if (!t) return { off: true, at };
@@ -486,7 +503,7 @@ export function choiceOf(t: PickTrack | null, at: number): SubtitleChoice {
 }
 
 const subtitleCandidate = (t: PickTrack) => ({
-  t, id: t.id, title: t.label, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected,
+  t, id: t.id, title: t.label, name: t.name, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected,
 });
 
 /**

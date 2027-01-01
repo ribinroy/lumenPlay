@@ -16,12 +16,16 @@ import com.ribin.lumenplay.core.prefs.SubtitleSettings
  *    ALWAYS = PREFERRED, else the file's default track, else the first; SMART = on when the
  *    audio isn't in a subtitle language (otherwise only a forced track in the audio language);
  *    DEFAULT = the file / server flags; FORCED_ONLY; OFF. Within a language a regular track wins
- *    over SDH and text over image ([initialSubtitle] puts a title's saved pick first).
+ *    over SDH and text over image.
+ *  - What the user picked while watching goes before Settings: a title's own saved subtitle
+ *    ([initialSubtitle]), then the language picked for its show ([ShowLanguage]).
  */
 object TrackPicker {
 
-    fun audio(tracks: List<AudioTrack>, prefs: AudioSettings, deviceLanguage: String?): AudioTrack? {
+    /** [picked] = the language picked for this show or movie: before Settings, when a track has it. */
+    fun audio(tracks: List<AudioTrack>, prefs: AudioSettings, deviceLanguage: String?, picked: LanguagePick? = null): AudioTrack? {
         if (tracks.isEmpty()) return null
+        ShowLanguage.audio(picked, tracks)?.let { return it }
         val serverPick = tracks.firstOrNull { it.isSelected } ?: tracks.firstOrNull { it.isDefault }
         if (prefs.playDefaultTrack && serverPick != null) return serverPick
         val langs = Languages.effective(prefs.languages, deviceLanguage)
@@ -83,8 +87,8 @@ object TrackPicker {
 
     /**
      * The subtitle a title opens with. Precedence: the choice saved for this title ([saved],
-     * subtitles off included) > Settings ([subtitle]) > none. A saved track that can't be found
-     * any more falls through to Settings.
+     * subtitles off included) > the language picked for its show ([picked], off included) >
+     * Settings ([subtitle]) > none. What can't be found in this file falls through to the next.
      */
     fun initialSubtitle(
         tracks: List<SubtitleTrack>,
@@ -92,7 +96,8 @@ object TrackPicker {
         prefs: SubtitleSettings,
         deviceLanguage: String?,
         saved: SavedSubtitle?,
-    ): SubtitleTrack? = when (val r = restore(saved, tracks)) {
+        picked: LanguagePick? = null,
+    ): SubtitleTrack? = when (val r = restore(saved, tracks) ?: ShowLanguage.subtitle(picked, tracks)) {
         RestoredSubtitle.Off -> null
         is RestoredSubtitle.Track -> r.track
         null -> subtitle(tracks, audio, prefs, deviceLanguage)

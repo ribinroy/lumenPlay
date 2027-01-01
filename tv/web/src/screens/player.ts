@@ -236,7 +236,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       close: () => { if (destroyed) return; leaving = true; session.stop(); app.pop(); },
     },
   });
-  const audio = playerAudio({ item, api, engine, prefs, session, realPos: () => realPos(), notice: (t) => notice.show(t), paintChips: () => paintChips() });
+  const audio = playerAudio({ item, api, engine, prefs, session, remembers: !app.demo && item.type !== "other", realPos: () => realPos(), notice: (t) => notice.show(t), paintChips: () => paintChips() });
   const subs = playerSubtitles({ app, item, api, engine, prefs, session, cues, notice, gotAudio: (s) => audio.setStreams(s), realPos: () => realPos(), paintChips: () => paintChips(), gone: () => destroyed });
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
   // Subtitles → Position: the cues the app draws sit at the bottom, raised or at the top (Android VideoHost)

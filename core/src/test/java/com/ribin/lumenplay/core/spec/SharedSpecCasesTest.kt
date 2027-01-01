@@ -57,6 +57,8 @@ import com.ribin.lumenplay.core.subtitles.ServerSubtitlesParser
 import com.ribin.lumenplay.core.subtitles.SearchLanguages
 import com.ribin.lumenplay.core.subtitles.SubtitleSearch
 import com.ribin.lumenplay.core.subtitles.SubtitleSearchText
+import com.ribin.lumenplay.core.playback.LanguagePick
+import com.ribin.lumenplay.core.playback.ShowLanguage
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.EpisodeShelf
 import com.ribin.lumenplay.core.playback.ProgressSync
@@ -66,6 +68,7 @@ import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.StillWatching
+import com.ribin.lumenplay.core.update.UpdateNotice
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
@@ -457,6 +460,44 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun showLanguage() = topic("show-language") { c, fail ->
+        fun pick(k: JsonObject) = (k["pick"] as? JsonObject)?.let {
+            LanguagePick(it.bool("off"), it.s("language"), it.bool("forced"), it.bool("hearingImpaired"), it.bool("commentary"), it.s("title"))
+        }
+        // (an item key spells the server kind in capitals here)
+        for (k in c.list("key")) check(fail, "key/${k.s("name")}", k["expect"], JsonPrimitive(ShowLanguage.key(item(k.o("item")))?.lowercase()))
+        for (k in c.list("remember")) {
+            val t = k["track"] as? JsonObject
+            val p = if (k.s("kind") == "audio") LanguagePick.of(audio(t!!, 0)) else LanguagePick.of(t?.let { subtitle(it, 0) })
+            check(fail, "remember/${k.s("name")}", k["expect"], buildJsonObject {
+                if (p.off) put("off", true)
+                p.language?.let { put("language", it) }
+                if (p.forced) put("forced", true)
+                if (p.hearingImpaired) put("hearingImpaired", true)
+                if (p.commentary) put("commentary", true)
+                p.title?.let { put("title", it) }
+            })
+        }
+        for (k in c.list("audio")) {
+            val tracks = k.a("tracks").mapIndexed { i, t -> audio(t.jsonObject, i) }
+            val got = TrackPicker.audio(tracks, AudioSettings(languages = k.strings("languages"), playDefaultTrack = k.bool("playDefaultTrack")), k.s("deviceLanguage"), pick(k))
+            check(fail, "audio/${k.s("name")}", k["expect"], index(tracks, got))
+        }
+        for (k in c.list("subtitle")) {
+            val tracks = k.a("tracks").mapIndexed { i, t -> subtitle(t.jsonObject, i) }
+            val saved = (k["saved"] as? JsonObject)?.let { sv ->
+                val ch = sv.o("choice")
+                SavedSubtitle(SubtitleChoice(off = ch.bool("off"), id = ch.s("id"), language = ch.s("language")), sv.bool("sameSource"))
+            }
+            val mode = SubtitleMode.entries.first { it.id == k.s("mode") }
+            val got = TrackPicker.initialSubtitle(
+                tracks, k.s("audioLanguage")?.let { AudioTrack("a", 0, "aac", language = it) },
+                SubtitleSettings(mode = mode, languages = k.strings("languages")), k.s("deviceLanguage"), saved, pick(k),
+            )
+            check(fail, "subtitle/${k.s("name")}", k["expect"], index(tracks, got))
+        }
+    }
+
     @Test fun playableFiles() = topic("playable-files") { c, fail ->
         fun refs(l: List<MediaItem>) = JsonArray(l.map { JsonPrimitive(it.id + (it.fileId?.let { f -> "#$f" } ?: "")) })
         fun entries(k: JsonObject) = PlayableFiles.expand(items(k.a("items")))
@@ -619,6 +660,16 @@ class SharedSpecCasesTest {
                 JsonPrimitive(if (n.ask) "ask" else "play")
             }
             check(fail, k["name"].toString(), k["expect"], JsonArray(got))
+        }
+    }
+
+    @Test fun updateNotice() = topic("update-notice") { c, fail ->
+        c.list("checkDue").forEach { k ->
+            check(fail, "checkDue/${k.s("name")}", k["expect"], JsonPrimitive(UpdateNotice.checkDue(k.bool("on"), k.bool("kids"), k.l("lastCheckMs")!!, k.l("nowMs")!!)))
+        }
+        c.list("shows").forEach { k ->
+            val got = UpdateNotice.shows(k.bool("on"), k.bool("kids"), k.s("place"), k.s("version"), k.s("laterVersion"), k.l("laterAtMs")!!, k.l("nowMs")!!)
+            check(fail, "shows/${k.s("name")}", k["expect"], JsonPrimitive(got))
         }
     }
 
@@ -1233,7 +1284,7 @@ class SharedSpecCasesTest {
     )
 
     private fun audio(o: JsonObject, i: Int) = AudioTrack(
-        id = "$i", ordinal = i, codec = o.s("codec") ?: "aac", channels = o.l("channels")?.toInt(), language = o.s("language"),
+        id = "$i", ordinal = i, codec = o.s("codec") ?: "aac", channels = o.l("channels")?.toInt(), language = o.s("language"), title = o.s("title"),
         isDefault = o.bool("isDefault"), isSelected = o.bool("isSelected"),
     )
 
@@ -1259,7 +1310,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "still-watching", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver", "seek-glide")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

@@ -65,4 +65,30 @@ class KidsEntryPointsTest {
         assertTrue("override fun blocked(): Boolean = graph.kids.activeOrUnknown" in app)
         assertTrue("graph.kids.state.map { blocked() }" in app && "hub.blockChanged()" in app)
     }
+
+    /** No music in Kids: one place makes its sources and its player, and asks the switch (the behaviour: MusicKidsTest). */
+    @Test fun musicAsksItsSwitchInOnePlaceOnly() {
+        for (made in listOf(" PlexMusic(", " JellyfinMusic(", " ExoMusicOutput(", "QueueFiles(graph")) assertEquals(made, listOf("music/MusicWiring.kt"), filesWith(made))
+        assertEquals(listOf("music/Music.kt"), filesWith(" MusicPlayer("))
+        assertTrue("allowed = musicAllowed(scope, graph.kids.music, " in src("music/MusicWiring.kt"))
+        assertTrue("{ !allowed.value || video > 0 }" in src("music/Music.kt"))
+    }
+
+    /** Every music page opens through the gate, in both layouts; its tab and Search go by `active`, which Kids switches off. */
+    @Test fun musicPagesOpenThroughTheirGate() {
+        for (root in listOf("ui/nav/LumenPlayRoot.kt", "ui/phone/PhoneRoot.kt")) {
+            val t = src(root)
+            for (screen in listOf("MusicTabScreen(", "MusicItemScreen(", "NowPlayingScreen(")) {
+                val at = t.indexOf(screen)
+                assertTrue("$root $screen", at > 0 && "MusicOnly(graph, nav) {" in t.substring(0, at).substringAfterLast("Routes.MUSIC"))
+            }
+            assertTrue(root, "liveActive, musicActive)" in t)
+        }
+    }
+
+    /** A key or the app going away never starts music: nobody may have been picked yet. */
+    @Test fun theActivityOnlyUsesMusicThatIsThere() {
+        val t = src("MainActivity.kt")
+        assertTrue("musicIfMade" in t && "graph.music." !in t && !Regex("graph\\.music\\b(?!IfMade)").containsMatchIn(t))
+    }
 }

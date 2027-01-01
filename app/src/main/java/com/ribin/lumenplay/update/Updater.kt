@@ -11,25 +11,28 @@ import android.provider.Settings
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.update.ReleaseFeed
+import com.ribin.lumenplay.core.update.UpdateNotice
+import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
  * In-app updater for the sideloaded build (adapted from LumenTV's). Checks the PUBLIC releases repo
- * ([BuildConfig.UPDATE_REPO], unauthenticated — no token ever lives on the device) for
+ * ([BuildConfig.UPDATE_FEED], unauthenticated — no token ever lives on the device) for
  * the latest GitHub Release, downloads its APK into the cache and installs it through a
  * PackageInstaller session.
  *
@@ -42,17 +45,24 @@ object Updater {
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     /** [verifyApk]: the downloaded APK isn't newer than the installed app. */
     private const val NOT_NEWER = "Already up to date"
+    /** Android's question was answered with no. */
+    const val CANCELLED = "Update cancelled"
     private const val ACTION_INSTALL_RESULT = "com.ribin.lumenplay.UPDATE_INSTALL_RESULT"
     private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
     data class Release(val versionName: String, val apkUrl: String, val sizeBytes: Long)
 
     sealed interface State {
+        /** At work: nothing to press, and no check gets in between. */
+        val busy: Boolean get() = this is Downloading || this is Waiting || this is Installing
+
         data object Idle : State
         data object Checking : State
         data object UpToDate : State
         data class Available(val release: Release) : State
         data class Downloading(val release: Release, val progress: Float) : State
+        /** Downloaded; a video is on, and installing would close it. */
+        data class Waiting(val release: Release) : State
         data object Installing : State
         /** "Install unknown apps" isn't allowed for LumenPlay yet. */
         data class NeedsPermission(val release: Release) : State
@@ -72,9 +82,57 @@ object Updater {
     /** Background check: at most once a day, silent on any failure. */
     suspend fun autoCheck(context: Context) {
         val now = System.currentTimeMillis()
-        if (now - lastCheck(context) < DAY_MS) return
+        if (DemoMode.active) return
+        if (now - lastCheck(context) in 0 until DAY_MS) return restoreFound(context)
         check(context, userInitiated = false)
     }
+
+    /** What "Later" was last said to on the update card, and when. */
+    data class Later(val version: String?, val atMs: Long)
+    /** Null = not read yet: no card until it is known. */
+    private val _later = MutableStateFlow<Later?>(null)
+    val later: StateFlow<Later?> = _later.asStateFlow()
+
+    suspend fun sayLater(context: Context, version: String) {
+        val l = Later(version, System.currentTimeMillis())
+        _later.value = l
+        if (!DemoMode.active) withContext(Dispatchers.IO) { prefs(context).edit().putString("later_version", l.version).putLong("later_at", l.atMs).apply() }
+    }
+
+    /** For the update card, once a tab's page is up: asks at most once an hour, else says what was found last. Silent on any failure. */
+    suspend fun startCheck(context: Context) {
+        if (DemoMode.active) {
+            _later.value = _later.value ?: Later(null, 0)
+            DemoMode.update?.let { if (_state.value == State.Idle) _state.value = State.Available(it) }
+            return
+        }
+        if (_later.value == null) _later.value = withContext(Dispatchers.IO) { prefs(context).run { Later(getString("later_version", null), getLong("later_at", 0L)) } }
+        if (UpdateNotice.checkDue(on = true, kids = false, lastCheck(context), System.currentTimeMillis())) check(context, userInitiated = false)
+        else restoreFound(context)
+    }
+
+    /** The release the last check found, kept over a restart: it is there without asking again. */
+    private suspend fun restoreFound(context: Context) {
+        val r = withContext(Dispatchers.IO) {
+            prefs(context).run { Release(getString("found_version", null) ?: return@run null, getString("found_url", null) ?: return@run null, getLong("found_size", -1L)) }
+        } ?: return
+        if (_state.value == State.Idle && offered(context, r)) _state.value = State.Available(r)
+    }
+    private suspend fun keepFound(context: Context, r: Release?) = withContext(Dispatchers.IO) {
+        prefs(context).edit().putString("found_version", r?.versionName).putString("found_url", r?.apkUrl).putLong("found_size", r?.sizeBytes ?: -1L).apply()
+    }
+    private fun offered(context: Context, r: Release) = isNewerVersion(r.versionName, currentVersion) && installable(context, r)
+
+    /**
+     * A video is on, or the app isn't in front (the roots tell): an update that is ready waits. Android's
+     * question would close the video, and from the background it couldn't be asked at all.
+     */
+    val hold = MutableStateFlow(false)
+
+    /** Android's question was put up. */
+    @Volatile private var asked = false
+    /** The app is in front again and nothing came of the question (left with the Home key: Android says nothing then). */
+    fun unanswered() { if (asked && _state.value == State.Installing) { asked = false; _state.value = State.Failed(CANCELLED) } }
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("lumenplay_updater", Context.MODE_PRIVATE)
@@ -83,20 +141,21 @@ object Updater {
 
     /** Query the latest release. Updates [state]; user-initiated checks surface errors. */
     suspend fun check(context: Context, userInitiated: Boolean) {
-        val busy = _state.value
-        if (busy is State.Downloading || busy is State.Installing) return
+        val before = _state.value
+        if (before.busy) return
         if (userInitiated) _state.value = State.Checking
         val release = withContext(Dispatchers.IO) { runCatching { fetchLatest() }.onFailure { Log.i(TAG, "check failed: $it") } }
         setLastCheck(context, System.currentTimeMillis())
-        _state.value = release.fold(
-            onSuccess = { r ->
-                when {
-                    r != null && isNewerVersion(r.versionName, currentVersion) && installable(context, r) -> State.Available(r)
-                    else -> State.UpToDate
-                }
-            },
-            onFailure = { if (userInitiated) State.Failed("Couldn't check for updates") else State.Idle },
-        )
+        val found = release.getOrNull()?.takeIf { offered(context, it) }
+        if (release.isSuccess) keepFound(context, found)
+        if (_state.value.busy) return // an install was started meanwhile
+        _state.value = when {
+            found != null -> State.Available(found)
+            release.isSuccess -> State.UpToDate
+            userInitiated -> State.Failed("Couldn't check for updates")
+            // a quiet check that got no answer changes nothing
+            else -> if (_state.value == State.Checking) State.Idle else _state.value
+        }
     }
 
     /**
@@ -110,28 +169,11 @@ object Updater {
         return code > installed
     }
 
-    /** GET /repos/{repo}/releases/latest → newest release with an .apk asset, or null. */
+    /** The newest release with an .apk, or null. */
     private fun fetchLatest(): Release? {
-        val req = Request.Builder()
-            .url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest")
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "LumenPlay-Updater")
-            .build()
-        Http.client.newCall(req).execute().use { resp ->
-            if (resp.code == 404) return null // repo missing or no releases yet
-            if (!resp.isSuccessful) error("HTTP ${resp.code}")
-            val json = JSONObject(resp.limitedBody())
-            if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null
-            val version = json.optString("tag_name").removePrefix("v").trim()
-            val assets = json.optJSONArray("assets") ?: return null
-            val list = (0 until assets.length()).mapNotNull { i ->
-                assets.optJSONObject(i)?.let {
-                    ReleaseAsset(it.optString("name"), it.optString("browser_download_url"), it.optLong("size", -1L))
-                }
-            }
-            val apk = pickApkAsset(list) ?: return null
-            return Release(version, apk.url, apk.size)
-        }
+        val r = ReleaseFeed.latest(Http.client, BuildConfig.UPDATE_FEED) ?: return null
+        val apk = pickApkAsset(r.assets, BuildConfig.UPDATE_FEED.substringBefore("://")) ?: return null
+        return Release(r.version, apk.url, apk.size)
     }
 
     /**
@@ -158,8 +200,8 @@ object Updater {
     /** Download + install [release]. Progress / outcome are reported through [state]. */
     suspend fun downloadAndInstall(context: Context, release: Release) {
         val app = context.applicationContext
-        val now = _state.value
-        if (now is State.Downloading || now is State.Installing) return
+        if (_state.value.busy) return
+        if (DemoMode.active) return DemoMode.playUpdate(release) { _state.value = it }
         if (!app.packageManager.canRequestPackageInstalls()) {
             _state.value = State.NeedsPermission(release)
             return
@@ -185,6 +227,11 @@ object Updater {
                 _state.value = if (problem == NOT_NEWER) State.UpToDate else State.Failed(problem, release)
                 return
             }
+            if (hold.value) {
+                _state.value = State.Waiting(release)
+                do { hold.first { !it }; delay(1500) } while (hold.value) // (not between two episodes)
+            }
+            asked = false
             _state.value = State.Installing
             withContext(Dispatchers.IO) {
                 runCatching { installSession(app, file) }.onSuccess {
@@ -197,7 +244,7 @@ object Updater {
             }
         } finally {
             // cancelled (or an unexpected throw) mid-way: never leave the row busy forever
-            if (_state.value is State.Downloading) {
+            if (_state.value is State.Downloading || _state.value is State.Waiting) {
                 file?.delete()
                 _state.value = State.Available(release)
             }
@@ -304,6 +351,7 @@ object Updater {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                asked = true
                 if (confirm != null) runCatching {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.onFailure { _state.value = State.Failed("Couldn't open the installer") }
@@ -312,7 +360,7 @@ object Updater {
                 deleteDownloads(context) // usually we're restarted first: cleanUpDownloads then
                 _state.value = State.UpToDate
             }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = State.Failed("Update cancelled")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = State.Failed(CANCELLED)
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
                 _state.value = State.Failed(
                     "Can't update in place — the new build is signed with a different key. " +
@@ -341,6 +389,7 @@ object Updater {
         State.UpToDate -> "You're up to date"
         is State.Available -> "Version ${s.release.versionName} available — install"
         is State.Downloading -> "Downloading ${s.release.versionName}… ${(s.progress * 100).toInt()}%"
+        is State.Waiting -> "Version ${s.release.versionName} is ready — it installs when the video ends"
         State.Installing -> "Installing…"
         is State.NeedsPermission -> "Allow “Install unknown apps” for LumenPlay, then try again"
         is State.Failed -> s.message
@@ -360,7 +409,7 @@ object Updater {
                 val fresh = _state.value
                 if (s.release != null && fresh is State.Available) downloadAndInstall(context, fresh.release)
             }
-            State.Checking, is State.Downloading, State.Installing -> Unit
+            State.Checking, is State.Downloading, is State.Waiting, State.Installing -> Unit
             else -> check(context, userInitiated = true)
         }
     }

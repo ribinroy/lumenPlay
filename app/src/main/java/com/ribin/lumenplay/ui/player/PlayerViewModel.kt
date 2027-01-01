@@ -26,6 +26,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
+import com.ribin.lumenplay.core.playback.LanguagePick
 import com.ribin.lumenplay.core.playback.PlayableFiles
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.PlaybackDecider
@@ -711,17 +712,27 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     // ── tracks ────────────────────────────────────────────────────────────────────────
 
+    /** The user picked [t]: play it, and use its language for the show's other episodes (or this movie) from now on. */
     fun selectAudio(t: AudioTrack) {
+        languagePicked { graph.rememberAudioLanguage(it, LanguagePick.of(t)) }
         if (t.id == audio?.id) return
         audio = t
         _ui.update { it.copy(audio = t) }
         applyOrReload()
     }
 
-    /** The user picked [t] (null = off): play it, and remember it for this title. */
+    /** Not for a trailer. A next episode already waiting has the old tracks: it opens the normal way instead. */
+    private fun languagePicked(remember: (MediaItem) -> Unit) {
+        if (trailer) return
+        remember(item?.item ?: return)
+        cancelPrepared()
+    }
+
+    /** The user picked [t] (null = off): play it, and remember it for this title and its language for the show. */
     fun selectSubtitle(t: SubtitleTrack?) {
         // an explicit pick (re-confirming the current track too): restored when the title opens again
         timing.pick(t)
+        languagePicked { graph.rememberSubtitleLanguage(it, LanguagePick.of(t)) }
         if (t?.id == subtitle?.id) return
         subtitle = t
         _ui.update { it.copy(subtitleTrack = t) }

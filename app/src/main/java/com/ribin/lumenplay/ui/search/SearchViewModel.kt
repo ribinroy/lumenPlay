@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.search
 
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.music.MusicHits
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
@@ -47,7 +49,14 @@ data class SearchUiState(
     val requestsSearching: Boolean = false,
     /** Which servers can take writes (card menu "Mark as watched"), by server key. */
     val writable: Set<String> = emptySet(),
+    /** What the servers' music has for [musicQuery]; it comes after the films, and under them. */
+    val music: MusicHits = MusicHits(),
+    val musicQuery: String = "",
+    val musicSearching: Boolean = false,
 ) {
+    /** The music for what the films above it are for; never that of another query. */
+    val tunes: MusicHits get() = if (musicQuery.equals(results.query, ignoreCase = true)) music else MusicHits()
+
     /** "Not in your library": what the request server found minus the titles the results already show. */
     val notOwned: List<MergedTitle> by lazy {
         if (requests.isEmpty() || !requestsQuery.equals(results.query, ignoreCase = true)) emptyList()
@@ -79,7 +88,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private var requestsJob: Job? = null
     private val requestsCache = LruCache<String, List<MediaItem>>(24)
 
+    private var musicJob: Job? = null
+
     init {
+        // music found on its servers, gone with them (and in a Kids profile): its rows again
+        viewModelScope.launch {
+            combine(graph.music.active, graph.music.epoch) { on, e -> on to e }.collect { searchMusic(_state.value.query.trim(), 0L) }
+        }
         // The servers to search, kept current: this ViewModel outlives a visit to Settings and is
         // restored with the Search tab, so a sign-in / sign-out / server switch, a server shown /
         // hidden, or one going offline / coming back gives new sources, drops the answers cached
@@ -151,6 +166,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(query = q) }
         val norm = q.trim()
         searchRequests(norm, DEBOUNCE_MS)
+        searchMusic(norm, DEBOUNCE_MS)
         if (norm.length < MIN_LEN) {
             job?.cancel()
             _state.update { it.copy(results = SearchGroups(query = norm), searching = false) }
@@ -178,6 +194,20 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val found = graph.requests.search(q).getOrNull()
             if (found != null) requestsCache.put(q.lowercase(), found)
             if (_state.value.query.trim() == q) _state.update { it.copy(requests = found.orEmpty(), requestsQuery = q, requestsSearching = false) }
+        }
+    }
+
+    /** Music's own search, beside the films': neither waits for the other. Without music no server is asked. */
+    private fun searchMusic(q: String, delayMs: Long) {
+        musicJob?.cancel()
+        val none = q.length < MIN_LEN || !graph.music.active.value
+        val known = if (none) MusicHits() else graph.music.found(q)
+        _state.update { it.copy(music = known ?: MusicHits(), musicQuery = q, musicSearching = known == null) }
+        if (known != null) return
+        musicJob = viewModelScope.launch {
+            delay(delayMs)
+            val hits = runSuspendCatching { graph.music.search(q) }.getOrNull() ?: MusicHits()
+            if (_state.value.query.trim() == q) _state.update { it.copy(music = hits, musicQuery = q, musicSearching = false) }
         }
     }
 

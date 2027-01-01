@@ -682,8 +682,13 @@ internal fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> U
         contentAlignment = Alignment.Center,
     ) {
         // crisp white icon on a subtle shadow
-        GlyphIcon(g, Color(0x4D000000), Modifier.offset(y = 1.dp), size = size * 0.46f, stroke = 2.2.dp)
-        GlyphIcon(g, Color.White, size = size * 0.46f, stroke = 2.2.dp)
+        if (g == Glyph.PLAY || g == Glyph.PAUSE) {
+            PlayPauseIcon(g == Glyph.PAUSE, Color(0x4D000000), size * 0.46f, Modifier.offset(y = 1.dp))
+            PlayPauseIcon(g == Glyph.PAUSE, Color.White, size * 0.46f)
+        } else {
+            GlyphIcon(g, Color(0x4D000000), Modifier.offset(y = 1.dp), size = size * 0.46f, stroke = 2.2.dp)
+            GlyphIcon(g, Color.White, size = size * 0.46f, stroke = 2.2.dp)
+        }
         if (number != null) Txt(number, LumenType.style(8.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowSoft))
     }
 }

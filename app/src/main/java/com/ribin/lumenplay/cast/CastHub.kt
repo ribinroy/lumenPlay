@@ -168,6 +168,7 @@ object CastHub {
                 .getOrElse { e -> fail((e as? CastFailure)?.message ?: "Couldn't cast this title."); return@launch }
             val c = client ?: return@launch fail("The Cast device disconnected.")
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "load ${job.media}")
+            g.music.castStarted()
             progress?.end()
             adopted = null
             current = job

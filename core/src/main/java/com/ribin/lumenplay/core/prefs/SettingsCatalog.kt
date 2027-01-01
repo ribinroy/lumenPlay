@@ -183,6 +183,7 @@ object SettingsCatalog {
         s(Prefs.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
             "Android TV ambient mode"),
         SettingItem.Action(ACTION_WEATHER_LOCATION, WeatherLocationCopy.TITLE, WeatherLocationCopy.SUMMARY),
+        s(Prefs.UPDATE_NOTICE, "Tell me about updates", "A small card under the menu when a new version is out. Off: look in About.", "LumenPlay update card"),
     )
 
     /** Shown under the Home-row editor. */

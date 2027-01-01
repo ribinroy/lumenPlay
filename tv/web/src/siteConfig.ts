@@ -30,6 +30,9 @@ export function parseSiteConfig(raw: unknown): SiteConfig {
   return { kinds: kinds.length ? kinds : ALL_KINDS.slice(), jellyfinUrl: url || null };
 }
 
+/** This copy runs in the Docker image (its start-up script says so): a new version comes from whoever runs it. */
+export const selfHosted = (): boolean => BROWSER_BUILD && !!(window as unknown as { LUMENPLAY_CONFIG?: { docker?: unknown } }).LUMENPLAY_CONFIG?.docker;
+
 let cached: SiteConfig | null = null;
 
 export function siteConfig(): SiteConfig {

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.requests
 
+import com.ribin.lumenplay.ui.music.barRoom
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +77,7 @@ fun RequestsScreen(vm: RequestsViewModel, onOpen: (MediaItem) -> Unit) {
         }
         LazyColumn(
             Modifier.padding(start = Grid.EdgeX - 6.dp, top = 134.dp).width(700.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 40.dp + barRoom()),
         ) {
             items(ui.requests, key = { it.id }) { r ->
                 GlassRow(

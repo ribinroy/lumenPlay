@@ -314,6 +314,8 @@ data class DisplaySettings(
     val lightweightMode: Boolean = false,
     /** Ambient screensaver (backdrops from your libraries + clock); never during playback. */
     val screensaver: ScreensaverDelay = ScreensaverDelay.MIN_5,
+    /** A card under the header when a new version is out (core.update.UpdateNotice). */
+    val updateNotice: Boolean = true,
 )
 
 data class HomeSettings(
