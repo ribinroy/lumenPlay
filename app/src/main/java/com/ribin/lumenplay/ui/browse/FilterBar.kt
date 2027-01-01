@@ -261,7 +261,7 @@ fun BoxScope.ChipSheet(
     @Composable
     fun Chip(id: String, label: String, on: Boolean, onClick: () -> Unit) = FilterChip(
         label,
-        Modifier.focusRequester(requesters.getOrPut(id) { FocusRequester() }).onPlaced { places[id] = it.boundsInRoot() },
+        Modifier.focusRequester(remember(id) { requesters.getOrPut(id) { FocusRequester() } }).onPlaced { places[id] = it.boundsInRoot() },
         selected = on, onFocused = { focusedId = id }, onClick = onClick,
     )
 

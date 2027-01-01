@@ -191,22 +191,22 @@ export async function letterStart(letter: string, page: (start: number, size: nu
 /** Pages of a filtered listing, from a letter on: where it starts is looked up once per listing ([key]). */
 export class FilteredPages {
   private starts: Record<string, number> = {};
-  async page(key: string, letter: string | null, start: number, size: number, matches: (i: MediaItem) => boolean, fetch: (start: number, size: number) => Promise<Page>): Promise<Page> {
+  async page(key: string, letter: string | null, start: number, size: number, matches: (i: MediaItem) => boolean, read: (start: number, size: number) => Promise<Page>): Promise<Page> {
     let skip = 0;
     if (letter) {
-      if (start === 0 || this.starts[key] === undefined) this.starts[key] = await letterStart(letter, fetch);
+      if (start === 0 || this.starts[key] === undefined) this.starts[key] = await letterStart(letter, read);
       skip = this.starts[key];
     }
-    const p = await fetch(start + skip, size);
+    const p = await read(start + skip, size);
     return { items: p.items.filter((i) => matches(i) && (!letter || !beforeLetter(i, letter))), total: Math.max(0, p.total - skip), scanned: p.scanned ?? p.items.length };
   }
 }
 
 /** Every row of a paged answer (500 at a time; a library beyond 20 000 rows is cut there). */
-export async function allRows(fetch: (start: number, size: number) => Promise<Page>): Promise<MediaItem[]> {
+export async function allRows(read: (start: number, size: number) => Promise<Page>): Promise<MediaItem[]> {
   const out: MediaItem[] = [];
   for (let start = 0; start < 20_000;) {
-    const p = await fetch(start, 500);
+    const p = await read(start, 500);
     out.push(...p.items);
     const n = p.scanned ?? p.items.length;
     start += n;
