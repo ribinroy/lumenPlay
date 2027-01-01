@@ -10,7 +10,8 @@ import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.core.subtitles.SearchLanguages
 
-enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
+/** [STILL_WATCHING]: paused between two episodes, asking ([PlayerUi.stillNext] plays on Continue). */
+enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, STILL_WATCHING, ERROR, ENDED }
 
 data class UpNextUi(val item: MediaItem, val totalMs: Long, val remainingMs: Long, val counting: Boolean)
 
@@ -53,6 +54,8 @@ data class PlayerUi(
     val skip: Marker? = null,
     val skipInWindow: Boolean = false,
     val upNext: UpNextUi? = null,
+    /** "Still watching?": the episode Continue starts. */
+    val stillNext: MediaItem? = null,
     val error: String? = null,
     /** Transient one-line message (auto-skip, fallback switch). [noticeId] changes per message. */
     val notice: String? = null,

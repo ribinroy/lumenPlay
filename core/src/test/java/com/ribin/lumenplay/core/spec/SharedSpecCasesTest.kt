@@ -67,6 +67,7 @@ import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SleepTimer
+import com.ribin.lumenplay.core.playback.StillWatching
 import com.ribin.lumenplay.core.update.UpdateNotice
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
@@ -646,6 +647,19 @@ class SharedSpecCasesTest {
             val option = if (k.bool("atEnd")) SleepOption.END_OF_ITEM else SleepOption.entries.first { it.minutes != null }
             val got = SleepTimer.expired(option, k.l("remainingMs"))
             check(fail, "expired/${k.bool("atEnd")}/${k.l("remainingMs")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun stillWatching() = topic("still-watching") { c, fail ->
+        check(fail, "closeAfterMs", c["closeAfterMs"], JsonPrimitive(StillWatching.CLOSE_AFTER_MS))
+        c.list("cases").forEach { k ->
+            var run = 0
+            val got = k.list("steps").map { o ->
+                val n = StillWatching.next(k.l("limit")!!.toInt(), run, o.bool("touched"), o.bool("together"), o.bool("timer"))
+                run = n.run
+                JsonPrimitive(if (n.ask) "ask" else "play")
+            }
+            check(fail, k["name"].toString(), k["expect"], JsonArray(got))
         }
     }
 
@@ -1296,7 +1310,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

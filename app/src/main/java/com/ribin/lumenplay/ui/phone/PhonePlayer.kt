@@ -96,6 +96,7 @@ import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.StillWatching
 import com.ribin.lumenplay.core.playback.SubtitleTiming
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.TrackPicker
@@ -104,6 +105,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.player.KeepScreenOn
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.PlayerLifecycle
+import com.ribin.lumenplay.ui.player.stillNextLine
 import com.ribin.lumenplay.ui.player.timingRow
 import com.ribin.lumenplay.core.player.PlayerPhase
 import com.ribin.lumenplay.ui.player.PlayerViewModel
@@ -279,6 +281,15 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillBtn("Resume", primary = true, onClick = { vm.answerResume(true) })
                 PillBtn("Start from the beginning", onClick = { vm.answerResume(false) })
+            }
+        }
+        // "Still watching?": nothing but the question
+        LaunchedEffect(ui.phase) { if (ui.phase == PlayerPhase.STILL_WATCHING) { sheet = null; if (ui.subSearch != null) vm.closeSubtitleSearch() } }
+        PhoneSheet(ui.phase == PlayerPhase.STILL_WATCHING && ui.stillNext != null, StillWatching.TITLE, onExit) {
+            Txt(ui.stillNext?.let(::stillNextLine).orEmpty(), PT.Lead, Modifier.padding(bottom = 18.dp), maxLines = 2)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillBtn(StillWatching.CONTINUE, primary = true, onClick = vm::keepWatching)
+                PillBtn(StillWatching.STOP, onClick = onExit)
             }
         }
         PhoneSheet(sheet == "audio", "Audio", { sheet = null }) {

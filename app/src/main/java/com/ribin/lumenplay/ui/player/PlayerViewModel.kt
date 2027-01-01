@@ -50,6 +50,8 @@ import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.ServerFallback
 import com.ribin.lumenplay.core.playback.SkipPlanner
 import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.StillWatching
+import com.ribin.lumenplay.ui.screensaver.Idle
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.StreamHttp
 import com.ribin.lumenplay.core.playback.StreamSpec
@@ -202,6 +204,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private val resume = ResumeRecorder { m, pos, d, ended -> if (!trailer) graph.resume.record(m, pos, d, ended) }
     private var ticker: Job? = null
+
+    /** "Still watching?": episodes that started by themselves in a row, and when this one did. */
+    private var byItself = 0
+    private var byItselfAt = 0L
+    private var closeJob: Job? = null
     private var noticeSeq = 0
 
     // ── Watch together (Jellyfin SyncPlay): the group drives this player, and what the user does
@@ -365,6 +372,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     /** During the Up Next countdown: queue the next episode's stream behind this one ([UpNextPrebuffer]). */
     private fun prepareNext(n: MediaItem) {
         if (together.active) return // (the group opens the next title, everyone at once)
+        if (stillWatching().ask) return // (it must not start by itself)
         val s = session ?: return
         val r = repo ?: return
         prebuffer.prepare({ UpNextPrebuffer.plan(s, r, { s2, id, loaded, set, c -> resolver.resolve(s2, id, loaded, set, c, n.fileId) }, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
@@ -461,6 +469,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             _ui.update { it.copy(firstFrame = true) }
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // paused / played from outside (a headset's button): input too, and a yes to the question
+            if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) return
+            if (!playWhenReady) byItself = 0
+            else if (_ui.value.phase == PlayerPhase.STILL_WATCHING) keepWatching()
+        }
+
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
                 Player.STATE_READY -> {
@@ -485,7 +500,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
             // the current episode ran out with the next one queued: the player moved on by itself
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) prebuffer.prepared?.let { switchToPrepared(it, auto = true) }
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) prebuffer.prepared?.let {
+                startsByItself(stillWatching())
+                switchToPrepared(it, auto = true)
+            }
         }
     }
 
@@ -498,10 +516,67 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         if (together.active && settings.playback.autoPlayNext && !upNext.dismissed && together.state.value.nextId != null && together.next()) return
         val n = next
-        if (n != null && settings.playback.autoPlayNext && !upNext.dismissed) playNext() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
+        if (n != null && settings.playback.autoPlayNext && !upNext.dismissed) nextByItself() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
     }
 
+    // ── "Still watching?" ─────────────────────────────────────────────────────────────
+
+    /** What happens if the next episode is due now and nobody asked for it ([StillWatching]). */
+    private fun stillWatching() = StillWatching.next(
+        settings.playback.stillWatchingAfter, byItself, touched = Idle.lastInputAt > byItselfAt,
+        together = together.active, timer = _ui.value.sleep != SleepOption.OFF,
+    )
+
+    private fun startsByItself(s: StillWatching.Next) {
+        byItself = s.run
+        byItselfAt = SystemClock.uptimeMillis()
+    }
+
+    /** The next episode is due and nobody asked for it: it starts, or the question comes first. */
+    private fun nextByItself() {
+        val s = stillWatching()
+        if (s.ask) return askStillWatching()
+        startsByItself(s)
+        moveOn()
+    }
+
+    /** Paused, with this episode reported and saved as if the next one had started. */
+    private fun askStillWatching() {
+        val n = next ?: return
+        PlayerLog.i { "still watching? after $byItself episodes" }
+        cancelPrepared()
+        _ui.update { it.copy(phase = PlayerPhase.STILL_WATCHING, stillNext = n, upNext = null, skip = null, buffering = false) }
+        val ended = player?.playbackState == Player.STATE_ENDED
+        player?.pause()
+        progress.stop(reportState())
+        recordResume(ended = ended)
+        resume.reset() // (that's its last word, however long the question stays)
+        graph.resume.flush()
+        // nothing stays open on the server while it waits (and no dropped connection can answer)
+        playback.cancelOpen()
+        opener.stopPlexTranscode()
+        player?.stop()
+        closeJob = viewModelScope.launch {
+            delay(StillWatching.CLOSE_AFTER_MS)
+            if (_ui.value.phase == PlayerPhase.STILL_WATCHING) _ui.update { it.copy(phase = PlayerPhase.ENDED) }
+        }
+    }
+
+    /** Continue. */
+    fun keepWatching() {
+        if (_ui.value.phase != PlayerPhase.STILL_WATCHING) return
+        closeJob?.cancel()
+        _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true) }
+        playNext()
+    }
+
+    /** The user's: Up Next's OK, the remote's Next. */
     fun playNext() {
+        byItself = 0
+        moveOn()
+    }
+
+    private fun moveOn() {
         val n = next ?: return
         if (together.next()) return // the group opens it, here too
         prebuffer.prepared?.takeIf { it.id == n.id && engine != null && (player?.mediaItemCount ?: 0) > (player?.currentMediaItemIndex ?: 0) + 1 }?.let { p ->
@@ -518,6 +593,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
      */
     fun playEpisode(picked: MediaItem) {
         if (picked.key == item?.item?.key) return
+        byItself = 0
         val started = shelfEntries[picked.key]?.let { g -> PlayableFiles.started(g.map(graph.resume.book.value::apply)) }
         val e = started ?: picked
         if (together.playItem(e, TogetherRules.startAt(e))) return
@@ -773,7 +849,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         override fun durationMs() = this@PlayerViewModel.durationMs()
         override fun seekTo(targetMs: Long) = this@PlayerViewModel.seekTo(targetMs)
         override fun notice(text: String) = this@PlayerViewModel.notice(text)
-        override fun playNext() = this@PlayerViewModel.playNext()
+        override fun playNext() = nextByItself()
         override fun prepareNext(n: MediaItem) = this@PlayerViewModel.prepareNext(n)
         override fun cancelPrepared() = this@PlayerViewModel.cancelPrepared()
         override fun sleepExpire() = this@PlayerViewModel.sleepExpire()

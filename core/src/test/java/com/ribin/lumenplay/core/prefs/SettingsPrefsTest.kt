@@ -41,6 +41,7 @@ class SettingsPrefsTest {
         assertEquals(VideoQuality.AUTO, d.playback.qualityRemote)
         assertTrue(d.playback.allowDirectPlay && d.playback.allowDirectStream && d.playback.allowTranscode)
         assertTrue(d.playback.autoPlayNext)
+        assertEquals(3, d.playback.stillWatchingAfter)
         assertEquals(10, d.playback.seekBackSec)
         assertEquals(10, d.playback.seekForwardSec) // ours: one press = 10 s (the user asked; Jellyfin's clients use 30)
         assertEquals(SkipMode.BUTTON, d.playback.skipIntro)

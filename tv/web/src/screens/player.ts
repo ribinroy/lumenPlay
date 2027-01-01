@@ -43,6 +43,8 @@ import { METHOD_LABEL, playerOsd, playerStatus, resolutionLabel } from "./player
 import { playerPanels, type SleepOption } from "./playerPanels";
 import { playerSpeed } from "./playerSpeed";
 import { carrySpeed, wallMs } from "../playbackSpeed";
+import { lastInput, noteInput, watchInput } from "../idle";
+import { STILL_CLOSE_MS, stillWatchingNext } from "../stillWatching";
 import { episodeShelf } from "./playerShelf";
 import { episodeGrid, episodeGridWanted } from "./playerEpisodeGrid";
 import { playerSubtitles } from "./playerSubtitles";
@@ -80,7 +82,7 @@ const SLEEP_HOME_MS = 400;
  * "Start from the beginning" first, as Android's ResumePrompt). [startSpeed]: the playback speed
  * carried over from the episode before.
  */
-export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean; /** The file is settled: no other entry is looked for. */ final?: boolean } = {}): Screen {
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO, startSpeed = 1, opts: { together?: boolean; /** The file is settled: no other entry is looked for. */ final?: boolean; /** Episodes that started by themselves in a row, this one included ("Still watching?"). */ run?: number } = {}): Screen {
   const kids = kidsGate();
   if (kids && !kids.allows(item)) return kidsBlockedScreen(app);
   item = ownFile(app, item); // several files and none chosen on the way here
@@ -152,6 +154,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /** The app is in the background (hidden → shown). */
   let away = false;
   let lastSkipTick = Date.now();
+  // "Still watching?" (stillWatching.ts): input since this episode started, the question on screen
+  watchInput();
+  const openedAt = Date.now();
+  let asking = false;
+  let askTimer: ReturnType<typeof setTimeout> | undefined;
   // demo: no media — the backdrop stands in and a clock runs
   let demoPos = item.positionMs ?? 0;
   let demoPlaying = true;
@@ -168,6 +175,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   const events: EngineEvents = {
     onPlaying() {
+      // played from outside (a headset, the browser's media keys) while it asks: that's a yes
+      if (asking) { if (nextEp) playEpisode(nextEp); return; }
       // the first frames: the opening backdrop goes (AVPlay: the video plane shows through from here)
       el.style.backgroundImage = "none";
       el.classList.add("p-started");
@@ -179,10 +188,10 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       buffering(false);
       showOsd();
     },
-    onPause() { showOsd(true); if (!away) session.report("progress"); },
+    onPause() { if (!asking) showOsd(true); if (!away) session.report("progress"); },
     onTime() { tick(); },
     onEnded() { ended(); },
-    onError(beforeStart) { session.error(beforeStart); },
+    onError(beforeStart) { if (!asking) session.error(beforeStart); },
     onBuffering(on) { buffering(on); },
     // browser build: the <video> track's cues are drawn in the app's own layer (moves above the controls)
     onCues() { if (!subs.drawing() && engine.activeCueText) cues.text(engine.activeCueText()); },
@@ -519,7 +528,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (best.key === item.key) { begin(0); return; }
       leaving = true;
       screen.destroy!();
-      app.replaceTop(playerScreen(app, best, 0, startSpeed, { final: true }));
+      app.replaceTop(playerScreen(app, best, 0, startSpeed, { final: true, run: opts.run }));
     });
     return true;
   }
@@ -620,7 +629,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     skipPrompt = prompt;
     skipInWindow = !!prompt && buttonVisible(prompt, pos, speed.now());
     const ev = upNext.tick(pos, upNextAtMs(), !!nextEp, dt, !paused(), sleep === "end");
-    if (ev === "play") { playNext(); return; }
+    if (ev === "play") { nextByItself(); return; }
     if (ev === "show" && nextEp) card.show(nextEp);
     else if (ev === "hide") card.hide();
     if (upNext.shown && nextEp) card.paint(upNextLine(nextEp, sp.autoPlayNext, upNext.secondsLeft()), upNext.fraction(), sp.autoPlayNext);
@@ -679,7 +688,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /** The end: the next episode if auto-play is on (and not dismissed), else back. */
   function ended(): void {
     if (leaving) return;
-    if (nextEp && sp.autoPlayNext && !upNext.dismissed && sleep !== "end") { playNext(); return; }
+    if (nextEp && sp.autoPlayNext && !upNext.dismissed && sleep !== "end") { nextByItself(); return; }
     leaving = true;
     session.stop();
     app.pop();
@@ -689,21 +698,41 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
    * Up Next: report the finished episode stopped where it is, release this player (AVPlay is
    * one per app), then open the next one at its resume point or the start.
    */
-  function playNext(): void { if (nextEp && !(wt.active() && wt.next())) playEpisode(nextEp); }
+  function playNext(run = 0): void { if (nextEp && !(wt.active() && wt.next())) playEpisode(nextEp, run); }
+
+  /** The next episode is due and nobody asked for it: it starts, or "Still watching?" comes first. */
+  function nextByItself(): void {
+    const n = stillWatchingNext({ limit: getNum(prefs, P.STILL_WATCHING), run: opts.run ?? 0, touched: lastInput() > openedAt, together: wt.active(), timer: sleep !== "off" });
+    if (n.ask && nextEp) askStill(nextEp); else playNext(n.run);
+  }
+
+  /** Paused, this episode reported as over (as if the next one had started): Continue, or the player closes. */
+  function askStill(next: MediaItem): void {
+    asking = leaving = true;
+    if (app.demo) demoPlaying = false; else if (!engine.paused()) engine.pause();
+    session.stop();
+    card.hide();
+    skipBtn.set(null);
+    if (osdTimer) clearTimeout(osdTimer);
+    el.classList.remove("osd-on");
+    const leave = () => { if (!destroyed) app.pop(); };
+    askTimer = setTimeout(leave, STILL_CLOSE_MS);
+    panels.openStill(`Next: ${[next.season != null ? `S${next.season}` : null, next.episode != null ? `E${next.episode}` : null, next.title].filter(Boolean).join(" · ")}`, () => playEpisode(next), leave);
+  }
 
   /** Up Next and the episode shelf: [n] at its resume point (or the start), this one reported and saved first. */
-  function playEpisode(n: MediaItem): void {
+  function playEpisode(n: MediaItem, run = 0): void {
     if (destroyed) return;
     const next = startOfNext(n);
     if (wt.playItem(next)) return; // the group opens it
-    replaceWith(next, next.positionMs ?? 0);
+    replaceWith(next, next.positionMs ?? 0, run);
   }
-  function replaceWith(next: MediaItem, at: number): void {
+  function replaceWith(next: MediaItem, at: number, run = 0): void {
     if (destroyed) return;
     leaving = true;
     session.stop();
     screen.destroy!();
-    app.replaceTop(playerScreen(app, next, at, wt.active() ? 1 : carrySpeed(speed.now(), item, next)));
+    app.replaceTop(playerScreen(app, next, at, wt.active() ? 1 : carrySpeed(speed.now(), item, next), { run }));
   }
 
   /** Someone joined / left, the group waits: the chip and an open sheet follow. */
@@ -824,11 +853,15 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     el,
     playsVideo: true, // no Details theme music over the video (src/themeMusic.ts)
     action(a: Action, repeat: boolean) {
+      noteInput();
       // any key but a seek key ends a rapid-tap streak (Left / Right along the controls row too:
       // seeking again needs Up first)
       if (a !== "left" && a !== "right" && a !== "rw" && a !== "ff") seeker.endStreak();
       // the error card: OK / Back leave (Android ErrorCard)
       if (status.errorShown()) { if ((a === "ok" || a === "back") && !repeat) app.pop(); return true; }
+      // "Still watching?": the remote's Play / Next go on, Stop leaves
+      if (asking && (a === "play" || a === "playpause" || a === "next")) { if (!repeat && nextEp) playEpisode(nextEp); return true; }
+      if (asking && a === "stop") { app.pop(); return true; }
       if (panels.isOpen()) { panels.action(a, repeat); return true; }
       if (shelf && shelf.action(a, repeat)) return true; // the episode shelf has focus
       const shown = el.classList.contains("osd-on");
@@ -981,7 +1014,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (destroyed || !away) return;
       away = false;
       engine.restore?.();
-      showOsd(true);
+      if (!asking) showOsd(true);
     },
     destroy() {
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
@@ -1001,6 +1034,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (demoTimer) clearInterval(demoTimer);
       clearInterval(clockTimer);
       if (stallTimer) clearTimeout(stallTimer);
+      if (askTimer) clearTimeout(askTimer);
       speed.waiting(false);
       // the stop report (where it is), the server's transcode ended, the decoder released
       session.destroy();

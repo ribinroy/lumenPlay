@@ -28,6 +28,7 @@ object Prefs {
     val BUFFER = ChoicePref("playback.buffer", BufferSize.entries) { it.playback.buffer }
     val AUTO_PLAY_NEXT = BoolPref("playback.autoplay_next") { it.playback.autoPlayNext }
     val AUTO_PLAY_COUNTDOWN = IntPref("playback.autoplay_countdown", listOf(5, 10, 15, 20, 30), ::sec) { it.playback.autoPlayCountdownSec }
+    val STILL_WATCHING = IntPref("playback.still_watching", listOf(0, 2, 3, 4), { if (it == 0) "Off" else "After $it episodes" }) { it.playback.stillWatchingAfter }
     val SKIP_INTRO = ChoicePref("playback.skip_intro", SkipMode.entries) { it.playback.skipIntro }
     val SKIP_CREDITS = ChoicePref("playback.skip_credits", SkipMode.entries) { it.playback.skipCredits }
     val SKIP_RECAP = ChoicePref("playback.skip_recap", SkipMode.entries) { it.playback.skipRecap }
@@ -100,7 +101,7 @@ object Prefs {
 
     val ALL: List<Pref<*>> = listOf(
         QUALITY_LOCAL, QUALITY_REMOTE, MAX_RESOLUTION, DIRECT_PLAY, DIRECT_STREAM, TRANSCODE, PREFER_HEVC,
-        HDR, FRAME_RATE_MATCH, RESOLUTION_MATCH, BUFFER, AUTO_PLAY_NEXT, AUTO_PLAY_COUNTDOWN,
+        HDR, FRAME_RATE_MATCH, RESOLUTION_MATCH, BUFFER, AUTO_PLAY_NEXT, AUTO_PLAY_COUNTDOWN, STILL_WATCHING,
         SKIP_INTRO, SKIP_CREDITS, SKIP_RECAP, RESUME, SEEK_BACK, SEEK_FORWARD, PLAYBACK_STATS,
         PASSTHROUGH, PT_AC3, PT_EAC3, PT_DTS, PT_DTS_HD, PT_TRUEHD, CHANNELS, AUDIO_LANGUAGES,
         PLAY_DEFAULT_TRACK, NIGHT_MODE, BOOST,
@@ -134,6 +135,7 @@ object SettingsCodec {
                 buffer = BUFFER.read(p),
                 autoPlayNext = AUTO_PLAY_NEXT.read(p),
                 autoPlayCountdownSec = AUTO_PLAY_COUNTDOWN.read(p),
+                stillWatchingAfter = STILL_WATCHING.read(p),
                 skipIntro = SKIP_INTRO.read(p),
                 skipCredits = SKIP_CREDITS.read(p),
                 skipRecap = SKIP_RECAP.read(p),
