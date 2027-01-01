@@ -8,6 +8,7 @@ import { folderPage } from "../src/music/folder";
 import { readFolder } from "../src/music/folders";
 import { JellyfinMusic } from "../src/music/jellyfin";
 import { PlexMusic } from "../src/music/plex";
+import { installMusicBar } from "../src/music/bar";
 import { installMusic, music } from "../src/music/store";
 import { formatRoute, parseRoute } from "../src/routes";
 import { musicScreen } from "../src/screens/music";
@@ -101,6 +102,30 @@ describe("the pages", () => {
     expect(app.top!.el.querySelector("h1")!.textContent).toBe("Mixes");
     (app.top!.el.querySelector(".mu-path .up") as HTMLElement).click();
     expect(app.top).toBe(tab);
+  });
+  it("with the mini player: Down from the last row reaches it, Up goes back, Back is the folder above; a song that names nobody has one line", async () => {
+    document.body.innerHTML = "<div id=r></div>";
+    const app = new App(document.getElementById("r")!, "?demo"), m = installMusic(app, { stopForPlayback: vi.fn(), unblock: vi.fn() }, () => undefined);
+    const bar = installMusicBar(app), source = m.sources.filter((x) => x.kind === "plex")[0], list = source.folders!.list.bind(source.folders);
+    source.folders!.list = async (ref, start, size) => { const got = await list(ref, start, size); return { ...got, songs: got.songs.map((x) => ({ ...x, track: { ...x.track, artist: " " } })) }; };
+    app.reset(musicScreen(app, false, "folders"));
+    await settle();
+    const lit = (): string => { const f = document.querySelector(".focused"); return f ? f.getAttribute("data-do") || (f.querySelector(".mu-song-names b") || f).textContent! : ""; };
+    const name = (): string => app.top!.el.querySelector("h1")!.textContent || "";
+    const row = (t: string): HTMLElement => [].slice.call(app.top!.el.querySelectorAll(".mu-song")).filter((e: HTMLElement) => e.querySelector(".mu-song-names b")!.textContent === t)[0];
+    for (const t of ["Home Server", "Mixes", "2010"]) { app.click(row(t)); await settle(); }
+    const songs = [].slice.call(app.top!.el.querySelectorAll(".mu-song")) as HTMLElement[];
+    expect(songs.map((e) => e.querySelectorAll(".mu-song-names span").length).filter(Boolean)).toEqual([]);
+    app.click(songs[1]); await settle(); // (the first is a folder)
+    let was = "";
+    for (let i = 0; i < 40 && lit() !== "open"; i++) { was = lit(); app.dispatch("down", false); }
+    expect(lit()).toBe("open");
+    app.dispatch("up", false);
+    expect(lit()).toBe(was);
+    app.dispatch("back", false); await settle();
+    expect([name(), lit(), bar.el.classList.contains("on")]).toEqual(["Mixes", "2010", true]);
+    app.dispatch("back", false); await settle();
+    expect([name(), lit()]).toEqual(["Home Server", "Mixes"]);
   });
   it("Kids opens none", () => {
     useKids({ getItem: () => "{broken", setItem: () => undefined, removeItem: () => undefined } as never);

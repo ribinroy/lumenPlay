@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.NowSong
@@ -121,7 +122,7 @@ private fun AnimatedVisibilityScope.part(inMs: Int, inEase: Easing, outMs: Int, 
  * bar). Web port: tv/web/src/music/nowPlaying.ts.
  */
 @Composable
-fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, queueFirst: Boolean, covered: () -> Boolean, onBack: () -> Unit) {
+fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean, onBack: () -> Unit) {
     val light = LocalLightweight.current
     val player = ui.player
     val live by player.now.collectAsState()
@@ -136,7 +137,6 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, queueFirst: Boolean, c
 
     // ---- how it comes, and goes ----
     var came by rememberSaveable { mutableStateOf(false) }
-    val slidePx = 75.dp
     val density = LocalDensity.current
     val arrival = remember {
         when {
@@ -158,12 +158,12 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, queueFirst: Boolean, c
     // (the bar lies over the page: as the cover gets there, the bar's own takes over)
     val landed by remember(leaving) { derivedStateOf { leaving && fly.value < 0.15f } }
     DisposableEffect(how, landed) { ui.bar.lent = how == Arrive.FLY && !landed; onDispose { ui.bar.lent = false } }
-    val spot = remember(how) { if (how == Arrive.FLY) with(density) { ui.bar.spot(slidePx.toPx()) } else null }
+    val spot = remember(how) { if (how == Arrive.FLY) with(density) { ui.bar.spot(SLIDE.toPx()) } else null }
 
     val page = rememberPageFocus("play")
     val ctx = LocalContext.current
     val choice = remember { SideChoice(ctx) }
-    var wish by remember { mutableStateOf(if (queueFirst) Side.QUEUE else choice.side) }
+    var wish by remember { mutableStateOf(choice.side) }
     val words = rememberWords(ui, now)
     val side = if (wish == Side.LYRICS && (words.lyrics != null || words.waiting)) Side.LYRICS else Side.QUEUE
     fun choose(s: Side) { choice.side = s; wish = s }
@@ -195,8 +195,8 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, queueFirst: Boolean, c
         } else {
             fun rise(t: State<Float>) = Modifier.graphicsLayer { if (how == Arrive.FLY) { alpha = t.value; translationY = (1f - t.value) * 13.dp.toPx() } }
             val art: @Composable (Dp) -> Unit = { size -> FlyingCover(ui, now, size, spot, fly) }
-            if (ui.phone) PhoneNow(ui, now, page, queue, words, side, { choose(it) }, queueFirst, art, onBack)
-            else TvNow(ui, now, page, queue, words, side, { choose(it) }, queueFirst, art, rise(name), rise(line), rise(keys), Modifier.graphicsLayer { if (how == Arrive.FLY) { alpha = line.value; translationX = (1f - line.value) * 35.dp.toPx() } })
+            if (ui.phone) PhoneNow(ui, now, page, queue, words, side, { choose(it) }, art, onBack)
+            else TvNow(ui, now, page, queue, words, side, { choose(it) }, art, rise(name), rise(line), rise(keys), Modifier.graphicsLayer { if (how == Arrive.FLY) { alpha = line.value; translationX = (1f - line.value) * 35.dp.toPx() } })
         }
         if (ui.phone) Box(Modifier.fillMaxWidth()) {
             PhoneHeaderTabs()
@@ -242,7 +242,7 @@ private val NowKeys = KeyLook(30.dp, 18.dp, 30.dp, 18.dp, 44.dp, 26.dp, rest = 0
 
 @Composable
 private fun TvNow(
-    ui: MusicUi, now: NowSong, page: PageFocus, queue: QueueState, words: Words, side: Side, choose: (Side) -> Unit, queueFirst: Boolean,
+    ui: MusicUi, now: NowSong, page: PageFocus, queue: QueueState, words: Words, side: Side, choose: (Side) -> Unit,
     art: @Composable (Dp) -> Unit, name: Modifier, line: Modifier, keys: Modifier, panel: Modifier,
 ) {
     val p = ui.player
@@ -259,7 +259,6 @@ private fun TvNow(
     fun toSide() { if (side == Side.LYRICS) { if (timed) to("w-${words.entry(p.positionMs)}") else to("words") } else toRow(q.at, jump = true) }
     val head = if (words.lyrics != null) (if (side == Side.LYRICS) "tab-words" else "tab-queue") else "clear"
     LaunchedEffect(Unit) {
-        if (queueFirst && page.last == "play") { queue.toCurrent(); q.current?.let { page.last = "q-${it.id}" } }
         if (!page.requester.requestWhenAttached(30)) { page.last = "play"; page.requester.requestWhenAttached() }
     }
     // the focused song was removed, or the lyrics went with their song: what stands there now takes the focus
@@ -269,18 +268,21 @@ private fun TvNow(
         else if ((k.startsWith("w-") || k == "words") && (side != Side.LYRICS || words.lyrics == null && !words.waiting)) to("play")
         else if (k.startsWith("tab-") && words.lyrics == null) to("play")
     }
+    val by = if (state == PlayState.FAILED) "This song can't be played" else MusicText.by(now.track)
+    val alone = withoutBy(by)
+    LaunchedEffect(by.isEmpty()) { if (by.isEmpty() && page.last == "artist") to("title") }
     BackHandler(queue.carrying) { queue.cancel() }
 
     /** Where the arrows lead, by name: across to the queue and back, never by what happens to lie that way. */
     fun move(dx: Int, dy: Int): Boolean {
         val k = page.last
-        val row = listOf("heart", "shuffle", "prev", "play", "next", "repeat")
+        val row = listOf("heart", "shuffle", "prev", "play", "next", "repeat", "mute", "stop")
         val tabs = listOfNotNull("tab-queue".takeIf { words.lyrics != null }, "tab-words".takeIf { words.lyrics != null }, "clear".takeIf { side == Side.QUEUE })
         when {
             k in row -> if (dx != 0) { val i = row.indexOf(k) + dx; if (i > row.lastIndex) toSide() else if (i >= 0) to(row[i]) } else if (dy < 0) to("seek")
-            k == "seek" -> if (dx == 0) to(if (dy < 0) "artist" else "play") else return false
+            k == "seek" -> if (dx == 0) to(if (dy > 0) "play" else if (by.isEmpty()) "title" else "artist") else return false
             k == "artist" -> if (dx > 0) toSide() else if (dy != 0) to(if (dy < 0) "title" else "seek")
-            k == "title" -> if (dx > 0) toSide() else if (dy > 0) to("artist") else if (dy < 0) return false
+            k == "title" -> if (dx > 0) toSide() else if (dy > 0) to(if (by.isEmpty()) "seek" else "artist") else if (dy < 0) return false
             k in tabs -> if (dx != 0) { val i = tabs.indexOf(k) + dx; if (i < 0) to("play") else if (i < tabs.size) to(tabs[i]) } else if (dy > 0) toSide() else return false
             k.startsWith("q-") -> {
                 val i = q.entries.indexOfFirst { "q-${it.id}" == k }
@@ -314,19 +316,24 @@ private fun TvNow(
         Column(Modifier.weight(1f).fillMaxHeight().padding(end = 36.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             art(265.dp)
             Column(Modifier.padding(top = 17.dp).width(350.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // (the title stays where it is; what is under the names closes up)
+                val up = Modifier.graphicsLayer { translationY = -alone.value * 20.sp.toPx() }
                 Column(name.fillMaxWidth()) {
                     NameLine(ui, page, "title", now.track.title, now.way, mStyle(false, 44f, 24f, FontWeight.ExtraBold, LumenColors.Text, 58f, spacing = -0.8f), 0) { now.track.albumRef?.let { ui.open(MusicType.ALBUM, it) } }
                     NameLine(
-                        ui, page, "artist", if (state == PlayState.FAILED) "This song can't be played" else now.track.artist, now.way,
+                        ui, page, "artist", by, now.way,
                         mStyle(false, 27f, 16f, FontWeight.Medium, if (state == PlayState.FAILED) LumenColors.Danger else LumenColors.Muted, 40f), 50,
                     ) { now.track.artistRef?.let { ui.open(MusicType.ARTIST, it) } }
                 }
-                SeekLine(ui, page, line.padding(top = 9.dp), timeSp = 10f)
-                Row(keys.padding(top = 8.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                SeekLine(ui, page, up.then(line).padding(top = 9.dp), timeSp = 10f)
+                Box(up.then(keys).padding(top = 8.dp)) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     HeartKey(ui, page, now.track, 30.dp, 16.5.dp, rest = 0.8f)
                     TransportKeys(ui, page, NowKeys)
-                    // (play stays in the middle)
-                    Box(Modifier.size(30.dp))
+                    // (as wide as the heart: play stays in the middle)
+                    MuteKey(ui, page, 30.dp, 18.dp)
+                }
+                    // apart from the row, which is even without it
+                    RoundKey(ui, page, "stop", "Stop", 30.dp, Modifier.align(Alignment.CenterEnd).offset(x = 42.dp), rest = 0.8f, onClick = { ui.stop() }) { MIcon(MGlyph.STOP, it, 16.dp) }
                 }
             }
         }
@@ -387,11 +394,11 @@ private val PhoneKeys = KeyLook(42.dp, 27.dp, 42.dp, 27.dp, 70.dp, 41.dp, rest =
 
 @Composable
 private fun BoxScope.PhoneNow(
-    ui: MusicUi, now: NowSong, page: PageFocus, queue: QueueState, words: Words, side: Side, choose: (Side) -> Unit, queueFirst: Boolean,
+    ui: MusicUi, now: NowSong, page: PageFocus, queue: QueueState, words: Words, side: Side, choose: (Side) -> Unit,
     art: @Composable (Dp) -> Unit, onBack: () -> Unit,
 ) {
     val state by ui.player.state.collectAsState()
-    var open by rememberSaveable { mutableStateOf(queueFirst) }
+    var open by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pull = remember { Animatable(0f) }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -409,20 +416,24 @@ private fun BoxScope.PhoneNow(
         val w = maxWidth
         val h = maxHeight
         val names: @Composable (Modifier) -> Unit = { m ->
+            val failed = state == PlayState.FAILED
+            val by = if (failed) "This song can't be played" else MusicText.by(now.track)
+            val alone = withoutBy(by)
+            val up = Modifier.graphicsLayer { translationY = -alone.value * 23.sp.toPx() }
             Column(m.widthIn(max = 480.dp).fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         RollText(now.track.title, now.way, mStyle(true, 44f, 24f, FontWeight.ExtraBold, LumenColors.Text, 58f, 32f, -0.3f), Modifier.fillMaxWidth().musicSpot(ui, page, "title") { now.track.albumRef?.let { ui.open(MusicType.ALBUM, it) } })
-                        val failed = state == PlayState.FAILED
                         RollText(
-                            if (failed) "This song can't be played" else now.track.artist, now.way, mStyle(true, 27f, 16f, FontWeight.Medium, if (failed) LumenColors.Danger else LumenColors.Muted, 40f, 23f),
+                            by, now.way, mStyle(true, 27f, 16f, FontWeight.Medium, if (failed) LumenColors.Danger else LumenColors.Muted, 40f, 23f),
                             Modifier.fillMaxWidth().musicSpot(ui, page, "artist") { now.track.artistRef?.let { ui.open(MusicType.ARTIST, it) } }, delayMs = 50,
                         )
                     }
+                    MuteKey(ui, page, 46.dp, 25.dp, Modifier.offset(x = 8.dp))
                     if (words.lyrics != null) RoundKey(ui, page, "open-words", "Lyrics", 46.dp, Modifier.offset(x = 8.dp), rest = 0.8f, onClick = { choose(Side.LYRICS); open = true }) { MIcon(MGlyph.WORDS, it, 27.dp) }
                 }
-                SeekLine(ui, page, Modifier.padding(top = 14.dp), stacked = true, timeSp = 12.5f)
-                Row(Modifier.padding(top = 8.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                SeekLine(ui, page, up.padding(top = 14.dp), stacked = true, timeSp = 12.5f)
+                Row(up.padding(top = 8.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     HeartKey(ui, page, now.track, 42.dp, 24.dp, rest = 0.8f)
                     TransportKeys(ui, page, PhoneKeys)
                     RoundKey(ui, page, "open-queue", "Queue", 42.dp, rest = 0.8f, onClick = { choose(Side.QUEUE); open = true }) { MIcon(MGlyph.QUEUE, it, 27.dp) }

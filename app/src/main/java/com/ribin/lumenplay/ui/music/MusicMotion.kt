@@ -20,7 +20,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import com.ribin.lumenplay.ui.components.Txt
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.State
 import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,6 +57,11 @@ internal object Roll {
     fun nameAlpha(t: Float) = (t / 0.22f).coerceIn(0f, 1f)
 }
 
+/** 1 while the playing song names nobody ([by]), and on the way there: what stood around that line closes up. */
+@Composable
+internal fun withoutBy(by: String): State<Float> =
+    animateFloatAsState(if (by.isEmpty()) 1f else 0f, tween(if (LocalLightweight.current) 0 else 340, easing = Motion.EaseOut), label = "withoutBy")
+
 /**
  * One line that says [text]; a change rolls it over in the direction [dir] (1 = on, -1 = back; 0 = just
  * there). A change on the way takes over from where the line is. [line]: on the text itself (a focus pill).
@@ -70,7 +78,7 @@ internal fun RollText(text: String, dir: Int, style: TextStyle, modifier: Modifi
     val dirNow by rememberUpdatedState(dir)
     LaunchedEffect(text) {
         if (text == shown) return@LaunchedEffect
-        if (dirNow == 0 || shown.isEmpty()) { shown = text; ghost = null; into.snapTo(1f); return@LaunchedEffect }
+        if (dirNow == 0) { shown = text; ghost = null; into.snapTo(1f); return@LaunchedEffect }
         from = way * Roll.name(into.value) to Roll.nameAlpha(into.value)
         out.snapTo(0f); into.snapTo(0f)
         ghost = shown

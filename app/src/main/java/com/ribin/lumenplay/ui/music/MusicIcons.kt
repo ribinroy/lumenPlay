@@ -35,7 +35,9 @@ enum class MGlyph(path: String?, private val line: Float? = null, extra: String?
     INTO("M9.5 5.5 16 12l-6.5 6.5", 2.2f),
     WORDS("M5 7h14M5 12h9M5 17h11", 2f),
     GRIP(null),
-    STOP(null);
+    STOP(null),
+    SOUND("M16.8 9a4.2 4.2 0 0 1 0 6M19.3 6.5a7.8 7.8 0 0 1 0 11", 2f, "M4 9.3v5.4c0 .5.4.9.9.9h3l4.3 3.7c.6.5 1.5.1 1.5-.7V5.4c0-.8-.9-1.2-1.5-.7L7.9 8.4h-3c-.5 0-.9.4-.9.9Z"),
+    MUTED("M17 9.5l4.5 5M21.5 9.5l-4.5 5", 2f, "M4 9.3v5.4c0 .5.4.9.9.9h3l4.3 3.7c.6.5 1.5.1 1.5-.7V5.4c0-.8-.9-1.2-1.5-.7L7.9 8.4h-3c-.5 0-.9.4-.9.9Z");
 
     private val d by lazy { path?.let(::icon24) }
     private val filled by lazy { extra?.let(::icon24) }

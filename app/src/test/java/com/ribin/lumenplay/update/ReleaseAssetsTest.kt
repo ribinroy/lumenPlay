@@ -58,16 +58,16 @@ class ReleaseAssetsTest {
 
     // ---- the versions already installed ----
 
-    /** LumenPlay 0.3.12 to 0.6.1, word for word. (Before that: simply the first .apk.) */
-    private fun pickUpTo061(assets: List<ReleaseAsset>, scheme: String = "https"): ReleaseAsset? {
+    /** LumenPlay 0.3.12 to 0.6.2, word for word. (Before that: simply the first .apk.) */
+    private fun pickUpTo062(assets: List<ReleaseAsset>, scheme: String = "https"): ReleaseAsset? {
         val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) && it.url.startsWith("$scheme://") }
         return apks.firstOrNull { !it.name.equals("lumenplay.apk", ignoreCase = true) } ?: apks.firstOrNull()
     }
 
     /** Why the music app can't be a second APK in LumenPlay's release: it would depend on GitHub's order. */
     @Test fun installedVersionsWouldTakeTheWrongFileFromASharedRelease() {
-        assertEquals(music, pickUpTo061(listOf(music, versioned, fixed)))
-        assertEquals(musicFixed, pickUpTo061(listOf(musicFixed, versioned, fixed)))
+        assertEquals(music, pickUpTo062(listOf(music, versioned, fixed)))
+        assertEquals(musicFixed, pickUpTo062(listOf(musicFixed, versioned, fixed)))
     }
 
     private val workflow: String by lazy {
@@ -82,7 +82,7 @@ class ReleaseAssetsTest {
         val files = job("release").substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { it.trim() }
         assertEquals(listOf("lumenplay-\${{ steps.version.outputs.version_name }}.apk", "lumenplay.apk"), files)
         val real = files.map { asset(it.replace(Regex("""\$\{\{.*?\}\}"""), "0.7.0")) } + ipk
-        for (all in orders(real)) assertEquals("lumenplay-0.7.0.apk", pickUpTo061(all)?.name)
+        for (all in orders(real)) assertEquals("lumenplay-0.7.0.apk", pickUpTo062(all)?.name)
         assertFalse("no job adds another to it", Regex("""gh release upload "?\${'$'}GITHUB_REF_NAME"?.*\.apk""").containsMatchIn(workflow))
     }
 
@@ -93,7 +93,7 @@ class ReleaseAssetsTest {
         val files = job.substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { asset(it.trim().replace(Regex("""\$\{\{.*?\}\}"""), "0.7.0")) }
         assertEquals("lumenmusic-0.7.0.apk", ReleaseLine.MUSIC.pick(files)?.name)
         // were it the latest after all: its "version" isn't above anything, so nothing is offered
-        assertFalse(isNewerVersion("lumenmusic-v0.7.0", "0.6.1"))
+        assertFalse(isNewerVersion("lumenmusic-v0.7.0", "0.6.2"))
         assertFalse(isNewerVersion("lumenmusic-v99.0.0", "0.3.0"))
     }
 }

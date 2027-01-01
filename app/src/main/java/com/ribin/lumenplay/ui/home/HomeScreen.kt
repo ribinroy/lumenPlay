@@ -437,7 +437,7 @@ fun HomeScreen(
                 enter = {
                     val row = enterRow
                     when {
-                        row == null || updateCard?.giving == true -> FocusRequester.Default
+                        row == null || musicBar?.returning == true || updateCard?.giving == true -> FocusRequester.Default
                         focusReady(row) -> requester(row.key)
                         else -> FocusRequester.Cancel
                     }

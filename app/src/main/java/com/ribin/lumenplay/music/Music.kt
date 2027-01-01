@@ -3,6 +3,7 @@ package com.ribin.lumenplay.music
 import com.ribin.lumenplay.core.kids.KidsManager
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.Artist
 import com.ribin.lumenplay.core.music.HeartBook
@@ -223,9 +224,9 @@ class Music(
             val s = source(ref) ?: continue
             val r = runSuspendCatching {
                 when (m) {
-                    is Album -> s.albumTracks(ref)
+                    is Album -> MusicText.credited(s.albumTracks(ref), m)
                     is Playlist -> s.playlistTracks(ref)
-                    is Artist -> s.artistAlbums(ref).take(ARTIST_ALBUMS).flatMap { a -> runSuspendCatching { s.albumTracks(a.refs[0]) }.getOrDefault(emptyList()) }
+                    is Artist -> s.artistAlbums(ref).take(ARTIST_ALBUMS).flatMap { a -> runSuspendCatching { MusicText.credited(s.albumTracks(a.refs[0]), a) }.getOrDefault(emptyList()) }
                 }
             }
             r.onSuccess { if (it.isNotEmpty()) return it }.onFailure { failure = it }

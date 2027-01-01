@@ -87,7 +87,7 @@ class JellyfinMusic(
         val names = o.arr("Artists").orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
         return Track(
             refs = listOf(ref(o.str("Id") ?: return null)), title = o.str("Name").orEmpty(),
-            artist = names.joinToString(", ").ifEmpty { o.str("AlbumArtist").orEmpty() }, album = o.str("Album").orEmpty(),
+            artist = names.joinToString(", ").ifEmpty { o.str("AlbumArtist") ?: o.arr("AlbumArtists")?.objects()?.firstOrNull()?.str("Name").orEmpty() }, album = o.str("Album").orEmpty(),
             durationMs = ((o.long("RunTimeTicks") ?: 0) + TICKS / 2) / TICKS, albumRef = o.str("AlbumId")?.let(::ref), artistRef = by?.str("Id")?.let(::ref),
             disc = o.int("ParentIndexNumber"), index = o.int("IndexNumber"), words = o.bool("HasLyrics"), pic = pic(o),
         )

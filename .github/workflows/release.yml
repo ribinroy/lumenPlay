@@ -171,7 +171,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # LumenMusic, the music player alone (Android phones): the same code, built with -PMUSIC_APP=true
   # ---------------------------------------------------------------------------
-  # A release of its own, and never the latest: LumenPlay up to 0.6.1 takes the first .apk of the latest
+  # A release of its own, and never the latest: LumenPlay up to 0.6.2 takes the first .apk of the latest
   # release whatever it is called (update/ReleaseAssets.kt, ReleaseAssetsTest). Nor may this APK be attached to
   # LumenPlay's release later. After `release`, so it never holds LumenPlay back.
   music-app:

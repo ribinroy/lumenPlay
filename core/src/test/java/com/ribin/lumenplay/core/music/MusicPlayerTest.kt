@@ -36,6 +36,8 @@ class MusicPlayerTest {
         override fun play() { playing = true; l.playing() }
         override fun pause() { playing = false }
         override fun seek(ms: Long) { positionMs = ms }
+        var silent = false
+        override fun mute(on: Boolean) { silent = on }
         override fun release() { now = null; next = null; playing = false; positionMs = 0 }
         /** The song runs out. */
         fun end() {
@@ -91,6 +93,18 @@ class MusicPlayerTest {
         assertEquals(listOf("start c@0", "stop c@100", "start d@0", "stop d@100"), log)
         p.resume()
         assertEquals("d", out.sounding())
+    }
+
+    @Test fun mutedForTheNextSongsTooUntilItIsStopped() = runTest {
+        val p = player()
+        p.play(abcd, 0)
+        p.mute(true)
+        p.next()
+        p.giveWay()
+        p.toggle()
+        assertEquals(listOf(true, true), listOf(p.muted.value, out.silent))
+        p.stop()
+        assertEquals(listOf(false, false), listOf(p.muted.value, out.silent))
     }
 
     @Test fun aSongsOtherWaysAreTriedInTurn() = runTest {

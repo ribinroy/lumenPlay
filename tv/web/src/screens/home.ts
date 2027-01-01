@@ -916,6 +916,7 @@ export function homeScreen(app: App): Screen {
 
   const routed: Screen = {
     el,
+    tabPage: true,
     screensaver: true,
     offersGroups: true,
     themeItem: () => (themeFocused && themeFocused.type === "channel" ? null : themeFocused),

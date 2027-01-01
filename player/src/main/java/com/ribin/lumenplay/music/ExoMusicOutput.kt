@@ -64,6 +64,9 @@ class ExoMusicOutput(context: Context, /** Adds each server's sign-in to its own
     override fun pause() { player?.pause() }
     override fun seek(ms: Long) { player?.seekTo(ms) }
 
+    private var silent = false
+    override fun mute(on: Boolean) { silent = on; player?.volume = if (on) 0f else 1f }
+
     override fun release() {
         val p = player ?: return
         player = null
@@ -92,7 +95,7 @@ class ExoMusicOutput(context: Context, /** Adds each server's sign-in to its own
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-            .also { it.addListener(Events(it)) }
+            .also { it.addListener(Events(it)); if (silent) it.volume = 0f }
     }
 
     private inner class Events(private val p: ExoPlayer) : Player.Listener {

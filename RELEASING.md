@@ -34,7 +34,7 @@ attaches `lumenplay-<version>-lg-webos.ipk` to that release
 LumenMusic (`music-app`, after the release job, same version and key) is built with
 `-PMUSIC_APP=true` and published as `lumenmusic-<version>.apk` in a **release of its own**, tagged
 `lumenmusic-v<version>` by the workflow and never marked as the latest. **Never attach an .apk to LumenPlay's release,
-and never mark a `lumenmusic-v` release as the latest:** LumenPlay up to 0.6.1 takes the first `.apk` of the latest
+and never mark a `lumenmusic-v` release as the latest:** LumenPlay up to 0.6.2 takes the first `.apk` of the latest
 release that isn't called `lumenplay.apk`, so with a second one there its update may fetch the wrong file and fail
 (`ReleaseAssetsTest` keeps release.yml to this). If the job fails, LumenPlay's release stands; re-run the job.
 A last job (`provenance`, the only one with `id-token: write` + `attestations: write`, read-only

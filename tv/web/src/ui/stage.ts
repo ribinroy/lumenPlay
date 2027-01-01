@@ -48,5 +48,5 @@ export function stageWidthFor(vw: number, vh: number): number {
   return Math.max(BASE_STAGE_W, Math.round(STAGE_H * aspect));
 }
 
-/** How much of the stage's foot the now-playing bar covers (src/music/bar.ts): pages scroll their end above it. */
-export function barRoom(): number { return document.documentElement.classList.contains("mu-on") ? 150 : 0; }
+/** How much of the stage's foot the mini player needs (src/music/bar.ts): pages scroll their end above it. */
+export function barRoom(): number { return document.documentElement.classList.contains("mu-on") ? 110 : 0; }

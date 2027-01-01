@@ -7,7 +7,7 @@ import com.ribin.lumenplay.core.update.ReleaseAsset
  * One app's files among this repository's releases: tags are [tag] + version, files are [file]-<version>.apk,
  * LumenPlay's also [file].apk, the address that never changes (.github/workflows/release.yml).
  *
- * LumenPlay up to 0.6.1 takes the first `.apk` of the LATEST release that isn't called lumenplay.apk, whatever
+ * LumenPlay up to 0.6.2 takes the first `.apk` of the LATEST release that isn't called lumenplay.apk, whatever
  * its name. So LumenMusic's APK must never be in the same release as LumenPlay's: it has releases of
  * its own, which are never the latest one. ReleaseAssetsTest holds the workflow to that.
  */

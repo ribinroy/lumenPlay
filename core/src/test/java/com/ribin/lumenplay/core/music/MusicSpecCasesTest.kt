@@ -25,7 +25,7 @@ import org.junit.Test
 import java.io.File
 import java.io.IOException
 
-/** `spec/cases/music-*.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
+/** `spec/cases/music-*.json` and `mini-player.json`, shared with the web app (tv/web/test/musicSpec.test.ts). */
 class MusicSpecCasesTest {
     private val zero: () -> Double = { 0.0 }
 
@@ -185,6 +185,23 @@ class MusicSpecCasesTest {
         fun hex(key: String) = k.s(key)!!.drop(1).toInt(16)
         assertEquals(k.s("cover"), listOf(hex("glow"), hex("bar")).map(Int::toHexString), listOf(CoverContrast.tame(hex("cover"), CoverContrast.GLOW), CoverContrast.tame(hex("cover"), CoverContrast.BAR)).map(Int::toHexString))
         assertTrue(CoverContrast.onGround(hex("glow"), CoverContrast.GLOW) > 4.5 && CoverContrast.onGround(hex("bar"), CoverContrast.BAR) > 4.5)
+    }
+
+    // ---- Back and the mini player ----
+    @Test fun miniPlayer() = each(load("mini-player"), "cases") { k ->
+        fun b(key: String) = k.getValue(key).jsonPrimitive.boolean
+        assertEquals(k.name, k.s("expect"), MiniPlayerBack.to(b("tab"), b("shown"), b("held"), b("open")).name.lowercase())
+    }
+
+    // ---- a song that names nobody ----
+    @Test fun byline() {
+        val album = Album(listOf(MusicRef(ServerKind.PLEX, "s", "al")), "B", "The Band", MusicRef(ServerKind.PLEX, "s", "ar"), null, null, null)
+        val blank = song("x").copy(artist = " ")
+        assertEquals("", MusicText.by(blank))
+        assertEquals("", MusicText.subtitle(album.copy(artist = "  ")))
+        assertEquals(listOf("The Band", "A"), MusicText.credited(listOf(blank, song("y")), album).map { it.artist })
+        assertEquals("ar", MusicText.credited(listOf(blank), album)[0].artistRef?.id)
+        assertEquals(" ", MusicText.credited(listOf(blank), album.copy(artist = ""))[0].artist)
     }
 
     private fun song(title: String, refs: List<MusicRef> = listOf(MusicRef(if (title[0].isUpperCase()) ServerKind.JELLYFIN else ServerKind.PLEX, "s", title)), ms: Long = 100_000) =

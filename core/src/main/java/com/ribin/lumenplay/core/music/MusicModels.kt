@@ -97,6 +97,14 @@ object MusicText {
     fun subtitle(m: MusicItem): String = when (m) {
         is Artist -> "Artist"
         is Playlist -> m.tracks?.takeIf { it > 0 }?.let(::songs) ?: "Playlist"
-        is Album -> m.artist
+        is Album -> by(m)
     }
+
+    /** Who a song or an album is by; "" = nobody is named, and its line goes away. */
+    fun by(t: Track): String = t.artist.trim()
+    fun by(a: Album): String = a.artist.trim()
+
+    /** An album's songs: those that name nobody are by the album's artist. */
+    fun credited(songs: List<Track>, a: Album): List<Track> =
+        if (by(a).isEmpty()) songs else songs.map { if (by(it).isEmpty()) it.copy(artist = a.artist, artistRef = it.artistRef ?: a.artistRef) else it }
 }
