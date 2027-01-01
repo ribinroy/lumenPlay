@@ -777,6 +777,12 @@ class SharedSpecCasesTest {
             val got = UpdateNotice.shows(k.bool("on"), k.bool("kids"), k.s("place"), k.s("version"), k.s("laterVersion"), k.l("laterAtMs")!!, k.l("nowMs")!!)
             check(fail, "shows/${k.s("name")}", k["expect"], JsonPrimitive(got))
         }
+        c.list("takesFocus").forEach { k ->
+            check(fail, "takesFocus/${k.s("name")}", k["expect"], JsonPrimitive(UpdateNotice.takesFocus(k.s("version"), k.s("taken"), k.bool("clear"), k.l("sinceKeyMs")!!)))
+        }
+        c.list("okCounts").forEach { k ->
+            check(fail, "okCounts/${k.s("name")}", k["expect"], JsonPrimitive(UpdateNotice.okCounts(k.l("sinceFocusMs")!!, k.bool("repeat"))))
+        }
     }
 
     @Test fun playbackSpeed() = topic("playback-speed") { c, fail ->

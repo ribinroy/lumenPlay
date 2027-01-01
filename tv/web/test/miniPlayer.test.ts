@@ -16,6 +16,8 @@ import { demoPlayable } from "../src/demo";
 import { noteInput } from "../src/idle";
 import { optionSheet } from "../src/ui/optionSheet";
 import { h } from "../src/ui/dom";
+import { installUpdateCard, type UpdateCard } from "../src/ui/updateCard";
+import { topNav } from "../src/ui/chrome";
 import { Focus } from "../src/ui/focus";
 
 class FakeAudio {
@@ -169,6 +171,38 @@ describe("Back", () => {
     p.action = (a, r) => (a === "back" && open ? (open = false, true) : own(a, r));
     app.reset(p); start();
     expect([press("back"), press("back")]).toEqual(["r0:c0", "open"]);
+  });
+});
+
+describe("Back with the update card showing too", () => {
+  let card: UpdateCard, root: Screen;
+  beforeEach(async () => {
+    root = page(true);
+    const home = page(true);
+    home.el.append(topNav("home").el);
+    app.reset(root); app.push(home); start();
+    press("right");
+    card = installUpdateCard(app, { version: "99.0.0", how: "tv" });
+    await card.check();
+  });
+  afterEach(() => card.stop());
+  const inCard = (): boolean => !!card.el.querySelector(".focused");
+
+  it("the card first, then the mini player, then the page's own", async () => {
+    vi.useFakeTimers({ now: Date.now() + 5000, toFake: ["Date"] }); // no key for a while: it takes the focus
+    try {
+      await wait(400);
+      expect([card.shown, inCard()]).toEqual([true, true]);
+      expect([press("back"), card.shown, app.depth]).toEqual(["r0:c1", false, 2]);
+      expect([press("back"), app.depth]).toEqual(["open", 2]);
+      press("back");
+      expect([app.top === root, lit()]).toEqual([true, "r0:c0"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a card without the focus stays; Up from the mini player goes to the page, not to it", () => {
+    expect([card.shown, inCard()]).toEqual([true, false]);
+    expect(press("back")).toBe("open");
+    expect([press("up"), card.shown, inCard()]).toEqual(["r0:c1", true, false]);
   });
 });
 

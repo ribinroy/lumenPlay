@@ -107,6 +107,7 @@ import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
+import com.ribin.lumenplay.ui.update.LocalUpdateCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -408,6 +409,7 @@ fun HomeScreen(
     // unattached requester crashed the app ("FocusRequester is not initialized"); cancel
     // instead, and the rows-changed effect below focuses the card a frame later.
     val enterRow by rememberUpdatedState(rows.getOrNull(activeRow))
+    val updateCard = LocalUpdateCard.current
     // the nav's callbacks are the same instances on every recomposition (they read the latest
     // row through updated state): an up / down move no longer recomposes the whole top nav
     val navSelectImpl by rememberUpdatedState { tab: NavTab ->
@@ -435,7 +437,7 @@ fun HomeScreen(
                 enter = {
                     val row = enterRow
                     when {
-                        row == null || musicBar?.returning == true -> FocusRequester.Default
+                        row == null || musicBar?.returning == true || updateCard?.giving == true -> FocusRequester.Default
                         focusReady(row) -> requester(row.key)
                         else -> FocusRequester.Cancel
                     }

@@ -23,6 +23,19 @@ export function noticeShows(on: boolean, kids: boolean, place: string | null, ve
   return on && !kids && version !== null && place !== null && PLACES.indexOf(place) >= 0 && !(version === later.version && within(nowMs - later.at, LATER_MS));
 }
 
+/** No key for this long before the card takes the focus: it never pulls it away from under a thumb. */
+export const KEYS_REST_MS = 1000;
+/** An OK this soon after that was meant for the page. */
+export const EARLY_OK_MS = 700;
+
+/** [version]: what the card offers now, null = no card; [taken]: the version it had the focus for already. [clear]: nothing else is over the page. */
+export function takesFocus(version: string | null, taken: string | null, clear: boolean, sinceKeyMs: number): boolean {
+  return version !== null && version !== taken && clear && sinceKeyMs >= KEYS_REST_MS;
+}
+
+/** An OK on the card that took the focus by itself [sinceFocusMs] ago; [repeat]: the key is held. */
+export function okCounts(sinceFocusMs: number, repeat: boolean): boolean { return !repeat && sinceFocusMs >= EARLY_OK_MS; }
+
 /** What can be done about [version]: get it for this TV, load the page again, or only know of it (a self-hosted copy). */
 export interface Found { version: string; how: "tv" | "reload" | "server" }
 

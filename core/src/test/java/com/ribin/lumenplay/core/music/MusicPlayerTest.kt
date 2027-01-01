@@ -101,7 +101,7 @@ class MusicPlayerTest {
         p.mute(true)
         p.next()
         p.giveWay()
-        p.play()
+        p.toggle()
         assertEquals(listOf(true, true), listOf(p.muted.value, out.silent))
         p.stop()
         assertEquals(listOf(false, false), listOf(p.muted.value, out.silent))

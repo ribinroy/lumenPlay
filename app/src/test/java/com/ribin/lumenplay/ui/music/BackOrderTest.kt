@@ -1,0 +1,35 @@
+package com.ribin.lumenplay.ui.music
+
+import com.ribin.lumenplay.core.music.MiniPlayerBack
+import com.ribin.lumenplay.ui.update.UpdateCardState
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Back on a tab's page with music and the update card: the card, the mini player, the page; each gives the focus back to where it was. */
+class BackOrderTest {
+    private val got = mutableListOf<String>()
+    private val card = UpdateCardState().apply { shown = true; version = "0.6.2" }
+    private val bar = BarState().apply { shown = true }
+
+    /** Who answers: a focused card has the keys first, as its preview handler does. */
+    private fun back() {
+        if (card.held) { card.leave(); card.shown = false; got += "card"; return }
+        when (MiniPlayerBack.to(tab = true, bar.shown, bar.held)) {
+            MiniPlayerBack.To.PLAYER -> { bar.take { got += "place on the page" }; got += "player" }
+            else -> got += "page"
+        }
+    }
+
+    @Test fun `a focused card closes first, then the mini player, then the page's own`() {
+        card.offer("0.6.2", clear = true, sinceKeyMs = 5000, now = 100_000) { { got += "place on the page" } }
+        back(); back(); back()
+        assertEquals(listOf("place on the page", "card", "player", "page"), got)
+    }
+
+    @Test fun `a card without the focus stays, and Up from the mini player isn't a way to it`() {
+        back()
+        bar.leave()
+        assertEquals(listOf("player", "place on the page"), got)
+        assertEquals(listOf(true, false, false), listOf(card.shown, card.held, bar.held))
+    }
+}

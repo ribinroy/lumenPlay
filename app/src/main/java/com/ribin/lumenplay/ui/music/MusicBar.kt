@@ -110,7 +110,14 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     SideEffect { ui.bar.shown = on; ui.bar.undo = stopped != null && barOk && !on }
     // another page came: the focus is its own
     LaunchedEffect(page) {
+        val had = ui.bar.held
         ui.bar.drop()
+        // (a Down just while the page changed: it mustn't stay on the mini player, which no longer counts as having it)
+        if (had) {
+            var frames = 20
+            while (frames-- > 0 && !ui.bar.inPage && !ui.bar.held) withFrameNanos { }
+            if (!ui.bar.inPage && !ui.bar.held) runCatching { ui.bar.pages.requestFocus() }
+        }
         if (!ui.bar.offerUndo) return@LaunchedEffect
         // (the page has to have its focus first, to get it back)
         repeat(40) { withFrameNanos { }; if (ui.bar.inPage && ui.bar.undo) { ui.bar.takeFromPage(); ui.bar.offerUndo = false; return@LaunchedEffect } }
