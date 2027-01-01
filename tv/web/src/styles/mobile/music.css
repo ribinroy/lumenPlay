@@ -60,7 +60,7 @@ html.m .mu-arrow { display: none; }
 html.m .mu-quick { margin: -4px; }
 html.m .mu-tile.line { width: calc(50% - 8px); height: 56px; margin: 4px; padding-left: 66px; border-radius: 11px; }
 html.m .mu-tile.line > .mu-cover { width: 56px; height: 56px; border-radius: 11px 0 0 11px; }
-html.m .mu-tile.line .mu-name { padding-right: 10px; font-size: 13px; line-height: 17px; max-height: 34px; white-space: normal; }
+html.m .mu-tile.line .mu-name { padding-right: 30px; font-size: 13px; line-height: 17px; max-height: 34px; white-space: normal; }
 html.m .mu-tile.line .mu-sub, html.m .mu-tile.line .mu-play { display: none; }
 html.m:not(.m-kbd) .mu-tile.line.focused { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); transform: none; }
 
@@ -164,8 +164,8 @@ html.m .np-row > .mu-eq { left: 17px; top: 18px; }
 /* hearts: a finger has no hover, so only the given ones show in lists; the rest is in the menu */
 html.m .mu-heart { width: 30px; height: 44px; margin: 0; font-size: 17px; }
 html.m .mu-heart[data-heart="0"] { display: none; }
-html.m .mu-fav { left: 7px; top: 7px; }
-html.m .mu-tile.line .mu-fav { display: none; }
+html.m .mu-fav { right: 7px; top: 7px; }
+html.m .mu-face > .mu-fav { right: calc(14.64% - 9px); top: calc(14.64% - 9px); }
 html.m .mu-favs { margin-bottom: 10px; }
 html.m .mu-favs-text span { font-size: 13px; }
 html.m .mu-favs .lumen-btn { flex: none; height: 42px; padding: 0 16px; font-size: 14px; }

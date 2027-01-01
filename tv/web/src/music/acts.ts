@@ -90,7 +90,7 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
     item(x, row, o) {
       const t = tile(x, row, o, p.on && p.isFrom(x.refs));
       covers.push([t, x]);
-      if (x.type !== "playlist") (t.querySelector(".mu-face") || t.querySelector(".mu-cover") as Element).appendChild(heartBadge(app, x));
+      if (x.type !== "playlist") (t.querySelector(".mu-face") || t).appendChild(heartBadge(app, x));
       // the cover that is playing pauses and goes on; any other starts
       const play = (): void => { if (p.isFrom(x.refs)) p.toggle(); else start(x); };
       acts.set(t, {
