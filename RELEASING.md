@@ -19,7 +19,7 @@ from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`;
 ≤ 99; malformed tags fail), refuses a tag whose commit is not on `main`, runs the same
 unit tests + lint as CI (`:core` + `:app` unit tests, `:app:lintDebug`), builds the R8-minified release APK
 signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
-Release (with the workflow's own `GITHUB_TOKEN`; only that job can write). The same APK is
+Release (with the workflow's own `GITHUB_TOKEN`; only the jobs that publish can write). The same APK is
 also attached as a fixed-name `lumenplay.apk`, so
 `https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk` always serves
 the newest build (the README's install link and the Downloader short code point there). The
@@ -28,11 +28,17 @@ The keystore is decoded only for the Gradle step and deleted as soon as it exits
 When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
 fresh runner that never sees the keystore, with a read-only token) then runs its tests and
 builds the LG webOS package with `tv/scripts/ipk.mjs` (our own packager, Node's standard library only);
-a small job that runs no npm code (`webos-ipk-attach`, the only other one with write access)
+a small job that runs no npm code (`webos-ipk-attach`, with write access)
 attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
+LumenMusic (`music-app`, after the release job, same version and key) is built with
+`-PMUSIC_APP=true` and published as `lumenmusic-<version>.apk` in a **release of its own**, tagged
+`lumenmusic-v<version>` by the workflow and never marked as the latest. **Never attach an .apk to LumenPlay's release,
+and never mark a `lumenmusic-v` release as the latest:** LumenPlay up to 0.6.2 takes the first `.apk` of the latest
+release that isn't called `lumenplay.apk`, so with a second one there its update may fetch the wrong file and fail
+(`ReleaseAssetsTest` keeps release.yml to this). If the job fails, LumenPlay's release stands; re-run the job.
 A last job (`provenance`, the only one with `id-token: write` + `attestations: write`, read-only
-contents) downloads the release's APKs and `.ipk` and attests them with
+contents) downloads both releases' APKs and the `.ipk` and attests them with
 `actions/attest-build-provenance` (signed SLSA build provenance; see
 [Verifying a download](#verifying-a-download)).
 The Docker image (`web-image`) is pushed only after the release job succeeded.
@@ -84,6 +90,7 @@ download with the GitHub CLI (logged in with `gh auth login`, any account):
 
 ```bash
 gh attestation verify lumenplay-0.5.4.apk -R ribinroy/lumenPlay
+gh attestation verify lumenmusic-0.7.0.apk -R ribinroy/lumenPlay
 gh attestation verify lumenplay-0.5.4-lg-webos.ipk -R ribinroy/lumenPlay
 ```
 

@@ -56,13 +56,13 @@ object QuickConnectApproval {
         else -> Outcome.FAILED
     }
 
-    /** The line the sheet shows for [outcome] (null for [Outcome.APPROVED]: the sheet shows its done state). */
-    fun message(outcome: Outcome, status: Int? = null): String? = when (outcome) {
+    /** The line the sheet shows for [outcome] (null for [Outcome.APPROVED]: the sheet shows its done state). [app]: whose sign-in it is. */
+    fun message(outcome: Outcome, status: Int? = null, app: String = "LumenPlay"): String? = when (outcome) {
         Outcome.APPROVED -> null
         Outcome.EMPTY -> "Type the code the other device shows."
         Outcome.UNKNOWN_CODE -> "That code isn't valid or has expired. Check it, or get a new one on the other device."
         Outcome.DISABLED -> "Quick Connect is turned off on this Jellyfin server. An admin can turn it on in Dashboard → General."
-        Outcome.SIGNED_OUT -> "Jellyfin no longer accepts LumenPlay's sign-in. Sign in again, then try once more."
+        Outcome.SIGNED_OUT -> "Jellyfin no longer accepts $app's sign-in. Sign in again, then try once more."
         Outcome.NOT_ALLOWED -> "Your Jellyfin user isn't allowed to approve this code."
         Outcome.NETWORK -> "Couldn't reach the Jellyfin server."
         Outcome.FAILED -> "Jellyfin couldn't approve the code${status?.let { " (HTTP $it)" } ?: ""}. If it was approved already, the other device is signed in."

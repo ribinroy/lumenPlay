@@ -122,7 +122,7 @@ private const val FEW = 10
 @Composable
 internal fun MusicFrame(
     ui: MusicUi, tint: Color, page: PageFocus, list: LazyListState, tab: Boolean, users: List<HeaderUser> = emptyList(),
-    onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, content: LazyListScope.(width: Dp) -> Unit,
+    onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, tabIs: NavTab = NavTab.MUSIC, content: LazyListScope.(width: Dp) -> Unit,
 ) {
     val glow by animateColorAsState(tint, tween(600), label = "musicGlow")
     if (ui.phone) {
@@ -144,7 +144,7 @@ internal fun MusicFrame(
                         ) { content(w) }
                     }
                 }
-                if (tab) { ScrollToTopOnReselect(NavTab.MUSIC) { list.animateScrollToItem(0) }; TopBar(users, list::scrolled) } else PhoneHeaderTabs()
+                if (tab) { ScrollToTopOnReselect(tabIs) { list.animateScrollToItem(0) }; TopBar(users, list::scrolled) } else PhoneHeaderTabs()
             }
         }
         return
@@ -279,8 +279,9 @@ private fun MusicChip(ui: MusicUi, page: PageFocus, key: String, label: String, 
     ) { Txt(label, LumenType.style(if (ui.phone) 14.5.sp else 10.5.sp, FontWeight.SemiBold, fg, letterSpacing = 0.1.sp)) }
 }
 
+/** [only]: no choice of views, this tab is the favorites' own (LumenMusic); [without]: it has one elsewhere. */
 @Composable
-fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, onOpenTab: (NavTab) -> Unit) {
+fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, onOpenTab: (NavTab) -> Unit, only: MusicView? = null, without: MusicView? = null) {
     val s by vm.state.collectAsState()
     ui.watchHearts()
     val page = rememberPageFocus("chip-${s.view.name}")
@@ -307,14 +308,14 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     // it went with the focus in it
     LaunchedEffect(playing == null) { if (playing == null && page.last.startsWith("now-")) { page.last = "chip-${s.view.name}"; page.requester.requestWhenAttached(20) } }
     val light = LocalLightweight.current
-    MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav) { width ->
+    MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav, if (only == null) NavTab.MUSIC else NavTab.FAVORITES) { width ->
         item("top", "top") {
             val chips: @Composable () -> Unit = {
-                MusicView.entries.forEach { v -> if ((v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view, if (v == s.view) Modifier.focusRequester(row.chip) else Modifier) { vm.choose(v) } }
+                MusicView.entries.forEach { v -> if (v != without && (v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view, if (v == s.view) Modifier.focusRequester(row.chip) else Modifier) { vm.choose(v) } }
             }
             if (ui.phone) Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
-                Txt("Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f), Modifier.padding(start = ui.edge, bottom = 12.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+                Txt(only?.label ?: "Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f), Modifier.padding(start = ui.edge, bottom = if (only == null) 12.dp else 0.dp))
+                if (only == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             } else Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 15.dp).fillMaxWidth().height(30.dp).staysInRow().focusProperties { up = nav }, verticalAlignment = Alignment.CenterVertically) {
                 Txt("Music", mStyle(false, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, spacing = -0.8f), Modifier.padding(end = 18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }

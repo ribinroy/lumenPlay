@@ -1,16 +1,34 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.prefs.Prefs
 import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
+
+/** What Settings shows in the touch layout of this app ([com.ribin.lumenplay.Edition.settings]). */
+interface SettingsRules {
+    fun sections(): List<SettingsSection>
+    fun items(section: SettingsSection, multiProfile: Boolean): List<SettingItem>
+    fun subtitle(section: SettingsSection): String = section.subtitle
+    /** The section the profiles are in, when there are several. */
+    val profilesIn: SettingsSection get() = SettingsSection.HOME
+    /** "Use favorites" means something on a [kind] server. */
+    fun favorites(kind: ServerKind): Boolean = true
+    fun favoritesSummary(kind: ServerKind, on: Boolean): String = FavoritesPlan.switchSummary(kind, on)
+    fun diagnostics(all: List<Pair<String, String>>): List<Pair<String, String>> = all
+}
+
+internal fun List<SettingItem>.withoutEmptyHeaders(): List<SettingItem> =
+    filterIndexed { i, it -> it !is SettingItem.Header || getOrNull(i + 1).let { n -> n != null && n !is SettingItem.Header } }
 
 /**
  * Which of the shared [SettingsCatalog] the phone layout shows. Everything by default — a new
  * TV setting appears on phones on its own — minus the explicit exclusions below, each a row
  * that has no effect in the touch layout. Pure: JVM-tested.
  */
-object PhoneSettingsRules {
+object PhoneSettingsRules : SettingsRules {
     /**
      * Sections without a page on phones.
      * - SOUND: the navigation chime plays on D-pad focus moves; touch has no focus moves.
@@ -39,14 +57,13 @@ object PhoneSettingsRules {
     )
 
     /** The section list. */
-    fun sections(): List<SettingsSection> = SettingsSection.entries.filter { it !in HIDDEN_SECTIONS }
+    override fun sections(): List<SettingsSection> = SettingsSection.entries.filter { it !in HIDDEN_SECTIONS }
 
     /**
      * [section]'s rows on a phone: the catalogue minus [HIDDEN_ITEMS], the profile rows unless
      * there are several profiles ([multiProfile]), and any header left with nothing under it.
      */
-    fun items(section: SettingsSection, multiProfile: Boolean): List<SettingItem> {
-        val kept = SettingsCatalog.items(section).filter { it.id !in HIDDEN_ITEMS && (multiProfile || it.id !in SettingsCatalog.PROFILE_ITEMS) }
-        return kept.filterIndexed { i, it -> it !is SettingItem.Header || kept.getOrNull(i + 1).let { n -> n != null && n !is SettingItem.Header } }
-    }
+    override fun items(section: SettingsSection, multiProfile: Boolean): List<SettingItem> =
+        SettingsCatalog.items(section).filter { it.id !in HIDDEN_ITEMS && (multiProfile || it.id !in SettingsCatalog.PROFILE_ITEMS) }
+            .withoutEmptyHeaders()
 }
