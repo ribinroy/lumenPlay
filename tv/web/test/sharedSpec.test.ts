@@ -3,7 +3,8 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
-import { CITIES, cityZones, daysAhead, knownZone, offsetText, searchZones, wallDate, zoneDetail, zoneOffset, zoneValue } from "../src/timeZone";
+import { CITIES, cityZones, daysAhead, knownZone, offsetText, placeLabel, searchZones, wallDate, zoneDetail, zoneOffset, zoneValue } from "../src/timeZone";
+import { TIME_ZONE_PLACES } from "../src/timeZonePlaces";
 import { checkDue, noticeShows, okCounts, takesFocus } from "../src/updateNotice";
 import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
@@ -64,7 +65,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "extras", "favorites", "home-load-window", "home-rows", "kids", "library-filters", "live-guide", "live-tuner", "mini-player", "missing-episodes", "music-contrast", "music-failures", "music-folders", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "player-quality", "profiles", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "still-watching", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "time-zone", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "extras", "favorites", "home-load-window", "home-rows", "kids", "library-filters", "live-guide", "live-tuner", "mini-player", "missing-episodes", "music-contrast", "music-failures", "music-folders", "music-lyrics", "music-merge", "music-queue", "music-saved", "phone-swipes", "playable-files", "playback-speed", "player-quality", "profiles", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "show-language", "similar", "sleep-timer", "still-watching", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "time-zone", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -626,6 +627,8 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       expect(zoneDetail(k.pick, k.device, k.offsetMin, k.time)).toBe(k.detail);
     });
     for (const k of c.known) it(`known: ${k.zone}`, () => expect(knownZone(k.zone)).toBe(k.expect));
+    it("places", () => expect(CITIES.map(({ id }) => ({ zone: id, place: TIME_ZONE_PLACES[id] }))).toEqual(c.places));
+    for (const k of c.labels) it(`labels: ${k.zone}`, () => expect(placeLabel(k.zone)).toBe(k.expect));
     for (const k of c.search) it(`search: ${k.query}`, () => expect(searchZones(k.query, k.all)).toEqual(k.expect));
     for (const k of c.order) it(`order: ${k.at}`, () => expect(cityZones(at(k.at)).filter((id) => k.of.indexOf(id) >= 0)).toEqual(k.expect));
   });

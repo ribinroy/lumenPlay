@@ -31,7 +31,7 @@ fun settingValue(pref: Pref<*>, settings: AppSettings): String {
 /** The picker's rows for [ids], each with its offset and its time at [now]. */
 fun zoneOptions(ctx: Context, settings: AppSettings, ids: List<String>, now: Long): List<SheetOption> = ids.map {
     SheetOption(
-        it, if (it == TimeZones.AUTOMATIC) TimeZones.AUTOMATIC_LABEL else TimeZones.placeName(it) ?: it,
+        it, if (it == TimeZones.AUTOMATIC) TimeZones.AUTOMATIC_LABEL else TimeZones.placeLabel(it) ?: it,
         TimeZones.detail(it, TimeZone.getDefault().id, offsetMin(now, it), dayClock(ctx, settings.display.clock, it).time(now)),
     )
 }

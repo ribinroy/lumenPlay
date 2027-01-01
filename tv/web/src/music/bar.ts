@@ -3,15 +3,17 @@
  * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it. Three stops:
  * the cover with the names (opens Now playing, where all the rest is), play / pause, next. By remote: Down from a
  * page's last row, or Back on the menu's own pages (miniBack.ts); Up gives the focus back.
- * Phones: a slim bar over the tab bar, with Stop; a tap opens Now playing.
+ * Phones: a slim bar over the tab bar, with Stop; a tap, or a pull upwards, opens Now playing.
  */
 import { BarGlide } from "../screens/barGlide";
-import { calm, movedBy, type Spot } from "./arrive";
+import { calm, movedBy, type Hand, type Spot } from "./arrive";
+import { finger } from "./finger";
+import { follow, opens } from "./swipes";
 import { stoppedNote } from "./stopped";
 import { showTip } from "../ui/navTip";
 import { clipped, rollText } from "./roll";
 import { showPlaying } from "../ui/playPause";
-import type { App } from "../app";
+import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import type { Action } from "../platform";
 import { dominantColor } from "../screens/ambientColor";
@@ -21,7 +23,7 @@ import { favNotice } from "../ui/favoriteUi";
 import { BAR, rgbOf, tame } from "./contrast";
 import { byline, clock } from "./model";
 import { glyph, artSrc, cover, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
-import { music } from "./store";
+import { music, musicBlocked } from "./store";
 import { nowPlayingScreen } from "./nowPlaying";
 import { miniBack } from "./miniBack";
 
@@ -116,27 +118,25 @@ export function tip(b: HTMLElement): void {
   b.addEventListener("pointerleave", () => showTip(null));
 }
 
-/** Phones: the bar pulled down and let go is gone ([gone]); a short pull springs back. */
-function swipeDown(el: HTMLElement, gone: () => void): void {
-  let id = -1, y = 0, at = 0, dy = 0, drag = false;
-  const end = (): void => { id = -1; el.style.transition = ""; el.style.transform = ""; };
-  el.addEventListener("pointerdown", (e) => { drag = false; if (!html.classList.contains("m") || e.pointerType === "mouse") return; id = e.pointerId; y = e.clientY; at = Date.now(); dy = 0; });
-  window.addEventListener("pointermove", (e) => {
-    if (e.pointerId !== id) return;
-    dy = e.clientY - y;
-    if (!drag && dy < 8) return;
-    drag = true;
-    el.style.transition = "none";
-    el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+/** Phones: the bar pulled down and let go is gone ([gone]), a short pull springs back; pulled up it brings Now playing ([up]). */
+function swipes(el: HTMLElement, gone: () => void, up: { start(dy: number): boolean; move(dy: number): void; end(open: boolean): void }): void {
+  let rise = false;
+  const touch = finger(el, {
+    down: () => html.classList.contains("m"),
+    begin(way, _, dy) { rise = dy < 0; return way === "y" && (!rise || up.start(dy)); },
+    move(_, dy) {
+      if (rise) { up.move(dy); return; }
+      el.style.transition = "none";
+      el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    },
+    end(_, dy, __, speed, off) {
+      if (rise) { up.end(!off && opens(dy, speed)); return; }
+      el.style.transition = ""; el.style.transform = "";
+      if (!off && (dy > 40 || dy > 16 && speed > 0.4)) gone();
+    },
   });
-  window.addEventListener("pointerup", (e) => {
-    if (e.pointerId !== id) return;
-    end();
-    setTimeout(() => { drag = false; }, 60); // after the click it may end in
-    if (drag && (dy > 40 || dy > 16 && dy / (Date.now() - at + 1) > 0.4)) gone();
-  });
-  window.addEventListener("pointercancel", (e) => { if (e.pointerId === id) end(); });
-  el.addEventListener("click", (e) => { if (drag) { drag = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  // what moved was no tap
+  el.addEventListener("click", (e) => { if (touch.swiped) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 }
 
 /** The bar's room is about to go: what was scrolled to its end glides into it instead of jumping. */
@@ -246,7 +246,27 @@ export function installMusicBar(app: App): MusicBar {
     take();
     return true;
   };
-  if (BROWSER_OR_TEST) swipeDown(el, stop);
+  /** A finger pulls Now playing up ([page]); the bar stays under it until it is let go. */
+  let pulling: { hand: Hand; page: Screen; travel: number } | null = null;
+  if (BROWSER_OR_TEST) swipes(el, stop, {
+    start(dy) {
+      if (!shown || musicBlocked()) return false;
+      if (calm()) return true;
+      const travel = el.getBoundingClientRect().top, hand: Hand = { at: follow(dy, travel) };
+      const page = nowPlayingScreen(app, hand);
+      pulling = { hand, page, travel };
+      app.push(page);
+      return true;
+    },
+    move(dy) { if (pulling && pulling.hand.move) pulling.hand.move(follow(dy, pulling.travel)); },
+    end(go) {
+      const was = pulling;
+      if (!was) { if (go && calm()) open(); return; }
+      if (go) { if (was.hand.open) was.hand.open(); } else if (app.top === was.page) app.pop();
+      pulling = null;
+      place();
+    },
+  });
   el.addEventListener("click", (e) => {
     const f = (e.target as Element).closest("[data-row]") as HTMLElement | null;
     if (f) ok(f); else if (phone()) open(); // (phones: the whole bar opens Now playing)
@@ -310,7 +330,7 @@ export function installMusicBar(app: App): MusicBar {
   const time = (): void => { if (shown) line.sync(); };
   function place(): void {
     const top = app.top;
-    const on = p.queue.at >= 0 && !!top && !top.playsVideo && !top.ownsMusic;
+    const on = p.queue.at >= 0 && !!top && !top.playsVideo && (!top.ownsMusic || !!pulling && pulling.page === top);
     if (on !== shown) {
       // whoever takes its place this moment may still start from it
       if (!on && p.queue.at >= 0) { lately = true; void Promise.resolve().then(() => { lately = false; }); }
@@ -322,7 +342,7 @@ export function installMusicBar(app: App): MusicBar {
       if (free) free();
     }
     // pushed pages have no tab bar on phones: the bar sits at the very bottom there
-    if (BROWSER_BUILD && top && on) el.classList.toggle("no-tabs", !top.el.querySelector(".topnav"));
+    if (BROWSER_BUILD && top && on && !pulling) el.classList.toggle("no-tabs", !top.el.querySelector(".topnav"));
     time();
   }
   const sync = (): void => {
