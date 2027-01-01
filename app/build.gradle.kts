@@ -6,6 +6,18 @@ plugins {
 }
 
 // ---------------------------------------------------------------------------
+// Which app this is
+// ---------------------------------------------------------------------------
+// -PMUSIC_APP=true: LumenMusic, the music player alone, for Android phones. Same sources, same
+// tasks, same signing and versions; without it everything here is LumenPlay as ever. A property and
+// not a product flavor: a flavor would rename LumenPlay's tasks (testDebugUnitTest, lintDebug) and its
+// APK's path, which CI, the release and the notes in CLAUDE.md use. In code: Edition.kt. What differs
+// outside code (manifest, icon, name) is in src/music; its output goes to build/music, so the two
+// builds never mix.
+val musicApp = project.findProperty("MUSIC_APP") == "true"
+if (musicApp) layout.buildDirectory = layout.projectDirectory.dir("build/music")
+
+// ---------------------------------------------------------------------------
 // Versioning (same scheme as LumenTV)
 // ---------------------------------------------------------------------------
 // Version, in priority order: a Gradle property (-PVERSION_NAME / ORG_GRADLE_PROJECT_VERSION_NAME),
@@ -85,15 +97,18 @@ android {
     compileSdkMinor = 1 // 37.1: Compose 1.13 requires it
 
     defaultConfig {
-        applicationId = "com.ribin.lumenplay"
+        applicationId = if (musicApp) "com.ribin.lumenmusic" else "com.ribin.lumenplay"
         minSdk = 28
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
         // Public repo the in-app updater checks for releases (owner/repo): this repo — CI
         // publishes the signed APK to its GitHub Releases (see RELEASING.md).
+        // LumenMusic has releases of its own there, never the latest one (see Edition.kt).
         // -PUPDATE_FEED=http://10.0.2.2:… : the updater asks a local pretend release (emulator tests only)
-        buildConfigField("String", "UPDATE_FEED", "\"${project.findProperty("UPDATE_FEED") ?: "https://api.github.com/repos/ribinroy/lumenPlay/releases/latest"}\"")
+        val releases = "https://api.github.com/repos/ribinroy/lumenPlay/releases"
+        buildConfigField("String", "UPDATE_FEED", "\"${project.findProperty("UPDATE_FEED") ?: if (musicApp) "$releases?per_page=20" else "$releases/latest"}\"")
+        buildConfigField("boolean", "MUSIC_APP", "$musicApp")
         // -PTEXTURE_VIDEO=true (test builds): video in a TextureView so adb screenshots capture it
         // -PPROFILEABLE=true (test builds): adb / perfetto may trace this build
         manifestPlaceholders["devLaunch"] = "false"
@@ -139,6 +154,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (!musicApp) proguardFiles("proguard-cast.pro")
         }
         getByName("debug") {
             isMinifyEnabled = false
@@ -166,6 +182,12 @@ android {
         }
     }
 
+    // LumenMusic's manifest, icon and name lie over the main ones
+    if (musicApp) for (type in listOf("debug", "release")) sourceSets.getByName(type) {
+        manifest.srcFile("src/music/AndroidManifest.xml")
+        res.directories.add("src/music/res")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -179,6 +201,7 @@ android {
     // chime (res/raw/nav_move.flac) then crashed SoundPool.load (Resources$NotFoundException).
     androidResources {
         noCompress += "flac"
+        if (musicApp) ignoreAssetsPatterns += "Google-Play-services.txt" // no Cast SDK, no terms of it
     }
 
     packaging {
@@ -199,6 +222,12 @@ android {
 // builds and lint don't resolve its classpath for nothing.
 androidComponents {
     beforeVariants { (it as com.android.build.api.variant.HasAndroidTestBuilder).enableAndroidTest = false }
+}
+
+// LumenMusic casts nothing: the Cast SDK is there to compile against and stays out of the APK. R8 then
+// fails the release build if anything in it still leads there.
+if (musicApp) for (type in listOf("debug", "release")) configurations.named { it == "${type}RuntimeClasspath" }.configureEach {
+    for (g in listOf("com.google.android.gms", "com.google.android.datatransport", "com.google.firebase", "androidx.mediarouter")) exclude(group = g)
 }
 
 dependencies {

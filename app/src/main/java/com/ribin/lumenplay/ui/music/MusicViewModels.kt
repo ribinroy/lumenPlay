@@ -172,10 +172,11 @@ class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) :
         }
     }
 
-    private companion object {
+    companion object {
+        /** The view it opens on, kept over a restart; a route may set it. */
         const val VIEW = "view"
-        const val PAGE = 300
-        const val MAX_HEARTS = 3000
+        private const val PAGE = 300
+        private const val MAX_HEARTS = 3000
     }
 }
 

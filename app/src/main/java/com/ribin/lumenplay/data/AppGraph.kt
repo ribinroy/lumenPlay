@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.data
 
+import com.ribin.lumenplay.edition
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.kids.TitleGuard
@@ -290,7 +291,7 @@ class AppGraph(context: Context) {
     @Volatile private var discover: PlexDiscover? = null
 
     suspend fun identity(): ClientIdentity = identity ?: identityLock.withLock {
-        identity ?: ClientIdentity(deviceId = serverStore.deviceId(), version = BuildConfig.VERSION_NAME)
+        identity ?: ClientIdentity(deviceId = serverStore.deviceId(), version = BuildConfig.VERSION_NAME, product = edition.name, deviceName = edition.device)
             .also { identity = it }
     }
 

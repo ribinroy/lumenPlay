@@ -121,7 +121,7 @@ private const val FEW = 10
 @Composable
 internal fun MusicFrame(
     ui: MusicUi, tint: Color, page: PageFocus, list: LazyListState, tab: Boolean, users: List<HeaderUser> = emptyList(),
-    onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, content: LazyListScope.(width: Dp) -> Unit,
+    onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, tabIs: NavTab = NavTab.MUSIC, content: LazyListScope.(width: Dp) -> Unit,
 ) {
     val glow by animateColorAsState(tint, tween(600), label = "musicGlow")
     if (ui.phone) {
@@ -143,7 +143,7 @@ internal fun MusicFrame(
                         ) { content(w) }
                     }
                 }
-                if (tab) { ScrollToTopOnReselect(NavTab.MUSIC) { list.animateScrollToItem(0) }; TopBar(users, list::scrolled) } else PhoneHeaderTabs()
+                if (tab) { ScrollToTopOnReselect(tabIs) { list.animateScrollToItem(0) }; TopBar(users, list::scrolled) } else PhoneHeaderTabs()
             }
         }
         return
@@ -282,8 +282,9 @@ internal fun MusicChip(ui: MusicUi, page: PageFocus, key: String, label: String,
     }
 }
 
+/** [only]: no choice of views, this tab is the favorites' own (LumenMusic); [without]: it has one elsewhere. */
 @Composable
-fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, onOpenTab: (NavTab) -> Unit) {
+fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, onOpenTab: (NavTab) -> Unit, only: MusicView? = null, without: MusicView? = null) {
     val s by vm.state.collectAsState()
     ui.watchHearts()
     val page = rememberPageFocus("chip-${s.view.name}")
@@ -300,21 +301,21 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     (s.content as? MusicContent.Songs)?.let { FollowSongs(ui, page, it.list, list) }
     val now by ui.player.now.collectAsState()
     val pic = now?.track?.pic ?: s.content.pic()
-    MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav) { width ->
+    MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav, if (only == null) NavTab.MUSIC else NavTab.FAVORITES) { width ->
         item("top", "top") {
             // a phone's row is wider than it: the chosen one comes into view
             val places = remember { HashMap<MusicView, Int>() }
             val across = rememberScrollState()
             if (ui.phone) LaunchedEffect(s.view) { withFrameNanos { }; places[s.view]?.let { across.animateScrollTo((it - across.viewportSize / 2).coerceIn(0, across.maxValue)) } }
             val chips: @Composable () -> Unit = {
-                MusicView.entries.forEach { v -> if ((v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view, if (ui.phone) Modifier.onPlaced { places[v] = it.positionInParent().x.toInt() + it.size.width / 2 } else Modifier) { vm.choose(v) } }
+                MusicView.entries.forEach { v -> if (v != without && (v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view, if (ui.phone) Modifier.onPlaced { places[v] = it.positionInParent().x.toInt() + it.size.width / 2 } else Modifier) { vm.choose(v) } }
             }
             if (ui.phone) Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
-                Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Txt("Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f))
-                    ShuffleAll(ui, page)
+                Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = if (only == null) 12.dp else 0.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Txt(only?.label ?: "Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f))
+                    if (only == null) ShuffleAll(ui, page)
                 }
-                Row(Modifier.horizontalScroll(across).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+                if (only == null) Row(Modifier.horizontalScroll(across).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             } else Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 15.dp).fillMaxWidth().height(30.dp).staysInRow().focusProperties { up = nav }, verticalAlignment = Alignment.CenterVertically) {
                 Txt("Music", mStyle(false, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, spacing = -0.8f), Modifier.padding(end = 18.dp))
                 ShuffleAll(ui, page, Modifier.padding(end = 13.dp))
