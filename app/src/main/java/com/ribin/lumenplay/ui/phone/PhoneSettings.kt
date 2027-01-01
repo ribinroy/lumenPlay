@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -180,13 +181,14 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
 @Composable
 private fun Page(title: String, subtitle: String, content: LazyListScope.() -> Unit) {
     val dims = rememberDims()
+    val list = rememberLazyListState()
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
         CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 24.dp + LocalTabBarSpace.current)) {
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 24.dp + LocalTabBarSpace.current)) {
                     item(key = "title") {
                         Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H - 8.dp, bottom = 10.dp)) {
                             Txt(title, PT.H1)
@@ -196,7 +198,7 @@ private fun Page(title: String, subtitle: String, content: LazyListScope.() -> U
                     content()
                 }
             }
-            TopBar(emptyList())
+            TopBar(emptyList(), list::scrolled)
         }
     }
 }
