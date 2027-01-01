@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -128,9 +130,7 @@ internal fun MusicSearchScreen(vm: MusicSearchViewModel, ui: MusicUi, users: Lis
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                 LazyColumn(Modifier.fillMaxSize().imePadding(), list, contentPadding = PaddingValues(bottom = 16.dp + LocalTabBarSpace.current)) {
                     item("field") {
-                        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = gutter, end = gutter)) {
-                            SearchField(s.query, "Songs, albums, artists", vm::setQuery, Modifier.focusRequester(field), onDone = { focus.clearFocus() })
-                        }
+                        Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(TOP_BAR_H + FIELD_H)) // its place: it stays over the list, as in PhoneSearch
                         if (s.query.isEmpty() && s.recent.isNotEmpty()) LazyRow(
                             Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) { items(s.recent, key = { it }) { q -> Recent(q) { vm.setQuery(q) } } }
@@ -151,7 +151,12 @@ internal fun MusicSearchScreen(vm: MusicSearchViewModel, ui: MusicUi, users: Lis
                     }
                 }
             }
-            TopBar(users)
+            TopBar(users, list::scrolled, below = FIELD_H)
+            SearchField(
+                s.query, "Songs, albums, artists", vm::setQuery,
+                Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = gutter, end = gutter).focusRequester(field),
+                onDone = { focus.clearFocus() },
+            )
         }
     }
 }

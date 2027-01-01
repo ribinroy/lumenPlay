@@ -33,7 +33,13 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +90,9 @@ import com.ribin.lumenplay.ui.theme.Motion
 import androidx.compose.runtime.MutableIntState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.runningFold
 
 /** Height of the bottom tab bar (above the system navigation inset): the web phone mode's 58 px. */
 val TAB_BAR_H: Dp = 58.dp
@@ -211,38 +220,67 @@ fun ScrollToTopOnReselect(tab: NavTab, scroll: suspend () -> Unit) {
     LaunchedEffect(flow, tab) { flow.collect { if (it == tab) scroll() } }
 }
 
+/** How far the top band's soft edge runs past the header (or past what [TopBar]'s `below` adds). */
+private val BAND_EDGE: Dp = 20.dp
+
+/** The band comes after this much scrolling and goes before that much (dp): a page resting in between can't make it flicker. */
+private const val BAND_ON = 8f
+private const val BAND_OFF = 4f
+
+/** Is the top band there, [scrolled] dp down the page? [was]: it was until now. */
+internal fun bandShown(was: Boolean, scrolled: Float): Boolean = scrolled > if (was) BAND_OFF else BAND_ON
+
+/** How far a page is scrolled, for [TopBar] (px; past its first item: far). */
+fun LazyListState.scrolled(): Int = if (firstVisibleItemIndex > 0) Int.MAX_VALUE else firstVisibleItemScrollOffset
+fun LazyGridState.scrolled(): Int = if (firstVisibleItemIndex > 0) Int.MAX_VALUE else firstVisibleItemScrollOffset
+
 /**
- * The top band of a tab screen: the logo left, the signed-in accounts right (the TV header's
- * account chips), over a fade so content scrolls under it.
+ * The top of a tab screen: the logo left, the signed-in accounts right (the TV header's account
+ * chips). While the page's content passes under them, a dark frosted band keeps them (and the
+ * phone's clock) readable; at the top of the page there is none. [scrolled]: how far down the page
+ * is, in px (a page whose content stays below the header leaves it out). [below]: more the band
+ * covers under the header, for what stays there (Search's field).
  */
 @Composable
-fun TopBar(users: List<HeaderUser>, modifier: Modifier = Modifier) {
+fun TopBar(users: List<HeaderUser>, scrolled: () -> Int = { 0 }, below: Dp = 0.dp) {
     val backdrop = LocalScreenBackdrop.current
-    Box(modifier.fillMaxWidth()) {
+    val light = LocalAppSettings.current.display.lightweightMode
+    val density = LocalDensity.current.density
+    val now by rememberUpdatedState(scrolled)
+    // the scroll is read in the flow, the fade in the draw phase: no recomposition for either
+    val band = remember { Animatable(if (Snapshot.withoutReadObservation { bandShown(false, scrolled() / density) }) 1f else 0f) }
+    LaunchedEffect(density, light) {
+        snapshotFlow { now() / density }
+            .runningFold(band.targetValue > 0f) { was, y -> bandShown(was, y) }
+            .distinctUntilChanged()
+            .collectLatest { on -> if (light) band.snapTo(if (on) 1f else 0f) else band.animateTo(if (on) 1f else 0f, tween(Motion.T_FAST)) }
+    }
+    Box(Modifier.fillMaxWidth()) {
         // the band: frosted copy of the page + the sign-in's dark fade, fading out at its bottom
         // edge (a mask on its own layer, so the logo and avatars stay crisp)
         Box(
             Modifier.matchParentSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = band.value }
                 .drawWithContent {
+                    if (band.value == 0f) return@drawWithContent // (nor is anything blurred)
                     drawContent()
-                    drawRect(Brush.verticalGradient(0.72f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - BAND_EDGE.toPx()), blendMode = BlendMode.DstIn)
                 }
                 .backdropBlur(RectangleShape, 24.dp, backdrop)
                 .background(Brush.verticalGradient(0f to Color(0xF205070D), 0.7f to Color(0xD905070D), 1f to Color(0x9905070D))),
         )
-        TopBarContent(users)
+        TopBarContent(users, below)
     }
 }
 
 @Composable
-private fun TopBarContent(users: List<HeaderUser>) {
+private fun TopBarContent(users: List<HeaderUser>, below: Dp) {
     Box(
         Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            // the logo / avatars centred in the usual 56 dp; the band runs 20 dp further so its
-            // fade sits below them, over the content scrolling up
-            .padding(bottom = 20.dp)
+            // the logo / avatars centred in the usual 56 dp; the band runs on so its fade sits
+            // below them, over the content scrolling up
+            .padding(bottom = below + BAND_EDGE)
             .height(TOP_BAR_H)
             .padding(horizontal = 16.dp),
     ) {

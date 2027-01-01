@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,11 +102,12 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
     val openMenu: (MergedTitle) -> Unit = { focus.clearFocus(); menu.open(it) }
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
+    val list = rememberLazyListState()
+    val fieldFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
         CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
-                val list = rememberLazyListState()
                 ScrollToTopOnReselect(NavTab.SEARCH) { list.animateScrollToItem(0) }
                 // dragging the results puts the keyboard away (as phone apps do)
                 val keyboard = LocalSoftwareKeyboardController.current
@@ -114,7 +116,6 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                 }
                 val named = LocalServerMarks.current // one server connected: the rails' subtitles don't name it
                 // a fresh Search opens with the keyboard up, ready to type
-                val fieldFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { if (ui.query.isEmpty()) runCatching { fieldFocus.requestFocus() } }
                 LazyColumn(
                     state = list,
@@ -122,9 +123,9 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                     contentPadding = PaddingValues(bottom = 16.dp + LocalTabBarSpace.current),
                 ) {
                     item(key = "field") {
-                        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = dims.gutter, end = dims.gutter)) {
-                            SearchField(ui.query, if (music) "Movies, shows, people, music" else "Movies, shows, people", vm::setQuery, Modifier.focusRequester(fieldFocus), onDone = { focus.clearFocus() })
-                        }
+                        // (the field's place: it stays over the list, below. The list's first item, always there:
+                        // results coming in above others never push the list away from its top)
+                        Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(TOP_BAR_H + FIELD_H))
                         // recent searches right under the field (as on TV, above the keyboard): one tap re-runs one
                         if (ui.query.isEmpty() && ui.recent.isNotEmpty()) {
                             LazyRow(
@@ -175,7 +176,13 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                     }
                 }
             }
-            TopBar(ui.users)
+            // the field stays under the header while the results pass under both: one band for the two
+            TopBar(ui.users, list::scrolled, below = FIELD_H)
+            SearchField(
+                ui.query, if (music) "Movies, shows, people, music" else "Movies, shows, people", vm::setQuery,
+                Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = dims.gutter, end = dims.gutter).focusRequester(fieldFocus),
+                onDone = { focus.clearFocus() },
+            )
             PhoneCardMenu(
                 menu, MenuPlace.GRID,
                 onPlay = { item, pos -> vm.commitRecent(); onPlay(item, pos) },
@@ -184,6 +191,8 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
         }
     }
 }
+
+internal val FIELD_H = TvScale.dp(42f)
 
 /** The web phone mode's search field in the TV glass: icon, the query, a clear ×. */
 @Composable
@@ -203,7 +212,7 @@ internal fun SearchField(query: String, hint: String, onQuery: (String) -> Unit,
         modifier = modifier.fillMaxWidth(),
         decorationBox = { inner ->
             Row(
-                Modifier.fillMaxWidth().height(TvScale.dp(42f))
+                Modifier.fillMaxWidth().height(FIELD_H)
                     .backdropBlur(shape)
                     .background(LumenColors.Fill, shape)
                     .border(if (focused) 2.dp else 1.dp, if (focused) LumenColors.Accent.copy(alpha = 0.7f) else LumenColors.Border, shape)
