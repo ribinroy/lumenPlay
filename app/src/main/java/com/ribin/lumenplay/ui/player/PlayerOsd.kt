@@ -8,7 +8,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntOffset
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.library.label
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -65,7 +64,6 @@ import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.scrubberSegments
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
-import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
@@ -128,13 +126,14 @@ class OsdFrame(
     val durationMs: () -> Long,
     /** Scrub target (read lazily: only the pieces that draw it re-run while it moves). */
     val scrubMs: () -> Long?,
-    /** A held key is gliding the scrub target every frame: follow it directly (no spring). */
+    /** A held key is gliding the scrub target every frame: follow it directly (no glide of its own). */
     val scrubLive: Boolean = false,
     /** Where the trick-play preview points: the scrub target, then the committed seek for ~1.2 s. */
     val previewMs: () -> Long?,
     /** The scrub target for labels (throttled while gliding) and the exact one for positions. */
     val scrubLabelMs: () -> Long? = scrubMs,
-    val previewExactMs: () -> Long? = previewMs,
+    /** Uptime of the last seek: only then the bar glides to a new position. */
+    val seekedAt: () -> Long = { 0L },
     val chapters: List<Chapter>,
     val playing: Boolean,
     val audioLabel: Pair<String, String?>?,
@@ -196,8 +195,14 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
             .background(OsdGlass.Fill, glass)
             .border(1.dp, OsdGlass.EdgeRim, glass),
     )
-    Scrubber(f, scrubFocused, bottom)
-    Thumbnail(f, scrubFocused, thumbnails, bottom)
+    // where the bar is drawn (ms): the scrubber and the preview above it move as one
+    val frame by rememberUpdatedState(f)
+    val barMs = rememberBarGlide(from = { BarTarget(f.positionMs(), f.durationMs(), 0L) }) {
+        val fr = frame
+        BarTarget(fr.scrubMs() ?: fr.positionMs(), fr.durationMs(), fr.seekedAt(), follow = fr.scrubLive)
+    }
+    Scrubber(f, { barMs.value }, scrubFocused, bottom)
+    Thumbnail(f, { barMs.value }, scrubFocused, thumbnails, bottom)
     Times(f, bottom)
 
 
@@ -251,20 +256,8 @@ private fun Times(f: OsdFrame, layer: Modifier) {
 
 /** Segmented (chapters) scrubber with buffered / played fill; focus grows the track 4 → 6 dp and the knob 0 → 16 dp. */
 @Composable
-private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
-    val light = LocalLightweight.current
+private fun Scrubber(f: OsdFrame, barMs: () -> Double, focused: Boolean, layer: Modifier) {
     val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.springPress(), label = "scrubGrow")
-    val frame by rememberUpdatedState(f)
-    val knob = remember { Animatable(((f.scrubMs() ?: f.positionMs()).toFloat() / f.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f)) }
-    // taps glide (spring); a held key's motor already moves every frame — follow it exactly.
-    // Read in a snapshotFlow (not composition), and drawn from knob.value in the draw phase,
-    // so scrubbing redraws the bar without recomposing anything.
-    LaunchedEffect(light) {
-        snapshotFlow {
-            val fr = frame
-            ((fr.scrubMs() ?: fr.positionMs()).toFloat() / fr.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f) to fr.scrubLive
-        }.collectLatest { (t, live) -> if (light || live) knob.snapTo(t) else knob.animateTo(t, Motion.springRow()) }
-    }
     // segments per (chapters, duration), recomputed in the draw phase only when those change
     val segCache = remember(f.chapters) { arrayOfNulls<Pair<Long, List<Pair<Float, Float>>>>(1) }
     Canvas(Modifier.offset(x = TRACK_X.dp, y = (TRACK_Y - 5f).dp).size(TRACK_W.dp, 16.dp).then(layer)) {
@@ -275,7 +268,7 @@ private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
         val h = (4f + 2f * grow).dp.toPx()
         val cy = size.height / 2f
         val gap = 2.dp.toPx()
-        val played = knob.value
+        val played = (barMs() / d).toFloat().coerceIn(0f, 1f) // (every frame of a glide: draw phase only)
         val buffered = (f.bufferedMs().toFloat() / d).coerceIn(0f, 1f)
         val r = CornerRadius(h / 2f)
         segs.forEachIndexed { i, (a, b) ->
@@ -300,14 +293,13 @@ private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
 }
 
 /**
- * Trick-play preview above the knob (fades in 120 ms, follows the knob with springRow).
+ * Trick-play preview above the knob (fades in 120 ms, moves with it).
  * Shows the exact frame when decoded, else the nearest decoded one (never an empty box once
  * anything is cached), and asks [Thumbnails] for the exact frame; the fetch itself lives in
  * [Thumbnails], so scrubbing on never cancels it.
  */
 @Composable
-private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
-    val light = LocalLightweight.current
+private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
     val preview = f.previewMs()
     val visible = scrubFocused && preview != null
     val a by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
@@ -315,17 +307,12 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     val lastPos = remember { longArrayOf(f.positionMs()) }
     preview?.let { lastPos[0] = it }
     val pos = preview ?: if (a > 0.001f) lastPos[0] else f.positionMs()
-    val d = f.durationMs().coerceAtLeast(1L)
-    fun xFor(p: Long, dur: Long) = (TRACK_X + TRACK_W * (p.toFloat() / dur.coerceAtLeast(1L)).coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
-    val x = remember { Animatable(xFor(pos, d)) }
-    // follows the knob from a snapshotFlow and is applied in the layout phase (offset lambda),
-    // so a held key's glide moves it without recomposing
+    fun xFor(p: Double, dur: Long) = (TRACK_X + TRACK_W * (p / dur.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
+    // on the knob, applied in the layout phase (offset lambda), so neither a glide nor a held key
+    // recomposes it; fading out it stays where it was
     val frame by rememberUpdatedState(f)
-    val shownA by rememberUpdatedState(a)
-    LaunchedEffect(light) {
-        snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs()) to fr.scrubLive }
-            .collectLatest { (tx, live) -> if (light || live || shownA < 0.01f) x.snapTo(tx) else x.animateTo(tx, Motion.springRow()) }
-    }
+    val lastX = remember { floatArrayOf(0f) }
+    val x = { if (frame.previewMs() != null || lastX[0] == 0f) lastX[0] = xFor(barMs(), frame.durationMs()); lastX[0] }
     val key = thumbnails?.keyFor(pos)
     // ask for the exact frame at most every 120 ms while gliding (always the latest position):
     // a request per drawn frame meant a range read + JPEG decode per frame on the stick
@@ -354,7 +341,7 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     if (a <= 0.001f) return
     val chapter = chapterLabel(f.chapters, pos)
     Column(
-        Modifier.offset { IntOffset(x.value.dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
+        Modifier.offset { IntOffset(x().dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
             .width(150.dp).then(layer).graphicsLayer { alpha = a },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

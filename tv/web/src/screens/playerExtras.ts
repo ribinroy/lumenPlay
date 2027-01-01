@@ -67,7 +67,10 @@ export function segmentedTrack(track: HTMLElement): { setChapters(c: Chapter[], 
 /** Trick-play preview above the knob: picture (when the source has previews), time, chapter. */
 export function previewBox(): {
   el: HTMLElement;
-  show(posMs: number, durationMs: number, chapters: Chapter[], thumbs: Thumbnails | null, live: boolean): void;
+  /** [live]: it sits on the knob (no glide of its own), [at] 0..1 along the bar; else it glides to [posMs]. */
+  show(posMs: number, durationMs: number, chapters: Chapter[], thumbs: Thumbnails | null, live: boolean, at?: number): void;
+  /** The bar moved: the preview with it. */
+  place(at: number): void;
   hide(): void;
 } {
   const img = h("div", { class: "sp-img" });
@@ -95,16 +98,19 @@ export function previewBox(): {
       img.style.backgroundPosition = "center";
     }
   }
+  function place(f: number): void {
+    // browser build: the canvas may be wider (ui/stage.ts), the track with it
+    const trackW = BROWSER_BUILD ? stageW() - 2 * TRACK_X : TRACK_W;
+    const x = Math.max(48, Math.min(stageW() - 48 - 300, TRACK_X + trackW * f - 150));
+    if (x !== lastX) { lastX = x; el.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`; }
+  }
   return {
     el,
-    show(posMs, durationMs, chapters, thumbs, live) {
+    place,
+    show(posMs, durationMs, chapters, thumbs, live, at) {
       el.classList.toggle("no-thumbs", !thumbs);
       el.classList.toggle("live", live || !on);
-      const f = durationMs > 0 ? Math.max(0, Math.min(1, posMs / durationMs)) : 0;
-      // browser build: the canvas may be wider (ui/stage.ts), the track with it
-      const trackW = BROWSER_BUILD ? stageW() - 2 * TRACK_X : TRACK_W;
-      const x = Math.max(48, Math.min(stageW() - 48 - 300, TRACK_X + trackW * f - 150));
-      if (x !== lastX) { lastX = x; el.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`; }
+      place(at ?? (durationMs > 0 ? Math.max(0, Math.min(1, posMs / durationMs)) : 0));
       time.textContent = formatClock(posMs);
       chap.textContent = chapterLabel(chapters, posMs) ?? "";
       if (thumbs) {

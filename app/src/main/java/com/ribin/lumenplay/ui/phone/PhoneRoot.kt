@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -299,6 +300,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit, together: Boolean 
         val overlay = LocalActivity.current?.intent?.getStringExtra("demo_overlay")
         var playing by remember { mutableStateOf(true) }
         var zoom by remember { mutableStateOf(false) }
+        var at by remember(item?.key) { mutableLongStateOf(item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L) }
         // Watch together: a fictional group drives a pretend player (chip, sheet, notices)
         val hub = rememberTogether().hub
         val group by hub.state.collectAsState()
@@ -316,7 +318,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit, together: Boolean 
                 title = item?.let { Format.cardTitle(it) } ?: "Demo",
                 sub = item?.let { metaParts(it).take(2).joinToString(" · ") { p -> p.text } },
                 playing = playing,
-                positionMs = item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L,
+                positionMs = at,
                 durationMs = item?.durationMs ?: 6_480_000L,
                 chapters = (1..6).map { Chapter(null, it * 1_000_000L, it * 1_000_000L + 1_000_000L) },
                 audio = "English" to "7.1",
@@ -327,7 +329,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit, together: Boolean 
                 zoom = zoom,
                 together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active,
             ),
-            onBack = onExit, onToggle = { if (!hub.toggle()) playing = !playing }, onSeek = { hub.seek(it) }, onTogether = { groupOpen = true }, onAudio = {}, onSubtitles = {}, onSleep = {},
+            onBack = onExit, onToggle = { if (!hub.toggle()) playing = !playing }, onSeek = { if (!hub.seek(it)) at = it }, onTogether = { groupOpen = true }, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,
             shelf = shelf, onShelfOpen = shelfLoader::ensure, onEpisode = { current = it },
             topEnd = if (cast.buttonVisible) { { CastRound(cast) } } else null,

@@ -136,6 +136,7 @@ fun PhoneLivePlayer(vm: LivePlayerViewModel, onExit: () -> Unit, onHome: () -> U
                                     onDragEnd = {
                                         val now = System.currentTimeMillis()
                                         drag?.let { f -> vm.seekTo(LiveBuffer.barTarget(vm.onAir(vm.ui.value.row, now).now, f, vm.endMs(), now)) }
+                                        pulse.refresh() // (the bar stays under the finger, not back to the old place first)
                                         drag = null; touched++
                                     },
                                     onDragCancel = { drag = null },

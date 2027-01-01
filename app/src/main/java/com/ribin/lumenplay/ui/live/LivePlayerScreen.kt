@@ -7,6 +7,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import com.ribin.lumenplay.ui.player.BarTarget
+import com.ribin.lumenplay.ui.player.rememberBarGlide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -132,19 +134,32 @@ internal class LivePulse {
     var paused by mutableStateOf(false)
     /** How far behind the live picture. */
     var behindMs by mutableLongStateOf(0L)
+    /** The bar's programme: how long it is, and which one (channel + start). */
+    var barMs by mutableLongStateOf(1L)
+    var barId = 0L
+    var seekedAt = 0L
+    /** Reads the stream again now (right after a seek, not up to 250 ms later). */
+    var refresh: () -> Unit = {}
 }
 
 @Composable
 internal fun rememberLivePulse(vm: LivePlayerViewModel, ui: LivePlayerUi, fast: Boolean): LivePulse {
     val pulse = remember { LivePulse() }
-    LaunchedEffect(vm, ui.row, ui.phase, fast) {
+    pulse.refresh = {
+        val now = System.currentTimeMillis()
+        pulse.nowMs = now / 1000L * 1000L // (the labels: once a second)
+        val on = vm.onAir(ui.row, now)
+        pulse.barMs = (on.now?.let { it.endMs - it.startMs } ?: vm.endMs()).coerceAtLeast(1L)
+        pulse.barId = (ui.channel?.key.hashCode().toLong() shl 32) xor (on.now?.startMs ?: 0L)
+        pulse.seekedAt = vm.seekedAt
+        pulse.bar = vm.bar(on, now)
+        pulse.live = ui.phase != LivePhase.PLAYING || vm.isLive()
+        pulse.behindMs = (vm.endMs() - vm.positionMs()).coerceAtLeast(0L)
+        pulse.paused = vm.paused()
+    }
+    LaunchedEffect(vm, ui.row, ui.phase, fast, vm.seekedAt) {
         while (true) {
-            val now = System.currentTimeMillis()
-            pulse.nowMs = now / 1000L * 1000L // (the labels: once a second)
-            pulse.bar = vm.bar(vm.onAir(ui.row, now), now)
-            pulse.live = ui.phase != LivePhase.PLAYING || vm.isLive()
-            pulse.behindMs = (vm.endMs() - vm.positionMs()).coerceAtLeast(0L)
-            pulse.paused = vm.paused()
+            pulse.refresh()
             delay(if (fast) 250L else 1000L)
         }
     }
@@ -348,6 +363,12 @@ private fun BoxScope.LiveOsd(vm: LivePlayerViewModel, ui: LivePlayerUi, pulse: L
 /** The programme's bar: what the server kept, what was watched of it, and the live edge. */
 @Composable
 internal fun LiveBarView(pulse: LivePulse, modifier: Modifier, /** Where a finger holds the position. */ at: () -> Float? = { null }) {
+    // after a seek it glides, as the film player's
+    val glide = rememberBarGlide {
+        val b = pulse.bar
+        val to = at()?.coerceIn(b.from, b.live.coerceAtLeast(b.from))
+        BarTarget(((to ?: b.position).toDouble() * pulse.barMs).toLong(), pulse.barId, pulse.seekedAt, exact = to != null)
+    }
     Canvas(modifier) {
         val b = pulse.bar
         val h = 5.dp.toPx()
@@ -356,7 +377,7 @@ internal fun LiveBarView(pulse: LivePulse, modifier: Modifier, /** Where a finge
         fun part(from: Float, to: Float, c: Color) { if (to > from) drawRoundRect(c, Offset(from * size.width, top), Size((to - from) * size.width, h), r) }
         part(0f, 1f, Color(0x2EFFFFFF))
         part(b.from, b.live, Color(0x52FFFFFF))
-        val position = at()?.coerceIn(b.from, b.live.coerceAtLeast(b.from)) ?: b.position
+        val position = (glide.value / pulse.barMs).toFloat().coerceIn(b.from, b.live.coerceAtLeast(b.from))
         part(b.from, position, Color.White)
         if (at() != null) drawCircle(Color.White, 8.dp.toPx(), Offset(position * size.width, size.height / 2f))
         // the live edge

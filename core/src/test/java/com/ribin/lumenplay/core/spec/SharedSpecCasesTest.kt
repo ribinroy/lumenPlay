@@ -79,6 +79,7 @@ import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.SkipPlanner
 import com.ribin.lumenplay.core.playback.SkipPrompt
 import com.ribin.lumenplay.core.playback.UpNextPolicy
+import com.ribin.lumenplay.core.playback.SeekGlide
 import com.ribin.lumenplay.core.playback.TapSeek
 import com.ribin.lumenplay.core.playback.TapStreak
 import com.ribin.lumenplay.core.playback.ThemeController
@@ -529,6 +530,25 @@ class SharedSpecCasesTest {
                 else p.jsonArray.let { streak.step(it[0].jsonPrimitive.int, it[1].jsonPrimitive.long, 10_000L) }
             }
             check(fail, "streak/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
+        }
+    }
+
+    @Test fun seekGlide() = topic("seek-glide") { c, fail ->
+        check(fail, "constants", c["constants"], buildJsonObject { put("glideMs", SeekGlide.GLIDE_MS); put("jumpMs", SeekGlide.JUMP_MS); put("windowMs", SeekGlide.WINDOW_MS) })
+        c.list("runs").forEach { r ->
+            val g = SeekGlide()
+            r.list("steps").forEachIndexed { i, k ->
+                val seeked = k.l("seeked"); val place = k.l("place"); val at = k.l("at")
+                when {
+                    seeked != null -> g.seeked(seeked)
+                    place != null -> g.place(place, k.l("scale")!!, k.l("now")!!, follow = k["follow"] != null, still = k["still"] != null)
+                    at != null -> {
+                        check(fail, "${r.s("name")}/$i", k["expect"], JsonPrimitive(Math.round(g.at(at))))
+                        check(fail, "${r.s("name")}/$i moving", k["moving"], JsonPrimitive(g.moving(at)))
+                    }
+                    else -> g.reset()
+                }
+            }
         }
     }
 
@@ -1223,7 +1243,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver", "seek-glide")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
