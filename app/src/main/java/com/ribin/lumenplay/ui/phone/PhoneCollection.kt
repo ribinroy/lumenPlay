@@ -103,7 +103,7 @@ fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit, onPlay
                         if (!ui.loading && ui.titles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                             Txt(if (ui.error) "Couldn't load this collection" else "This collection is empty", PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2)
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "bottom") { Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "bottom") { Box(Modifier.pageFoot()) }
                     }
                 }
                 if (ui.collection == null && ui.loading) Spinner(Modifier.align(Alignment.Center), size = 28.dp)

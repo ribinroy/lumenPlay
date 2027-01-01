@@ -1,0 +1,16 @@
+{
+  "topic": "music-saved",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/SavedQueue.kt",
+  "about": "The music queue kept over a restart, written and read back (each platform has its own text for it). Songs are 100 s long and named by single letters; capitals are on Jellyfin, the others on Plex. at / ms: the playing one and the place in it when it was written; shuffled: loaded shuffled with every random number 0. place: [belongs to this queue, place, ms] as written later. users: who is signed in when it is read ({plex, jellyfin}); it was written by 'ann' on both. expect: the songs in play order, or null = no queue; 'unshuffled': their order once shuffle is off. cut: which part of a long queue is kept: [songs, playing one, first kept].",
+  "cases": [
+    {"name": "comes back as it was", "songs": "abCd", "at": 1, "ms": 5000, "expect": "abCd", "backAt": 1, "backMs": 5000, "dropped": false},
+    {"name": "shuffled, and back", "songs": "abCd", "at": 1, "shuffled": true, "ms": 0, "expect": "bCda", "backAt": 0, "backMs": 0, "unshuffled": "abCd", "dropped": false},
+    {"name": "the later place counts", "songs": "abCd", "at": 1, "ms": 5000, "place": [true, 2, 9000], "expect": "abCd", "backAt": 2, "backMs": 9000, "dropped": false},
+    {"name": "another queue's place doesn't", "songs": "abCd", "at": 1, "ms": 5000, "place": [false, 2, 9000], "expect": "abCd", "backAt": 1, "backMs": 5000, "dropped": false},
+    {"name": "heard to the end starts over", "songs": "abCd", "at": 1, "ms": 99500, "expect": "abCd", "backAt": 1, "backMs": 0, "dropped": false},
+    {"name": "another user gets none of it", "songs": "abd", "at": 1, "ms": 5000, "users": {"plex": "bob"}, "expect": null},
+    {"name": "a server signed out: the next song that is left, from its start", "songs": "aCb", "at": 1, "ms": 5000, "users": {"plex": "ann"}, "expect": "ab", "backAt": 1, "backMs": 0, "dropped": true},
+    {"name": "nothing after it: the first", "songs": "abC", "at": 2, "ms": 5000, "users": {"plex": "ann"}, "expect": "ab", "backAt": 0, "backMs": 0, "dropped": true}
+  ],
+  "cut": [[2000, 900, 800], [2000, 20, 0], [2000, 1990, 1500], [500, 499, 0], [3, 1, 0]]
+}

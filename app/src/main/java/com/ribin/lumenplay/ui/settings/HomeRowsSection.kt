@@ -96,7 +96,7 @@ fun HomeRowsSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
             state = listState,
             modifier = Modifier.width(430.dp).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(5.dp),
-            contentPadding = PaddingValues(start = 6.dp, end = 10.dp, top = 2.dp, bottom = 56.dp),
+            contentPadding = PaddingValues(start = 6.dp, end = 10.dp, top = 2.dp, bottom = settingsFoot()),
         ) {
             itemsIndexed(rows, key = { _, r -> r.key }) { i, r ->
                 val isMoving = moving == r.key

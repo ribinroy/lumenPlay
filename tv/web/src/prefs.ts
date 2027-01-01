@@ -127,6 +127,7 @@ export const P = {
   SHOW_CLOCK: bool("display.show_clock", true),
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
+  UPDATE_NOTICE: bool("display.update_notice", true),
 
   NEXT_IN_CONTINUE: bool("home.next_in_continue", true),
   NEXT_UP_DAYS: { kind: "int", key: "home.next_up_days", def: 365, choices: [30, 90, 180, 365, 0], format: (n: number) => (n === 0 ? "Unlimited" : `${n} days`) } as Pref,
@@ -310,6 +311,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
     { type: "action", id: ACTION_WEATHER_LOCATION, title: WEATHER_LOCATION.title, summary: WEATHER_LOCATION.summary },
+    st(P.UPDATE_NOTICE, "Tell me about updates", "A small card under the menu when a new version is out. Off: look in About."),
   ],
   home: [
     hd("nextup", "Up Next"),

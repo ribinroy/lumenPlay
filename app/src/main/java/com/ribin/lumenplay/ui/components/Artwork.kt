@@ -18,6 +18,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.requests.Requests
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.music.MusicPic
 import coil3.request.CachePolicy
 import coil3.size.Scale
 import coil3.request.ImageRequest as CoilRequest
@@ -39,7 +40,13 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
         if (art.path.startsWith("https://") && (server.id == Watchlist.SERVER.id || server.id == Requests.SERVER.id)) {
             return CoilRequest.Builder(ctx).data(art.path).size(widthPx, heightPx).allowHardware(true).crossfade(false).build()
         }
-        val s = session(server) ?: return null
+        return coil(ctx, session(server) ?: return null, art, widthPx, heightPx)
+    }
+
+    /** A song's, album's or artist's picture. */
+    fun music(ctx: Context, pic: MusicPic?, sizePx: Int): CoilRequest? = pic?.let { coil(ctx, sessions[it.serverKey] ?: return null, it.art, sizePx, sizePx) }
+
+    private fun coil(ctx: Context, s: ServerSession, art: Artwork, widthPx: Int, heightPx: Int): CoilRequest? {
         val req = ArtworkUrls.request(s, art, widthPx, heightPx) ?: return null
         return CoilRequest.Builder(ctx)
             .data(req.url)
