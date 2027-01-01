@@ -89,6 +89,7 @@ import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.update.LocalUpdateCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -163,6 +164,7 @@ private val MiniKeys = KeyLook(26.dp, 16.dp, 26.dp, 16.dp, 26.dp, 18.dp, plainMa
 private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: Boolean) {
     val bar = ui.bar
     val spots = bar.spots
+    val card = LocalUpdateCard.current
     val state by ui.player.state.collectAsState()
     val tint by animateColorAsState(coverColor(song.track.pic, CoverContrast.BAR), tween(550), label = "barTint")
     val at = rememberProgress(ui)
@@ -195,7 +197,7 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
                 }
             }
             // the page's arrows never come here by themselves, nor do these leave it
-            .focusProperties { canFocus = bar.held; onExit = { if (bar.held) cancelFocusChange() } }.focusGroup()
+            .focusProperties { canFocus = bar.held; onExit = { if (bar.keeps(card)) cancelFocusChange() } }.focusGroup()
             .padding(start = 4.dp, end = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -271,9 +273,9 @@ private fun BarSong(ui: MusicUi, song: NowSong, state: PlayState, art: Dp, radiu
             RollText(t.title, song.way, mStyle(ui.phone, 21f, 15f, FontWeight.Bold, LumenColors.Text, 27f, 20f))
             RollText(by, song.way, mStyle(ui.phone, 18f, 13f, FontWeight.Medium, if (failed) LumenColors.Danger else if (lit) LumenColors.Text2 else LumenColors.Muted, 23f, 17f), delayMs = 50)
         }
-        // silence has a reason: the music is muted
+        // silence has a reason: the music is muted (only phones can)
         val muted by ui.player.muted.collectAsState()
-        if (muted) MIcon(MGlyph.MUTED, LumenColors.Muted, if (ui.phone) 17.dp else 12.dp, Modifier.padding(start = 4.dp, end = if (ui.phone) 6.dp else 0.dp))
+        if (muted && ui.phone) MIcon(MGlyph.MUTED, LumenColors.Muted, 17.dp, Modifier.padding(start = 4.dp, end = 6.dp))
     }
 }
 
