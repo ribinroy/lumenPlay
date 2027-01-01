@@ -99,8 +99,8 @@ generated artwork, so web and Android screenshots compare one to one.
   server found on the network (server chip → found servers or a typed address); Emby: address +
   user + password sheet (password never stored).
 - Home: header (logo · top nav · status), details block following the focused card, left-anchored
-  carousels (Continue Watching: movies in progress from all servers; Up Next: one card per show, its
-  episode in progress else the next one; Recently Added, Movies, Shows), per-row focus
+  carousels (Continue Watching: movies and episodes in progress from all servers, then the next episode of
+  each show; Settings → Home → Next episodes in Continue Watching off: those of shows in an Up Next row; Recently Added, Movies, Shows), per-row focus
   memory, 1.1× card zoom with a white rim, source-mark stacks, NEW tags, ambient colour.
   Android's optional rows too: **Collections** (Plex collections + Jellyfin / Emby box sets, same
   name = one card; OK opens the collection), **Watchlist** (plex.tv, read-only; titles in no library
@@ -177,7 +177,7 @@ generated artwork, so web and Android screenshots compare one to one.
   address, libraries, access badge, Show in LumenPlay, change server / sign out, Jellyfin's "Sign in a
   device" — approve another device's Quick Connect code; sync toggle),
   Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row with the
-  libraries and genres, live mini preview; Home follows it; Up Next look-back, Include rewatches,
+  libraries and genres, live mini preview; Home follows it; Next episodes in Continue Watching, Up Next look-back, Include rewatches,
   Hide watched, Watched on any server counts as watched), Playback (direct play, conversion + its quality caps, skip
   lengths), Audio / Subtitles (preferred languages, subtitle mode and look on `<video>` text
   tracks), Display (ambient, backdrops, card size, clock + format, screensaver), Advanced (resets,

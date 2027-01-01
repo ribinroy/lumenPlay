@@ -258,7 +258,7 @@ private fun KeyCap(text: String) {
 /** Mini Home: header bars + the first enabled rows as tile strips (the moving row in accent). */
 @Composable
 private fun HomePreview(rows: List<HomeRowItem>, moving: String?) {
-    val shown = rows.filter { it.enabled }.take(4)
+    val shown = rows.filter { it.enabled && it.ownRow }.take(4)
     Column(
         Modifier
             .fillMaxWidth()

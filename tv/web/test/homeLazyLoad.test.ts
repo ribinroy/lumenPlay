@@ -125,9 +125,10 @@ describe("Home screen: skeleton rows below the window fill in as focus moves dow
     await tick(1200);
     const pending = () => Array.prototype.map.call(root.querySelectorAll(".home .row-pending .row-holder"), (e: HTMLElement) => e.getAttribute("data-row")) as string[];
     const loadedHeads = () => root.querySelectorAll(".home .row:not(.row-pending) .row-head b").length;
-    expect(loadedHeads()).toBe(5);
+    // (Up Next is in Continue Watching: one row)
+    expect(loadedHeads()).toBe(4);
     expect(pending()).toEqual(["collections", "favourites", "genre:Comedy", "genre:Drama"]);
-    for (let i = 0; i < 5; i++) app.dispatch("down", false);
+    for (let i = 0; i < 4; i++) app.dispatch("down", false);
     // focus is on the Collections skeleton row (Up / Down work on it like any row)
     expect(root.querySelector(".home .row-holder.focused")?.getAttribute("data-row")).toBe("collections");
     await tick(1200);

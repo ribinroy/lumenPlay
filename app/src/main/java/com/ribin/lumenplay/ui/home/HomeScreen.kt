@@ -542,7 +542,7 @@ fun HomeScreen(
             // first load: skeleton rows at the real rows' places, fading out over them
             // (until the per-row skeletons take over at the same places)
             if (pending.isEmpty()) SkeletonFade(visible = skeletonVisible(ui.loading, rows.isNotEmpty())) {
-                HomeSkeletonRows(prefs.display.cardArt)
+                HomeSkeletonRows(prefs.display.cardArt, ui.oneContinueRow)
             }
             // compose the rows around the focused one ahead of time (a row composing at the
             // moment it scrolls in costs a frame); far-away rows are fully masked anyway.

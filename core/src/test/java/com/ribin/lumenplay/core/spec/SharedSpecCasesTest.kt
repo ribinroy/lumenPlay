@@ -25,6 +25,10 @@ import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.library.HomeLoadWindow
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.ContinueRow
+import com.ribin.lumenplay.core.library.HomeRow
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.EpisodeCell
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -745,6 +749,14 @@ class SharedSpecCasesTest {
         }
         c.list("byRelease").forEach { k ->
             check(fail, "byRelease/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.byRelease(perServer(k.a("perServer")), limit(k))))
+        }
+        c.list("continueRow").forEach { k ->
+            val rows = k.list("rows").map { r -> HomeRow(r.s("key")!!, HomeRowKeys.kindOf(r.s("key")!!)!!, r.s("key")!!, null, CardStyle.LANDSCAPE, items(r.a("items")).map { MergedTitle(it) }) }
+            val (got, pending) = ContinueRow.merge(rows, k.strings("pending").toCollection(LinkedHashSet()))
+            check(fail, "continueRow/${k.s("name")}", k["expect"], buildJsonObject {
+                put("rows", JsonArray(got.map { r -> buildJsonObject { put("key", JsonPrimitive(r.key)); put("items", JsonArray(r.items.map { JsonPrimitive(it.primary.id) })) } }))
+                put("pending", JsonArray(pending.map(::JsonPrimitive)))
+            })
         }
         c.list("library").forEach { k ->
             check(fail, "library/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.library(items(k.a("items")), limit(k))))

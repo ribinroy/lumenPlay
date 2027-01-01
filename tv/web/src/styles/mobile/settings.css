@@ -137,7 +137,7 @@ html.m .hr-grip, html.m .hr-updown { display: none; }
 html.m .hr-title { grid-column: 2; grid-row: 1; align-self: end; margin-left: 4px; font-size: 15.5px; line-height: 20px; white-space: normal; }
 html.m .hr-source { grid-column: 2; grid-row: 2; align-self: start; margin: 1px 0 0 4px; }
 html.m .hr-mark { width: 12px; height: 12px; margin-right: 4px; }
-html.m .hr-source span { margin-left: 2px; font-size: 12px; }
+html.m .hr-source span { margin-left: 2px; font-size: 12px; white-space: normal; }
 html.m .hr-moves { grid-column: 3; grid-row: 1 / span 2; display: flex; }
 html.m .hr-mv { display: flex; align-items: center; justify-content: center; width: 40px; height: 44px; border-radius: 12px; color: var(--accent); transition: transform var(--d-fast) linear; }
 html.m .hr-mv:active { background: rgba(255, 255, 255, .12); transform: scale(.9); }

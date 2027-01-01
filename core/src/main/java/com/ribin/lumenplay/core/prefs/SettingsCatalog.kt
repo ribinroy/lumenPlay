@@ -185,6 +185,9 @@ object SettingsCatalog {
     /** Shown under the Home-row editor. */
     val HOME: List<SettingItem> = listOf(
         h("nextup", "Up Next"),
+        s(Prefs.NEXT_IN_CONTINUE, "Next episodes in Continue Watching",
+            "One row: what you're in the middle of, then the next episode of your shows. Off: Up Next is a row of its own.",
+            "Plex “Continue Watching”"),
         s(Prefs.NEXT_UP_DAYS, "Up Next look-back", "Ignore shows you haven't watched for longer than this.",
             "Jellyfin “Max days in Next Up” · Plex “Weeks to consider for Continue Watching”"),
         s(Prefs.NEXT_UP_REWATCH, "Include rewatches", null, "Jellyfin “Enable rewatching in Next Up”"),

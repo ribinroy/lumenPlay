@@ -132,6 +132,16 @@
             ]
         },
         {
+            "id": "home.next_in_continue",
+            "type": "bool",
+            "default": true,
+            "label": "Next episodes in Continue Watching",
+            "summary": "One row: what you're in the middle of, then the next episode of your shows. Off: Up Next is a row of its own.",
+            "section": "home",
+            "group": "Up Next",
+            "order": 0
+        },
+        {
             "id": "home.next_up_days",
             "type": "int",
             "default": 365,
@@ -139,7 +149,7 @@
             "summary": "Ignore shows you haven't watched for longer than this.",
             "section": "home",
             "group": "Up Next",
-            "order": 0,
+            "order": 1,
             "values": [
                 {
                     "id": 30,
@@ -171,7 +181,7 @@
             "summary": null,
             "section": "home",
             "group": "Up Next",
-            "order": 1
+            "order": 2
         },
         {
             "id": "home.hide_watched",
@@ -181,7 +191,7 @@
             "summary": null,
             "section": "home",
             "group": "Up Next",
-            "order": 2
+            "order": 3
         },
         {
             "id": "home.watched_anywhere",
@@ -191,7 +201,7 @@
             "summary": "Watched on Plex, Jellyfin or here: it leaves Continue Watching and Up Next. Your servers aren't changed.",
             "section": "home",
             "group": "Watched",
-            "order": 3
+            "order": 4
         },
         {
             "id": "home.profile_on_launch",
@@ -201,7 +211,7 @@
             "summary": "With several people on your servers.",
             "section": "home",
             "group": "Profiles",
-            "order": 4,
+            "order": 5,
             "values": [
                 {
                     "id": "ask",

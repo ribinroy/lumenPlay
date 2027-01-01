@@ -3,6 +3,7 @@ import { App } from "../src/app";
 import type { MediaItem } from "../src/model";
 import { homeScreen } from "../src/screens/home";
 import { card, hydrateArt } from "../src/screens/cards";
+import { P, withPref } from "../src/prefs";
 import { settingsScreen } from "../src/screens/settings";
 import { holdOk } from "../src/ui/hold";
 import { noteInput } from "../src/idle";
@@ -72,9 +73,11 @@ describe("Settings → Home screen (demo)", () => {
     const titles = Array.prototype.map.call(root.querySelectorAll(".home-row .hr-title"), (t: HTMLElement) => t.textContent) as string[];
     expect(titles).toEqual(["Continue Watching", "Up Next", "Recently Added", "Movies", "Shows", "Collections", "Watchlist", "Favorites", "Trending", "My requests", "Movies", "TV Shows", "Films", "Series"]);
     const sources = Array.prototype.map.call(root.querySelectorAll(".home-row .hr-source"), (t: HTMLElement) => t.textContent) as string[];
+    expect(sources[1]).toBe("Shown in Continue Watching");
     expect(sources.slice(5)).toEqual(["Collections · box sets", "Plex Watchlist", "Plex + Jellyfin favorites", "From Movie Night", "Movie Night", "Plex library", "Plex library", "Jellyfin library", "Jellyfin library"]);
     expect(root.querySelector(".add-row .hr-add-sub")?.textContent).toBe("Library · Genre");
     // Up Next options under the editor
+    expect(root.textContent).toContain("Next episodes in Continue Watching");
     expect(root.textContent).toContain("Up Next look-back");
     expect(root.textContent).toContain("Include rewatches");
     expect(root.textContent).toContain("Watched on any server counts as watched");
@@ -92,5 +95,17 @@ describe("Settings → Home screen (demo)", () => {
     app.dispatch("ok", false);
     const saved = (app.store.settings().homeRows ?? []).map((r) => `${r.key}=${r.enabled ? 1 : 0}`);
     expect(saved.slice(0, 6)).toEqual(["continue_watching=1", "up_next=1", "recently_added=1", "movies=1", "shows=1", "genre:Mystery=1"]);
+  });
+
+  it("Next episodes in Continue Watching off: Up Next is a row of its own again, in the list too", async () => {
+    const { app, root } = demoApp();
+    app.reset(settingsScreen(app, "home"));
+    await tick(100);
+    const second = () => root.querySelectorAll(".home-row .hr-source")[1].textContent;
+    expect(second()).toBe("Shown in Continue Watching");
+    app.store.setSettings(withPref(app.store.settings(), P.NEXT_IN_CONTINUE, false));
+    app.reset(settingsScreen(app, "home"));
+    await tick(100);
+    expect(second()).toBe("Next episodes");
   });
 });

@@ -319,6 +319,8 @@ data class HomeSettings(
     val nextUpMaxDays: Int = 365,
     /** Jellyfin "Enable rewatching in Next Up". */
     val nextUpRewatching: Boolean = false,
+    /** One Home row for what comes next: Up Next's episodes inside Continue Watching (ContinueRow). */
+    val nextInContinue: Boolean = true,
     /** Hide fully watched titles from the library rows. */
     val hideWatched: Boolean = false,
     /**

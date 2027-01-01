@@ -42,6 +42,7 @@ import { airOf, episodeCells, selectMissing, withMissingSeasons, type MissingEpi
 import { initialTab, playTarget, seasonLabel, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
+import { mergeNextEpisodes } from "../src/homeRows";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
 import { APPROVE_COPY, approveHint, approveMessage, classifyApprove, normalizeApproveCode, type ApproveOutcome } from "../src/quickConnectApproval";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
@@ -543,6 +544,10 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.upNext) it(`upNext: ${k.name}`, () => expect(groups(upNextOf(k))).toEqual(k.expect));
     for (const k of c.recentlyAdded) it(`recentlyAdded: ${k.name}`, () => expect(groups(mergeRecent(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
     for (const k of c.byRelease) it(`byRelease: ${k.name}`, () => expect(groups(mergeByRelease(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
+    for (const k of c.continueRow) it(`continueRow: ${k.name}`, () => {
+      const r = mergeNextEpisodes(k.rows.map((x: J) => ({ id: x.key, title: x.key, items: items(x.items) })), k.pending);
+      expect({ rows: r.rows.map((x) => ({ key: x.id, items: x.items.map((i) => i.id) })), pending: r.pending }).toEqual(k.expect);
+    });
     for (const k of c.library) it(`library: ${k.name}`, () => expect(groups(mergeInOrder(items(k.items), limitOf(k)))).toEqual(k.expect));
   });
 
