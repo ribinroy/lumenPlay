@@ -63,9 +63,9 @@ export class JellyfinMusic implements MusicSource {
   private track(o: O): Track {
     const by = list(o.ArtistItems)[0] || list(o.AlbumArtists)[0];
     const pic = this.pic(o);
-    const names = Array.isArray(o.Artists) ? (o.Artists as string[]).filter(Boolean) : [];
+    const names = Array.isArray(o.Artists) ? (o.Artists as string[]).filter((n) => str(n).trim()) : [];
     return {
-      type: "track", refs: [this.ref(o.Id)], title: str(o.Name), artist: names.join(", ") || str(o.AlbumArtist), album: str(o.Album),
+      type: "track", refs: [this.ref(o.Id)], title: str(o.Name), artist: names.join(", ") || str(o.AlbumArtist).trim() || str((list(o.AlbumArtists)[0] || {}).Name), album: str(o.Album),
       albumRef: o.AlbumId ? this.ref(o.AlbumId) : undefined, artistRef: by && by.Id ? this.ref(by.Id) : undefined,
       disc: num(o.ParentIndexNumber), index: num(o.IndexNumber), durationMs: Math.round((num(o.RunTimeTicks) || 0) / TICKS_PER_MS), art: this.picture(pic || ""), pic: pic ? { from: `${this.kind}:${this.serverId}`, path: pic } : undefined,
       words: typeof o.HasLyrics === "boolean" ? o.HasLyrics : undefined,

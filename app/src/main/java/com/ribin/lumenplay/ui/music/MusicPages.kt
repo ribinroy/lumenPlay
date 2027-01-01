@@ -162,7 +162,7 @@ private fun MusicFrame(
                 // rows fade out under the header once they scroll below it
                 Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { compositingStrategy = if (list.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
                     .drawWithContent { drawContent(); if (list.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 13.dp.toPx()), blendMode = BlendMode.DstIn) },
-                list, contentPadding = PaddingValues(top = if (tab) 15.dp else 22.dp, bottom = if (ui.bar.shown) 110.dp else 40.dp),
+                list, contentPadding = PaddingValues(top = if (tab) 15.dp else 22.dp, bottom = if (ui.bar.shown) 85.dp else 40.dp),
             ) { content(Grid.W - Grid.EdgeX * 2) }
         }
     }
@@ -462,7 +462,7 @@ private fun Facts(ui: MusicUi, page: PageFocus, item: MusicItem?, s: MusicItemSt
         else if (s.tracks.isNotEmpty()) { add(MusicText.songs(s.tracks.size)); s.tracks.sumOf { it.durationMs }.let { if (it > 0) add(MusicText.longTime(it)) } }
     }
     Row(Modifier.padding(top = if (phone) 5.dp else 6.dp).height(if (phone) 22.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        (item as? Album)?.let { a ->
+        (item as? Album)?.takeIf { MusicText.by(it).isNotEmpty() }?.let { a ->
             var focused by remember { mutableStateOf(false) }
             val name = st.copy(fontWeight = FontWeight.Bold, color = if (focused) LumenColors.OnLight else Color.White)
             val to = a.artistRef

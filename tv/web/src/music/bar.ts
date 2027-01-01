@@ -19,8 +19,8 @@ import { h } from "../ui/dom";
 import { Focus, restFocus, revealHighlight } from "../ui/focus";
 import { favNotice } from "../ui/favoriteUi";
 import { BAR, rgbOf, tame } from "./contrast";
-import { clock } from "./model";
-import { artSrc, cover, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
+import { byline, clock } from "./model";
+import { glyph, artSrc, cover, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
 import { music } from "./store";
 import { nowPlayingScreen } from "./nowPlaying";
 import { miniBack } from "./miniBack";
@@ -159,7 +159,8 @@ export function installMusicBar(app: App): MusicBar {
   const p = music(app).player;
   const art = cover("mu-bar-art", undefined, 120);
   const title = h("div", { class: "mu-bar-title" }), artist = h("div", { class: "mu-bar-artist" });
-  const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, h("div", { class: "mu-bar-text" }, clipped(title), clipped(artist)));
+  const text = h("div", { class: "mu-bar-text" }, clipped(title), clipped(artist));
+  const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, text, h("div", { class: "mu-bar-muted", "aria-hidden": "true" }, glyph("muted")));
   const btn = (name: string, g: Glyph, label: string, cls = ""): HTMLElement => { const b = h("div", { class: `mu-btn ${cls}`.trim(), "data-row": "mbar", "data-do": name, role: "button", "aria-label": label }); if (name === "toggle") b.appendChild(toggleIcon(p.on)); else setGlyph(b, g); return b; };
   const prev = btn("prev", "prev", "Previous"), play = btn("toggle", "play", "Play", "main"), next = btn("next", "next", "Next"), end = btn("stop", "stop", "Stop", "small");
   [info, prev, play, next, end].forEach(tip);
@@ -281,10 +282,11 @@ export function installMusicBar(app: App): MusicBar {
     const way = shown && named >= 0 && named !== e.id ? p.way : 0;
     named = e.id;
     setCover(art, e.track.art, 120, false, false, way);
-    const by = p.state === "failed" ? "This song can't be played" : e.track.artist;
+    const by = p.state === "failed" ? "This song can't be played" : byline(e.track);
     if (title.textContent === e.track.title && artist.textContent === by) return;
     rollText(title, e.track.title, way);
     rollText(artist, by, way);
+    text.classList.toggle("solo", !by); // the name alone stands in the middle
   }
   let tinted = "";
   function track(): void {
@@ -325,6 +327,7 @@ export function installMusicBar(app: App): MusicBar {
   }
   const sync = (): void => {
     html.classList.toggle("mu-playing", p.state === "playing");
+    el.classList.toggle("muted", p.muted);
     el.classList.toggle("failed", p.state === "failed");
     names();
     showPlaying(play.firstChild as HTMLElement, p.on);
@@ -333,7 +336,8 @@ export function installMusicBar(app: App): MusicBar {
   };
   p.listen((e) => {
     if (e === "time") { time(); return; }
-    if (e === "volume" || e === "seek") return;
+    if (e === "volume") { el.classList.toggle("muted", p.muted); return; }
+    if (e === "seek") return;
     if (e === "skipped") { favNotice(el.parentElement || el, `Skipped “${p.skipped}”: it can't be played`); return; }
     if (e === "unreachable") { favNotice(el.parentElement || el, "Can't reach the server. Play tries again."); return; }
     if (e === "track") track();

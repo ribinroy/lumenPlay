@@ -15,6 +15,16 @@ export interface VolumeButton { el: HTMLElement; btn: HTMLElement; readonly open
 
 export const volumeGlyph = (volume: number, muted: boolean): Glyph => (muted || volume <= 0 ? "muted" : volume < 0.5 ? "low" : "volume");
 
+/** The same place where the app can't set the volume (TVs): the music's sound off and on. */
+export function muteButton(app: App, row: string): { btn: HTMLElement; toggle(): void; sync(): void } {
+  const p = music(app).player;
+  const btn = h("div", { class: "mu-btn small np-mute", "data-row": row, "data-do": "mute", role: "button" });
+  return {
+    btn, toggle: () => p.hush(!p.muted),
+    sync() { setGlyph(btn, p.muted ? "muted" : "volume"); btn.setAttribute("aria-label", p.muted ? "Unmute" : "Mute"); btn.classList.toggle("lit", p.muted); },
+  };
+}
+
 export function volumeButton(app: App, row: string): VolumeButton {
   const p = music(app).player;
   const btn = h("div", { class: "mu-btn small", "data-row": row, "data-do": "volume", role: "button", "aria-label": "Volume", "aria-expanded": "false" });

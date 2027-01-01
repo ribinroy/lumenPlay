@@ -13,9 +13,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.navigation.NavHostController
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.music.Album
@@ -78,14 +84,14 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
     private fun go(route: String) = nav.navigate(route) { launchSingleTop = true }
     fun open(m: MusicItem) { MusicHandoff.put(m); nav.navigate(Routes.musicItem(m.type, m.refs[0])) }
     fun open(type: MusicType, ref: MusicRef) = nav.navigate(Routes.musicItem(type, ref))
-    fun openPlaying(queue: Boolean = false) = go(Routes.musicPlaying(queue))
+    fun openPlaying() = go(Routes.MUSIC_PLAYING)
 
-    /** End the music and empty the queue; "Undo" is offered for a few seconds. Now playing closes with it. */
+    /** End the music and empty the queue; "Undo" is offered for a few seconds. Now playing closes with it, and by remote the Undo is at hand. */
     fun stop() {
         music.stop()
-        closePlaying()
+        if (closePlaying() && !phone) bar.offerUndo = true
     }
-    internal fun closePlaying() { if (nav.currentBackStackEntry?.destination?.route == Routes.MUSIC_PLAYING) nav.popBackStack() }
+    internal fun closePlaying(): Boolean = nav.currentBackStackEntry?.destination?.route == Routes.MUSIC_PLAYING && nav.popBackStack()
     internal fun undoStop() = music.undoStop()
 
     // ---- playing ----
@@ -119,7 +125,7 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
     private fun heartOption(refs: List<MusicRef>) = if (canHeart(refs)) option(if (hearted(refs)) "Remove from favorites" else "Add to favorites") { heart(refs) } else null
 
     /** [back]: gives the focus back to what it was opened on. */
-    fun menuOf(m: MusicItem, back: () -> Unit = {}) = show(m.title, MusicText.subtitle(m), m.pic, back, listOfNotNull(
+    fun menuOf(m: MusicItem, back: () -> Unit = {}) = show(m.title, MusicText.subtitle(m).ifEmpty { null }, m.pic, back, listOfNotNull(
         option("Play") { start(m) }, option("Shuffle") { start(m, true) },
         if (m is Artist) null else option("Play next") { queue(m, true) },
         if (m is Artist) null else option("Add to queue") { queue(m, false) },
@@ -129,7 +135,7 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
 
     fun menuOf(t: Track, play: () -> Unit, back: () -> Unit = {}) {
         val now = t.isSame(player.track)
-        show(t.title, t.artist, t.pic, back, listOf(
+        show(t.title, MusicText.by(t).ifEmpty { null }, t.pic, back, listOf(
             option(if (now && player.on) "Pause" else "Play") { if (now) player.toggle() else play() },
             option("Play next") { queue(listOf(t), true) }, option("Add to queue") { queue(listOf(t), false) },
         ) + rest(t))
@@ -147,7 +153,7 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
         val t = q.entries.getOrNull(i)?.track ?: return
         val now = i == q.at
         fun place(act: (Int) -> Unit) { val at = player.queue.value.entries.indexOfFirst { it.id == id }; if (at >= 0) act(at) }
-        show(t.title, t.artist, t.pic, back, listOfNotNull(
+        show(t.title, MusicText.by(t).ifEmpty { null }, t.pic, back, listOfNotNull(
             option(if (now && player.on) "Pause" else "Play") { place { if (it == player.queue.value.at) player.toggle() else player.jump(it) } },
             move?.takeIf { q.entries.size > 1 }?.let { option("Move", it) },
             if (!now && i != q.at + 1) option("Play next") { place { player.move(it, player.queue.value.afterCurrent(it)) } } else null,
@@ -158,7 +164,7 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
     val bar = BarState()
 }
 
-/** The now-playing bar as the pages see it. */
+/** The mini player (a phone's now-playing bar) as the pages see it. */
 @Stable
 class BarState {
     var shown by mutableStateOf(false)
@@ -169,15 +175,47 @@ class BarState {
     var held by mutableStateOf(false)
         internal set
     internal val spots = PageFocus("play")
+    /** The part that gets the focus first. */
+    internal var first = "info"
     private var back: () -> Unit = {}
 
     /** Give the bar (or the Undo in its place) the focus; [back] takes it again. False = there is neither. */
     fun take(back: () -> Unit): Boolean {
         if (!shown && !undo) return false
         this.back = back
+        first = "info"
         held = true
         return true
     }
+
+    /** The pages as one: where the focus goes back to if what had it is gone. */
+    internal val pages = FocusRequester()
+    /** The window's nodes: what has the focus, whichever page it is part of, is found and given it back through them. */
+    internal var window: RootForTest? = null
+    /** The focus is somewhere in a page. */
+    internal var inPage by mutableStateOf(false)
+    /** The focus is on its way back: a page that leads it elsewhere when entered lets it through. */
+    internal var returning = false
+        private set
+
+    private fun find(fits: (SemanticsNode) -> Boolean): SemanticsNode? {
+        val open = ArrayDeque(listOf(window?.semanticsOwner?.unmergedRootSemanticsNode ?: return null))
+        while (open.isNotEmpty()) { val n = open.removeFirst(); if (fits(n)) return n; open.addAll(n.children) }
+        return null
+    }
+    /** As [take], for a Down or a Back that no page answered: the focus goes back to just where it was. */
+    internal fun takeFromPage(): Boolean {
+        if (!shown && !undo) return false
+        val from = find { it.config.getOrNull(SemanticsProperties.Focused) == true }?.id
+        return take {
+            returning = true
+            val back = from != null && find { it.id == from }?.config?.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() == true
+            returning = false
+            if (!back) runCatching { pages.requestFocus() }
+        }
+    }
+    /** Stop was pressed on Now playing: the Undo gets the focus once the page under it has its own. */
+    internal var offerUndo by mutableStateOf(false)
     internal fun leave() { if (!held) return; held = false; val b = back; back = {}; runCatching { b() } }
     internal fun drop() { held = false; back = {} }
 
@@ -195,9 +233,12 @@ class BarState {
     internal var lent by mutableStateOf(false)
 }
 
-/** Room a TV page keeps free at its foot while the bar lies there. */
+/** How far down the bar slides away. */
+internal val SLIDE = 75.dp
+
+/** Room a TV page keeps free at its foot while the mini player lies there. */
 @Composable
-internal fun barRoom(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 75.dp else 0.dp
+internal fun barRoom(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 50.dp else 0.dp
 
 val LocalMusicUi = staticCompositionLocalOf<MusicUi?> { null }
 

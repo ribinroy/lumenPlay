@@ -47,6 +47,8 @@ interface MusicOutput {
     fun play()
     fun pause()
     fun seek(ms: Long)
+    /** Silent, for every [open] to come too; the device's own volume stays. */
+    fun mute(on: Boolean)
     val positionMs: Long
     /** Null = not known (yet). */
     val durationMs: Long?
@@ -91,6 +93,10 @@ class MusicPlayer(
     val state: StateFlow<PlayState> = _state.asStateFlow()
     private val _now = MutableStateFlow<NowSong?>(null)
     val now: StateFlow<NowSong?> = _now.asStateFlow()
+    private val _muted = MutableStateFlow(false)
+    /** The music's sound is off, for the songs to come too: until [stop], or the app's next start. */
+    val muted: StateFlow<Boolean> = _muted.asStateFlow()
+    fun mute(on: Boolean) { if (_muted.value == on) return; _muted.value = on; output.mute(on) }
     /** Goes up when the place in the song jumped. */
     private val _seeks = MutableStateFlow(0)
     val seeks: StateFlow<Int> = _seeks.asStateFlow()
@@ -310,6 +316,7 @@ class MusicPlayer(
     /** Nothing queued any more. */
     fun stop() {
         end()
+        mute(false)
         broken.clear()
         setQueue(PlayQueue(shuffle = _queue.value.shuffle, repeat = _queue.value.repeat))
         _now.value = null

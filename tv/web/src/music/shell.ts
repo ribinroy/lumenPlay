@@ -112,7 +112,8 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
         if (grid) focus.forget(grid[1] + (Number(grid[2]) + (a === "down" ? 1 : -1)));
         const before = focus.element;
         const moved = focus.move(a);
-        if (a === "up" && (!moved || focus.element && !scroller.contains(focus.element))) { if (before) lastBody = before; toNav(); }
+        // (only Now playing's queue scrolls: the rest of its body is the page too)
+        if (a === "up" && (!moved || focus.element && !scroller.contains(focus.element) && !focus.element.closest(".np-body"))) { if (before) lastBody = before; toNav(); }
         else if (!moved && a === "down" && hooks.down) hooks.down();
         return true;
       }

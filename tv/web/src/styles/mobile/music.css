@@ -11,6 +11,9 @@ html.m.blur .mu-bar-tint { background: linear-gradient(90deg, rgba(var(--mu-tint
 html.m .mu-bar-info, html.m .mu-bar-info.hover, html.m .mu-bar-info.focused { height: 58px; padding: 0; background: none; box-shadow: none; }
 html.m .mu-bar-art { width: 44px; height: 44px; margin: 0; border-radius: 9px; }
 html.m .mu-bar-text { flex: 1; margin: 0 10px 0 12px; padding: 0; }
+html.m .mu-bar-artist { min-height: 17px; }
+html.m .mu-bar-muted { margin: 0 6px 0 0; font-size: 17px; }
+html.m .mu-bar-text.solo { transform: translateY(8.5px); }
 html.m .mu-bar-title { font-size: 15px; line-height: 20px; }
 html.m .mu-bar-artist { font-size: 13px; line-height: 17px; }
 html.m .mu-bar [data-do="prev"], html.m .mu-bar [data-do="stop"] { display: flex; }
@@ -130,7 +133,8 @@ html.m .np-names { text-align: left; }
 html.m .np-names > .mu-clip:not(.mu-ghost) { margin: -3px -8px; }
 html.m .np-title, html.m .np-artist { margin: 0; padding: 0 8px; }
 html.m .np-title { font-size: 24px; line-height: 32px; letter-spacing: -.3px; }
-html.m .np-artist { font-size: 16px; line-height: 23px; }
+html.m .np-artist { font-size: 16px; line-height: 23px; min-height: 23px; }
+html.m .np-under.solo > * + * { transform: translateY(-23px); }
 html.m:not(.m-kbd) .np-title.focused { background: none; color: #fff; }
 html.m:not(.m-kbd) .np-artist.focused { background: none; color: var(--muted); }
 html.m .np .mu-seek { position: relative; display: block; height: 50px; margin-top: 14px; }

@@ -1,7 +1,22 @@
 package com.ribin.lumenplay.ui.music
 
 import android.view.KeyEvent
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.foundation.layout.Spacer
+import com.ribin.lumenplay.core.music.MiniPlayerBack
+import com.ribin.lumenplay.ui.theme.Grid
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import com.ribin.lumenplay.ui.components.HeaderChrome
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,7 +25,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -61,6 +75,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.music.CoverContrast
+import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.NowSong
 import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.ui.components.CardMenu
@@ -79,13 +94,14 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * What music puts over every page: the now-playing bar while something is queued, "Stopped · Undo", the
- * menu and the short words. Made once per layout root, above the pages, so changing pages never rebuilds
- * it. [barOk]: this page has room for the bar (not a video's, and not Now playing). Web port:
+ * What music puts over every page: the mini player while something is queued (on phones a bar), "Stopped ·
+ * Undo", the menu and the short words. Made once per layout root, above the pages, so changing pages never rebuilds
+ * it. [barOk]: this page has room for it (not a video's, and not Now playing);
+ * [tab]: it is one of the menu's own. Web port:
  * tv/web/src/music/bar.ts.
  */
 @Composable
-fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.dp, away: Float = 0f) {
+fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.dp, away: Float = 0f, tab: Boolean = false) {
     val allowed by ui.music.allowed.collectAsState()
     if (!allowed) { SideEffect { ui.bar.shown = false; ui.bar.drop(); if (ui.menu != null) ui.closeMenu() }; return }
     val now by ui.player.now.collectAsState()
@@ -93,7 +109,13 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     val on = now != null && barOk
     SideEffect { ui.bar.shown = on; ui.bar.undo = stopped != null && barOk && !on }
     // another page came: the focus is its own
-    LaunchedEffect(page) { ui.bar.drop() }
+    LaunchedEffect(page) {
+        ui.bar.drop()
+        if (!ui.bar.offerUndo) return@LaunchedEffect
+        // (the page has to have its focus first, to get it back)
+        repeat(40) { withFrameNanos { }; if (ui.bar.inPage && ui.bar.undo) { ui.bar.takeFromPage(); ui.bar.offerUndo = false; return@LaunchedEffect } }
+        ui.bar.offerUndo = false
+    }
     LaunchedEffect(on, stopped) { if (!on && stopped == null) ui.bar.leave() }
     LaunchedEffect(Unit) { ui.player.skipped.collect { ui.say("Skipped “$it”: it can't be played") } }
     LaunchedEffect(Unit) { ui.player.unreachable.collect { ui.say("Can't reach the server. Play tries again.") } }
@@ -106,10 +128,10 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     val there by animateFloatAsState(if (on) 1f else 0f, tween(if (light) Motion.T_FADE else if (on) 420 else 340, easing = Motion.EaseOut), label = "musicBar")
     ui.bar.slide = 1f - there
     if (song != null && (on || there > 0f || ui.bar.lent)) {
-        if (ui.phone) PhoneBar(ui, song, there, bottom, away) else TvBar(ui, song, there)
+        if (ui.phone) PhoneBar(ui, song, there, bottom, away) else MiniPlayer(ui, song, there, tab)
     }
     StoppedNote(ui, barOk && stopped != null, bottom, away)
-    Said(ui, bottom + if (ui.phone) (if (on) 82.dp else 16.dp) else if (on) 85.dp else 40.dp)
+    Said(ui, bottom + if (ui.phone) (if (on) 82.dp else 16.dp) else 28.dp)
 
     val menu = ui.menu
     if (!ui.phone) { if (menu != null) CardMenu(null, menu.title, menu.sub, null, menu.options, ui::closeMenu) }
@@ -122,62 +144,107 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
 
 // ---- the TV's ----
 
-private val BarKeys = KeyLook(24.dp, 14.dp, 27.dp, 17.dp, 30.dp, 17.dp)
+private val PILL = RoundedCornerShape(22.5.dp)
+private val MiniKeys = KeyLook(26.dp, 16.dp, 26.dp, 16.dp, 26.dp, 18.dp, plainMain = true)
 
+/**
+ * The mini player: a small pane of glass over the page's corner, tinted by the cover; its right and lower
+ * edge are the header's margins. Three stops: cover and names (Now playing), play, next. What else there is
+ * to do is on Now playing. The glass is nearly solid: the words are read over a white poster too.
+ */
 @Composable
-private fun BoxScope.TvBar(ui: MusicUi, song: NowSong, there: Float) {
+private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: Boolean) {
     val bar = ui.bar
     val spots = bar.spots
     val state by ui.player.state.collectAsState()
     val tint by animateColorAsState(coverColor(song.track.pic, CoverContrast.BAR), tween(550), label = "barTint")
-    val scope = rememberCoroutineScope()
-    fun focus(key: String) { spots.last = key; scope.launch { spots.requester.requestWhenAttached() } }
-    LaunchedEffect(bar.held) { if (bar.held && bar.shown) { spots.last = "play"; if (!spots.requester.requestWhenAttached(20)) bar.leave() } }
-    BackHandler(bar.held && bar.shown) { bar.leave() }
-    val shape = RoundedCornerShape(13.dp)
-    Box(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(93.dp).graphicsLayer { translationY = bar.slide * 75.dp.toPx(); alpha = (there * 2f).coerceAtMost(1f) }
-            // the page fades out under the bar
-            .drawBehind { drawRect(Brush.verticalGradient(0f to Color(0x0005070D), 0.7f to Color(0xE005070D))) },
-    ) {
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 12.dp).fillMaxWidth().height(56.dp)
-                .background(Color(0xF50D111A), shape)
-                .background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.34f), 0.38f to tint.copy(alpha = 0.1f), 0.6f to tint.copy(alpha = 0f)), shape)
-                .border(1.dp, Color(0x1AFFFFFF), shape)
-                .onPreviewKeyEvent { e ->
-                    val ev = e.nativeKeyEvent
-                    val seek = spots.last == "seek"
-                    when (ev.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_UP -> { if (ev.action == KeyEvent.ACTION_DOWN) { if (seek) focus("play") else bar.leave() }; true }
-                        KeyEvent.KEYCODE_DPAD_DOWN -> { if (ev.action == KeyEvent.ACTION_DOWN && !seek) focus("seek"); true }
-                        else -> false
+    val at = rememberProgress(ui)
+    val pageBack = LocalOnBackPressedDispatcherOwner.current
+    LaunchedEffect(bar.held) { if (bar.held && bar.shown) { spots.last = bar.first; if (!spots.requester.requestWhenAttached(20)) bar.leave() } }
+    Row(
+        Modifier.align(Alignment.BottomEnd).padding(end = Grid.HeaderSide, bottom = Grid.HeaderTop).width(218.dp).height(45.dp)
+            .graphicsLayer { translationY = bar.slide * SLIDE.toPx(); alpha = (there * 2f).coerceAtMost(1f) }
+            .background(Color(0xF50D111A), PILL)
+            .background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.34f), 0.5f to tint.copy(alpha = 0.16f), 1f to tint.copy(alpha = 0.08f)), PILL)
+            .border(1.dp, Color(0x2BFFFFFF), PILL)
+            .onPreviewKeyEvent { e ->
+                val ev = e.nativeKeyEvent
+                val down = ev.action == KeyEvent.ACTION_DOWN
+                when (ev.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> { if (down) bar.leave(); true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> true
+                    // the ends are walls
+                    KeyEvent.KEYCODE_DPAD_LEFT -> spots.last == "info"
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> spots.last == "next"
+                    // (not a BackHandler: a page opened after it would answer first. Nor left to Compose: that would
+                    // give this group the focus)
+                    KeyEvent.KEYCODE_BACK -> {
+                        if (ev.action == KeyEvent.ACTION_UP && !ev.isCanceled) {
+                            if (MiniPlayerBack.to(tab, bar.shown, bar.held) == MiniPlayerBack.To.RETURN) bar.leave() else pageBack?.onBackPressedDispatcher?.onBackPressed()
+                        }
+                        true
                     }
+                    else -> false
                 }
-                // the page's arrows never come here by themselves, nor do these leave it
-                .focusProperties { canFocus = bar.held; onExit = { if (bar.held) cancelFocusChange() } }.focusGroup()
-                .padding(start = 8.dp, end = 13.dp),
+            }
+            // the page's arrows never come here by themselves, nor do these leave it
+            .focusProperties { canFocus = bar.held; onExit = { if (bar.held) cancelFocusChange() } }.focusGroup()
+            .padding(start = 4.dp, end = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        var onInfo by remember { mutableStateOf(false) }
+        Row(
+            Modifier.weight(1f).semantics(mergeDescendants = true) {
+                role = Role.Button
+                val length = ui.player.durationMs
+                progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) (at.ms.toFloat() / length).coerceIn(0f, 1f) else 0f, 0f..1f)
+            }
+                .musicSpot(ui, spots, "info", onPlay = ui.player::toggle, onFocus = { onInfo = it }) { ui.openPlaying() }
+                .height(37.dp).then(if (onInfo) Modifier.background(Color(0x24FFFFFF), CircleShape).border(1.5.dp, Color(0xF2FFFFFF), CircleShape) else Modifier)
+                .padding(start = 7.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            var onInfo by remember { mutableStateOf(false) }
-            Row(
-                Modifier.weight(1f).semantics(mergeDescendants = true) { role = Role.Button }
-                    .musicSpot(ui, spots, "info", onPlay = ui.player::toggle, onFocus = { onInfo = it }) { ui.openPlaying() }
-                    .height(42.dp).then(if (onInfo) Modifier.background(Color(0x1FFFFFFF), RoundedCornerShape(8.dp)).border(1.5.dp, LumenColors.Rim, RoundedCornerShape(8.dp)) else Modifier),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { BarSong(ui, song, state, 40.dp, 7.dp, Modifier.weight(1f).padding(horizontal = 10.dp), onInfo) }
-            Column(Modifier.width(380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.height(31.dp), verticalAlignment = Alignment.CenterVertically) { TransportKeys(ui, spots, BarKeys, gap = 6.dp, mainGap = 11.dp) }
-                SeekLine(ui, spots)
-            }
-            Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
-                HeartKey(ui, spots, song.track, 24.dp, 14.dp)
-                RoundKey(ui, spots, "queue", "Queue", 24.dp, rest = 0.66f, onClick = { ui.openPlaying(queue = true) }) { MIcon(MGlyph.QUEUE, it, 14.dp) }
-                RoundKey(ui, spots, "open", "Now playing", 24.dp, rest = 0.66f, onClick = { ui.openPlaying() }) { MIcon(MGlyph.EXPAND, it, 14.dp) }
-                RoundKey(ui, spots, "stop", "Stop", 24.dp, Modifier.padding(start = 5.dp), rest = 0.66f, onClick = { ui.stop() }) { MIcon(MGlyph.STOP, it, 14.dp) }
-            }
+            BarSong(
+                ui, song, state, 29.dp, 6.5.dp,
+                // the line under the names; its share is read while drawing
+                Modifier.weight(1f).padding(start = 7.dp).drawBehind {
+                    val h = 2.dp.toPx()
+                    val r = CornerRadius(h / 2)
+                    val y = size.height - h
+                    drawRoundRect(Color(0x38FFFFFF), Offset(0f, y), Size(size.width, h), r)
+                    val x = size.width * at.share
+                    if (x > 0f) drawRoundRect(Color.White, Offset(0f, y), Size(maxOf(x, h), h), r)
+                }.padding(bottom = 4.5.dp),
+                onInfo,
+            )
         }
+        Spacer(Modifier.width(5.dp))
+        RoundKey(ui, spots, "play", if (state.on) "Pause" else "Play", MiniKeys.main, main = true, plain = true, onClick = { ui.player.toggle() }) { c -> Busy(state == PlayState.LOADING) { MToggle(state.on, c, MiniKeys.mainIcon) } }
+        Spacer(Modifier.width(2.dp))
+        RoundKey(ui, spots, "next", "Next", MiniKeys.skip, onClick = { ui.player.next() }) { MIcon(MGlyph.NEXT, it, MiniKeys.skipIcon) }
     }
+}
+
+/**
+ * On the box all pages lie in: a Down that leads nowhere goes to the mini player. (Home, Browse, Search and
+ * the music pages answer their own arrows, and go there themselves.)
+ */
+internal fun Modifier.leadsToMusic(bar: BarState): Modifier = composed {
+    val focus = LocalFocusManager.current
+    val view = LocalView.current
+    SideEffect { bar.window = view as? RootForTest }
+    onKeyEvent { e ->
+        val ev = e.nativeKeyEvent
+        if (ev.keyCode != KeyEvent.KEYCODE_DPAD_DOWN || ev.action != KeyEvent.ACTION_DOWN || !bar.shown && !bar.undo || bar.held || HeaderChrome.modal > 0) return@onKeyEvent false
+        if (!focus.moveFocus(FocusDirection.Down) && ev.repeatCount == 0) bar.takeFromPage()
+        true
+    }.onFocusChanged { bar.inPage = it.hasFocus }.focusRequester(bar.pages).focusGroup()
+}
+
+/** First thing on a tab's page, so whatever opens on it answers Back before this does: Back goes to the mini player. */
+@Composable
+internal fun BackToMusic(bar: BarState) {
+    BackHandler(MiniPlayerBack.to(tab = true, bar.shown, bar.held, open = HeaderChrome.modal > 0) == MiniPlayerBack.To.PLAYER) { bar.takeFromPage() }
 }
 
 /** The song's cover, name and artist; another song's roll in. */
@@ -185,14 +252,18 @@ private fun BoxScope.TvBar(ui: MusicUi, song: NowSong, there: Float) {
 private fun BarSong(ui: MusicUi, song: NowSong, state: PlayState, art: Dp, radius: Dp, names: Modifier, lit: Boolean = false) {
     val t = song.track
     SongCover(t.pic, art, song.way, RoundedCornerShape(radius), Modifier.padding(start = 1.dp).onGloballyPositioned { ui.bar.art = it }.graphicsLayer { alpha = if (ui.bar.lent) 0f else 1f }, there = ui.bar.lent)
-    Column(names) {
-        val failed = state == PlayState.FAILED
-        RollText(t.title, song.way, mStyle(ui.phone, 24f, 15f, FontWeight.Bold, LumenColors.Text, 32f, 20f))
-        RollText(
-            if (failed) "This song can't be played" else t.artist, song.way,
-            mStyle(ui.phone, 20f, 13f, FontWeight.Medium, if (failed) LumenColors.Danger else if (lit) LumenColors.Text2 else LumenColors.Muted, 27f, 17f), delayMs = 50,
-        )
-    }
+    val failed = state == PlayState.FAILED
+    val by = if (failed) "This song can't be played" else MusicText.by(t)
+    val alone = withoutBy(by)
+    val line = if (ui.phone) 17.sp else 11.5.sp
+    // (the name alone stands in the middle)
+    Column(names) { Column(Modifier.graphicsLayer { translationY = alone.value * line.toPx() / 2 }) {
+        RollText(t.title, song.way, mStyle(ui.phone, 21f, 15f, FontWeight.Bold, LumenColors.Text, 27f, 20f))
+        RollText(by, song.way, mStyle(ui.phone, 18f, 13f, FontWeight.Medium, if (failed) LumenColors.Danger else if (lit) LumenColors.Text2 else LumenColors.Muted, 23f, 17f), delayMs = 50)
+    } }
+    // silence has a reason: the music is muted
+    val muted by ui.player.muted.collectAsState()
+    if (muted) MIcon(MGlyph.MUTED, LumenColors.Muted, if (ui.phone) 17.dp else 12.dp, if (ui.phone) Modifier.padding(end = 6.dp) else Modifier.padding(start = 4.dp, bottom = 6.5.dp))
 }
 
 // ---- the phone's ----
@@ -254,10 +325,12 @@ private fun BoxScope.StoppedNote(ui: MusicUi, on: Boolean, bottom: Dp, away: Flo
     var focused by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
     LaunchedEffect(held) { if (held) focus.requestWhenAttached(20) }
-    val undo = { ui.undoStop() }
+    // (the music is back: its play has the focus)
+    val undo = { ui.bar.first = "play"; ui.undoStop() }
     BackHandler(held) { ui.music.stoppedSeen() }
     Row(
-        Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + if (phone) 12.dp else 28.dp)
+        // (on a TV in the mini player's place)
+        (if (phone) Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 12.dp) else Modifier.align(Alignment.BottomEnd).padding(end = Grid.HeaderSide, bottom = 27.5.dp))
             .graphicsLayer { alpha = a * (1f - away); translationY = if (light) 0f else (1f - a) * 12.dp.toPx() }
             .background(Color(0xF5141924), CircleShape).border(1.dp, Color(0x1FFFFFFF), CircleShape)
             .padding(start = if (phone) 20.dp else 15.dp, top = if (phone) 5.dp else 4.dp, end = if (phone) 5.dp else 4.dp, bottom = if (phone) 5.dp else 4.dp),

@@ -50,7 +50,7 @@ export class PlexMusic implements MusicSource {
     const pic = str(o.parentThumb) || str(o.thumb) || str(o.grandparentThumb);
     const part = list((list(o.Media)[0] || {}).Part)[0];
     return {
-      type: "track", refs: [this.ref(o.ratingKey)], title: str(o.title), artist: str(o.originalTitle) || str(o.grandparentTitle), album: str(o.parentTitle),
+      type: "track", refs: [this.ref(o.ratingKey)], title: str(o.title), artist: str(o.originalTitle).trim() || str(o.grandparentTitle), album: str(o.parentTitle),
       albumRef: o.parentRatingKey ? this.ref(o.parentRatingKey) : undefined, artistRef: o.grandparentRatingKey ? this.ref(o.grandparentRatingKey) : undefined,
       disc: num(o.parentIndex), index: num(o.index), durationMs: num(o.duration) || 0, art: this.picture(pic), pic: pic ? { from: `plex:${this.serverId}`, path: pic } : undefined, media: part ? str(part.key) : undefined,
     };

@@ -75,6 +75,7 @@ class MusicKidsTest {
         override fun play() { playing = true; l.playing() }
         override fun pause() { playing = false }
         override fun seek(ms: Long) { positionMs = ms }
+        override fun mute(on: Boolean) = Unit
         override fun release() { held = false; playing = false }
     }
 

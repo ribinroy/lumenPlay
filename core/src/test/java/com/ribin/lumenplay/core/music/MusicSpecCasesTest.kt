@@ -145,6 +145,17 @@ class MusicSpecCasesTest {
         assertEquals(k.name, k.s("expect"), MiniPlayerBack.to(b("tab"), b("shown"), b("held"), b("open")).name.lowercase())
     }
 
+    // ---- a song that names nobody ----
+    @Test fun byline() {
+        val album = Album(listOf(MusicRef(ServerKind.PLEX, "s", "al")), "B", "The Band", MusicRef(ServerKind.PLEX, "s", "ar"), null, null, null)
+        val blank = song("x").copy(artist = " ")
+        assertEquals("", MusicText.by(blank))
+        assertEquals("", MusicText.subtitle(album.copy(artist = "  ")))
+        assertEquals(listOf("The Band", "A"), MusicText.credited(listOf(blank, song("y")), album).map { it.artist })
+        assertEquals("ar", MusicText.credited(listOf(blank), album)[0].artistRef?.id)
+        assertEquals(" ", MusicText.credited(listOf(blank), album.copy(artist = ""))[0].artist)
+    }
+
     private fun song(title: String, refs: List<MusicRef> = listOf(MusicRef(if (title[0].isUpperCase()) ServerKind.JELLYFIN else ServerKind.PLEX, "s", title)), ms: Long = 100_000) =
         Track(refs, title, "A", "B", ms)
     private fun songsOf(s: String) = s.map { song(it.toString()) }
