@@ -2,12 +2,14 @@
  * Music in the app: which servers offer it, the one player, and everything that may keep it quiet.
  * One per app, as long as the page lives.
  */
+import { Twins } from "./twins";
+import { preferredSource } from "../prefs";
 import type { App } from "../app";
 import { JellyfinApi } from "../api/jellyfin";
 import { PlexApi } from "../api/plex";
 import { BROWSER_BUILD } from "../buildTarget";
 import { cleartextAllowed } from "../http";
-import { forgetHearts } from "./heartBook";
+import { forgetHearts, redraw } from "./heartBook";
 import { Keeper, type Memory } from "./keeper";
 import type { Owner } from "./saved";
 import { kidsActive } from "../kidsState";
@@ -32,6 +34,8 @@ const RETRY_MAX_MS = 10 * 60_000;
 export class Music {
   readonly player: MusicPlayer;
   keeper: Keeper | null = null;
+  /** The same songs on the other servers. */
+  readonly twins = new Twins({ sources: () => this.sources, joined: (l) => { redraw(); if (this.keeper && this.player.queue.entries.some((e) => l.indexOf(e.track) >= 0)) this.keeper.learnt(); } });
   private users = "";
   private offering: MusicSource[] = [];
   private listeners: Array<() => void> = [];
@@ -54,6 +58,7 @@ export class Music {
       ahead: BROWSER_BUILD,
       memory,
     });
+    this.player.listen((e) => { if (e === "track") this.twins.want(this.player.track, true); });
     if (memory) this.keeper = new Keeper({ player: this.player, memory, owners: () => this.owners(), art: (t) => { const p = t.pic, s = p && this.offering.filter((x) => `${x.kind}:${x.serverId}` === p.from)[0]; return p && s ? s.picture(p.path) : undefined; } });
   }
 
@@ -68,12 +73,22 @@ export class Music {
   get sources(): MusicSource[] { return musicBlocked() ? [] : this.offering; }
   get active(): boolean { return this.sources.length > 0; }
   source(ref: MusicRef): MusicSource | undefined { return this.sources.filter((s) => s.kind === ref.kind && s.serverId === ref.serverId)[0]; }
-  private holding(t: Track): MusicSource[] { return t.refs.map((r) => this.source(r)).filter((s): s is MusicSource => !!s); }
+  private holding(t: Track): MusicSource[] { return this.ranked(t.refs).map((r) => this.source(r)).filter((s): s is MusicSource => !!s); }
+  /** The copies with the preferred server's first (Settings → Servers "Same title on both servers"; "best": as they came). */
+  ranked(refs: MusicRef[]): MusicRef[] {
+    const want = preferredSource(this.app.store.settings());
+    if (want === "best") return refs;
+    const first = (r: MusicRef): boolean => (r.kind === "plex") === (want === "plex");
+    return refs.filter(first).concat(refs.filter((r) => !first(r)));
+  }
 
   /** [active] changed. */
   listen(fn: () => void): () => void { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }
   private offer(next: MusicSource[]): void {
+    const names = (l: MusicSource[]): string => l.map((s) => `${s.kind}:${s.serverId}`).join();
+    if (names(next) !== names(this.offering)) this.twins.forget();
     this.offering = next;
+    this.twins.want(this.player.track, true);
     const t = this.player.track;
     // Kids took over, or its server is away: what plays ends, and is kept for when that is over
     if (t && !this.holding(t).length) { if (this.keeper) this.keeper.suspend(); else this.player.stop(); }

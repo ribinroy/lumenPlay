@@ -92,6 +92,15 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
       if (!item) throw new Error("gone");
       if (!s.alive()) return;
       show();
+      // opened by a link, or from a song: its copy on the other server, for the heart
+      const it = item;
+      if (it.type !== "playlist") void m.twins.elsewhere(it).then((more) => {
+        const add = more.filter((r) => !it.refs.some((o) => o.kind === r.kind && o.serverId === r.serverId));
+        if (!add.length) return;
+        it.refs = it.refs.concat(add);
+        m.twins.know(it);
+        if (s.alive()) { paintHearts(head); s.mark(); }
+      }, () => undefined);
       if (type === "artist") await artist(item); else { tracks = await tracksOf(app, item); if (s.alive()) list(); }
     } catch {
       if (s.alive()) { while (body.firstChild) body.removeChild(body.firstChild); body.appendChild(h("div", { class: "mu-empty", text: item ? "The server didn't answer. Go back and try again." : "This isn't on your servers any more." })); }

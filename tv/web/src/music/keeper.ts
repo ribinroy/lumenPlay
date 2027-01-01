@@ -104,6 +104,8 @@ export class Keeper {
     this.put(PLACE, writePlace(this.stamp, at, p.positionMs));
     if (p.on) this.put(TAB, JSON.stringify([this.me, 1, this.time()]));
   }
+  /** A song in the queue was found on another server too: kept with it. */
+  learnt(): void { if (!this.mine || this.quiet || !this.written) return; this.written = null; this.place(); }
   private forget(): void { this.written = null; this.del(QUEUE); this.del(PLACE); }
 
   /** The page goes: where it is, and that it no longer plays. */

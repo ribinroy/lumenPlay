@@ -18,6 +18,8 @@ const newest: Record<string, number> = Object.create(null);
 let listeners: Array<() => void> = [];
 let telling = false;
 
+/** Every heart is drawn again: a copy on another server was found (twins.ts). */
+export function redraw(): void { tell(); }
 function tell(): void {
   if (telling) return;
   telling = true;

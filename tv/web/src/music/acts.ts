@@ -109,7 +109,7 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
       starts.push([b, now]);
       return me.act(b, { ok: () => (now() ? p.toggle() : play()) });
     },
-    onTrackRow(f, t) { trackRows.push([f, t]); },
+    onTrackRow(f, t) { trackRows.push([f, t]); music(app).twins.want(t); },
     menuFor(t) {
       const rows: MenuRow[] = [["Play next", () => { p.add([t], true); note("Plays next"); }], ["Add to queue", () => { p.add([t], false); note("Added to the queue"); }]];
       rows.push(...me.heartRow(t));

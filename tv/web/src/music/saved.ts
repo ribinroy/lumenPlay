@@ -33,7 +33,7 @@ export function write(q: Queue, positionMs: number, stamp: string, owners: Owner
   };
   const rows = entries.map((e): Row => {
     const t = e.track;
-    return [t.refs.map(ref).filter(Boolean), t.title, t.artist, t.album, Math.round(t.durationMs), ref(t.albumRef), ref(t.artistRef), t.media || 0, t.pic ? [t.pic.from, t.pic.path] : 0];
+    return [t.refs.map(ref).filter(Boolean), t.title, t.artist, t.album, Math.round(t.durationMs), ref(t.albumRef), ref(t.artistRef), t.media || 0, t.pic ? [t.pic.from, t.pic.path] : 0, t.disc || 0, t.index || 0];
   });
   const begun = q.from === "favorites" ? q.from : ref(q.from);
   const ids = entries.map((e) => e.id);
@@ -69,7 +69,7 @@ export function read(text: string | null, place: string | null, owners: Owner[],
       const refs = (r[0] as Row).map(ref).filter((x): x is MusicRef => !!x);
       if (!refs.length || !str(r[1])) return null;
       const pic = Array.isArray(r[8]) ? { from: str(r[8][0], 200), path: str(r[8][1]) } : undefined;
-      const t: Track = { type: "track", refs, title: str(r[1]), artist: str(r[2]), album: str(r[3]), durationMs: whole(r[4]), albumRef: ref(r[5]), artistRef: ref(r[6]), media: str(r[7]) || undefined, pic };
+      const t: Track = { type: "track", refs, title: str(r[1]), artist: str(r[2]), album: str(r[3]), durationMs: whole(r[4]), albumRef: ref(r[5]), artistRef: ref(r[6]), media: str(r[7]) || undefined, pic, disc: whole(r[9]) || undefined, index: whole(r[10]) || undefined };
       t.art = art(t);
       return { id: nextId(), track: t };
     });

@@ -4,6 +4,7 @@
  * what is on both keeps it on the other server alone. Only servers whose Settings → Servers "Use
  * favorites" is on take part, as with films and shows.
  */
+import { showTip } from "../ui/navTip";
 import type { App } from "../app";
 import { FAV_ADD, FAV_REMOVE } from "../favorites";
 import { favoriteServers } from "../favoritesStore";
@@ -49,6 +50,8 @@ export async function toggleHeart(app: App, m: MusicItem | Track): Promise<strin
 
 // ── on screen ──
 
+export const NO_PLEX = "Plex has no favorites for music";
+export const HEARTS_OFF = "Favorites are turned off in Settings";
 const marks = new WeakMap<Element, { app: App; of(): MusicItem | Track | null }>();
 let watching = false;
 function paint(el: Element): void {
@@ -56,10 +59,16 @@ function paint(el: Element): void {
   if (!m) return;
   const x = m.of(), can = !!x && canHeart(m.app, x), on = can && isHearted(m.app, x as Track);
   el.classList.toggle("off", !can);
+  const stays = el.classList.contains("mu-btn") || el.classList.contains("mu-love") && !!x && heartable(x);
+  el.classList.toggle("why", stays && !can);
+  if (stays) { // a button keeps its place: faint, and it says why
+    if (can) el.removeAttribute("aria-disabled"); else el.setAttribute("aria-disabled", "true");
+    el.setAttribute("aria-label", !x || can ? (on ? FAV_REMOVE : FAV_ADD) : x.refs.every((r) => r.kind === "plex") ? NO_PLEX : HEARTS_OFF);
+  }
   if (el.hasAttribute("data-row")) { if (can) el.removeAttribute("data-disabled"); else el.setAttribute("data-disabled", ""); } // the arrows pass it by
   if (el.getAttribute("data-heart") === (on ? "1" : "0")) return;
   el.setAttribute("data-heart", on ? "1" : "0");
-  el.setAttribute("aria-label", on ? FAV_REMOVE : FAV_ADD);
+  if (can || !stays) el.setAttribute("aria-label", on ? FAV_REMOVE : FAV_ADD);
   const svg = el.querySelector("svg");
   if (svg) svg.innerHTML = heartSvg(on);
   const word = el.querySelector("span");
@@ -76,6 +85,10 @@ export function heart(app: App, el: HTMLElement, of: () => MusicItem | Track | n
   el.innerHTML = `<svg class="mu-i" viewBox="0 0 24 24"></svg>${word ? "<span></span>" : ""}`;
   el.setAttribute("data-heart", "");
   marks.set(el, { app, of });
+  if (el.classList.contains("mu-btn") || el.classList.contains("mu-love")) { // the mouse is told why it is faint
+    el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && el.classList.contains("why")) showTip(el); });
+    el.addEventListener("pointerleave", () => showTip(null));
+  }
   paint(el);
   return el;
 }

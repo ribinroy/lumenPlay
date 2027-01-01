@@ -123,6 +123,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
       },
     });
     stand(el, e);
+    music(app).twins.want(t);
     return el;
   };
   /** Played, playing or to come. */

@@ -106,6 +106,7 @@ export function installMusicBar(app: App): MusicBar {
     if (b) b();
   }
   function ok(f: HTMLElement): void {
+    if (f.hasAttribute("data-disabled")) return;
     const what = f.getAttribute("data-do");
     if (what === "open") open();
     else if (what === "queue") open(true);

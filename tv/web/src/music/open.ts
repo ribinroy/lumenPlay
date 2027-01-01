@@ -11,7 +11,8 @@ export function artistPage(app: App, ref: MusicRef): void { app.push(musicPage(a
 /** The tracks behind [m], from the first of its servers that answers. */
 export async function tracksOf(app: App, m: MusicItem): Promise<Track[]> {
   let failure: unknown = null;
-  for (const ref of m.refs) {
+  music(app).twins.know(m);
+  for (const ref of music(app).ranked(m.refs)) {
     const s = music(app).source(ref);
     if (!s) continue;
     try {
