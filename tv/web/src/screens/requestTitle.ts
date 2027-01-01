@@ -6,7 +6,7 @@
  */
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { isMobile } from "../mobile/kit";
 import { REQUEST_SERVER, type MediaItem, type RequestState } from "../model";
 import type { Action } from "../platform";
@@ -23,7 +23,8 @@ import { scrolledBy } from "../ui/pointer";
 import { glassRow, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { stageH, stageW } from "../ui/stage";
 import { horizontal, wheelMove } from "../ui/wheel";
-import { demoUsers, detailsScreen, meta, titleBlock } from "./details";
+import { demoUsers } from "../demoHome";
+import { detailsScreen, meta, titleBlock } from "./details";
 import { kidsActive } from "../kidsState";
 import { kidsBlockedScreen } from "./kids";
 import { requestsScreen } from "./requests";

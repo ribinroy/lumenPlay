@@ -126,7 +126,7 @@ The captures are in `captures/` (privacy-cleaned JPEGs). To shoot new ones:
 
 1. **Build**: copy the untracked `local.properties` and `app/keystore/` into the checkout, then
    apply `demo-server/demo-capture.patch` (local only, **never commit it**). Build a debug build
-   (`DEMO_MODE` is debug-only) with the release key and the installed version code, so it
+   (the demo is in debug builds only) with the release key and the installed version code, so it
    upgrades the installed release in place and keeps its data:
    `./gradlew :app:assembleDebug -PVERSION_NAME=0.3.3-dev -PVERSION_CODE=303 -PTEXTURE_VIDEO=true`
    (with JAVA_HOME = JDK 17), then `adb install -r`.

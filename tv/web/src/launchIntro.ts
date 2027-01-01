@@ -14,6 +14,8 @@
  * the same transforms per frame.
  */
 
+import { DEMO_BUILD } from "./buildTarget";
+
 // ── pose engine (IntroMotion), in the logo's 100-unit space (viewBox 12..88) ─────────────────
 
 export const DURATION = 1.35;
@@ -85,7 +87,7 @@ export function card(t: number, c: Card, f: Pose): { pose: Pose; alpha: number }
 export function introWanted(search: string, reducedMotion: boolean): boolean {
   const p = new URLSearchParams(search);
   if (p.has("nointro") || p.has("still") || reducedMotion) return false;
-  if (p.has("demo") && (p.has("screen") || p.has("keys"))) return false;
+  if (DEMO_BUILD && p.has("demo") && (p.has("screen") || p.has("keys"))) return false;
   return true;
 }
 

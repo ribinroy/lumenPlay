@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { demoProblems } from "../../scripts/check-demo.mjs";
 import { writeIpk } from "./ipk.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,12 @@ if (target !== "webos" && target !== "tizen") {
 const dist = join(tv, "web", "dist");
 if (!existsSync(join(dist, "index.html"))) {
   console.error("tv/web/dist is missing — run `npm run build` in tv/web first.");
+  process.exit(1);
+}
+// a package never carries the `?demo` titles and art (a dist built with VITE_DEMO=1 does)
+const demo = demoProblems("out", dist);
+if (demo.length) {
+  console.error(`${demo.join("\n")}\nBuild again without VITE_DEMO.`);
   process.exit(1);
 }
 const platformDir = join(tv, target === "webos" ? "lg-webos" : "samsung-tizen");

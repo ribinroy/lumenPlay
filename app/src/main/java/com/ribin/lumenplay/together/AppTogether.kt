@@ -8,7 +8,6 @@ import com.ribin.lumenplay.core.watch.SyncPlayClient
 import com.ribin.lumenplay.core.watch.TogetherHost
 import com.ribin.lumenplay.core.watch.WatchTogether
 import com.ribin.lumenplay.data.AppGraph
-import com.ribin.lumenplay.data.demo.DemoGroupClient
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +33,7 @@ class AppTogether(private val graph: AppGraph) : TogetherHost {
 
     val opens = MutableSharedFlow<Open>(extraBufferCapacity = 4)
     val notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    private val demo by lazy { DemoGroupClient(scope) }
+    private val demo by lazy { DemoMode.groupClient(scope) }
     private var left = false
 
     init {
@@ -58,7 +57,7 @@ class AppTogether(private val graph: AppGraph) : TogetherHost {
     }
 
     override suspend fun item(serverId: String, id: String): MediaItem? {
-        if (DemoMode.active) return DemoGroupClient.item(id)
+        if (DemoMode.active) return DemoMode.groupItem(id)
         val c = configs().firstOrNull { it.serverId == serverId } ?: return null
         return graph.jellyfinClient().item(c.toSession(), id).getOrNull()
     }

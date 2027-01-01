@@ -1,5 +1,6 @@
 /** Boot: scale the 1920×1080 stage to the screen, wire the remote, open Home or first run. */
-import { demoKids, installKids } from "./screens/kids";
+import { demoKids } from "./demoKids";
+import { installKids } from "./screens/kids";
 import "./styles.css";
 import "./styles/browse.css";
 import "./styles/settings.css";

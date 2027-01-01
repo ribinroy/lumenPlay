@@ -19,7 +19,7 @@ import { favoritesActive } from "../favoritesStore";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { demoSearchSources } from "../demoBrowse";
 import { clearOfBar } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";

@@ -5,7 +5,8 @@ name: CI
 #   * android — :core + :app unit tests, Android lint (new errors only: app/lint-baseline.xml)
 #               and a debug build of the Android app (no secrets needed)
 #   * web     — the TV / browser web app (tv/web): unit tests, type check, and both builds
-#               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker)
+#               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker), and that only the
+#               GitHub Pages one has the demo data (scripts/check-demo.mjs)
 #   * workflows — actionlint (pinned release, checksum-checked) over .github/workflows when
 #               anything under .github/ changes
 #   * webos   — dry run of the LG webOS packaging the release does (web build + tv/scripts/ipk.mjs,
@@ -55,7 +56,7 @@ jobs:
       # Fails open: no base (workflow_dispatch, a new branch's all-zeros `before`) or a diff that
       # fails (e.g. a force-push's old commit is gone) runs both. A path in none of the lists
       # below runs both too. Web tests read a few files outside tv/: spec/, design/ (tokens),
-      # README.md (Docker help) and a few Android files (parity: backdrop, tokens, About rows, licence
+      # README.md (Docker help), scripts/check-demo.mjs and a few Android files (parity: backdrop, tokens, About rows, licence
       # texts) — keep this list in step with them.
       # Independently of that: anything in .github/ runs the workflow checks, and tv/ or release.yml
       # (which packages tv/ for LG) runs the webOS packaging dry run.
@@ -81,9 +82,9 @@ jobs:
             while IFS= read -r f; do
               [ -n "$f" ] || continue
               case "$f" in .github/*) workflows=true ;; esac
-              case "$f" in tv/* | .github/workflows/release.yml) webos=true ;; esac
+              case "$f" in tv/* | scripts/check-demo.* | .github/workflows/release.yml) webos=true ;; esac
               case "$f" in
-                .github/workflows/ci.yml | spec/* | \
+                .github/workflows/ci.yml | spec/* | scripts/check-demo.* | \
                 app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
                 app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt | \
                 app/src/main/java/com/ribin/lumenplay/ui/settings/SettingsSections.kt | \
@@ -145,6 +146,14 @@ jobs:
       - name: Unit tests + lint + debug build
         run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --configuration-cache
 
+      # The demo mode lives in app/src/debug; app/src/release holds its empty counterparts. CI makes no
+      # release APK (release.yml does, and looks inside it), so: the release sources must compile, and
+      # the debug APK must have the demo, which also proves that the check can read a dex.
+      - name: Release sources compile without the demo; the debug APK has it
+        run: |
+          ./gradlew :app:compileReleaseKotlin --no-daemon --configuration-cache
+          node scripts/check-demo.mjs in app/build/outputs/apk/debug/app-debug.apk
+
       - name: Upload the debug APK (main only)
         # The build above already made it: on main it is kept as the "lumenplay-debug-apk" artifact
         # (a test copy, not a release; release.yml makes those from tags only).
@@ -185,10 +194,25 @@ jobs:
       - name: Build the TV version (LG / Samsung)
         run: npm run build # tsc --noEmit && vite build
 
-      - name: Build the browser version
+      - name: No demo data in the TV version
+        run: node ../../scripts/check-demo.mjs out dist
+
+      - name: Build the browser version (Docker image)
         env:
           VITE_TARGET: browser
         run: npm run build
+
+      - name: No demo data in the Docker image's files
+        run: node ../../scripts/check-demo.mjs out dist
+
+      - name: Build the website (the only build with ?demo)
+        env:
+          VITE_TARGET: browser
+          VITE_DEMO: "1"
+        run: npm run build
+
+      - name: The website has the demo
+        run: node ../../scripts/check-demo.mjs in dist
 
   workflows:
     name: Workflow checks
@@ -247,3 +271,4 @@ jobs:
         run: |
           node tv/scripts/package.mjs webos
           ls -l tv/build/*.ipk
+          node scripts/check-demo.mjs out tv/build/*.ipk

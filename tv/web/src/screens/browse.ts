@@ -20,7 +20,7 @@ import {
   comparator, countLabel, gridMove, gridSpec, gridSub, LibraryPager, libraryKey, mergeGenres, SORTS, sortLabel,
   type BrowseKind, type BrowseSort, type GridSpec, type Library, type Page, type Stream,
 } from "../browse";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
 import { clearOfBar, gridChanged, mobileGrid, visibleRows, type MobileGrid } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";
