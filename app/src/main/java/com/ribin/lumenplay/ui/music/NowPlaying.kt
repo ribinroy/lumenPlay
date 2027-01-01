@@ -296,7 +296,7 @@ private fun TvNow(
     /** Where the arrows lead, by name: across to the queue and back, never by what happens to lie that way. */
     fun move(dx: Int, dy: Int): Boolean {
         val k = page.last
-        val row = listOf("heart", "shuffle", "prev", "play", "next", "repeat", "mute", "stop")
+        val row = listOf("heart", "shuffle", "prev", "play", "next", "repeat", "stop")
         val tabs = listOfNotNull("tab-queue".takeIf { words.lyrics != null }, "tab-words".takeIf { words.lyrics != null }, "clear".takeIf { side == Side.QUEUE })
         when {
             k in row -> if (dx != 0) { val i = row.indexOf(k) + dx; if (i > row.lastIndex) toSide() else if (i >= 0) to(row[i]) } else if (dy < 0) to("seek")
@@ -346,14 +346,11 @@ private fun TvNow(
                     ) { now.track.artistRef?.let { ui.open(MusicType.ARTIST, it) } }
                 }
                 SeekLine(ui, page, up.then(line).padding(top = 9.dp), timeSp = 10f)
-                Box(up.then(keys).padding(top = 8.dp)) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Row(up.then(keys).padding(top = 8.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     HeartKey(ui, page, now.track, 30.dp, 16.5.dp, rest = 0.8f)
                     TransportKeys(ui, page, NowKeys)
                     // (as wide as the heart: play stays in the middle)
-                    MuteKey(ui, page, 30.dp, 18.dp)
-                }
-                    // apart from the row, which is even without it
-                    RoundKey(ui, page, "stop", "Stop", 30.dp, Modifier.align(Alignment.CenterEnd).offset(x = 42.dp), rest = 0.8f, onClick = { ui.stop() }) { MIcon(MGlyph.STOP, it, 16.dp) }
+                    RoundKey(ui, page, "stop", "Stop", 30.dp, rest = 0.8f, onClick = { ui.stop() }) { MIcon(MGlyph.STOP, it, 18.dp) }
                 }
             }
         }

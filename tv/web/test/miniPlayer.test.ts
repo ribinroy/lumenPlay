@@ -214,34 +214,15 @@ describe("what it no longer has is on Now playing", () => {
     const np = nowPlayingScreen(app);
     app.push(np);
 // (a Plex song has no heart; the volume is the browser's)
-    expect(does(np.el).slice(-7)).toEqual(["Shuffle", "Previous", np.el.querySelector(".mu-btn.main")!.getAttribute("aria-label"), "Next", "Repeat", "Mute", "Volume", "Stop"].slice(-7));
+    expect(does(np.el).slice(-7)).toEqual(["Shuffle", "Previous", np.el.querySelector(".mu-btn.main")!.getAttribute("aria-label"), "Next", "Repeat", "Volume", "Stop"]);
     window.dispatchEvent(new KeyboardEvent("keydown"));
-    press("right", "right", "right", "right", "right"); // (next, repeat, the TVs' mute, the browser's volume)
+    press("right", "right", "right", "right"); // (next, repeat, the browser's volume)
     expect(np.el.querySelector(".focused")!.getAttribute("aria-label")).toBe("Stop");
     press("ok");
     expect([app.top === root, music(app).player.track, document.querySelector(".mu-stopped")!.classList.contains("on"), lit()]).toEqual([true, null, true, "undo:Undo"]);
     press("ok");
     expect([music(app).player.track!.title, lit()]).toEqual(["T0", "toggle"]);
     expect(press("up")).toBe("r0:c0");
-  });
-});
-
-describe("mute, where the volume is the TV's", () => {
-  it("is the music's alone, stays on for the next songs, is seen in the mini player, and ends with Stop", () => {
-    app.reset(page(true)); start();
-    const p = music(app).player, np = nowPlayingScreen(app);
-    app.push(np);
-    const key = np.el.querySelector<HTMLElement>(".np-mute")!;
-    expect(key.getAttribute("aria-label")).toBe("Mute");
-    press("right", "right", "right", "ok");
-    expect([p.muted, key.getAttribute("aria-label"), key.classList.contains("lit"), bar.el.classList.contains("muted")]).toEqual([true, "Unmute", true, true]);
-    p.next();
-    expect([p.muted, localStorage.getItem("lumenplay.music.volume.v1")]).toEqual([true, null]);
-    press("ok");
-    expect(p.muted).toBe(false);
-    press("ok");
-    p.stop();
-    expect([p.muted, bar.el.classList.contains("muted")]).toEqual([false, false]);
   });
 });
 

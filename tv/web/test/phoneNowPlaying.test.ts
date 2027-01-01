@@ -144,7 +144,7 @@ describe("the controls", () => {
     document.documentElement.className = "";
     window.dispatchEvent(new Event("resize"));
     expect(np().querySelector(".np-above")).toBe(null);
-    expect(names(".mu-controls")).toEqual(["Add to favorites", "Shuffle", "Previous", "Pause", "Next", "Repeat", "Mute", "Stop"]);
+    expect(names(".mu-controls")).toEqual(["Add to favorites", "Shuffle", "Previous", "Pause", "Next", "Repeat", "Stop"]);
   });
 });
 
