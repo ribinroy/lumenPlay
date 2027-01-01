@@ -196,6 +196,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     fun loadShelf() = shelfLoader.ensure()
 
+    /** The library entries of each of the shelf's episodes, by its card. */
+    @Volatile private var shelfEntries: Map<String, List<MediaItem>> = emptyMap()
+
     private val resume = ResumeRecorder { m, pos, d, ended -> if (!trailer) graph.resume.record(m, pos, d, ended) }
     private var ticker: Job? = null
     private var noticeSeq = 0
@@ -340,7 +343,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             }
         }
         // (one card per episode: a file listed as an episode of its own is another version of it)
-        shelfLoader.reset(m) { r.episodes(s, m).getOrNull()?.let { graph.episodeFiles.shelf(s, m, it) }?.map { g -> g[0].copy(fileCount = maxOf(g[0].fileCount, g.size)) } }
+        shelfEntries = emptyMap()
+        shelfLoader.reset(m) {
+            r.episodes(s, m).getOrNull()?.let { graph.episodeFiles.shelf(s, m, it) }
+                ?.also { l -> shelfEntries = l.associateBy { it[0].key } }
+                ?.map { g -> PlayableFiles.shown(g).copy(fileCount = maxOf(g[0].fileCount, g.size)) }
+        }
         return duration
     }
 
@@ -503,15 +511,20 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         switchTo(n)
     }
 
-    /** The episode shelf's OK: [e] plays next — the current one is reported and saved first, as Up Next. */
-    fun playEpisode(e: MediaItem) {
-        if (e.key == item?.item?.key) return
+    /**
+     * The episode shelf's OK: [picked] plays next — the current one is reported and saved first, as
+     * Up Next. One in progress goes on in the library entry it was started in, at its point.
+     */
+    fun playEpisode(picked: MediaItem) {
+        if (picked.key == item?.item?.key) return
+        val started = shelfEntries[picked.key]?.let { g -> PlayableFiles.started(g.map(graph.resume.book.value::apply)) }
+        val e = started ?: picked
         if (together.playItem(e, TogetherRules.startAt(e))) return
-        if (e.id == next?.id) playNext() else switchTo(e)
+        if (e.id == next?.id) playNext() else switchTo(e, goesOn = started != null)
     }
 
     /** Stop this title (report, save the resume point) and load [n] in its place. */
-    private fun switchTo(n: MediaItem, startMs: Long? = null) {
+    private fun switchTo(n: MediaItem, startMs: Long? = null, goesOn: Boolean = false) {
         playback.cancelOpen()
         cancelPrepared()
         progress.stop(reportState())
@@ -527,8 +540,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 loadItem(n.id, startMs, ResumeMode.RESUME)
             } else {
                 val s1 = session
-                val e = if (s1 != null && n.fileId == null && n.fileCount > 1) graph.episodeFiles.best(s1, n, TitleResolver.fits(s1, settings, caps)) else n
-                loadItem(e.id, ResumePolicy.AUTO, UpNextPrebuffer.nextMode(settings), e.fileId, redirect = true)
+                val e = if (!goesOn && s1 != null && n.fileId == null && n.fileCount > 1) graph.episodeFiles.best(s1, n, TitleResolver.fits(s1, settings, caps)) else n
+                loadItem(e.id, ResumePolicy.AUTO, UpNextPrebuffer.nextMode(settings), e.fileId, redirect = !goesOn)
             }
         }
     }

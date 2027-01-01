@@ -9,12 +9,12 @@ import { PlexApi } from "./api/plex";
 import type { MediaServerApi } from "./api/server";
 import type { App } from "./app";
 import { serverKey, type MediaItem } from "./model";
-import { chooseFile, copiesOfEntries, expandFiles, fileChoice, nextFiles, pairEpisodes, pickFile, preferredEntry, sameNumber, seriesChoice, seriesChoiceKey, withinCap } from "./playableFiles";
+import { chooseFile, copiesOfEntries, expandFiles, fileChoice, nextFiles, pairEpisodes, pickFile, preferredEntry, sameNumber, seriesChoice, seriesChoiceKey, startedEntry, withinCap } from "./playableFiles";
 import { versionTitleKey } from "./policies";
 import { conversionCaps, isLanUrl, preferredSource } from "./prefs";
 import { isOffline } from "./serverOffline";
 import type { ServerConfig } from "./store";
-import { sameEpisodes, sameShows, sameTitle, sameWithinServer, serverOf } from "./titleIdentity";
+import { sameEpisodes, sameShows, sameOnServer, sameTitle, serverOf } from "./titleIdentity";
 import { rememberedVersion, rememberVersion } from "./versionChoices";
 
 type Api = PlexApi | JellyfinApi;
@@ -98,7 +98,7 @@ export async function findCopies(app: App, title: MediaItem, only?: Api): Promis
       // (Jellyfin ignores an id filter on /Items: by title, then confirmed by the ids)
       list = await (a as JellyfinApi).byTitle(title.title, title.type as "movie" | "show").catch(() => []);
     }
-    return list.filter((x) => x.type === title.type && (serverOf(x) === serverOf(title) ? sameWithinServer(title, x) : sameTitle(title, x)));
+    return list.filter((x) => x.type === title.type && (serverOf(x) === serverOf(title) ? sameOnServer(title, x) : sameTitle(title, x)));
   }));
   return ([] as MediaItem[]).concat(...found);
 }
@@ -181,6 +181,20 @@ export async function bestEpisodeFile(app: App, ep: MediaItem): Promise<MediaIte
   const own = api.shelfEpisodes ? await api.shelfEpisodes(ep).catch(() => [] as MediaItem[]) : [];
   const group = pairEpisodes([[ep], own].concat(await twinEpisodes(app, ep.seriesId, ep))).filter((g) => g[0].key === ep.key)[0];
   return (await chosen(app, group)) ?? ep;
+}
+
+/**
+ * What picking an episode in the player's list plays: [card] stands for its [group] (library
+ * entries of one episode). One in progress goes on in the entry it was started in; else the
+ * choices decide (with none made here; a known one is followed when the player opens).
+ */
+export function listEntry(app: App, card: MediaItem, group: MediaItem[] | undefined): MediaItem {
+  if (!group) return card;
+  const started = startedEntry(group);
+  if (started) return started;
+  if (choiceKnown(app, card)) return card;
+  const files = expandFiles(group);
+  return files[pickEntry(app, files)];
 }
 
 /** [full] (the title's detail answer) with the file [item] plays. */
