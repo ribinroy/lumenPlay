@@ -75,6 +75,7 @@ import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.NowSong
+import com.ribin.lumenplay.core.music.PlayQueue
 import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.HeaderLogo
@@ -342,7 +343,7 @@ private fun TvNow(
             Row(Modifier.padding(start = 17.dp, end = 13.dp, top = 10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SideTabs(ui, page, words, side, choose)
                 Txt(
-                    if (queue.carrying) "▲ ▼ move · OK drop · Back cancel" else if (side == Side.QUEUE && !q.isEmpty) "${q.at + 1} of ${q.entries.size}" else "",
+                    if (queue.carrying) "▲ ▼ move · OK drop · Back cancel" else if (side == Side.QUEUE && !q.isEmpty) q.place else "",
                     mStyle(false, 20f, 13f, FontWeight.SemiBold, LumenColors.Muted), Modifier.weight(1f).padding(start = 8.dp),
                 )
                 if (side == Side.QUEUE) TextKey(ui, page, "clear", "Clear", 10f) { ui.stop() }
@@ -467,7 +468,7 @@ private fun BoxScope.PhoneNow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SideTabs(ui, page, words, side) { choose(it) }
-                Txt(if (side == Side.QUEUE && !q.isEmpty) "${q.at + 1} of ${q.entries.size}" else "", LumenType.style(13.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.weight(1f).padding(start = 10.dp))
+                Txt(if (side == Side.QUEUE && !q.isEmpty) q.place else "", LumenType.style(13.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.weight(1f).padding(start = 10.dp))
                 if (side == Side.QUEUE) TextKey(ui, page, "clear", "Clear", 14f) { ui.stop() }
                 RoundKey(ui, page, "shut", "Close", 44.dp, rest = 0.8f, onClick = { open = false }) { MIcon(MGlyph.DOWN, it, 25.dp) }
             }
@@ -475,3 +476,6 @@ private fun BoxScope.PhoneNow(
         }
     }
 }
+
+/** "3 of 12"; an endless queue has no number. */
+private val PlayQueue.place: String get() = feed.let { if (it == null) "${at + 1} of ${entries.size}" else if (it.mix) "Shuffling all songs" else "All songs" }

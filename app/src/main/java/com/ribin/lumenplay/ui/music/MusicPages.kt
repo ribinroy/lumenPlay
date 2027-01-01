@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,6 +77,7 @@ import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.QueueFrom
 import com.ribin.lumenplay.core.music.Track
+import com.ribin.lumenplay.ui.browse.Caret
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.HeaderTabs
@@ -251,20 +253,28 @@ internal fun LazyListScope.songs(ui: MusicUi, page: PageFocus, row: String, n: I
 // ---- the tab ----
 
 @Composable
-private fun MusicChip(ui: MusicUi, page: PageFocus, key: String, label: String, on: Boolean, onClick: () -> Unit) {
+internal fun MusicChip(ui: MusicUi, page: PageFocus, key: String, label: String, on: Boolean, modifier: Modifier = Modifier, value: String? = null, icon: MGlyph? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "mchip")
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, Motion.springPress(), label = "mchipS")
     val fg = lerp(if (on) Color.White else Color(0xC7EEF1F6), LumenColors.OnLight, fill)
     Box(
-        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.semantics { selected = on }
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale }.semantics { selected = on }
             .musicSpot(ui, page, key, onFocus = { focused = it }, onClick = onClick)
             .height(if (ui.phone) 38.dp else 22.dp)
             .background(lerp(if (on) Color(0x268FB9FF) else LumenColors.Card, Color.White.copy(alpha = 0.94f), fill), CircleShape)
             .border(1.dp, lerp(if (on) Color(0x8C8FB9FF) else LumenColors.Border, Color.Transparent, fill), CircleShape)
             .padding(horizontal = if (ui.phone) 15.dp else 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Txt(label, LumenType.style(if (ui.phone) 14.5.sp else 10.5.sp, FontWeight.SemiBold, fg, letterSpacing = 0.1.sp)) }
+    ) {
+        val st = LumenType.style(if (ui.phone) 14.5.sp else 10.5.sp, FontWeight.SemiBold, fg, letterSpacing = 0.1.sp)
+        if (value == null && icon == null) Txt(label, st)
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (ui.phone) 7.dp else 5.dp)) {
+            if (icon != null) MIcon(icon, fg, if (ui.phone) 19.dp else 12.5.dp)
+            Txt(label, if (value == null) st else st.copy(color = fg.copy(alpha = fg.alpha * 0.62f)))
+            if (value != null) { Txt(value, st.copy(fontWeight = FontWeight.Bold)); Caret(fg, Modifier.size(if (ui.phone) 10.dp else 7.dp)) }
+        }
+    }
 }
 
 @Composable
@@ -282,6 +292,7 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     var at by rememberSaveable { mutableStateOf(s.view.name) }
     LaunchedEffect(s.view) { if (at != s.view.name) { at = s.view.name; list.scrollToItem(0) } }
     LaunchedEffect(list) { snapshotFlow { list.layoutInfo.let { i -> (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 4 } to list.layoutInfo.totalItemsCount }.collect { if (it.first) vm.more() } }
+    (s.content as? MusicContent.Songs)?.let { FollowSongs(ui, page, it.list, list) }
     val now by ui.player.now.collectAsState()
     val pic = now?.track?.pic ?: s.content.pic()
     MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav) { width ->
@@ -290,10 +301,14 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
                 MusicView.entries.forEach { v -> if ((v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view) { vm.choose(v) } }
             }
             if (ui.phone) Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
-                Txt("Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f), Modifier.padding(start = ui.edge, bottom = 12.dp))
+                Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Txt("Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f))
+                    ShuffleAll(ui, page)
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             } else Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 15.dp).fillMaxWidth().height(30.dp).staysInRow().focusProperties { up = nav }, verticalAlignment = Alignment.CenterVertically) {
                 Txt("Music", mStyle(false, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, spacing = -0.8f), Modifier.padding(end = 18.dp))
+                ShuffleAll(ui, page, Modifier.padding(end = 13.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
                 Spacer(Modifier.weight(1f))
                 s.count?.let { Txt(it, mStyle(false, 21f, 13f, FontWeight.SemiBold, LumenColors.Muted, spacing = 0.4f)) }
@@ -331,6 +346,7 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
                 rail(ui, page, "Albums", "favalb", c.albums, c.songs.isEmpty(), fresh)
                 rail(ui, page, "Artists", "favart", c.artists, fresh = fresh)
             }
+            is MusicContent.Songs -> allSongs(ui, page, c.list)
             is MusicContent.Files -> folder(ui, page, c.files, emptyList(), vm::again)
             is MusicContent.Grid -> grid(ui, page, c.view.name, c.items, width, fresh)
         }
@@ -338,8 +354,14 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     // "Show all": the first of the songs that came gets the focus
     if (!ui.phone) LaunchedEffect(s.allSongs) { if (s.allSongs && page.last == "fav-$FEW") page.requester.requestWhenAttached(20) }
 }
+
+/** Random songs of everything, whichever list is open. */
+@Composable
+private fun ShuffleAll(ui: MusicUi, page: PageFocus, modifier: Modifier = Modifier) = MusicChip(ui, page, "mix-all", "Shuffle all", true, modifier, icon = MGlyph.SHUFFLE, onClick = ui::shuffleAll)
+
 private fun MusicContent?.pic(): MusicPic? = when (this) {
     is MusicContent.Start -> (played.firstOrNull() ?: added.firstOrNull() ?: lists.firstOrNull())?.pic
+    is MusicContent.Songs -> list[0]?.pic
     is MusicContent.Hearts -> songs.firstOrNull()?.pic ?: albums.firstOrNull()?.pic ?: artists.firstOrNull()?.pic
     else -> null
 }

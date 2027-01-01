@@ -80,7 +80,7 @@ function open(app: App, s: Shell, body: HTMLElement, ready: () => boolean, shelf
     const t = pages.at(i);
     if (t) { delete ghosts[i]; return songRow(s, app, t, { row, n: thousands(i + 1), art: true, album: true, rest: true, play: () => play(i) }); }
     ghosts[i] = true;
-    return h("div", { class: "mu-song art wide mu-ghost", "data-row": row, "aria-label": "Loading" }, h("div", { class: "mu-n" }, h("span", { text: thousands(i + 1) })), h("div", { class: "mu-song-art" }), h("div", { class: "mu-song-names" }, h("b"), h("span")), h("div", { class: "mu-song-album" }));
+    return h("div", { class: "mu-song art wide mu-blank", "data-row": row, "aria-label": "Loading" }, h("div", { class: "mu-n" }, h("span", { text: thousands(i + 1) })), h("div", { class: "mu-song-art" }), h("div", { class: "mu-song-names" }, h("b"), h("span")), h("div", { class: "mu-song-album" }));
   }, "song");
 
   const facts = h("h2", { class: "mu-h2" });

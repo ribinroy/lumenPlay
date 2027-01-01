@@ -190,12 +190,12 @@ describe("the page", () => {
     const box = el.querySelector(".mu-scroll") as HTMLElement;
     box.scrollTop = 500_000;
     box.dispatchEvent(new Event("scroll"));
-    const ghost = rows().filter((r) => r.classList.contains("mu-ghost"))[5];
+    const ghost = rows().filter((r) => r.classList.contains("mu-blank"))[5];
     expect(ghost).toBeTruthy();
     app.click(ghost); // nothing to play yet
     const at = ghost.textContent;
     await settle(120);
-    expect(rows().filter((r) => r.classList.contains("mu-ghost")).length).toBe(0);
+    expect(rows().filter((r) => r.classList.contains("mu-blank")).length).toBe(0);
     expect(lit()).toBe(`Song ${Number(at!.replace(",", "")) - 1}`);
   });
   it("no answer: says so and offers to try again", async () => {

@@ -84,12 +84,12 @@ html.mu-on .mu-in { padding-bottom: 160px; }
 .mu-all-songs .mu-n { width: 84px; font-size: 20px; }
 .mu-all-songs .mu-n .pp { left: 27px; }
 .mu-all-songs .mu-n .mu-eq { left: 30px; }
-.mu-ghost .mu-song-art { background: rgba(255, 255, 255, .07); }
-.mu-ghost .mu-song-names b, .mu-ghost .mu-song-names span, .mu-ghost .mu-song-album { height: 14px; margin: 5px 0; border-radius: 7px; background: rgba(255, 255, 255, .08); }
-.mu-ghost .mu-song-names b { width: 46%; }
-.mu-ghost .mu-song-names span { width: 28%; background: rgba(255, 255, 255, .05); }
-.mu-ghost .mu-song-album { flex: .5; margin: 0 30px; background: rgba(255, 255, 255, .05); }
-.mu-ghost.focused .mu-n span { opacity: 1; }
+.mu-blank .mu-song-art { background: rgba(255, 255, 255, .07); }
+.mu-blank .mu-song-names b, .mu-blank .mu-song-names span, .mu-blank .mu-song-album { height: 14px; margin: 5px 0; border-radius: 7px; background: rgba(255, 255, 255, .08); }
+.mu-blank .mu-song-names b { width: 46%; }
+.mu-blank .mu-song-names span { width: 28%; background: rgba(255, 255, 255, .05); }
+.mu-blank .mu-song-album { flex: .5; margin: 0 30px; background: rgba(255, 255, 255, .05); }
+.mu-blank.focused .mu-n span { opacity: 1; }
 
 /* Search: covers and songs as rows under the films */
 .s-covers .mu-tile { flex: none; }

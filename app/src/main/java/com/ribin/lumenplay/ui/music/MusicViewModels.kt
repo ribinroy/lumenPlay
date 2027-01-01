@@ -23,6 +23,7 @@ import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.ui.nav.Routes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,13 +36,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class MusicView(val label: String, val one: String = "", val many: String = "") {
-    START("For you"), FAVORITES("Favorites"), ALBUMS("Albums", "album", "albums"), ARTISTS("Artists", "artist", "artists"), PLAYLISTS("Playlists", "playlist", "playlists"), FOLDERS("Folders")
+    START("For you"), FAVORITES("Favorites"), ALBUMS("Albums", "album", "albums"), ARTISTS("Artists", "artist", "artists"), SONGS("Songs"), PLAYLISTS("Playlists", "playlist", "playlists"), FOLDERS("Folders")
 }
 
 sealed interface MusicContent {
     data class Words(val text: String) : MusicContent
     data class Start(val played: List<Album>, val added: List<Album>, val lists: List<Playlist>, val artists: List<Artist>) : MusicContent
     data class Hearts(val songs: List<Track>, val albums: List<Album>, val artists: List<Artist>) : MusicContent
+    data class Songs(val list: SongList) : MusicContent
     data class Files(val files: FolderState) : MusicContent
     data class Grid(val view: MusicView, val items: List<MusicItem>) : MusicContent
 }
@@ -98,6 +100,7 @@ class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) :
             when (v) {
                 MusicView.START -> start()
                 MusicView.FAVORITES -> hearts()
+                MusicView.SONGS -> coroutineScope { val l = SongList(music, this); _state.update { it.copy(content = MusicContent.Songs(l)) }; awaitCancellation() }
                 MusicView.FOLDERS -> music.openFolder(emptyList()) { f -> _state.update { it.copy(content = MusicContent.Files(f)) } }
                 else -> { list = MergedList(music.sources.map { s -> { at, size -> s.page(v, at, size) } }); grow(v) }
             }

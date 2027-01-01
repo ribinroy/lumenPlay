@@ -38,6 +38,7 @@ import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.core.music.Playlist
 import com.ribin.lumenplay.core.music.QueueFrom
+import com.ribin.lumenplay.core.music.SongFeed
 import com.ribin.lumenplay.core.music.Track
 import com.ribin.lumenplay.core.music.type
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -75,6 +76,17 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
         private set
     fun closeMenu() { val m = menu; menu = null; m?.back?.invoke() }
 
+    /** One of several ([options]), or a [letter] to jump to. */
+    class Question(val title: String, val options: List<String>, val selected: Int, val letter: String?, val back: () -> Unit, val pick: (Int) -> Unit, val pickLetter: (String?) -> Unit)
+    var question by mutableStateOf<Question?>(null)
+        private set
+    /** The one last asked: a phone's sheet still shows it on its way out. */
+    var lastQuestion by mutableStateOf<Question?>(null)
+        private set
+    fun ask(title: String, options: List<String>, selected: Int, back: () -> Unit, pick: (Int) -> Unit) { question = Question(title, options, selected, null, back, pick, {}); lastQuestion = question }
+    fun askLetter(now: String?, back: () -> Unit, pick: (String?) -> Unit) { question = Question("Jump to", emptyList(), 0, now, back, {}, pick); lastQuestion = question }
+    fun closeQuestion() { val q = question; question = null; q?.back?.invoke() }
+
     /** A short word over the page ([noteId]: the same one again). */
     var note by mutableStateOf<String?>(null)
         private set
@@ -102,6 +114,21 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
 
     fun start(m: MusicItem, shuffle: Boolean = false) {
         scope.launch { if (!music.playItem(m, shuffle)) say(if (m is Playlist) "This playlist is empty" else "Couldn't play this. Is the server on?") }
+    }
+    private var mixing = false
+    /** Random songs of everything there is. */
+    fun shuffleAll() {
+        if (mixing) return
+        mixing = true
+        scope.launch {
+            try {
+                when (music.feed.shuffleAll()) {
+                    SongFeed.Started.NONE -> say("No songs found")
+                    SongFeed.Started.FAILED -> say("The server didn't answer. Try again")
+                    else -> Unit
+                }
+            } finally { mixing = false }
+        }
     }
     /** The cover that is playing pauses and goes on; any other starts. */
     fun toggle(m: MusicItem) { if (player.isFrom(music.twins.all(m.refs))) player.toggle() else start(m) }

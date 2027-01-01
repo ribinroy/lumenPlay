@@ -138,6 +138,38 @@ class JellyfinMusic(
         }).ifEmpty { null }
     }
 
+    /**
+     * Songs' own SortName starts with their track number: they are sorted by Name. Jellyfin before 10.11 compares
+     * it by character code. (Emby has no Name to sort by; untested.) Ties go by album and number, so pages don't overlap.
+     */
+    override val library: SongLibrary = object : SongLibrary {
+        private var version: String? = null
+        private val name = if (server.kind == ServerKind.EMBY) "SortName" else "Name"
+
+        override suspend fun shelves(): List<Shelf> = listOf(Shelf(ref("songs"), ""))
+
+        override suspend fun songs(shelf: MusicRef, order: SongOrder?, start: Int, size: Int): SongPage {
+            val place = "ParentIndexNumber,IndexNumber,$name"
+            val by = when (order) {
+                SongOrder.TITLE -> "$name,Album,SortName"
+                SongOrder.ARTIST -> "Artist,Album,$place"
+                SongOrder.ALBUM -> "Album,AlbumArtist,$place"
+                SongOrder.ADDED -> "DateCreated,Album,$place"
+                null -> "Random"
+            }
+            val o = items("IncludeItemTypes" to "Audio", "SortBy" to by, "SortOrder" to if (order == SongOrder.ADDED) "Descending,Ascending" else "Ascending", "StartIndex" to start, "Limit" to size)
+            val got = rows(o).mapNotNull(::track)
+            return SongPage(got, o.int("TotalRecordCount") ?: (start + got.size))
+        }
+
+        override suspend fun sorts(): TitleSort {
+            if (server.kind == ServerKind.EMBY) return TitleSort.BARE
+            val v = version ?: get("System/Info/Public").str("Version").orEmpty().also { version = it }
+            val (a, b) = v.split('.').map { it.toIntOrNull() ?: 0 }.let { it.getOrElse(0) { 0 } to it.getOrElse(1) { 0 } }
+            return if (a == 10 && b < 11) TitleSort.RAW else TitleSort.PLAIN
+        }
+    }
+
     override suspend fun albums(order: AlbumOrder, start: Int, size: Int): MusicPage<Album> {
         if (order == AlbumOrder.PLAYED) {
             // an album carries no play date of its own: the songs played last tell

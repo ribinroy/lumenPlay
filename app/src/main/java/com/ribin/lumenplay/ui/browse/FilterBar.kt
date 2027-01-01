@@ -133,7 +133,7 @@ fun FilterChip(
 
 /** Small down chevron for picker chips. */
 @Composable
-private fun Caret(color: Color, modifier: Modifier) {
+internal fun Caret(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
         drawPath(

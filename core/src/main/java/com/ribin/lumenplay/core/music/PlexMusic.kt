@@ -104,6 +104,27 @@ class PlexMusic(
         }
     }
 
+    /** One list per music library: Plex can't sort across them. */
+    override val library: SongLibrary = object : SongLibrary {
+        override suspend fun shelves(): List<Shelf> = libraries().let { l -> l.mapNotNull { d -> d.str("key")?.let { Shelf(ref(it), if (l.size > 1) d.str("title").orEmpty() else "") } } }
+
+        override suspend fun songs(shelf: MusicRef, order: SongOrder?, start: Int, size: Int): SongPage {
+            val place = "track.absoluteIndex,track.index,track.titleSort,track.id"
+            val by = when (order) {
+                SongOrder.TITLE -> "titleSort,track.id"
+                SongOrder.ARTIST -> "artist.titleSort,album.titleSort,album.year,$place"
+                SongOrder.ALBUM -> "album.titleSort,artist.titleSort,album.year,$place"
+                SongOrder.ADDED -> "addedAt:desc,track.id"
+                null -> "random"
+            }
+            val o = get("library/sections/${shelf.id}/all", "type" to 10, "sort" to by, "includeCollections" to 0, START to start, SIZE to size)
+            val got = rows(o).mapNotNull(::track)
+            return SongPage(got, o.int("totalSize") ?: (start + got.size))
+        }
+
+        override suspend fun sorts() = TitleSort.BARE
+    }
+
     override suspend fun available(): Boolean { sections = null; return libs().isNotEmpty() }
 
     /** One page over all music libraries: each is asked for the same window. */
