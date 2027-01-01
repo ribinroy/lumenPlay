@@ -211,7 +211,7 @@ object SettingsCatalog {
     val PROFILE_ITEMS: Set<String> get() = setOf("h.$PROFILES_HEADER", Prefs.PROFILE_ON_LAUNCH.key)
 
     val SOUND: List<SettingItem> = listOf(
-        s(Prefs.NAV_SOUND, "Navigation sound", "A soft chime as you move around.", "LumenTV navigation sound"),
+        s(Prefs.NAV_SOUND, "Navigation sound", "A soft chime as you move around. Silent while music plays.", "LumenTV navigation sound"),
         s(Prefs.NAV_VOLUME, "Volume", null, "LumenTV sound volume", enabledWhen = { it.sound.navSound }),
     )
 

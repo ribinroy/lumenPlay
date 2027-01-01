@@ -1,0 +1,15 @@
+{
+  "topic": "nav-sound",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/NavSoundRule.kt",
+  "about": "The navigation sound while music (not theme music) is there. state = the music player's (idle, loading, playing, paused, failed); muted = its sound is off (in a browser also: its volume is at 0). expect: true = no navigation sound, false = as Settings → Sound says.",
+  "cases": [
+    {"name": "nothing queued", "state": "idle", "muted": false, "expect": false},
+    {"name": "playing", "state": "playing", "muted": false, "expect": true},
+    {"name": "starting, buffering, or between two songs", "state": "loading", "muted": false, "expect": true},
+    {"name": "paused", "state": "paused", "muted": false, "expect": false},
+    {"name": "no server can play it", "state": "failed", "muted": false, "expect": false},
+    {"name": "playing without sound", "state": "playing", "muted": true, "expect": false},
+    {"name": "buffering without sound", "state": "loading", "muted": true, "expect": false},
+    {"name": "paused and muted", "state": "paused", "muted": true, "expect": false}
+  ]
+}

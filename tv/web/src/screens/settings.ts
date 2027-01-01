@@ -63,7 +63,7 @@ import type { Library } from "../browse";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { settingsRoute } from "../routes";
-import { previewChime } from "../navSound";
+import { previewChime, soundTrouble } from "../navSound";
 import { applyLook } from "../ui/look";
 import { isMobile } from "../mobile/kit";
 import { liveActive } from "../live/store";
@@ -321,7 +321,14 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
       }
       if (it.pref.kind === "bool") {
         const on = get(s, it.pref) as boolean;
-        r.append(rowText(it.title, it.summary, enabled), toggle(on, enabled));
+        const text = rowText(it.title, it.summary, enabled);
+        r.append(text, toggle(on, enabled));
+        if (it.pref.key === P.NAV_SOUND.key) {
+          const line = text.lastChild as HTMLElement, usual = it.summary || "";
+          const say = (): void => { line.textContent = soundTrouble() || usual; };
+          soundTrouble(say);
+          say();
+        }
         const pref = it.pref;
         handlers.set(r, () => { if (!enabled) return; save(withPref(settings(), pref, !on)); render(0, r.getAttribute("data-row"), true); });
       } else {
