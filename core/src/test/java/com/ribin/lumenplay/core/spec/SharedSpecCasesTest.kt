@@ -218,6 +218,7 @@ class SharedSpecCasesTest {
         }
         bothWays("idsMatch", TitleIdentity::idsMatch)
         bothWays("sameWithinServer", TitleIdentity::sameWithinServer)
+        bothWays("sameOnServer", TitleIdentity::sameOnServer)
         c.list("sameName").forEach { k ->
             val want = k.bool("expect")
             val ab = TitleIdentity.sameName(k.s("a"), k.s("b")); val ba = TitleIdentity.sameName(k.s("b"), k.s("a"))
@@ -489,6 +490,7 @@ class SharedSpecCasesTest {
             buildJsonObject { put("ref", e.id); put("played", e.played); put("resumeMs", e.resumePositionMs) }
         })
         for (k in c.list("next")) check(fail, "next/${k.s("name")}", k["expect"], refs(PlayableFiles.next(item(k.o("current")), items(k.a("own")), items(k.a("others")))))
+        for (k in c.list("started")) check(fail, "started/${k.s("name")}", k["expect"], PlayableFiles.started(items(k.a("group")))?.let { JsonPrimitive(it.id) } ?: JsonNull)
         for (k in c.list("sameCut")) check(fail, "sameCut/$k", k["expect"], JsonPrimitive(PlayableFiles.sameCut(k.l("a"), k.l("b"))))
     }
 

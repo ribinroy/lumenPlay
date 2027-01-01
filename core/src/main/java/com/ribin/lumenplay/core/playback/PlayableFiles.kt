@@ -37,6 +37,13 @@ object PlayableFiles {
         else group[0].copy(played = last.played, resumePositionMs = last.resumePositionMs, lastPlayedAtMs = last.lastPlayedAtMs)
     }
 
+    /**
+     * The entry an episode picked from the player's list goes on in: the one of its [group] played
+     * last, when it is in progress; null = none is, so the choices decide.
+     */
+    fun started(group: List<MediaItem>): MediaItem? =
+        group.maxWithOrNull(compareBy({ it.lastPlayedAtMs ?: 0L }, { it.resumePositionMs > 0L }))?.takeIf { it.resumePositionMs > 0L }
+
     /** [item] with [file] as the one to play. */
     fun choose(item: MediaItem, file: MediaVersion): MediaItem =
         item.copy(versions = listOf(file) + item.versions.filter { it !== file }, fileId = file.id, durationMs = file.durationMs ?: item.durationMs)
@@ -214,7 +221,8 @@ object PlayableFiles {
     /**
      * The episodes of one show from [lists] (the shown copy first, then other copies of it on the
      * same server), one group per season + episode number: two files the server lists as two
-     * episodes, or the same episode of another copy, are one. Ids that contradict keep them apart.
+     * episodes, or the same episode of another copy, are one. Ids that contradict keep them apart,
+     * and one file with two episodes (S1E1-E2) is neither of them.
      * Order: the first list's; episodes only another copy has go where their number belongs.
      */
     fun pair(lists: List<List<MediaItem>>): List<List<MediaItem>> {
@@ -235,14 +243,20 @@ object PlayableFiles {
         return groups
     }
 
-    /** The same season and episode number, both known. */
+    /** The same season and episode number(s), both known. */
     fun sameNumber(a: MediaItem, b: MediaItem): Boolean =
-        a.seasonNumber != null && a.episodeNumber != null && a.seasonNumber == b.seasonNumber && a.episodeNumber == b.episodeNumber
+        a.seasonNumber != null && a.episodeNumber != null && a.seasonNumber == b.seasonNumber && a.episodeNumber == b.episodeNumber && TitleIdentity.sameSpan(a, b)
 
     /** Specials (season 0) after everything else. */
-    private fun number(e: MediaItem): Long? {
+    private fun number(e: MediaItem, episode: Int? = e.episodeNumber): Long? {
         val s = e.seasonNumber ?: return null
-        return (if (s == 0) 100_000L else s.toLong()) * 100_000 + (e.episodeNumber ?: return null)
+        return (if (s == 0) 100_000L else s.toLong()) * 100_000 + (episode ?: return null)
+    }
+
+    /** [e] is one of the episodes [current]'s file holds. */
+    private fun within(e: MediaItem, current: MediaItem): Boolean {
+        val n = number(e) ?: return false
+        return n >= (number(current) ?: return false) && n <= number(current, TitleIdentity.lastNumber(current))!!
     }
 
     /**
@@ -251,9 +265,9 @@ object PlayableFiles {
      * episodes of the show's other copies. Empty = it was the last.
      */
     fun next(current: MediaItem, own: List<MediaItem>, others: List<MediaItem>): List<MediaItem> {
-        val following = own.filter { it.key != current.key && !sameNumber(it, current) }
+        val following = own.filter { it.key != current.key && !within(it, current) }
         val first = following.firstOrNull()
-        val at = number(current)
+        val at = number(current, TitleIdentity.lastNumber(current)) // (past the last one its file holds)
         val earlier = if (at == null || current.seasonNumber == 0) emptyList()
         else others.filter { it.seasonNumber != 0 && (number(it) ?: 0) > at && (first == null || first.seasonNumber == 0 || (number(it) ?: 0) < (number(first) ?: 0)) }
         val pick = earlier.minByOrNull { number(it)!! } ?: first ?: return emptyList()
@@ -264,6 +278,6 @@ object PlayableFiles {
     /** Whether two files run equally long (3 s / 1 %): the same cut, so chapters and skip markers of one fit the other. */
     fun sameCut(aMs: Long?, bMs: Long?): Boolean {
         if (aMs == null || bMs == null) return true
-        return kotlin.math.abs(aMs - bMs) <= maxOf(3_000L, maxOf(aMs, bMs) / 100)
+        return TitleIdentity.closeLength(aMs, bMs)
     }
 }

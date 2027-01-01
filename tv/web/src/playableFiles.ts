@@ -6,7 +6,7 @@
  */
 import { formatSize, KIND_LABEL, versionTitle, type MediaFile, type MediaInfo, type MediaItem } from "./model";
 import { capProblems, serverChoiceKey, versionScore } from "./policies";
-import { normalizeTitle, sameEpisodes } from "./titleIdentity";
+import { closeLength, lastNumber, normalizeTitle, sameEpisodes, sameSpan } from "./titleIdentity";
 
 /**
  * One entry per file of [copies], in order; a copy whose files aren't known (or has one) is one
@@ -36,6 +36,16 @@ function distinct<T>(list: T[], key: (t: T) => string): T[] {
 export function shownEpisode(group: MediaItem[]): MediaItem {
   const last = group.reduce((a, b) => ((b.lastPlayedAt ?? 0) > (a.lastPlayedAt ?? 0) ? b : a));
   return last === group[0] ? last : { ...group[0], positionMs: last.positionMs, played: last.played, lastPlayedAt: last.lastPlayedAt };
+}
+
+/**
+ * The entry an episode picked from the player's list goes on in: the one of its [group] played
+ * last, when it is in progress; null = none is, so the choices decide.
+ */
+export function startedEntry(group: MediaItem[]): MediaItem | null {
+  const at = (e: MediaItem) => e.positionMs ?? 0;
+  const last = group.reduce((a, b) => { const d = (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0); return d > 0 || (d === 0 && at(b) > 0 && at(a) <= 0) ? b : a; });
+  return at(last) > 0 ? last : null;
 }
 
 /** [item] with [file] as the one to play. */
@@ -189,17 +199,18 @@ function afterTitle(s: string, title: string | undefined): string | null {
 
 // ── shows ───────────────────────────────────────────────────────────────────────────────
 
-/** The same season and episode number, both known. */
+/** The same season and episode number(s), both known. */
 export const sameNumber = (a: MediaItem, b: MediaItem): boolean =>
-  a.season != null && a.episode != null && a.season === b.season && a.episode === b.episode;
+  a.season != null && a.episode != null && a.season === b.season && a.episode === b.episode && sameSpan(a, b);
 
 /** Specials (season 0) after everything else. */
-const numberOf = (e: MediaItem): number | null => (e.season == null || e.episode == null ? null : (e.season === 0 ? 100_000 : e.season) * 100_000 + e.episode);
+const numberOf = (e: MediaItem, episode = e.episode): number | null => (e.season == null || episode == null ? null : (e.season === 0 ? 100_000 : e.season) * 100_000 + episode);
 
 /**
  * The episodes of one show from [lists] (the shown copy first, then other copies of it on the
  * same server), one group per season + episode number: two files the server lists as two
- * episodes, or the same episode of another copy, are one. Ids that contradict keep them apart.
+ * episodes, or the same episode of another copy, are one. Ids that contradict keep them apart,
+ * and one file with two episodes (S1E1-E2) is neither of them.
  * Order: the first list's; episodes only another copy has go where their number belongs.
  */
 export function pairEpisodes(lists: MediaItem[][]): MediaItem[][] {
@@ -212,7 +223,7 @@ export function pairEpisodes(lists: MediaItem[][]): MediaItem[][] {
       keys[e.key] = true;
       const n = numberOf(e);
       const same = n === null ? [] : at[n] ?? (at[n] = []);
-      const twin = same.filter((g) => sameEpisodes([e], g[0]).length > 0)[0];
+      const twin = same.filter((g) => sameNumber(e, g[0]) && sameEpisodes([e], g[0]).length > 0)[0];
       if (twin) { twin.push(e); continue; }
       const g = [e];
       same.push(g);
@@ -232,9 +243,10 @@ export function pairEpisodes(lists: MediaItem[][]): MediaItem[][] {
  * episodes of the show's other copies. Empty = it was the last.
  */
 export function nextFiles(current: MediaItem, own: MediaItem[], others: MediaItem[]): MediaItem[] {
-  const following = own.filter((e) => e.key !== current.key && !sameNumber(e, current));
+  const from = numberOf(current), at = numberOf(current, lastNumber(current)); // (past the last one its file holds)
+  const within = (e: MediaItem) => { const n = numberOf(e); return n !== null && from !== null && at !== null && n >= from && n <= at; };
+  const following = own.filter((e) => e.key !== current.key && !within(e));
   const first: MediaItem | undefined = following[0];
-  const at = numberOf(current);
   let pick = first;
   if (at !== null && current.season !== 0) for (const e of others) {
     const n = numberOf(e), p = pick ? numberOf(pick) : null;
@@ -248,5 +260,5 @@ export function nextFiles(current: MediaItem, own: MediaItem[], others: MediaIte
 /** Whether two files run equally long (3 s / 1 %): the same cut, so chapters and skip markers of one fit the other. */
 export function sameCut(aMs: number | undefined, bMs: number | undefined): boolean {
   if (!aMs || !bMs) return true;
-  return Math.abs(aMs - bMs) <= Math.max(3_000, Math.max(aMs, bMs) / 100);
+  return closeLength(aMs, bMs);
 }
