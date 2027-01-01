@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -59,6 +60,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -299,15 +302,19 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     val pic = now?.track?.pic ?: s.content.pic()
     MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav) { width ->
         item("top", "top") {
+            // a phone's row is wider than it: the chosen one comes into view
+            val places = remember { HashMap<MusicView, Int>() }
+            val across = rememberScrollState()
+            if (ui.phone) LaunchedEffect(s.view) { withFrameNanos { }; places[s.view]?.let { across.animateScrollTo((it - across.viewportSize / 2).coerceIn(0, across.maxValue)) } }
             val chips: @Composable () -> Unit = {
-                MusicView.entries.forEach { v -> if ((v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view) { vm.choose(v) } }
+                MusicView.entries.forEach { v -> if ((v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view, if (ui.phone) Modifier.onPlaced { places[v] = it.positionInParent().x.toInt() + it.size.width / 2 } else Modifier) { vm.choose(v) } }
             }
             if (ui.phone) Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
                 Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Txt("Music", mStyle(true, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, 36f, -0.4f))
                     ShuffleAll(ui, page)
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+                Row(Modifier.horizontalScroll(across).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             } else Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 15.dp).fillMaxWidth().height(30.dp).staysInRow().focusProperties { up = nav }, verticalAlignment = Alignment.CenterVertically) {
                 Txt("Music", mStyle(false, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, spacing = -0.8f), Modifier.padding(end = 18.dp))
                 ShuffleAll(ui, page, Modifier.padding(end = 13.dp))
