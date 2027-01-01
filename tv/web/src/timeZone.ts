@@ -6,8 +6,10 @@
  * hours are right. Intl's zones are used only for places found by name in a recent browser.
  * spec/cases/time-zone.json binds both platforms.
  */
+import { TIME_ZONE_PLACES } from "./timeZonePlaces";
+
 export const AUTOMATIC = "auto";
-export const ZONE_TEXT = { automatic: "Automatic", searchLabel: "Find a city", placeholder: "City", noMatch: "No time zone with that name" };
+export const ZONE_TEXT = { automatic: "Automatic", searchLabel: "Find a city", placeholder: "City or country", noMatch: "No time zone with that name" };
 /** Letters before a search starts, and the most rows it shows. */
 export const MIN_CHARS = 2;
 const MAX_RESULTS = 40;
@@ -136,6 +138,13 @@ export function setTimeZone(id: string): void { picked = id; }
 
 /** A zone's city ("Berlin"); null when the id names no place ("Etc/Unknown", "UTC"). */
 export function placeName(id: string): string | null { const c = listed(id); return c ? c.name : PLACE.test(id) ? lastPart(id) : null; }
+/** Country first, then the other names that find a listed zone. */
+const alsoOf = (id: string): string[] => { const [country, also] = (TIME_ZONE_PLACES[id] || "").split(": "); return [country].concat((also || "").split(", ")).filter(Boolean); };
+/** A zone in the picker: "Kolkata, India"; the city alone when it isn't a listed one. */
+export function placeLabel(id: string): string | null {
+  const c = listed(id), country = c && alsoOf(c.id)[0];
+  return c && country && country !== c.name ? `${c.name}, ${country}` : placeName(id);
+}
 /** A stored pick that can be shown. */
 export function knownZone(id: string): boolean { return id === AUTOMATIC || !!listed(id) || (PLACE.test(id) && intlOffset(id, 0) !== null); }
 
@@ -177,12 +186,24 @@ export function allZones(): string[] {
   const list = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
   try { return list ? list("timeZone") : []; } catch { return []; }
 }
-/** The main cities and [all] whose name has [query] in it, one per place, by name. */
+/** Lower case without accents: "Łódź" → "lodz". */
+const fold = (s: string): string => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
+/**
+ * The main cities and [all] that [query] finds, one per place: by name, and the main cities by
+ * their country and other names too. Words that start with it come first, main cities before others.
+ */
 export function searchZones(query: string, all: string[]): string[] {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (q.length < MIN_CHARS) return [];
-  const ids = CITIES.map((c) => c.id).concat(all.filter((id) => PLACE.test(id) && !listed(id)));
-  const key = (id: string) => lastPart(id);
-  return ids.filter((id, i) => ids.indexOf(id) === i && `${placeName(id)} ${id.replace(/_/g, " ")}`.toLowerCase().indexOf(q) >= 0)
-    .sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).slice(0, MAX_RESULTS);
+  // the browser's second names for a main city (America/Montreal) would be there twice
+  const taken: Record<string, boolean> = {};
+  const also = CITIES.map((c) => { const names = alsoOf(c.id).map(fold); names.concat(fold(c.name)).forEach((n) => { taken[n] = true; }); return names; });
+  const others = all.filter((id, i) => PLACE.test(id) && !listed(id) && !taken[fold(lastPart(id))] && all.indexOf(id) === i);
+  return CITIES.map((c) => c.id).concat(others).map((id, i) => {
+    // without the id's first part: "india" isn't after every Indian/… island
+    const name = fold(` ${placeLabel(id)} ${id.slice(id.indexOf("/") + 1).replace(/[_/]/g, " ")}`), other = i < CITIES.length ? 0 : 1;
+    const starts = name.indexOf(` ${q}`) >= 0 || (!other && also[i].some((n) => ` ${n}`.indexOf(` ${q}`) >= 0));
+    return { id, key: lastPart(id), rank: starts ? other : name.indexOf(q) >= 0 ? 2 + other : -1 };
+  }).filter((r) => r.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, MAX_RESULTS).map((r) => r.id);
 }

@@ -3,7 +3,8 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
-import { CITIES, cityZones, daysAhead, knownZone, offsetText, searchZones, wallDate, zoneDetail, zoneOffset, zoneValue } from "../src/timeZone";
+import { CITIES, cityZones, daysAhead, knownZone, offsetText, placeLabel, searchZones, wallDate, zoneDetail, zoneOffset, zoneValue } from "../src/timeZone";
+import { TIME_ZONE_PLACES } from "../src/timeZonePlaces";
 import { checkDue, noticeShows, okCounts, takesFocus } from "../src/updateNotice";
 import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
@@ -626,6 +627,8 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       expect(zoneDetail(k.pick, k.device, k.offsetMin, k.time)).toBe(k.detail);
     });
     for (const k of c.known) it(`known: ${k.zone}`, () => expect(knownZone(k.zone)).toBe(k.expect));
+    it("places", () => expect(CITIES.map(({ id }) => ({ zone: id, place: TIME_ZONE_PLACES[id] }))).toEqual(c.places));
+    for (const k of c.labels) it(`labels: ${k.zone}`, () => expect(placeLabel(k.zone)).toBe(k.expect));
     for (const k of c.search) it(`search: ${k.query}`, () => expect(searchZones(k.query, k.all)).toEqual(k.expect));
     for (const k of c.order) it(`order: ${k.at}`, () => expect(cityZones(at(k.at)).filter((id) => k.of.indexOf(id) >= 0)).toEqual(k.expect));
   });
