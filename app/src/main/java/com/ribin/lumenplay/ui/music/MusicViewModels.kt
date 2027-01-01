@@ -35,13 +35,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class MusicView(val label: String, val one: String = "", val many: String = "") {
-    START("For you"), FAVORITES("Favorites"), ALBUMS("Albums", "album", "albums"), ARTISTS("Artists", "artist", "artists"), PLAYLISTS("Playlists", "playlist", "playlists")
+    START("For you"), FAVORITES("Favorites"), ALBUMS("Albums", "album", "albums"), ARTISTS("Artists", "artist", "artists"), PLAYLISTS("Playlists", "playlist", "playlists"), FOLDERS("Folders")
 }
 
 sealed interface MusicContent {
     data class Words(val text: String) : MusicContent
     data class Start(val played: List<Album>, val added: List<Album>, val lists: List<Playlist>, val artists: List<Artist>) : MusicContent
     data class Hearts(val songs: List<Track>, val albums: List<Album>, val artists: List<Artist>) : MusicContent
+    data class Files(val files: FolderState) : MusicContent
     data class Grid(val view: MusicView, val items: List<MusicItem>) : MusicContent
 }
 
@@ -54,7 +55,7 @@ data class MusicTabState(
     val allSongs: Boolean = false,
 )
 
-/** The Music tab: what was played and added last, the favorites, then all albums, artists and playlists. Web port: tv/web/src/screens/music.ts. */
+/** The Music tab: what was played and added last, the favorites, all albums, artists and playlists, then the folders. Web port: tv/web/src/screens/music.ts. */
 class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val music = (app as LumenPlayApp).graph.music
     private val _state = MutableStateFlow(MusicTabState(view = MusicView.entries.firstOrNull { it.name == saved.get<String>(VIEW) } ?: MusicView.START))
@@ -73,6 +74,8 @@ class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) :
     }
 
     fun hasHearts() = music.heartSources().isNotEmpty()
+    fun hasFolders() = music.sources.any { it.folders != null }
+    fun again() = show(_state.value.view)
     fun onScreen(on: Boolean) {
         seen = on
         if (on && stale && _state.value.view == MusicView.FAVORITES) read(MusicView.FAVORITES)
@@ -81,7 +84,7 @@ class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) :
     fun showAllSongs() = _state.update { it.copy(allSongs = true) }
 
     private fun show(v: MusicView) {
-        val view = if (v == MusicView.FAVORITES && music.active.value && !hasHearts()) MusicView.START else v
+        val view = if (v == MusicView.FAVORITES && music.active.value && !hasHearts() || v == MusicView.FOLDERS && music.active.value && !hasFolders()) MusicView.START else v
         saved[VIEW] = view.name
         _state.value = MusicTabState(view)
         read(view)
@@ -95,6 +98,7 @@ class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) :
             when (v) {
                 MusicView.START -> start()
                 MusicView.FAVORITES -> hearts()
+                MusicView.FOLDERS -> music.openFolder(emptyList()) { f -> _state.update { it.copy(content = MusicContent.Files(f)) } }
                 else -> { list = MergedList(music.sources.map { s -> { at, size -> s.page(v, at, size) } }); grow(v) }
             }
         }

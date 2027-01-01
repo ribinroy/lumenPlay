@@ -59,6 +59,7 @@ import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.music.MusicHost
+import com.ribin.lumenplay.ui.music.MusicFolderScreen
 import com.ribin.lumenplay.ui.music.MusicItemScreen
 import com.ribin.lumenplay.ui.music.MusicTabScreen
 import com.ribin.lumenplay.ui.music.MusicUi
@@ -290,6 +291,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
 /** What the Music tab leads to. */
 internal fun NavGraphBuilder.musicPages(graph: AppGraph, nav: NavHostController, musicUi: MusicUi) {
     page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
+    page(Routes.MUSIC_FOLDER, arguments = NavArgs.musicFolder) { MusicOnly(graph, nav) { MusicFolderScreen(viewModel(), musicUi) } }
     composable(
         Routes.MUSIC_PLAYING, arguments = NavArgs.musicPlaying,
         // it moves by itself, the page under it stays
