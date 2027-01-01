@@ -119,7 +119,7 @@ internal fun TransportKeys(ui: MusicUi, page: PageFocus, look: KeyLook, gap: Dp 
     }
 }
 
-/** The music's sound off and on: the volume itself is the device's. */
+/** Phones: the music's sound off and on; the volume itself is the device's. */
 @Composable
 internal fun MuteKey(ui: MusicUi, page: PageFocus, size: Dp, icon: Dp, modifier: Modifier = Modifier) {
     val off by ui.player.muted.collectAsState()

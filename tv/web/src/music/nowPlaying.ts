@@ -17,7 +17,7 @@ import { cover, equaliser, glyph, setCover, toggleIcon } from "./parts";
 import { afterCurrent, type QueueEntry } from "./queue";
 import { reorder } from "./reorder";
 import { makeShell, Windowed } from "./shell";
-import { muteButton, volumeButton } from "./volume";
+import { volumeButton } from "./volume";
 import { lyricsOf, words } from "./words";
 import { music, musicBlocked } from "./store";
 
@@ -33,10 +33,10 @@ export function nowPlayingScreen(app: App): Screen {
   const art = cover("np-art", p.track ? p.track.art : undefined, 960);
   const title = h("div", { class: "np-title", "data-row": "np-t" }), artist = h("div", { class: "np-artist", "data-row": "np-a" });
   const c = controls(app, "np-c"), seek = seekLine(app, "np-s");
-  const vol = BROWSER_OR_TEST ? volumeButton(app, "np-c") : null, mute = BROWSER_BUILD ? null : muteButton(app, "np-c");
+  const vol = BROWSER_OR_TEST ? volumeButton(app, "np-c") : null;
   const love = heart(app, h("div", { class: "mu-btn small np-love", "data-row": "np-c", role: "button" }), () => p.track);
   const openQueue = h("div", { class: "mu-btn small np-q", "data-row": "np-c", role: "button", "aria-label": "Queue" }, glyph("queue"));
-  const end = h("div", { class: "mu-btn small np-stop", "data-row": "np-c", role: "button", "aria-label": "Stop" }, glyph("stop"));
+  const end = h("div", { class: `mu-btn small np-stop${vol ? " apart" : ""}`, "data-row": "np-c", role: "button", "aria-label": "Stop" }, glyph("stop"));
   tip(end);
   const openWords = h("div", { class: "mu-btn small np-w off", "data-row": "np-t", role: "button", "aria-label": "Lyrics" }, glyph("words"));
   const tabs = (["queue", "lyrics"] as Side[]).map((v) => h("div", { class: "np-tab", role: "button", text: v === "queue" ? "Queue" : "Lyrics" }));
@@ -48,10 +48,9 @@ export function nowPlayingScreen(app: App): Screen {
   const scrim = h("div", { class: "np-scrim" });
   const under = h("div", { class: "np-under" }, h("div", { class: "np-names" }, clipped(title), openWords, clipped(artist)), seek.el, c.el);
   const left = h("div", { class: "np-left" }, art, under);
-  // one row, play in its middle: the heart at one end (its place stays when there is none), the volume at the other
-  // (on TVs only mute), where phones have the queue. Stop stands apart, to the right of it.
+  // one row, play in its middle: the heart at one end (its place stays when there is none), the volume at the other,
+  // where phones have the queue, and Stop apart to the right of it. TVs have their own volume: Stop is the row's end.
   c.el.insertBefore(love, c.el.firstChild);
-  if (mute) c.el.appendChild(mute.btn);
   if (vol) c.el.appendChild(vol.el);
   c.el.appendChild(end);
   c.el.appendChild(openQueue);
@@ -189,7 +188,7 @@ export function nowPlayingScreen(app: App): Screen {
       if (!by && s.focus.element === artist) s.focus.set(title);
       s.glow(t.art);
     }
-    c.sync(); seek.sync(); if (vol) vol.sync(); if (mute) mute.sync();
+    c.sync(); seek.sync(); if (vol) vol.sync();
   }
   /** Phones: the queue or the lyrics slide over the page. */
   function sheet(open: boolean, v: Side = side): void {
@@ -223,7 +222,6 @@ export function nowPlayingScreen(app: App): Screen {
   scrim.addEventListener("click", (e) => { e.stopPropagation(); sheet(false); });
   s.act(love, { ok: () => { if (p.track) s.heart(p.track); }, heart: () => { if (p.track) s.heart(p.track); } });
   if (vol) s.act(vol.btn, { ok: vol.toggle });
-  if (mute) s.act(mute.btn, { ok: mute.toggle });
   const stop = (): void => { if (bar) bar.stop(); else { p.stop(); app.pop(); } };
   s.act(clearAll, { ok: stop });
   s.act(end, { ok: stop });
