@@ -106,7 +106,7 @@ html.m .yt-cell .pcard { width: 176px !important; height: 99px !important; }
 html.m .yt-cell .pc-text b { font-size: 12px; }
 html.m .yt-cell .pc-text span { font-size: 10px; margin-top: 1px; }
 html.m .yt-cell .pc-text { left: 8px; right: 8px; bottom: 7px; }
-html.m .yt-cell .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
+html.m .yt-cell .pcard > .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
 html.m:not(.m-kbd) .yt-cell .pcard.focused { transform: none; }
 html.m:not(.m-kbd) .yt-cell .pcard.focused::after { opacity: 0; }
 .yt-fail .pe-title { padding: 0; }

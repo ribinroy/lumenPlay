@@ -58,8 +58,8 @@ html.m .eg-grid { grid-gap: 12px 10px; gap: 12px 10px; }
 html.m .eg-cell .pc-text b { font-size: 13px; }
 html.m .eg-cell .pc-text span { font-size: 11px; margin-top: 1px; }
 html.m .eg-cell .pc-text { left: 9px; right: 9px; bottom: 8px; }
-html.m .eg-cell .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
-html.m .eg-cell .pc-watched, html.m .eg-cell .pc-count { left: 6px; top: 6px; }
+html.m .eg-cell .pcard > .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
+html.m .eg-cell .pcard > .pc-watched, html.m .eg-cell .pcard > .pc-count { left: 6px; top: 6px; }
 html.m:not(.m-kbd) .eg-cell .pcard.focused { transform: none; }
 html.m:not(.m-kbd) .eg-cell .pcard.focused::after { opacity: 0; }
 html.m:not(.m-kbd) .eg-now .pcard.focused::after { opacity: 1; border-color: var(--accent); }
