@@ -11,6 +11,8 @@ import { BROWSER_BUILD } from "./buildTarget";
 import { serversChanged } from "./libraryEvents";
 import { invalidateServerMarks } from "./serverMarks";
 import { serverKey, type ServerKind } from "./model";
+import { activeProfile, OWNER, profileKey } from "./profileScope";
+import { ProfileStore, type LikeAs, type PlexAs, type ServerKeys, type SignIns } from "./profileStore";
 import { addRecent, decodeRecent, removeRecent, type RecentServer } from "./recentServers";
 
 export interface PlexConfig {
@@ -48,14 +50,19 @@ const KEY_DEVICE = "lumenplay.deviceId";
 const KEY_RECENT = "lumenplay.recentServers.v1";
 /** The connected request server with its sign-in (src/requests/hub.ts), JSON. */
 const KEY_REQUESTS = "lumenplay.requestServer.v1";
+/** Another person's Home rows (profileScope.ts; the owner's are in the settings). */
+const KEY_HOME_ROWS = "lumenplay.homeRows.v1";
 /** Browser build: the plex.tv account token, in sessionStorage ([Store] `session`). */
 const KEY_PLEX_ACCOUNT = "lumenplay.plexAccountToken";
 
+/** The server per kind. */
+export function serverKeys(list: ServerConfig[]): ServerKeys { const out: ServerKeys = {}; for (const c of list) out[c.kind] = configKey(c); return out; }
+
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
-function memoryKV(): KV {
+export function memoryKV(): KV {
   const m = new Map<string, string>();
-  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+  return { get length() { return m.size; }, key: (i: number) => Array.from(m.keys())[i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) } as KV;
 }
 
 function defaultKV(): KV {
@@ -71,9 +78,28 @@ export class Store {
    * [session]: where the plex.tv account token lives instead of [kv] (browser build:
    * sessionStorage; TV builds: null — it stays with the server, as before).
    */
-  constructor(private kv: KV = defaultKV(), private session: KV | null = BROWSER_BUILD ? sessionKV() : null) {}
+  constructor(private kv: KV = defaultKV(), private session: KV | null = BROWSER_BUILD ? sessionKV() : null) { this.people = new ProfileStore(kv, session); }
 
+  /** The household's other people and their sign-ins (profileStore.ts). */
+  readonly people: ProfileStore;
+  private as: SignIns | null = null;
+  /** Use [as]'s sign-ins (null: the owner's). In memory: who is watching is picked anew. */
+  watchAs(as: SignIns | null): void { this.as = as; invalidateServerMarks(); }
+
+  /** The servers as who is watching: the owner's addresses with their own sign-ins; one they have no user on isn't there. */
   servers(): ServerConfig[] {
+    const as = this.as, list = this.ownerServers();
+    if (!as) return list;
+    const out: ServerConfig[] = [];
+    for (const c of list) {
+      if (c.kind === "plex") { const me: PlexAs | undefined = as.plex; if (me) { const p: PlexConfig = { ...c, ...me }; if (!me.accountToken) delete p.accountToken; out.push(p); } }
+      else { const me: LikeAs | undefined = as[c.kind]; if (me) out.push({ ...c, ...me }); }
+    }
+    return out;
+  }
+
+  /** The signed-in servers, whoever is watching. */
+  ownerServers(): ServerConfig[] {
     let list: ServerConfig[];
     try {
       const raw = JSON.parse(this.kv.getItem(KEY_SERVERS) ?? "[]");
@@ -99,7 +125,7 @@ export class Store {
 
   /** One server per kind (as on Android): saving replaces that kind's sign-in. */
   save(config: ServerConfig): void {
-    const rest = this.servers().filter((s) => s.kind !== config.kind);
+    const rest = this.ownerServers().filter((s) => s.kind !== config.kind);
     if (this.session && config.kind === "plex") {
       if (config.accountToken) this.session.setItem(KEY_PLEX_ACCOUNT, config.accountToken);
       else this.session.removeItem(KEY_PLEX_ACCOUNT);
@@ -110,7 +136,7 @@ export class Store {
   }
 
   remove(kind: ServerKind): void {
-    this.persist(this.servers().filter((s) => s.kind !== kind));
+    this.persist(this.ownerServers().filter((s) => s.kind !== kind));
     if (this.session && kind === "plex") this.session.removeItem(KEY_PLEX_ACCOUNT);
     invalidateServerMarks();
     serversChanged();
@@ -127,9 +153,14 @@ export class Store {
       const rest = { ...s } as Settings & { osAccount?: unknown };
       delete rest.osAccount;
       s = rest;
-      this.setSettings(s);
+      this.kv.setItem(KEY_SETTINGS, JSON.stringify(s));
     }
+    if (activeProfile() !== OWNER) { const own = this.ownRows(); if (own) s = { ...s, homeRows: own }; }
     return s;
+  }
+  /** The Home rows of who is watching; null: never changed, the owner's then. */
+  private ownRows(): Settings["homeRows"] | null {
+    try { const v = JSON.parse(this.kv.getItem(profileKey(KEY_HOME_ROWS)) ?? "null"); return Array.isArray(v) ? v : null; } catch { return null; }
   }
 
   /** Write the sign-ins; with a [session], the plex.tv account token is left out of [kv]. */
@@ -145,6 +176,14 @@ export class Store {
 
   setSettings(s: Settings): void {
     const before = this.hiddenKey();
+    if (activeProfile() !== OWNER) {
+      // another person's Home rows are theirs; everything else is the TV's
+      if (!s.homeRows) this.kv.removeItem(profileKey(KEY_HOME_ROWS));
+      else if (JSON.stringify(s.homeRows) !== JSON.stringify(this.settings().homeRows)) this.kv.setItem(profileKey(KEY_HOME_ROWS), JSON.stringify(s.homeRows));
+      let owners: Settings["homeRows"];
+      try { owners = (JSON.parse(this.kv.getItem(KEY_SETTINGS) ?? "{}") as Settings).homeRows; } catch { /* none */ }
+      s = { ...s, homeRows: owners };
+    }
     this.kv.setItem(KEY_SETTINGS, JSON.stringify(s));
     invalidateServerMarks();
     if (this.hiddenKey() !== before) serversChanged(); // a server shown / hidden
@@ -168,8 +207,9 @@ export class Store {
     this.kv.setItem(KEY_RECENT, JSON.stringify(removeRecent(this.recentServers(), kind, url)));
   }
 
-  requestServer(): string | null { return this.kv.getItem(KEY_REQUESTS); }
-  setRequestServer(raw: string | null): void { if (raw === null) this.kv.removeItem(KEY_REQUESTS); else this.kv.setItem(KEY_REQUESTS, raw); }
+  /** Requests are made in a person's name: each has their own connection. */
+  requestServer(): string | null { return this.kv.getItem(profileKey(KEY_REQUESTS)); }
+  setRequestServer(raw: string | null): void { if (raw === null) this.kv.removeItem(profileKey(KEY_REQUESTS)); else this.kv.setItem(profileKey(KEY_REQUESTS), raw); }
 
   /** A stable random id for this TV (servers list it under their devices). */
   deviceId(): string {

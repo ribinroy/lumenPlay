@@ -25,7 +25,7 @@ export interface PlayerDeps {
   memory?: { getItem(k: string): string | null; setItem(k: string, v: string): void } | null;
 }
 
-const VOLUME_KEY = "lumenplay.music.volume.v1";
+export const VOLUME_KEY = "lumenplay.music.volume.v1";
 const AHEAD_MS = 20_000;
 const REPORT_MS = 10_000;
 /** Previous goes back to the start of the song once this much of it has played. */

@@ -25,6 +25,9 @@ let services: { sig: string; list: DeleteService[] } | null = null;
 let gone: MediaItem[] = [];
 const listeners: Array<(deleted: MediaItem[]) => void> = [];
 
+/** Someone else is watching: what they may delete is asked anew. */
+export function forgetDeleteAccess(): void { for (const k of Object.keys(known)) delete known[k]; for (const k of Object.keys(asked)) delete asked[k]; services = null; }
+
 /** The delete services of the signed-in, shown servers (demo: the two fictional servers). */
 export function deleteServices(app: App): DeleteService[] {
   if (kidsActive()) return []; // not in Kids

@@ -21,6 +21,9 @@ import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.favorites.FavoritesBook
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
+import com.ribin.lumenplay.core.profiles.ProfileBuilder
+import com.ribin.lumenplay.core.profiles.ProfileScope
+import com.ribin.lumenplay.core.profiles.ProfileUser
 import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.RecentServers
@@ -518,6 +521,29 @@ class SharedSpecCasesTest {
             val got = Math.round(SeekRamp.speed(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!) * 1000.0)
             check(fail, "speed/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expectMsPerSec"], JsonPrimitive(got))
         }
+    }
+
+    @Test fun profiles() = topic("profiles") { c, fail ->
+        fun user(kind: ServerKind, a: JsonArray?) = a?.let { ProfileUser(kind, it[0].jsonPrimitive.content, it[1].jsonPrimitive.content) }
+        c.list("build").forEach { k ->
+            val home = k.list("home")
+            val got = ProfileBuilder.build(
+                user(ServerKind.PLEX, k.o("owner")["plex"] as? JsonArray),
+                home.map { ProfileUser(ServerKind.PLEX, it.s("id")!!, it.s("name")!!, needsPin = it.bool("pin")) },
+                user(ServerKind.JELLYFIN, k.o("owner")["jellyfin"] as? JsonArray),
+                k.a("jellyfin").mapNotNull { user(ServerKind.JELLYFIN, it.jsonArray) },
+                home.mapNotNull { h -> h.s("username")?.let { h.s("id")!! to it } }.toMap(),
+            )
+            check(fail, "build/${k.s("name")}", k["profiles"], JsonArray(got.map { p ->
+                buildJsonObject {
+                    put("id", p.id); put("name", p.name)
+                    p.plex?.let { put("plex", it.id) }
+                    p.jellyfin?.let { put("jellyfin", it.id) }
+                    put("pin", p.needsPin)
+                }
+            }))
+        }
+        c.list("keys").forEach { k -> check(fail, "keys/${k.s("id")}", k["is"], JsonPrimitive(ProfileScope.key(k.s("key")!!, k.s("id")!!))) }
     }
 
     @Test fun tapSeek() = topic("tap-seek") { c, fail ->
@@ -1245,7 +1271,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver", "seek-glide")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "profiles", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playable-files", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "screensaver", "seek-glide")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

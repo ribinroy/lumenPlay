@@ -3,7 +3,7 @@
  * Home — switching between them swaps the top screen, so Back always returns Home; Home pops
  * back to the root; Settings opens on top.
  */
-import { whoIsWatchingScreen } from "./kids";
+import { whoIsWatchingScreen } from "./whoIsWatching";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { togglePageFullscreen } from "../pageFullscreen";

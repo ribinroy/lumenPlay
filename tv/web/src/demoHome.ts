@@ -20,6 +20,7 @@ import { channelItem } from "./live/guide";
 import { BUILT_IN, type RowSetting } from "./homeRows";
 import { sameTitle, WATCHLIST_SERVER, type WatchlistEntry } from "./library";
 import type { MediaItem } from "./model";
+import { demoWatcher } from "./demoProfiles";
 import type { ServerConfig } from "./store";
 
 type Kind = "plex" | "jellyfin";
@@ -157,8 +158,8 @@ export function demoReady(): Promise<void> {
 /** The demo servers' sign-ins as the header shows them (user "Alex"). */
 export function demoUsers() {
   return [
-    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
-    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
+    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: demoWatcher() },
+    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: demoWatcher() },
   ];
 }
 

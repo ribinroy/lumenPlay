@@ -1,0 +1,27 @@
+{
+  "topic": "profiles",
+  "note": "\"Who's watching?\": the signed-in Plex / Jellyfin users and everyone else their servers know as one list of people. The owner (the signed-in users) is first and never needs a PIN; a Plex Home user and a Jellyfin user of the same name (Plex title or user name; case and punctuation don't count) are one person. keys: where something personal is kept.",
+  "build": [
+    { "name": "one user per server: one profile", "owner": { "plex": ["u1", "Alex"], "jellyfin": ["j1", "alex"] }, "home": [{ "id": "u1", "name": "Alex" }], "jellyfin": [],
+      "profiles": [{ "id": "owner", "name": "Alex", "plex": "u1", "jellyfin": "j1", "pin": false }] },
+    { "name": "same name = same person, the rest stand alone", "owner": { "plex": ["u1", "Alex"], "jellyfin": ["j1", "boss"] },
+      "home": [{ "id": "u1", "name": "Alex" }, { "id": "u2", "name": "Mia", "pin": true }, { "id": "u3", "name": "Sam", "username": "samr" }],
+      "jellyfin": [["j1", "boss"], ["j2", "SAM-R"], ["j3", "Ravi"]],
+      "profiles": [
+        { "id": "owner", "name": "Alex", "plex": "u1", "jellyfin": "j1", "pin": false },
+        { "id": "p:u2", "name": "Mia", "plex": "u2", "pin": true },
+        { "id": "p:u3", "name": "Sam", "plex": "u3", "jellyfin": "j2", "pin": false },
+        { "id": "j:j3", "name": "Ravi", "jellyfin": "j3", "pin": false }
+      ] },
+    { "name": "the owner's own PIN isn't asked", "owner": { "plex": ["u1", "Alex"] }, "home": [{ "id": "u1", "name": "Alex", "pin": true }, { "id": "u2", "name": "Mia" }], "jellyfin": [],
+      "profiles": [{ "id": "owner", "name": "Alex", "plex": "u1", "pin": false }, { "id": "p:u2", "name": "Mia", "plex": "u2", "pin": false }] },
+    { "name": "Jellyfin alone", "owner": { "jellyfin": ["j1", "Alex"] }, "home": [], "jellyfin": [["j1", "Alex"], ["j2", "Ravi"], ["j2", "Ravi"]],
+      "profiles": [{ "id": "owner", "name": "Alex", "jellyfin": "j1", "pin": false }, { "id": "j:j2", "name": "Ravi", "jellyfin": "j2", "pin": false }] },
+    { "name": "nobody signed in", "owner": {}, "home": [], "jellyfin": [["j2", "Ravi"]], "profiles": [] }
+  ],
+  "keys": [
+    { "key": "home_rows", "id": "owner", "is": "home_rows" },
+    { "key": "home_rows", "id": "p:u-2", "is": "home_rows@p_u-2" },
+    { "key": "home_rows", "id": "j:a/b", "is": "home_rows@j_a_b" }
+  ]
+}

@@ -44,6 +44,8 @@ import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, S
 import { airOf, episodeCells, selectMissing, withMissingSeasons, type MissingEpisode } from "../src/missingEpisodes";
 import { initialTab, playTarget, seasonLabel, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
+import { buildProfiles, needsPin } from "../src/profiles";
+import { profileKey } from "../src/profileScope";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { mergeNextEpisodes } from "../src/homeRows";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
@@ -55,7 +57,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "profiles", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -751,4 +753,21 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
     for (const k of c.summary ?? []) it(`summary ${k.expect}`, () => expect(matchSummary(k.results)).toBe(k.expect));
   });
+});
+
+describe("profiles", () => {
+  const spec = load("profiles");
+  const user = (kind: ServerKind, a?: string[]) => (a ? { kind, id: a[0], name: a[1] } : undefined);
+  it("one list of people", () => {
+    for (const k of spec.build) {
+      const usernames: Record<string, string> = {};
+      for (const u of k.home) if (u.username) usernames[u.id] = u.username;
+      const got = buildProfiles({
+        owner: { plex: user("plex", k.owner.plex), jellyfin: user("jellyfin", k.owner.jellyfin) },
+        home: k.home.map((u: J) => ({ kind: "plex", id: u.id, name: u.name, needsPin: u.pin })), usernames, jellyfin: k.jellyfin.map((u: string[]) => user("jellyfin", u)), emby: [],
+      }).map((p) => ({ id: p.id, name: p.name, plex: p.plex?.id, jellyfin: p.jellyfin?.id, pin: needsPin(p) }));
+      expect([k.name, JSON.parse(JSON.stringify(got))]).toEqual([k.name, k.profiles]);
+    }
+  });
+  it("where what is theirs is kept", () => { for (const k of spec.keys) expect(profileKey(k.key, k.id)).toBe(k.is); });
 });

@@ -25,15 +25,21 @@
 
 .who-title { position: absolute; left: 0; right: 0; top: 256px; font-size: 60px; line-height: 72px; font-weight: 800; letter-spacing: -.8px; text-align: center; }
 .who-sub { position: absolute; left: 0; right: 0; top: 346px; font-size: 25px; font-weight: 500; color: var(--muted); text-align: center; }
-.who-row { position: absolute; left: 0; right: 0; top: 466px; display: flex; justify-content: center; }
-.who-tile { width: 224px; display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+.who-sub.bad { color: #ff9c8a; }
+.who-grid { position: absolute; left: 0; right: 0; top: 466px; }
+.who-grid.two { top: 400px; }
+.who-grid.many { top: 380px; transform: scale(.72); transform-origin: 50% 0; }
+.who-row { display: flex; justify-content: center; }
+.who-row + .who-row { margin-top: 32px; }
+.who-tile { width: 224px; display: flex; flex-direction: column; align-items: center; cursor: pointer; animation: who-in .32s cubic-bezier(.2, .7, .2, 1) backwards; }
+@keyframes who-in { from { opacity: 0; transform: translateY(24px); } }
 .who-tile + .who-tile { margin-left: 56px; }
 .who-face { position: relative; width: 168px; height: 168px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 67px; font-weight: 800; color: #e8eef8; background: linear-gradient(135deg, #3b4f7a, #1c2540); transition: transform .22s ease-out, box-shadow .15s linear; }
 .who-face.kids { background: linear-gradient(135deg, #3f6e52, #1b3a28); }
 .who-face img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .who-kids { width: 84px; height: 84px; }
 .who-tile.focused .who-face { transform: scale(1.1); box-shadow: 0 0 0 3px #fff; }
-.who-name { margin-top: 28px; font-size: 27px; font-weight: 700; color: rgba(238, 241, 246, .7); }
+.who-name { max-width: 224px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 28px; font-size: 27px; font-weight: 700; color: rgba(238, 241, 246, .7); }
 .who-tile.focused .who-name { color: #fff; }
 .who-marks { display: flex; align-items: center; height: 24px; margin-top: 8px; font-size: 19px; font-weight: 600; color: var(--muted); }
 .who-marks > * + * { margin-left: 8px; }
@@ -41,6 +47,17 @@
 .who-lock { width: 20px; height: 20px; color: rgba(174, 182, 196, .8); }
 .who-dot { width: 8px; height: 8px; margin-top: 12px; border-radius: 50%; background: var(--accent); opacity: 0; }
 .who-tile.active .who-dot { opacity: 1; }
+
+/* somebody signs in once (profileSignIn.ts) */
+.psi .kpin-panel { width: 880px; margin-left: -440px; }
+.psi-title { display: flex; align-items: center; }
+.psi-mark { flex: none; width: 30px; height: 30px; margin-right: 16px; }
+.psi-body { display: flex; flex-direction: column; align-items: center; }
+.psi-code { min-height: 144px; }
+.psi-body .waiting { margin-top: 28px; justify-content: center; }
+.psi-body .waiting .grow { flex: none; }
+.psi-body .kpin-sub.bad { margin-top: 24px; }
+.psi-row { margin-top: 36px; }
 
 .kids-honest { margin: 18px 4px 0; font-size: 22px; line-height: 31px; font-weight: 500; color: var(--muted2); }
 .nav-kids { display: none; margin-left: 10px; }

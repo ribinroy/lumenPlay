@@ -424,13 +424,13 @@ function expires(at: number): string {
 }
 
 /** "◌ Waiting for you to approve…   expires 4:52". */
-function waitingLine(expiresAt: number | null, text: string, narrow = false): HTMLElement {
+export function waitingLine(expiresAt: number | null, text: string, narrow = false): HTMLElement {
   return h("div", { class: `waiting${narrow ? " narrow" : ""}` }, h("i", { class: "spinner" }), h("span", { class: "grow", text }),
     expiresAt ? h("small", { "data-expires": String(expiresAt), text: expires(expiresAt) }) : null);
 }
 
 /** Code tiles (TilesLarge): each character drops in, 35 ms apart; 6 digits get a gap after 3. */
-function codeTiles(code: string): HTMLElement {
+export function codeTiles(code: string): HTMLElement {
   const row = h("div", { class: "tiles" });
   code.slice(0, 8).split("").forEach((c, i) => {
     const t = h("span", { text: c, style: `animation-delay:${i * 35}ms` });

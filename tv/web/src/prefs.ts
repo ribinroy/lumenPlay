@@ -238,7 +238,7 @@ export const ACTION_WEATHER_LOCATION = "action.weather_location";
 const PROFILES_HEADER = "profiles";
 /**
  * Shown only with more than one profile (SettingsCatalog.PROFILE_ITEMS): the feature is
- * invisible otherwise — and the web app has one profile per server, so it stays hidden for now.
+ * invisible otherwise.
  */
 export const PROFILE_ITEMS: string[] = [`h.${PROFILES_HEADER}`, P.PROFILE_ON_LAUNCH.key];
 

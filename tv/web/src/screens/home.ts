@@ -21,6 +21,8 @@ import { artUrl } from "../artUrl";
 import { homeCacheTag, loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type LoadGate } from "../homeLoad";
 import { IDLE_MS, TV_VISIBLE } from "../homeLoadWindow";
 import { lastInput, noteInput, watchInput } from "../idle";
+import { activeProfile, OWNER } from "../profileScope";
+import { whoIsWatchingScreen } from "./whoIsWatching";
 import { readHomeCache, writeHomeCache } from "../homeCache";
 import { isServerOffline, offlineKinds, onOfflineChange } from "../serverOffline";
 import { onSignedOutChange, SIGNED_OUT_BODY, signedOutKinds, signedOutServers, signedOutTitle } from "../serverAuth";
@@ -148,7 +150,7 @@ export function homeScreen(app: App): Screen {
   function signInAgain(): void {
     if (!bannerKind) return;
     app.push(settingsScreen(app, "servers", bannerKind));
-    app.push(welcomeScreen(app, true, bannerKind));
+    app.push(activeProfile() !== OWNER ? whoIsWatchingScreen(app) : welcomeScreen(app, true, bannerKind)); // another person: picked again, they sign in again
   }
 
   interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number; hydrated: boolean; shownH: number }

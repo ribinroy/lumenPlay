@@ -4,6 +4,7 @@
  * their titles. Read-only: nothing new is written. Also the subtitle picked for each title (off
  * included), restored when it opens again. Never throws.
  */
+import { profileKey } from "./profileScope";
 import type { KV } from "./store";
 import type { SavedChoice, SubtitleChoice } from "./trackPicker";
 
@@ -30,7 +31,7 @@ const MAX_CHOICES = 300;
 
 function choices(store: KV | null): Record<string, SubtitleChoice> {
   try {
-    const v = JSON.parse((store && store.getItem(CHOICES_KEY)) || "{}");
+    const v = JSON.parse((store && store.getItem(profileKey(CHOICES_KEY))) || "{}");
     return v && typeof v === "object" && !Array.isArray(v) ? v : {};
   } catch { return {}; }
 }
@@ -60,5 +61,5 @@ export function rememberChoice(itemKey: string, sourceId: string | null | undefi
     for (const k of keys.sort((a, b) => (all[b].at ?? 0) - (all[a].at ?? 0)).slice(0, MAX_CHOICES)) kept[k] = all[k];
     all = kept;
   }
-  try { store.setItem(CHOICES_KEY, JSON.stringify(all)); } catch { /* quota */ }
+  try { store.setItem(profileKey(CHOICES_KEY), JSON.stringify(all)); } catch { /* quota */ }
 }

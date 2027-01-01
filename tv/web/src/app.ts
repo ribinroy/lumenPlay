@@ -98,6 +98,8 @@ export interface Screen {
   pageKeys?: string[];
   /** Settings, the sign-in and the PIN page in front of them: behind the Kids PIN (screens/kids.ts installKids). */
   kidsGuarded?: boolean;
+  /** "Who's watching?" at launch: nothing opens over it or instead of it before somebody is picked. */
+  gates?: boolean;
 }
 
 /** What [App.watch] hears: the stack / the top screen changed, the app went to / came back from the background. */

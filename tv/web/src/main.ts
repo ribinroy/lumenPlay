@@ -1,6 +1,7 @@
 /** Boot: scale the 1920×1080 stage to the screen, wire the remote, open Home or first run. */
 import { demoKids } from "./demoKids";
 import { installKids } from "./screens/kids";
+import { startProfiles, whoIsWatchingScreen } from "./screens/whoIsWatching";
 import "./styles.css";
 import "./styles/browse.css";
 import "./styles/settings.css";
@@ -41,7 +42,7 @@ import { parseRef } from "./requests/rules";
 import { settingsScreen } from "./screens/settings";
 import { applyLook } from "./ui/look";
 import { migrateHomeRows } from "./homeRows";
-import { getNum, migratePrefs, P } from "./prefs";
+import { getNum, getStr, migratePrefs, P } from "./prefs";
 import { pressDown, pressUp } from "./ui/pressDip";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
@@ -121,7 +122,7 @@ document.addEventListener("click", (e) => {
   if (!t || !t.closest(".hdr-logo")) return;
   e.stopPropagation();
   e.preventDefault();
-  if (!app.configured) return; // first run: there is no Home yet
+  if (!app.configured || (app.top && app.top.gates)) return; // first run: there is no Home yet
   if (app.depth === 1 && app.top && app.top.el.classList.contains("home")) return; // already Home
   app.reset(homeScreen(app));
 }, true);
@@ -199,7 +200,9 @@ const params = new URLSearchParams(location.search);
 if (params.has("still")) document.documentElement.classList.add("still");
 if (app.demo) demoKids(params);
 installKids(app);
-app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
+// several people: who is it? (Settings → Home screen → On launch)
+const ask = startProfiles(app, getStr(app.store.settings(), P.PROFILE_ON_LAUNCH) === "remember") && !(app.demo && params.has("screen"));
+app.reset(!app.configured || params.get("screen") === "welcome" ? welcomeScreen(app) : ask ? whoIsWatchingScreen(app, true) : homeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section (`&tab=jellyfin`: Servers on that tab)
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined, (params.get("tab") as ServerKind | null) ?? undefined));
 // `?demo&screen=requests` opens My requests, `&title=tv:995002` a title of the demo's request server

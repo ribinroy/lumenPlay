@@ -29,6 +29,7 @@ import {
   mergeWatchlist, ROW_LIMIT, watchedAnywhere, type Api, type Row, type WatchlistEntry,
 } from "./library";
 import { kidsTag } from "./kidsState";
+import { profileSuffix } from "./profileScope";
 import { KIND_LABEL, rowSubtitle, serverKey, type MediaItem, type ServerKind } from "./model";
 import { getBool, getNum, P } from "./prefs";
 import { favoritesOn, type Settings } from "./store";
@@ -390,7 +391,7 @@ export function sourcesFor(app: App, withOffline = false): HomeSource[] {
 }
 
 /** What saved Home rows are tagged with: the servers they came from and the Kids filter (homeCache.ts). */
-export const homeCacheTag = (sources: HomeSource[]): string => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + kidsTag();
+export const homeCacheTag = (sources: HomeSource[]): string => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + profileSuffix() + kidsTag();
 
 function withoutFavorites(src: HomeSource): HomeSource {
   const w = Object.create(src) as HomeSource & { favourites(): Promise<MediaItem[]> };
