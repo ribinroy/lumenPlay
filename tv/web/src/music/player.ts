@@ -127,7 +127,7 @@ export class MusicPlayer {
     const at = Math.max(0, Math.min(ms, Math.max(0, this.durationMs - 250)));
     const d = this.deck;
     if (!d) { this.heldMs = at; this.tell("time"); return; }
-    if (d.stream.converted) { const was = this.on; this.drop(); this.heldMs = at; if (was) this.begin(at, true); else this.tell("time"); return; }
+    if (d.stream.converted) { const was = this.on; this.drop(); this.reporting = false; this.heldMs = at; if (was) this.begin(at, true); else this.tell("time"); return; }
     try { d.el.currentTime = at / 1000; } catch { /* not loaded yet */ }
     this.tell("time");
     this.report("progress");
