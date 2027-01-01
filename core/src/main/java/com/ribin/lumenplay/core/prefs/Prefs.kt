@@ -73,6 +73,7 @@ object Prefs {
     val THEME_MUSIC = BoolPref("display.theme_music") { it.display.themeMusic }
     val SHOW_CLOCK = BoolPref("display.show_clock") { it.display.showClock }
     val CLOCK = ChoicePref("display.clock", ClockFormat.entries) { it.display.clock }
+    val TIME_ZONE = ZonePref("display.time_zone") { it.display.timeZone }
     val LIGHTWEIGHT = BoolPref("display.lightweight") { it.display.lightweightMode }
     val SCREENSAVER = ChoicePref("display.screensaver", ScreensaverDelay.entries) { it.display.screensaver }
     val UPDATE_NOTICE = BoolPref("display.update_notice") { it.display.updateNotice }
@@ -107,7 +108,7 @@ object Prefs {
         PLAY_DEFAULT_TRACK, NIGHT_MODE, BOOST,
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
         AMBIENT, BACKDROPS, CARD_ART, CARD_SIZE, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, MISSING_EPISODES, THEME_MUSIC,
-        SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER, UPDATE_NOTICE,
+        SHOW_CLOCK, CLOCK, TIME_ZONE, LIGHTWEIGHT, SCREENSAVER, UPDATE_NOTICE,
         NEXT_IN_CONTINUE, NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
         PLEX_CONNECTION, JELLYFIN_CONNECTION, REPORT_PROGRESS, PREFERRED_SOURCE,
@@ -180,6 +181,7 @@ object SettingsCodec {
                 themeMusic = THEME_MUSIC.read(p),
                 showClock = SHOW_CLOCK.read(p),
                 clock = CLOCK.read(p),
+                timeZone = TIME_ZONE.read(p),
                 lightweightMode = LIGHTWEIGHT.read(p),
                 screensaver = SCREENSAVER.read(p),
                 updateNotice = UPDATE_NOTICE.read(p),

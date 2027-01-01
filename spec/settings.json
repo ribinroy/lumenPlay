@@ -1284,6 +1284,270 @@
             ]
         },
         {
+            "id": "display.time_zone",
+            "type": "zone",
+            "default": "auto",
+            "label": "Time zone",
+            "summary": "LumenPlay uses this device's clock. If it is hours off, pick your time zone.",
+            "section": "display",
+            "group": "Extras",
+            "order": 12,
+            "values": [
+                {
+                    "id": "Pacific/Honolulu",
+                    "label": "Honolulu"
+                },
+                {
+                    "id": "America/Anchorage",
+                    "label": "Anchorage"
+                },
+                {
+                    "id": "America/Los_Angeles",
+                    "label": "Los Angeles"
+                },
+                {
+                    "id": "America/Denver",
+                    "label": "Denver"
+                },
+                {
+                    "id": "America/Phoenix",
+                    "label": "Phoenix"
+                },
+                {
+                    "id": "America/Vancouver",
+                    "label": "Vancouver"
+                },
+                {
+                    "id": "America/Chicago",
+                    "label": "Chicago"
+                },
+                {
+                    "id": "America/Mexico_City",
+                    "label": "Mexico City"
+                },
+                {
+                    "id": "America/Bogota",
+                    "label": "Bogotá"
+                },
+                {
+                    "id": "America/Lima",
+                    "label": "Lima"
+                },
+                {
+                    "id": "America/New_York",
+                    "label": "New York"
+                },
+                {
+                    "id": "America/Toronto",
+                    "label": "Toronto"
+                },
+                {
+                    "id": "America/Halifax",
+                    "label": "Halifax"
+                },
+                {
+                    "id": "America/Santiago",
+                    "label": "Santiago"
+                },
+                {
+                    "id": "America/St_Johns",
+                    "label": "St. John's"
+                },
+                {
+                    "id": "America/Argentina/Buenos_Aires",
+                    "label": "Buenos Aires"
+                },
+                {
+                    "id": "America/Sao_Paulo",
+                    "label": "São Paulo"
+                },
+                {
+                    "id": "Atlantic/Azores",
+                    "label": "Azores"
+                },
+                {
+                    "id": "Europe/Dublin",
+                    "label": "Dublin"
+                },
+                {
+                    "id": "Europe/Lisbon",
+                    "label": "Lisbon"
+                },
+                {
+                    "id": "Europe/London",
+                    "label": "London"
+                },
+                {
+                    "id": "Atlantic/Reykjavik",
+                    "label": "Reykjavik"
+                },
+                {
+                    "id": "Europe/Amsterdam",
+                    "label": "Amsterdam"
+                },
+                {
+                    "id": "Europe/Berlin",
+                    "label": "Berlin"
+                },
+                {
+                    "id": "Africa/Lagos",
+                    "label": "Lagos"
+                },
+                {
+                    "id": "Europe/Madrid",
+                    "label": "Madrid"
+                },
+                {
+                    "id": "Europe/Paris",
+                    "label": "Paris"
+                },
+                {
+                    "id": "Europe/Rome",
+                    "label": "Rome"
+                },
+                {
+                    "id": "Europe/Stockholm",
+                    "label": "Stockholm"
+                },
+                {
+                    "id": "Europe/Vienna",
+                    "label": "Vienna"
+                },
+                {
+                    "id": "Europe/Warsaw",
+                    "label": "Warsaw"
+                },
+                {
+                    "id": "Europe/Zurich",
+                    "label": "Zurich"
+                },
+                {
+                    "id": "Europe/Athens",
+                    "label": "Athens"
+                },
+                {
+                    "id": "Africa/Cairo",
+                    "label": "Cairo"
+                },
+                {
+                    "id": "Europe/Helsinki",
+                    "label": "Helsinki"
+                },
+                {
+                    "id": "Asia/Jerusalem",
+                    "label": "Jerusalem"
+                },
+                {
+                    "id": "Africa/Johannesburg",
+                    "label": "Johannesburg"
+                },
+                {
+                    "id": "Europe/Kyiv",
+                    "label": "Kyiv"
+                },
+                {
+                    "id": "Europe/Istanbul",
+                    "label": "Istanbul"
+                },
+                {
+                    "id": "Europe/Moscow",
+                    "label": "Moscow"
+                },
+                {
+                    "id": "Africa/Nairobi",
+                    "label": "Nairobi"
+                },
+                {
+                    "id": "Asia/Riyadh",
+                    "label": "Riyadh"
+                },
+                {
+                    "id": "Asia/Tehran",
+                    "label": "Tehran"
+                },
+                {
+                    "id": "Asia/Dubai",
+                    "label": "Dubai"
+                },
+                {
+                    "id": "Asia/Kabul",
+                    "label": "Kabul"
+                },
+                {
+                    "id": "Asia/Karachi",
+                    "label": "Karachi"
+                },
+                {
+                    "id": "Asia/Kolkata",
+                    "label": "Kolkata"
+                },
+                {
+                    "id": "Asia/Kathmandu",
+                    "label": "Kathmandu"
+                },
+                {
+                    "id": "Asia/Dhaka",
+                    "label": "Dhaka"
+                },
+                {
+                    "id": "Asia/Yangon",
+                    "label": "Yangon"
+                },
+                {
+                    "id": "Asia/Bangkok",
+                    "label": "Bangkok"
+                },
+                {
+                    "id": "Asia/Jakarta",
+                    "label": "Jakarta"
+                },
+                {
+                    "id": "Asia/Hong_Kong",
+                    "label": "Hong Kong"
+                },
+                {
+                    "id": "Asia/Manila",
+                    "label": "Manila"
+                },
+                {
+                    "id": "Australia/Perth",
+                    "label": "Perth"
+                },
+                {
+                    "id": "Asia/Shanghai",
+                    "label": "Shanghai"
+                },
+                {
+                    "id": "Asia/Singapore",
+                    "label": "Singapore"
+                },
+                {
+                    "id": "Asia/Seoul",
+                    "label": "Seoul"
+                },
+                {
+                    "id": "Asia/Tokyo",
+                    "label": "Tokyo"
+                },
+                {
+                    "id": "Australia/Adelaide",
+                    "label": "Adelaide"
+                },
+                {
+                    "id": "Australia/Brisbane",
+                    "label": "Brisbane"
+                },
+                {
+                    "id": "Australia/Sydney",
+                    "label": "Sydney"
+                },
+                {
+                    "id": "Pacific/Auckland",
+                    "label": "Auckland"
+                }
+            ]
+        },
+        {
             "id": "display.screensaver",
             "type": "choice",
             "default": "5",
@@ -1291,7 +1555,7 @@
             "summary": "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
             "section": "display",
             "group": "Extras",
-            "order": 12,
+            "order": 13,
             "values": [
                 {
                     "id": "off",
@@ -1319,7 +1583,7 @@
             "summary": "A small card under the menu when a new version is out. Off: look in About.",
             "section": "display",
             "group": "Extras",
-            "order": 13
+            "order": 14
         },
         {
             "id": "sound.nav",

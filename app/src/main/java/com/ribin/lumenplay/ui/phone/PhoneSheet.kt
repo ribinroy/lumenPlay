@@ -52,6 +52,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +101,8 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
     val dismissNow by rememberUpdatedState(onDismiss)
     val flingClose = with(LocalDensity.current) { SheetDragMath.DISMISS_VELOCITY_DP.dp.toPx() }
     LaunchedEffect(visible) { if (visible) drag.snapTo(0f) }
+    // a finger is down: a field scrolled into view as the keyboard opens must not pull the sheet away
+    val finger = remember { mutableStateOf(false) }
     val dragConn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -112,7 +116,7 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                if (source == NestedScrollSource.UserInput && finger.value && available.y > 0f) {
                     scope.launch { drag.snapTo(SheetDragMath.offset(drag.value, available.y)) }
                     return Offset(0f, available.y)
                 }
@@ -156,6 +160,9 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
                     )
                     .border(1.5.dp, LumenColors.Fill, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .windowInsetsPadding(WindowInsets.navigationBars)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) finger.value = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
+                    }
                     .nestedScroll(dragConn)
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 18.dp),
