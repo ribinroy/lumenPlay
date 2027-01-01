@@ -179,6 +179,12 @@ export function homeScreen(app: App): Screen {
   const poke = (): void => { if (wakeLoad) wakeLoad(); };
   /** Mobile mode: the skeleton row last scrolled near (the lazy load's focus there). */
   let nearRow: string | null = null;
+  /** … and where the load goes on from: several come near at once, so the first of them still loading that isn't scrolled past. */
+  const near: Record<string, boolean> = {};
+  function nearFocus(): string | null {
+    const v = views.filter((x) => near[x.row.id] && pendingIds.indexOf(x.row.id) >= 0 && x.el.getBoundingClientRect().bottom >= 0)[0];
+    return v ? v.row.id : nearRow;
+  }
   watchInput();  /** Every server failed on the last load (HomeViewModel `offline`). */
   let offline = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -673,7 +679,7 @@ export function homeScreen(app: App): Screen {
     views.push(view);
     rowsInner.appendChild(rowEl);
     // mobile mode: rows scroll natively, focus doesn't follow — the lazy load follows what nears
-    if (BROWSER_BUILD && isMobile()) unobserve.push(whenNear(rowEl, el, () => { nearRow = row.id; poke(); }));
+    if (BROWSER_BUILD && isMobile()) unobserve.push(whenNear(rowEl, el, () => { nearRow = row.id; near[row.id] = true; poke(); }));
     nextTop = y + rowPitch(cardH);
   }
 
@@ -782,7 +788,7 @@ export function homeScreen(app: App): Screen {
     if (!rows.length) { showDetails(null, [0, 0]); showSkeleton(); }
     // the load follows focus (homeLoadWindow.ts): the rows on screen + 2 first, the rest on idle
     const gate: LoadGate = {
-      focus: () => (BROWSER_BUILD && isMobile() && nearRow) || (views[active] ? views[active].row.id : null),
+      focus: () => (BROWSER_BUILD && isMobile() && nearFocus()) || (views[active] ? views[active].row.id : null),
       visible: () => TV_VISIBLE,
       idle: () => Date.now() - lastInput() >= IDLE_MS,
       changed: () => new Promise<void>((resolve) => {
