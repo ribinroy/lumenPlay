@@ -91,6 +91,9 @@ import androidx.compose.ui.graphics.Color
 import com.ribin.lumenplay.ui.settings.SettingsScreen
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.update.LocalUpdateCard
+import com.ribin.lumenplay.ui.update.UpdateCard
+import com.ribin.lumenplay.ui.update.UpdateCardState
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 
 /**
@@ -201,8 +204,9 @@ private fun AppNav(
 
     val musicActive by graph.music.active.collectAsState()
     val musicUi = rememberMusicUi(graph.music, phone = false, nav)
+    val update = remember { UpdateCardState() }
 
-    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive, musicActive), LocalMusicUi provides musicUi, LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
+    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive, musicActive), LocalMusicUi provides musicUi, LocalUpdateCard provides update, LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
     Box(Modifier.fillMaxSize()) {
         // fully hidden under the screensaver: skip drawing the screens underneath
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
@@ -383,6 +387,7 @@ private fun AppNav(
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
             MusicHost(musicUi, barOk = route != null && route !in NO_BAR, page = entry?.id)
         }
+        Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) { UpdateCard(update, graph, route, phone = false) }
         TogetherHostEffects(nav, touch = false)
         ScreensaverHost(enabled = screensaverOk, onCovered = { covered = it })
     }

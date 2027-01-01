@@ -1284,6 +1284,16 @@
             ]
         },
         {
+            "id": "display.update_notice",
+            "type": "bool",
+            "default": true,
+            "label": "Tell me about updates",
+            "summary": "A small card under the menu when a new version is out. Off: look in About.",
+            "section": "display",
+            "group": "Extras",
+            "order": 13
+        },
+        {
             "id": "sound.nav",
             "type": "bool",
             "default": true,

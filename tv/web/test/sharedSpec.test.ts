@@ -3,6 +3,7 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import { checkDue, noticeShows } from "../src/updateNotice";
 import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
 import { searchLanguages } from "../src/searchLanguages";
@@ -57,7 +58,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "profiles", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "music-contrast", "music-failures", "music-lyrics", "music-merge", "music-queue", "music-saved", "playable-files", "playback-speed", "profiles", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "update-notice", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -528,6 +529,12 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("sleep-timer");
     for (const k of c.volume) it(`volume ${k.remainingMs}`, () => expect(Math.round(sleepVolume(k.remainingMs) * 1000)).toBe(k.expectPermille));
     for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
+  });
+
+  describe("update-notice", () => {
+    const c = load("update-notice");
+    for (const k of c.checkDue) it(`checkDue: ${k.name}`, () => expect(checkDue(k.on, k.kids, k.lastCheckMs, k.nowMs)).toBe(k.expect));
+    for (const k of c.shows) it(`shows: ${k.name}`, () => expect(noticeShows(k.on, k.kids, k.place, k.version, { version: k.laterVersion, at: k.laterAtMs }, k.nowMs)).toBe(k.expect));
   });
 
   describe("playback-speed", () => {

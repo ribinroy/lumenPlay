@@ -38,7 +38,7 @@ import { favoritesOn, withFavorites, type JellyfinLikeConfig, type ServerConfig,
 import { switchSummary } from "../favorites";
 import { LICENCE_TITLES, licenceText, paragraphs, shippedComponents, summary, textsFor } from "../licences";
 import { favoritesChanged } from "../favoritesStore";
-import { checkForUpdate, describe, type UpdateState } from "../update";
+import { checkForUpdate, describe, keepFound, readFound, type UpdateState } from "../update";
 import { headerLogo } from "../ui/chrome";
 import { append, h, logoMark, markTile, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
@@ -824,6 +824,9 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
   // ── About ───────────────────────────────────────────────────────────────────────────────
   function aboutPane(body: HTMLElement): void {
     const up = glass("about:update");
+    // (the update card may have asked already: what it found is there at once)
+    const known = !BROWSER_BUILD && updateState.kind === "idle" && !app.demo ? readFound(VERSION) : null;
+    if (known) updateState = { kind: "available", release: known };
     const busy = updateState.kind === "checking";
     // browser build: a newer release means a newer site, which a reload fetches (no package to install)
     const upText = BROWSER_BUILD && updateState.kind === "available" ? `Version ${updateState.release.version} available — select to reload` : describe(updateState, UPDATE_EXT);
@@ -876,6 +879,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     if (userInitiated) { updateState = { kind: "checking" }; refreshAbout(); }
     const r: UpdateState = app.demo ? await new Promise<UpdateState>((res) => setTimeout(() => res({ kind: "upToDate" }), 700)) : await checkForUpdate(VERSION, UPDATE_EXT);
     try { localStorage.setItem(KEY_UPDATE_CHECK, String(Date.now())); } catch { /* private */ }
+    if (!app.demo && r.kind !== "failed") keepFound(r.kind === "available" ? r.release : null);
     // a quiet check only speaks up when there is something new
     if (userInitiated || r.kind === "available") updateState = r;
     refreshAbout();

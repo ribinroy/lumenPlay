@@ -78,6 +78,8 @@ import com.ribin.lumenplay.ui.requests.RequestsGate
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.together.TogetherHostEffects
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.update.UpdateCard
+import com.ribin.lumenplay.ui.update.UpdateCardState
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
@@ -155,6 +157,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val liveActive by graph.liveTv.active.collectAsState()
     val musicActive by graph.music.active.collectAsState()
     val musicUi = rememberMusicUi(graph.music, phone = true, nav)
+    val update = remember { UpdateCardState() }
     val tabs = navTabs(favoritesActive, liveActive, musicActive)
     CompositionLocalProvider(
         LocalNavTabs provides tabs,
@@ -268,6 +271,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
     }
     }
+    UpdateCard(update, graph, route, phone = true, away = openSheets.intValue > 0)
     TogetherHostEffects(nav, touch = true)
     // "Casting to …" above the tab bar (not over the player: it has its own Cast button)
     if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + (if (musicUi.bar.shown) 66.dp else 0.dp) + navInset)

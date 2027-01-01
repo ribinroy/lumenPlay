@@ -1,0 +1,29 @@
+{
+  "topic": "update-notice",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/update/UpdateNotice.kt (checkDue, shows)",
+  "about": "The card that says a new version is out. It is asked for at a start at most once an hour, never in Kids or with 'Tell me about updates' off. It shows on the tabs' pages only, and 'Later' keeps that one version quiet for 3 days; another version is shown at once. A clock set back never silences it.",
+  "checkDue": [
+    {"name": "never asked", "on": true, "kids": false, "lastCheckMs": 0, "nowMs": 1800000000000, "expect": true},
+    {"name": "just asked", "on": true, "kids": false, "lastCheckMs": 1800000000000, "nowMs": 1800000000000, "expect": false},
+    {"name": "59 min 59 s ago", "on": true, "kids": false, "lastCheckMs": 1800000000000, "nowMs": 1800003599000, "expect": false},
+    {"name": "an hour ago", "on": true, "kids": false, "lastCheckMs": 1800000000000, "nowMs": 1800003600000, "expect": true},
+    {"name": "the clock was set back", "on": true, "kids": false, "lastCheckMs": 1800000000000, "nowMs": 1799990000000, "expect": true},
+    {"name": "turned off", "on": false, "kids": false, "lastCheckMs": 0, "nowMs": 1800000000000, "expect": false},
+    {"name": "in Kids", "on": true, "kids": true, "lastCheckMs": 0, "nowMs": 1800000000000, "expect": false}
+  ],
+  "shows": [
+    {"name": "on Home", "on": true, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": true},
+    {"name": "on the Music tab", "on": true, "kids": false, "place": "music", "version": "0.6.1", "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": true},
+    {"name": "nothing new", "on": true, "kids": false, "place": "home", "version": null, "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": false},
+    {"name": "turned off", "on": false, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": false},
+    {"name": "in Kids", "on": true, "kids": true, "place": "home", "version": "0.6.1", "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": false},
+    {"name": "over Live TV", "on": true, "kids": false, "place": "live", "version": "0.6.1", "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": false},
+    {"name": "over the player", "on": true, "kids": false, "place": "player", "version": "0.6.1", "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": false},
+    {"name": "no page yet", "on": true, "kids": false, "place": null, "version": "0.6.1", "laterVersion": null, "laterAtMs": 0, "nowMs": 1800000000000, "expect": false},
+    {"name": "Later, just now", "on": true, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1800000000000, "expect": false},
+    {"name": "Later, a second short of 3 days", "on": true, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1800259199000, "expect": false},
+    {"name": "Later, 3 days ago", "on": true, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1800259200000, "expect": true},
+    {"name": "Later to an older version", "on": true, "kids": false, "place": "home", "version": "0.6.2", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1800000001000, "expect": true},
+    {"name": "Later, then the clock was set back", "on": true, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1799990000000, "expect": true}
+  ]
+}

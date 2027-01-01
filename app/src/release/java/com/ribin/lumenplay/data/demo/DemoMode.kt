@@ -20,6 +20,7 @@ import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.core.watch.GroupClient
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
+import com.ribin.lumenplay.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import okhttp3.OkHttpClient
 
@@ -31,6 +32,8 @@ import okhttp3.OkHttpClient
 object DemoMode {
     const val active = false
     val screensaverMs: Long? get() = null
+    val update: Updater.Release? get() = null
+    suspend fun playUpdate(release: Updater.Release, say: (Updater.State) -> Unit) = Unit
 
     fun startIfRequested(graph: AppGraph, intent: Intent?) = Unit
     fun sources(servers: StoredServers): List<LibrarySource> = none()

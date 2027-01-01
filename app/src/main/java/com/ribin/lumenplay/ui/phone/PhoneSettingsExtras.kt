@@ -182,7 +182,7 @@ internal fun PhoneUpdateRow() {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    val busy = state is Updater.State.Checking || state is Updater.State.Downloading || state is Updater.State.Installing
+    val busy = state is Updater.State.Checking || state.busy
     val available = state is Updater.State.Available || state is Updater.State.NeedsPermission
     SettingsRow(
         "Check for updates", Updater.describe(state),
@@ -201,7 +201,7 @@ internal fun PhoneUpdateRow() {
 }
 
 @Composable
-private fun DownloadBar(progress: Float) {
+internal fun DownloadBar(progress: Float) {
     Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).background(Color(0x26FFFFFF), RoundedCornerShape(2.dp))) {
         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(LumenColors.Accent, RoundedCornerShape(2.dp)))
     }
