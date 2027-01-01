@@ -1,0 +1,55 @@
+{
+  "topic": "music-folders",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/Folders.kt",
+  "about": "The music folders as they lie on the server. fileName: the last part of a path. order: folders and files by name: numbers by their value, case and accents don't count. arrange: what a folder shows, 'id=title' for folders; songs are [id, path or null]. A server may list the songs of subfolders as the folder's own (Jellyfin does in whatever it takes for an album): with the folder's own path (base) they go back into a folder, whose id is 'id//sub/folder'; songs without a path stay as the server listed them. path: the line on top; more than five parts: the middle ones are left out. roots: the first level, [server kind, its name, its music libraries or null = no answer] as 'title|second line'. collect: what Play takes (tree: folder = its subfolders, then its songs; null = it can't be read; cap = at most so many songs; more = there is more than that). words: what is said for a failed answer's status (0 = none).",
+  "fileName": [["/music/Mixes/2010/01 - a.mp3", "01 - a.mp3"], ["D:\\Music\\Mixes\\b.mp3", "b.mp3"], ["\\\\nas\\music\\Mixes", "Mixes"], ["/music/What\\Ever", "What\\Ever"], ["/music/Mixes/", "Mixes"], ["plain", "plain"]],
+  "order": [
+    {"name": "numbers by value", "in": ["10 b", "9 a", "100", "2"], "expect": ["2", "9 a", "10 b", "100"]},
+    {"name": "zeros in front don't count", "in": ["010 c", "9 b", "0001 a"], "expect": ["0001 a", "9 b", "010 c"]},
+    {"name": "case and accents don't count", "in": ["Zoo", "Ääni", "beta", "Alpha"], "expect": ["Ääni", "Alpha", "beta", "Zoo"]},
+    {"name": "the article counts: it is the name on the disk", "in": ["The Box", "Songs", "Velvet"], "expect": ["Songs", "The Box", "Velvet"]},
+    {"name": "numbers longer than any integer", "in": ["99999999999999999999999", "100000000000000000000000", "5"], "expect": ["5", "99999999999999999999999", "100000000000000000000000"]},
+    {"name": "one name the start of another", "in": ["a b", "a"], "expect": ["a", "a b"]}
+  ],
+  "arrange": [
+    {"name": "folders first, songs by file name whatever the server's order", "id": "f", "base": "/m/f", "folders": [["2", "b"], ["1", "a"]], "songs": [["x", "/m/f/2.mp3"], ["y", "/m/f/1.mp3"]], "expect": [["1=a", "2=b"], ["y", "x"]]},
+    {"name": "songs of subfolders go back into them", "id": "f", "base": "/m/f", "folders": [], "songs": [["x", "/m/f/CD2/1.mp3"], ["y", "/m/f/CD1/1.mp3"], ["z", "/m/f/bonus.mp3"], ["w", "/m/f/CD1/2.mp3"]], "expect": [["f//CD1=CD1", "f//CD2=CD2"], ["z"]]},
+    {"name": "inside such a folder", "id": "f//CD1", "base": "/m/f", "folders": [["9", "other"]], "songs": [["x", "/m/f/CD2/1.mp3"], ["y", "/m/f/CD1/b.mp3"], ["z", "/m/f/CD1/a.mp3"], ["w", "/m/f/CD1/Live/1.mp3"], ["v", "/m/f/CD10/1.mp3"]], "expect": [["f//CD1/Live=Live"], ["z", "y"]]},
+    {"name": "on Windows", "id": "f", "base": "D:\\m\\f", "folders": [], "songs": [["x", "D:\\m\\f\\CD1\\1.mp3"], ["y", "D:\\m\\f\\2.mp3"]], "expect": [["f//CD1=CD1"], ["y"]]},
+    {"name": "a folder the server lists itself isn't made twice", "id": "f", "base": "/m/f", "folders": [["7", "CD1"]], "songs": [["x", "/m/f/CD1/1.mp3"], ["y", "/m/f/2.mp3"]], "expect": [["7=CD1"], ["y"]]},
+    {"name": "no path of its own (a library over several places): as listed", "id": "f", "base": null, "folders": [], "songs": [["x", "/b/2.mp3"], ["y", "/a/1.mp3"]], "expect": [[], ["y", "x"]]},
+    {"name": "no paths at all: the server's order", "id": "f", "base": null, "folders": [["2", "b"], ["1", "a"]], "songs": [["x", null], ["y", null]], "expect": [["1=a", "2=b"], ["x", "y"]]},
+    {"name": "a path missing: the server's order for all", "id": "f", "base": "/m/f", "folders": [], "songs": [["x", "/m/f/2.mp3"], ["z", null], ["y", "/m/f/1.mp3"]], "expect": [[], ["x", "z", "y"]]},
+    {"name": "a song from elsewhere stays", "id": "f", "base": "/m/f", "folders": [], "songs": [["x", "/other/1.mp3"]], "expect": [[], ["x"]]}
+  ],
+  "path": [
+    {"trail": [], "expect": "Music"},
+    {"trail": ["Mixes", "2010"], "expect": "Music / Mixes / 2010"},
+    {"trail": ["a", "b", "c", "d"], "expect": "Music / a / b / c / d"},
+    {"trail": ["a", "b", "c", "d", "e"], "expect": "Music / … / c / d / e"},
+    {"trail": ["a", "b", "c", "d", "e", "f", "g"], "expect": "Music / … / e / f / g"}
+  ],
+  "roots": [
+    {"name": "one library", "servers": [["jellyfin", "Home", ["Music"]]], "expect": ["Music|Home"]},
+    {"name": "two on one server", "servers": [["plex", "Home", ["Music", "Classical"]]], "expect": ["Music|Home", "Classical|Home"]},
+    {"name": "one on each: the servers", "servers": [["plex", "Home", ["Music"]], ["jellyfin", "Den", ["Songs"]]], "expect": ["Home|Music", "Den|Songs"]},
+    {"name": "several on several: both names", "servers": [["plex", "Home", ["Music", "Classical"]], ["jellyfin", "Den", ["Music"]]], "expect": ["Home · Music|", "Home · Classical|", "Den|Music"]},
+    {"name": "servers of one name", "servers": [["plex", "Home", ["Music"]], ["jellyfin", "Home", ["Music"]]], "expect": ["Home (Plex)|Music", "Home (Jellyfin)|Music"]},
+    {"name": "one that doesn't answer is left out", "servers": [["plex", "Home", null], ["jellyfin", "Den", ["Music"]]], "expect": ["Music|Den"]}
+  ],
+  "collect": [
+    {"name": "subfolders first, all the way down, then its own songs", "tree": {"r": [["a", "b"], "z"], "a": [["c"], "y"], "b": [[], "x"], "c": [[], "vw"]}, "cap": 100, "expect": "vwyxz", "more": false},
+    {"name": "stops at the cap", "tree": {"r": [["a", "b"], "z"], "a": [[], "uvw"], "b": [[], "x"]}, "cap": 2, "expect": "uv", "more": true},
+    {"name": "exactly the cap is all", "tree": {"r": [["a"], "z"], "a": [[], "uv"]}, "cap": 3, "expect": "uvz", "more": false},
+    {"name": "a subfolder that can't be read is passed over", "tree": {"r": [["a", "b"], "z"], "a": null, "b": [[], "x"]}, "cap": 100, "expect": "xz", "more": false},
+    {"name": "the folder itself can't be read", "tree": {"r": null}, "cap": 100, "expect": null},
+    {"name": "nothing but folders that can't be read", "tree": {"r": [["a"], ""], "a": null}, "cap": 100, "expect": null},
+    {"name": "empty", "tree": {"r": [["a"], ""], "a": [[], ""]}, "cap": 100, "expect": "", "more": false},
+    {"name": "a folder inside itself is read once", "tree": {"r": [["a"], "z"], "a": [["r"], "y"]}, "cap": 100, "expect": "yz", "more": false}
+  ],
+  "words": [
+    {"status": 0, "expect": "The server didn't answer."}, {"status": 500, "expect": "The server didn't answer."},
+    {"status": 401, "expect": "You have no access to this folder."}, {"status": 403, "expect": "You have no access to this folder."},
+    {"status": 404, "expect": "This folder isn't there any more."}, {"status": 400, "expect": "This folder isn't there any more."}
+  ]
+}

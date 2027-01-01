@@ -7,6 +7,7 @@
  *                                  plays — a reload shows the channels, it never tunes)
  *   #/music · #/music/albums (artists · playlists · favorites)  the Music tab · #/music/playing  Now playing
  *   #/music/album/<kind>/<id>      an album (also artist · playlist)
+ *   #/music/folders · #/music/folder/<kind>/<id>/<name>[/<id>/<name>…]  the music folders · one, with those above it
  *   #/settings · #/settings/<sec>  Settings (at a section)
  *   #/movie/<kind>/<id>            Details of a movie (also show · episode · season · title)
  *   #/collection/<kind>/<id>       a collection
@@ -21,11 +22,15 @@ import { inLibrary } from "./library";
 import type { MediaItem, ServerKind } from "./model";
 import { parseRef } from "./requests/rules";
 
+/** A route to one title: what [Route] has with a server's id. */
+export type TitleRoute = Extract<Route, { kind: unknown; id: unknown }>;
 export type Route =
   | { name: "home" }
   | { name: "movies" | "shows" | "live" | "favorites" | "search" }
   | { name: "music"; view?: string }
   | { name: "music-item"; type: "album" | "artist" | "playlist"; kind: ServerKind; id: string }
+  /** The folder and those above it, the top one first. */
+  | { name: "music-folder"; kind: ServerKind; trail: Array<{ id: string; title: string }> }
   | { name: "settings"; section?: string }
   | { name: "request"; id: string }
   | { name: "requests" }
@@ -33,7 +38,7 @@ export type Route =
   | { name: "person"; kind: ServerKind; id: string; person: string; role?: string };
 
 const KINDS: ServerKind[] = ["plex", "jellyfin", "emby"];
-const MUSIC_VIEWS = ["favorites", "albums", "artists", "playlists", "playing"];
+const MUSIC_VIEWS = ["favorites", "albums", "artists", "playlists", "folders", "playing"];
 const MUSIC_TYPES = ["album", "artist", "playlist"];
 const TITLE_TYPES = ["movie", "show", "episode", "season", "title"];
 
@@ -47,6 +52,11 @@ export function parseRoute(hash: string): Route | null {
   if (head === "music") {
     if (parts.length === 1) return { name: "music" };
     if (parts.length === 2 && MUSIC_VIEWS.indexOf(parts[1]) >= 0) return { name: "music", view: parts[1] };
+    if (parts[1] === "folder" && parts.length > 4 && parts.length % 2 === 1 && KINDS.indexOf(parts[2] as ServerKind) >= 0 && parts.every((p) => !!p)) {
+      const trail: Array<{ id: string; title: string }> = [];
+      for (let i = 3; i < parts.length; i += 2) trail.push({ id: parts[i], title: parts[i + 1] });
+      return { name: "music-folder", kind: parts[2] as ServerKind, trail };
+    }
     if (parts.length === 4 && MUSIC_TYPES.indexOf(parts[1]) >= 0 && KINDS.indexOf(parts[2] as ServerKind) >= 0 && parts[3]) return { name: "music-item", type: parts[1] as "album", kind: parts[2] as ServerKind, id: parts[3] };
     return null;
   }
@@ -73,6 +83,7 @@ export function formatRoute(r: Route): string {
     case "movies": case "shows": case "live": case "favorites": case "search": return r.name;
     case "music": return r.view ? `music/${r.view}` : "music";
     case "music-item": return `music/${r.type}/${r.kind}/${enc(r.id)}`;
+    case "music-folder": return `music/folder/${r.kind}/${r.trail.map((f) => `${enc(f.id)}/${enc(f.title)}`).join("/")}`;
     case "settings": return r.section ? `settings/${enc(r.section)}` : "settings";
     case "requests": return "requests";
     case "request": return `request/${r.id.replace(":", "/")}`;
@@ -126,6 +137,7 @@ export function tabTitle(route: string, name?: string): string {
       case "shows": page = "Shows"; break;
       case "live": page = "Live TV"; break;
       case "music": page = r.view === "playing" ? "Now playing" : "Music"; break;
+      case "music-folder": page = r.trail[r.trail.length - 1].title; break;
       case "favorites": page = "Favorites"; break;
       case "search": page = "Search"; break;
       case "settings": page = "Settings"; break;

@@ -3,6 +3,7 @@ import type { ServerKind } from "../model";
 import { demoLength, demoWav } from "./demoSound";
 import { demoWords } from "./demoWords";
 import type { Lyrics } from "./lyrics";
+import type { Folder, FolderPart } from "./folders";
 import { readStarts, saw } from "./heartBook";
 import { mergeInto, plainName } from "./merge";
 import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./model";
@@ -42,6 +43,13 @@ const PLAYLISTS: Array<[string, string, ServerKind, string[]]> = [
   ["focus", "Deep Focus", "jellyfin", ["still-life-with-piano/0", "etudes-for-rain/0", "still-life-with-piano/3", "encre/3", "etudes-for-rain/5", "winter-mass/2", "still-life-with-piano/4"]],
   ["sunday", "Sunday Kitchen", "plex", ["market-street/1", "second-summer/3", "tin-roof-dancing/0", "gold-thread/2", "market-street/4", "rooftop-sessions/0", "tin-roof-dancing/6", "second-summer/8"]],
   ["friends", "Friends Over", "plex", ["overpass/1", "midnight-garage/0", "origami/4", "tin-roof-dancing/7", "rooftop-sessions/5", "second-summer/0", "market-street/0"]],
+];
+/** The folder of everybody's songs on both servers: no album among them. */
+const TAPES: Array<[string, string[]]> = [
+  ["Mixes", ["second-summer/0", "northbound/2"]],
+  ["Mixes/2009", ["velours/2", "market-street/5", "coastlines/4"]],
+  ["Mixes/2010", ["northbound/5", "midnight-garage/2", "paper-weather/2", "rooftop-sessions/1", "second-summer/6"]],
+  ["Mixes/2010/Rainy Kitchen Tapes", ["paper-weather/5", "market-street/6", "still-life-with-piano/3"]],
 ];
 const PLAYED = ["northbound", "paper-weather", "velours", "midnight-garage", "still-life-with-piano", "second-summer", "rooftop-sessions", "gold-thread", "coastlines"];
 const ADDED = ["wildflower-radio", "midnight-garage", "northbound", "origami", "live-at-the-boathouse", "paper-weather", "velours", "coastlines", "parade", "gold-thread", "second-summer", "still-life-with-piano"];
@@ -111,6 +119,26 @@ export class DemoMusic implements MusicSource {
     for (const r of this.rows().filter((x) => demoSlug(x.artist) === ref.id)) for (let i = 0; i < r.songs.length; i += 2) out.push(this.song(r, i));
     return Promise.resolve(out.slice(0, limit));
   }
+
+  /** Artist / year - album / number name, and the mixes. */
+  readonly folders = {
+    roots: (): Promise<Folder[]> => Promise.resolve([{ ref: this.ref("music"), title: "Music" }]),
+    list: (ref: MusicRef, start: number, size: number): Promise<FolderPart> => {
+      const all: Array<Folder | { track: Track; path: string }> = [], dir = (id: string, title: string): void => { if (!all.some((x) => "ref" in x && x.ref.id === id)) all.push({ ref: this.ref(id), title }); };
+      if (ref.id === "music") { for (const r of this.rows()) dir(demoSlug(r.artist), r.artist); dir("Mixes", "Mixes"); }
+      for (const r of this.rows()) {
+        if (demoSlug(r.artist) === ref.id) dir(r.slug, `${r.year} - ${r.title}`);
+        if (r.slug === ref.id) r.songs.forEach((t, i) => all.push({ track: this.song(r, i), path: `/${i + 1} ${t}.flac` }));
+      }
+      for (const [at, songs] of TAPES) {
+        if (at.slice(0, at.lastIndexOf("/")) === ref.id) dir(at, at.slice(at.lastIndexOf("/") + 1));
+        if (at === ref.id) songs.forEach((x, i) => { const t = this.at(x); if (t) all.push({ track: t, path: `/${i + 1}.mp3` }); });
+      }
+      const part: FolderPart = { folders: [], songs: [], next: start + size < all.length ? start + size : null, total: all.length };
+      for (const x of all.slice(start, start + size)) if ("ref" in x) part.folders.push(x); else part.songs.push(x);
+      return Promise.resolve(part);
+    },
+  };
 
   search(text: string, limit: number): Promise<MusicHits> {
     const q = plainName(text), has = (s: string): boolean => plainName(s).indexOf(q) >= 0;
