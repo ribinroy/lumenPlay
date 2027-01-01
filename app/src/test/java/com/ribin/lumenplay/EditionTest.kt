@@ -37,7 +37,7 @@ class EditionTest {
 
     @Test fun lumenPlayIsAsItWas() {
         val e = Edition.LUMENPLAY
-        assertEquals(listOf("LumenPlay", Routes.HOME), listOf(e.name, e.home))
+        assertEquals(listOf("LumenPlay", "Android TV", Routes.HOME), listOf(e.name, e.device, e.home))
         assertSame(PhoneSettingsRules, e.settings)
         assertEquals(ReleaseLine.LUMENPLAY, e.releases)
         assertTrue(ServerKind.entries.all(e.settings::favorites))

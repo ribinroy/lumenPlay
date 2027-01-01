@@ -13,6 +13,8 @@ import com.ribin.lumenplay.update.ReleaseLine
  */
 class Edition(
     val name: String,
+    /** What the servers list this device as, next to [name]. */
+    val device: String,
     /** The route everything else lies on: Back ends here. */
     val home: String,
     /** Its files among the releases on GitHub. */
@@ -47,7 +49,7 @@ class Edition(
 
 private val lumenPlay by lazy {
     Edition(
-        "LumenPlay", Routes.HOME, ReleaseLine.LUMENPLAY, PhoneSettingsRules,
+        "LumenPlay", "Android TV", Routes.HOME, ReleaseLine.LUMENPLAY, PhoneSettingsRules,
         Edition.Words(
             welcome = "WELCOME TO LUMEN PLAY",
             connect = "Connect your libraries",
@@ -62,7 +64,7 @@ private val lumenPlay by lazy {
 
 private val lumenMusic by lazy {
     Edition(
-        "LumenMusic", Routes.MUSIC, ReleaseLine.MUSIC, MusicSettingsRules,
+        "LumenMusic", "Android phone", Routes.MUSIC, ReleaseLine.MUSIC, MusicSettingsRules,
         Edition.Words(
             welcome = "WELCOME TO LUMENMUSIC",
             connect = "Connect your music",
