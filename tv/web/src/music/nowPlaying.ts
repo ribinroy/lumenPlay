@@ -6,7 +6,7 @@ import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
 import { kidsBlockedScreen } from "../screens/kids";
 import { h } from "../ui/dom";
-import { controls, musicBar, seekLine, tip } from "./bar";
+import { controls, musicBar, seekLine } from "./bar";
 import { arrival } from "./arrive";
 import type { MenuRow } from "./acts";
 import type { Lyrics } from "./lyrics";
@@ -37,8 +37,6 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   const love = heart(app, h("div", { class: "mu-btn small np-love", "data-row": "np-c", role: "button" }), () => p.track);
   const openQueue = h("div", { class: "mu-btn small np-q", "data-row": "np-c", role: "button", "aria-label": "Queue" }, glyph("queue"));
   const openWords = h("div", { class: "mu-btn small np-w off", "data-row": "np-t", role: "button", "aria-label": "Lyrics" }, glyph("words"));
-  const end = h("div", { class: "mu-btn small np-stop", "data-row": "np-c", role: "button", "aria-label": "Stop" }, glyph("stop"));
-  tip(end);
   const tabs = (["queue", "lyrics"] as Side[]).map((v) => h("div", { class: "np-tab", role: "button", text: v === "queue" ? "Queue" : "Lyrics" }));
   const count = h("span", { class: "np-count" });
   const clearAll = h("div", { class: "np-clear", "data-row": "np-clear", role: "button", text: "Clear" });
@@ -50,7 +48,6 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   // one row, play in its middle: the heart's place at one end stays when there is none, and so does the volume's
   // at the other on a TV. Phones have the queue there.
   c.el.insertBefore(love, c.el.firstChild);
-  c.el.insertBefore(end, love); // beside the row, away from play
   c.el.appendChild(vol ? vol.el : h("div", { class: "mu-vol" }));
   c.el.appendChild(openQueue);
 
@@ -217,7 +214,6 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   s.act(love, { ok: () => { if (p.track) s.heart(p.track); }, heart: () => { if (p.track) s.heart(p.track); } });
   if (vol) s.act(vol.btn, { ok: vol.toggle });
   const stop = (): void => { if (bar) bar.stop(); else { p.stop(); app.pop(); } };
-  s.act(end, { ok: stop });
   s.act(clearAll, { ok: stop });
   const go = (open: (a: App, r: MusicRef) => void, which: "albumRef" | "artistRef") => (): void => { const r = p.track && p.track[which]; if (r) open(app, r); };
   s.act(title, { ok: go(albumPage, "albumRef") });

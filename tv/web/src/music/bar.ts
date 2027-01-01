@@ -88,7 +88,7 @@ export interface MusicBar { el: HTMLElement; readonly shown: boolean; focus(back
   stop(): void;
   readonly stopping: boolean }
 /** The mouse is told what [b] is. */
-export function tip(b: HTMLElement): void {
+function tip(b: HTMLElement): void {
   b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") showTip(b); });
   b.addEventListener("pointerleave", () => showTip(null));
 }
