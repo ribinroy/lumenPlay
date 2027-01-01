@@ -4,7 +4,8 @@ import { App, type Screen } from "../src/app";
 import { memoryKids, useKids } from "../src/kidsState";
 import { P, withPref } from "../src/prefs";
 import { topNav, type NavTab } from "../src/ui/chrome";
-import { Focus } from "../src/ui/focus";
+import { enableHighlightGate, Focus, revealHighlight } from "../src/ui/focus";
+import { setWebPointer } from "../src/ui/pointer";
 import { installUpdateCard, type UpdateCard } from "../src/ui/updateCard";
 import { keepFound, readFound } from "../src/update";
 import { newerForServer, newerPage } from "../src/updateNotice";
@@ -46,7 +47,7 @@ describe("update card", () => {
     expect(card.shown).toBe(false);
   });
 
-  it("never takes the focus; right from the header's last stop does, up gives it back", async () => {
+  it("right from the header's last stop leads to it, up gives the focus back", async () => {
     const p = page("home");
     app.reset(p.s);
     await card.check();
@@ -96,6 +97,111 @@ describe("update card", () => {
     p.s.el.querySelector(".signout-banner")!.classList.remove("on");
     await Promise.resolve();
     expect(card.shown).toBe(true);
+  });
+
+  describe("the focus", () => {
+    let p: ReturnType<typeof page>;
+    const on = (e: HTMLElement): boolean => e.classList.contains("focused");
+    const pass = (ms: number): void => { vi.advanceTimersByTime(ms); };
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: 1_800_000_000_000 });
+      card.stop();
+      card = installUpdateCard(app);
+      p = page("home");
+      app.reset(p.s);
+      p.focus.set(p.pills[1]);
+      await card.check();
+    });
+    afterEach(() => { enableHighlightGate(false); setWebPointer(false); vi.useRealTimers(); });
+
+    it("it takes it when it appears; OK then answers and the focus is back where it was", () => {
+      pass(1500);
+      expect([on(btn()), on(p.pills[1])]).toEqual([true, false]);
+      pass(700);
+      app.dispatch("ok", false);
+      expect([card.shown, on(p.pills[1]), document.querySelectorAll(".focused").length]).toEqual([false, true, 1]);
+    });
+
+    it("Back is Later, and the focus is back where it was", () => {
+      pass(1500);
+      app.dispatch("back", false);
+      expect([card.shown, on(p.pills[1]), app.depth]).toEqual([false, true, 1]);
+    });
+
+    it("waits while keys are pressed", () => {
+      for (let i = 0; i < 10; i++) { document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39 } as KeyboardEventInit)); pass(500); expect(on(btn())).toBe(false); }
+      pass(800);
+      expect(on(btn())).toBe(true);
+    });
+
+    it("an early OK and a held one do nothing", () => {
+      pass(1300);
+      expect(on(btn())).toBe(true);
+      app.dispatch("ok", false);
+      pass(2000);
+      app.dispatch("ok", true);
+      expect([card.shown, on(btn())]).toEqual([true, true]);
+      app.dispatch("ok", false);
+      expect(card.shown).toBe(false);
+    });
+
+    it("any arrow out of it goes back to the page; then it doesn't grab again, on Home again neither", () => {
+      for (const a of ["left", "right", "up", "down"] as const) {
+        card.stop(); card = installUpdateCard(app); void card.check();
+        pass(1500);
+        expect(on(btn())).toBe(true);
+        app.dispatch(a, false);
+        expect([a, on(btn()), on(p.pills[1]), card.shown]).toEqual([a, false, true, true]);
+      }
+      pass(10_000);
+      expect(on(btn())).toBe(false);
+      app.push({ el: document.createElement("div"), action: () => false });
+      app.pop();
+      pass(10_000);
+      expect([card.shown, on(btn())]).toEqual([true, false]);
+    });
+
+    it("not under a menu: only once that is closed", () => {
+      const menu = document.createElement("div");
+      menu.className = "sheet-layer in";
+      p.s.el.append(menu);
+      pass(5000);
+      expect([card.shown, on(btn())]).toEqual([true, false]);
+      menu.remove();
+      pass(500);
+      expect(on(btn())).toBe(true);
+    });
+
+    it("the page moving its focus meanwhile shows no second one, and gets it back there", async () => {
+      pass(1500);
+      p.focus.set(p.pills[2]);
+      await Promise.resolve();
+      expect([on(p.pills[2]), on(btn())]).toEqual([false, true]);
+      app.dispatch("down", false);
+      expect([on(p.pills[2]), on(btn())]).toEqual([true, false]);
+    });
+
+    it("pointing at the page lets go of it: a click there never answers the card", () => {
+      pass(1500);
+      expect(on(btn())).toBe(true);
+      p.pills[2].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      expect([on(btn()), on(p.pills[1]), card.shown]).toEqual([false, true, true]);
+    });
+
+    it("a browser: only while the keyboard is in use, never with the mouse", () => {
+      setWebPointer(true);
+      enableHighlightGate();
+      pass(5000);
+      expect(on(btn())).toBe(false);
+      document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39 } as KeyboardEventInit));
+      revealHighlight();
+      document.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 5, clientY: 5 }));
+      pass(5000);
+      expect(on(btn())).toBe(false);
+      document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39 } as KeyboardEventInit));
+      pass(1500);
+      expect(on(btn())).toBe(true);
+    });
   });
 });
 

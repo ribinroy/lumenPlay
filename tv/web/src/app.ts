@@ -259,7 +259,7 @@ export class App {
   /** Where the focus is: in what is docked, else in the screen on top. */
   get inHand(): HTMLElement | null { return this.docked && this.docked.querySelector(".focused") ? this.docked : this.top ? this.top.el : null; }
   /** The docked bar's keys while it has the focus; false = the screen's. */
-  dockKeys?: (a: Action) => boolean;
+  dockKeys?: (a: Action, repeat?: boolean) => boolean;
 
   /** [stays]: the other page of a move: under a new one, over the one that comes back. */
   private show(stays: HTMLElement | null = null): void {
@@ -353,7 +353,7 @@ export class App {
   dispatch(a: Action, repeat: boolean): void {
     const s = this.top;
     if (!s) return;
-    if (this.dockKeys && this.dockKeys(a)) return;
+    if (this.dockKeys && this.dockKeys(a, repeat)) return;
     if (s.action(a, repeat)) return;
     if (a === "back" && !repeat) this.pop();
   }
