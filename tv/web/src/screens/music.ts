@@ -68,6 +68,8 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     s.screen.route = BROWSER_OR_TEST ? (v === "start" ? "music" : `music/${v}`) : undefined;
     if (app.top === s.screen && app.changed) app.changed(app.stackView());
     for (const [x] of VIEWS) chipOf(x).classList.toggle("selected", x === v);
+    const strip = chips[0].parentElement as HTMLElement, c = chipOf(v); // (phones: the chips scroll)
+    if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = c.offsetLeft - (strip.clientWidth - c.offsetWidth) / 2;
     s.focus.remember("chips", VIEWS.map((x) => x[0]).indexOf(v) + 1); // (the first is Shuffle all)
     s.lists.length = 0;
     clear(body);

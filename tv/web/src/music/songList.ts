@@ -7,7 +7,7 @@
  */
 import type { App } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
-import { LETTERS, startOf } from "../libraryFilters";
+import { startOf } from "../libraryFilters";
 import { isMobile } from "../mobile/kit";
 import { clear, h } from "../ui/dom";
 import type { NamedShelf } from "./feed";
@@ -89,13 +89,13 @@ function open(app: App, s: Shell, body: HTMLElement, ready: () => boolean, shelf
   [["sort", sort], ["from", from], ["where", where]].forEach(([k, c]) => (c as HTMLElement).setAttribute("data-chip", k as string));
   const names = ORDERS.map((o) => o[1]);
   s.act(sort, { ok: () => s.ask("Sort", names, ORDERS.map((o) => o[0]).indexOf(by), (i) => { if (ORDERS[i][0] !== by) { order = ORDERS[i][0]; old(); redo(); } }) });
-  s.act(from, { ok: () => s.ask("Jump to", ["Start"].concat(LETTERS), 0, (i) => { void jump(i ? LETTERS[i - 1] : ""); }) });
+  s.act(from, { ok: () => s.askLetter(letterNow, (l) => { void jump(l); }) });
   s.act(where, { ok: () => s.ask("Songs from", shelves.map((x) => x.label), shelves.indexOf(shelf), (i) => { if (shelves[i] !== shelf) { chosen = refKey(shelves[i].ref); old(); shelf = shelves[i]; redo(); } }) });
   const old = (): void => { list.el.setAttribute("data-old", ""); };
   const head = h("div", { class: "mu-songs-head" }, facts, h("div", { class: "mu-songs-chips" }, sort, by === "title" ? from : null, shelves.length > 1 ? where : null));
 
   /** Where a letter starts is looked up in the server's own order; the list stays whole. */
-  let jumps = 0;
+  let jumps = 0, letterNow = "";
   async function jump(letter: string): Promise<void> {
     const mine = ++jumps;
     from.classList.add("busy");
@@ -103,6 +103,7 @@ function open(app: App, s: Shell, body: HTMLElement, ready: () => boolean, shelf
       const how = letter ? await lib.sorts() : "bare";
       const at = letter ? await startOf((a, n) => lib.songs(shelf.ref, "title", a, n), (t: Track) => beforeLetter(t.title, letter, how)) : 0;
       if (!live() || mine !== jumps) return;
+      letterNow = letter;
       (from.querySelector("b") as HTMLElement).textContent = letter || "A–Z";
       const i = Math.min(at, list.size - 1);
       list.jump(i, mobile() ? 8 : 40);
