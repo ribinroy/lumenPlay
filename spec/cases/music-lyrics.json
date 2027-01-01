@@ -1,0 +1,35 @@
+{
+  "topic": "music-lyrics",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/Lyrics.kt",
+  "about": "What the servers hand out as lyrics, read into lines. text: an .lrc or other text file; jellyfin: its LyricDto; plex: a lyric stream's body (the file itself, or Plex's own list as JSON or XML). expect: 'timed' or 'plain' and each line as 'ms:text', or 'none'. follow: the line that is on at each moment (-1 = none yet), and how long until the next (null = no more).",
+  "text": [
+    {"name": "fractions, several stamps, tags, word stamps, blank lines", "in": "\ufeff[ar:Someone]\r\n[00:01.5]one\r\n[00:03.25][00:09]again <00:03.50>and\r\n[00:05.125]\r\n[00:06]two", "expect": "timed 1500:one|3250:again and|5125:|6000:two|9000:again and"},
+    {"name": "a positive offset brings the lines forward", "in": "[offset:+500]\n[00:00.20]a\n[00:02]b", "expect": "timed 0:a|1500:b"},
+    {"name": "a colon before the fraction", "in": "[01:00:50]a", "expect": "timed 60500:a"},
+    {"name": "any other text is plain", "in": "\none\n\n\ntwo [twice]\n\n", "expect": "plain 0:one|0:|0:two [twice]"},
+    {"name": "empty", "in": "", "expect": "none"},
+    {"name": "blank", "in": " \n ", "expect": "none"},
+    {"name": "tags alone", "in": "[ar:x]", "expect": "none"},
+    {"name": "times alone", "in": "[00:01]\n[00:02]", "expect": "none"}
+  ],
+  "jellyfin": [
+    {"name": "ticks, in any order", "in": {"Metadata": {}, "Lyrics": [{"Text": "b", "Start": 25000000}, {"Text": "a", "Start": 0}]}, "expect": "timed 0:a|2500:b"},
+    {"name": "no times", "in": {"Lyrics": [{"Text": "a"}, {"Text": "b"}]}, "expect": "plain 0:a|0:b"},
+    {"name": "all at 0 is no timing", "in": {"Lyrics": [{"Text": "a", "Start": 0}, {"Text": "b", "Start": 0}]}, "expect": "plain 0:a|0:b"},
+    {"name": "nothing", "in": {}, "expect": "none"},
+    {"name": "nonsense", "in": {"Lyrics": [null, {"Text": 5}]}, "expect": "none"}
+  ],
+  "plex": [
+    {"name": "the file", "in": "[00:01]a", "expect": "timed 1000:a"},
+    {"name": "a plain file", "in": "a\nb", "expect": "plain 0:a|0:b"},
+    {"name": "JSON", "in": "{\"MediaContainer\":{\"Lyrics\":[{\"Line\":[{\"Span\":[{\"text\":\"a \",\"startOffset\":1000},{\"text\":\"b\",\"startOffset\":1500}]},{\"Span\":[{\"text\":\"c\",\"startOffset\":\"2000\"}]}]}]}}", "expect": "timed 1000:a b|2000:c"},
+    {"name": "XML", "in": "<MediaContainer><Lyrics timed=\"1\"><Line startOffset=\"1000\"><Span text=\"a &amp; b\"/></Line><Line><Span startOffset=\"2000\" text=\"c\"/></Line></Lyrics></MediaContainer>", "expect": "timed 1000:a & b|2000:c"},
+    {"name": "broken JSON", "in": "{", "expect": "none"},
+    {"name": "empty JSON", "in": "{}", "expect": "none"},
+    {"name": "a web page", "in": "<html><body>no</body></html>", "expect": "none"}
+  ],
+  "follow": [
+    {"name": "two lines at one moment: the later one", "text": "[00:01]a\n[00:02]b\n[00:02]c\n[00:05]d", "at": [0, 999, 1000, 1999, 2000, 4999, 5000, 9000000], "line": [-1, -1, 0, 0, 2, 2, 3, 3], "next": [1000, 1, 1000, 1, 3000, 1, null, null]},
+    {"name": "plain lyrics follow nothing", "text": "a\nb", "at": [0, 5000], "line": [-1, -1], "next": [null, null]}
+  ]
+}
