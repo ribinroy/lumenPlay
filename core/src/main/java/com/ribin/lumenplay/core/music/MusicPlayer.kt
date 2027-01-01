@@ -17,6 +17,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import kotlin.math.abs
 
 /** What actually sounds (the app: one Media3 player). It holds the song that plays and the one after it, no more. */
 interface MusicOutput {
@@ -124,7 +125,12 @@ class MusicPlayer(
     /** Sounding, or about to. */
     val on: Boolean get() = _state.value == PlayState.PLAYING || _state.value == PlayState.LOADING
     val positionMs: Long get() = aim ?: deck?.let { it.offsetMs + output.positionMs } ?: heldMs
-    val durationMs: Long get() = deck?.takeIf { !it.converted }?.let { output.durationMs } ?: track?.durationMs ?: 0
+    /** As the lists say it, unless the file turns out to be clearly longer or shorter (an MP3's padding is not). */
+    val durationMs: Long get() {
+        val told = track?.durationMs ?: 0
+        val real = deck?.takeIf { !it.converted }?.let { output.durationMs } ?: return told
+        return if (abs(real - told) < 1000) told else real
+    }
 
     /** One of [refs] is what plays, or waits paused: the song's album or artist, or the playlist it came from. */
     fun isFrom(refs: List<MusicRef>): Boolean = isFrom(_queue.value, refs)
