@@ -10,7 +10,7 @@ import type { MediaItem } from "../src/model";
 import { collectionScreen } from "../src/screens/collection";
 import { detailsScreen } from "../src/screens/details";
 import { personScreen } from "../src/screens/person";
-import { headerTabs } from "../src/ui/chrome";
+import { headerTabs, keptFor, topNav } from "../src/ui/chrome";
 import { focusableAt } from "../src/ui/pointer";
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -121,5 +121,17 @@ describe("header search · settings", () => {
     expect(focusedTab(root)).toBe("settings");
     app.dispatch("down", false);
     expect(focusedTab(root)).toBeNull();
+  });
+});
+
+describe("the header's icons", () => {
+  it("every tab has one and its name for screen readers", () => {
+    const el = topNav("home", true, true, true).el;
+    expect(Array.from(el.querySelectorAll(".nav-tab")).map((p) => `${p.getAttribute("aria-label")}${p.querySelectorAll("svg").length}`)).toEqual(["Home1", "Movies1", "Shows1", "Live TV1", "Music1", "Favorites1"]);
+  });
+  it("names right of the mouse stay open, those left of it fold", () => {
+    expect(keptFor("music", [], "favorites", "home")).toEqual(["favorites"]);
+    expect(keptFor("movies", ["favorites"], "music", "shows")).toEqual(["shows", "music", "favorites"]);
+    expect(keptFor("favorites", ["shows", "music"], "live", "home")).toEqual([]);
   });
 });

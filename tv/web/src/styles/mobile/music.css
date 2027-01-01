@@ -1,16 +1,5 @@
 /* ════ Mobile mode — Music (browser build only, see base.css): covers two or more across, songs as
    56 px rows, a slim now-playing bar over the tab bar, Now playing as one tall page. ════ */
-html.m .nav-pill .nav-note { display: block; }
-.nav-note { display: none; }
-html.m .nav-pill[data-tab="music"] span { display: none; }
-html.m-phone .topnav .nav-pill[data-tab="music"] { flex: .7; }
-/* with Live TV too, Favorites is a heart, as with the Kids face */
-html.m-phone .nav-pill[data-tab="live"]:not(.nav-off) ~ .nav-pill[data-tab="music"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] span,
-html.m-phone .with-kids .nav-pill[data-tab="music"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] span { display: none; }
-html.m-phone .nav-pill[data-tab="live"]:not(.nav-off) ~ .nav-pill[data-tab="music"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] .nav-heart,
-html.m-phone .with-kids .nav-pill[data-tab="music"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] .nav-heart { display: block; }
-html.m-phone .nav-pill[data-tab="live"]:not(.nav-off) ~ .nav-pill[data-tab="music"]:not(.nav-off) ~ .nav-pill[data-tab="favorites"] { flex: .7; }
-
 /* the bar: everything that keeps clear of the tab bar keeps clear of it too */
 html.m.mu-on { --m-bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 66px); }
 html.m.mu-on .topnav { height: calc(var(--m-safe-b) + var(--m-tabbar)); }
@@ -93,6 +82,7 @@ html.m .mu-head-go > * { flex: 1; justify-content: center; max-width: 220px; }
 html.m-phone.m-portrait .mu-head-go { justify-content: center; }
 html.m .mu-head-go > * + * { margin-left: 10px; }
 html.m .mu-head-go .mu-i { font-size: 22px; margin: 0 8px 0 -4px; }
+html.m .mu-head-go .mu-go .mu-i { margin-right: 7px; }
 html.m:not(.m-kbd) .mu-go.focused { background: var(--accent); color: var(--on-light); box-shadow: none; }
 html.m:not(.m-kbd) .mu-head-go .lumen-btn.focused:not(.mu-go) { background: rgba(255, 255, 255, .08); color: var(--c-button); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
 html.m .mu-song { height: 56px; padding: 0 4px; border-radius: 11px; }

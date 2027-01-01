@@ -145,10 +145,16 @@ const FS_ICON = !BROWSER_BUILD ? "" : '<g class="nfs-in" fill="none" stroke="cur
 
 const KIDS_ICON = '<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M7.8 14a4.6 4.6 0 0 0 8.4 0"/></g><circle cx="8.8" cy="9.8" r="1.35" fill="currentColor"/><circle cx="15.2" cy="9.8" r="1.35" fill="currentColor"/>';
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
-/** Live TV on phones' tab bar: a TV set (seven labels don't fit). */
+const line = (d: string): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`;
+/** Each one path where lines meet: two see-through strokes would show a brighter joint.
+ *  A house · a strip of film · a pile of episodes with a play mark · a TV set with its aerial. */
+const HOME_ICON = line("M3.2 11.2 12 3.8l8.8 7.4M5.6 9.4v8.8a2 2 0 0 0 2 2h8.8a2 2 0 0 0 2-2V9.4M9.8 20v-5.4h4.4V20");
+const MOVIES_ICON = line("M5.6 4h12.8a2.6 2.6 0 0 1 2.6 2.6v10.8a2.6 2.6 0 0 1-2.6 2.6h-12.8a2.6 2.6 0 0 1-2.6-2.6v-10.8a2.6 2.6 0 0 1 2.6-2.6ZM7.6 4v16M16.4 4v16M3 9.3h4.6M3 14.7h4.6M16.4 9.3H21M16.4 14.7H21");
+const SHOWS_ICON = '<rect x="3" y="8.6" width="14.4" height="11.4" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8.6 11.7v5.2l4.3-2.6Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>' + line("M7.4 4.2h10.8a2.8 2.8 0 0 1 2.8 2.8v8.6");
 const heartIcon = () => `<path d="${HEART_PATH}" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>`;
-const NOTE_ICON = '<path d="M9.2 17.6V6.2L19 4v11.4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.6" cy="17.6" r="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="16.4" cy="15.4" r="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/>';
-const TV_ICON = '<rect x="3" y="7" width="18" height="12.5" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8 3L12 7L16 3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
+const NOTE_ICON = line("M9.2 17.6V6.2L19 4v11.4M4 17.6a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0M13.8 15.4a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0");
+const TV_ICON = line("M5.6 7h12.8a2.6 2.6 0 0 1 2.6 2.6v7.3a2.6 2.6 0 0 1-2.6 2.6h-12.8a2.6 2.6 0 0 1-2.6-2.6v-7.3a2.6 2.6 0 0 1 2.6-2.6ZM8 3l4 4 4-4");
+const TAB_ICONS: Partial<Record<NavTab, string>> = { home: HOME_ICON, movies: MOVIES_ICON, shows: SHOWS_ICON, live: TV_ICON, music: NOTE_ICON, favorites: heartIcon() };
 function gearIcon(): string {
   // the settings cog: an 8-toothed outline around a centre hole (the old circle with rays read
   // as a brightness / sun icon); the same shape as Android's drawGear (ui/components/Header.kt)
@@ -165,7 +171,7 @@ function gearIcon(): string {
 }
 
 /**
- * Top nav (Home · Movies · Shows · Favorites · search · settings), centred at y = 22 dp. Focus row
+ * Top nav (Home · Movies · Shows · Favorites · search · settings, as icons), centred at y = 22 dp. Focus row
  * "nav". Music shows while a server has a music library for this user ([music]; [syncNavMusic]). Live TV shows while a server offers it ([live]; [syncNavLive]). Favorites shows while any signed-in, shown server has "Use favorites" on ([favorites];
  * [syncNavFavorites] follows a change on every nav in the DOM).
  */
@@ -178,11 +184,13 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
   raf(() => raf(() => el.classList.remove("instant")));
   for (const [tab, label] of NAV) {
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
-    if (label) p.appendChild(h("span", { text: label }));
-    if (BROWSER_BUILD && tab === "live") { p.appendChild(icon(TV_ICON, "nav-icon nav-tv")); p.setAttribute("aria-label", "Live TV"); }
-    if (BROWSER_BUILD && tab === "music") { p.appendChild(icon(NOTE_ICON, "nav-icon nav-note")); p.setAttribute("aria-label", "Music"); }
-    // (a phone with eight tabs shows the heart instead of the word: styles/mobile/live.css)
-    if (BROWSER_BUILD && tab === "favorites") { p.appendChild(icon(heartIcon(), "nav-icon nav-heart")); p.setAttribute("aria-label", "Favorites"); }
+    if (label) {
+      // the icon, and its name beside it on the current tab and on the one in hand (styles.css .nav-name)
+      p.classList.add("nav-tab");
+      p.setAttribute("aria-label", label);
+      p.appendChild(icon(TAB_ICONS[tab] as string, "nav-icon"));
+      p.appendChild(h("span", { class: "nav-name", text: label }));
+    }
     if (!label) iconPill(p, tab);
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
     if ((tab === "favorites" && !favorites || tab === "live" && !live || tab === "music" && !music) && tab !== active) offPill(p, true);
@@ -190,6 +198,9 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
     el.appendChild(p);
   }
   syncNavKids(el);
+  navRoom(el);
+  keepNames();
+  drawKept(el);
   return { el, pills };
 }
 
@@ -200,6 +211,49 @@ export function syncNavKids(root: Element): void {
   offPill(p, !kidsConfig());
   if (p.parentElement) p.parentElement.classList.toggle("with-kids", !!kidsConfig());
   p.classList.toggle("kids-on", kidsActive());
+  navRoom(p.parentElement);
+}
+
+/** Names left open behind the mouse, to its right: folding one would pull the tabs left of it along. */
+let kept: NavTab[] = [];
+let foldTimer: ReturnType<typeof setTimeout> | undefined;
+let watching = false;
+/** The mouse is over [tab], in a nav whose current tab is [active]. Pure. */
+export function keptFor(tab: NavTab, before: NavTab[], last: NavTab | null, active: NavTab | null): NavTab[] {
+  const order = NAV.map((n) => n[0]), at = order.indexOf(tab);
+  return order.filter((t, i) => i > at && (before.indexOf(t) >= 0 || t === last || t === active));
+}
+let lastOver: NavTab | null = null;
+function keepNames(): void {
+  if (watching) return;
+  watching = true;
+  document.addEventListener("mouseover", (e) => {
+    const p = e.target instanceof Element ? e.target.closest(".topnav .nav-pill") : null;
+    if (!p) { if (lastOver && !foldTimer) foldTimer = setTimeout(() => { foldTimer = undefined; lastOver = null; kept = []; drawKept(document); }, 300); return; }
+    if (foldTimer) { clearTimeout(foldTimer); foldTimer = undefined; }
+    const tab = p.getAttribute("data-tab") as NavTab, now = (p.parentElement as Element).querySelector(".active");
+    if (tab === lastOver) return;
+    kept = keptFor(tab, kept, lastOver, now ? (now.getAttribute("data-tab") as NavTab) : null);
+    lastOver = tab;
+    drawKept(document);
+  });
+}
+function drawKept(root: ParentNode): void {
+  const tabs = root.querySelectorAll(".nav-tab");
+  for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle("kept", kept.indexOf(tabs[i].getAttribute("data-tab") as NavTab) >= 0);
+}
+
+const PILL_W = 68, PILL_GAP = 8;
+/**
+ * The nav hangs on its right end, so a name sliding out moves only what is left of it: whatever the mouse
+ * goes to stays under it ([keepNames] for the way back). [el]'s right end for a row in the middle of the stage, a name's width counted in.
+ */
+function navRoom(el: HTMLElement | null): void {
+  if (!el) return;
+  const pills = el.querySelectorAll(".nav-pill");
+  let w = 100;
+  for (let i = 0; i < pills.length; i++) if (!pills[i].hasAttribute("data-disabled")) w += PILL_W + PILL_GAP;
+  el.style.setProperty("--nav-half", `${Math.round(w / 2)}px`);
 }
 
 /** An icon-only nav pill's glyph (search · settings cog · fullscreen) + its accessible name. */
@@ -279,7 +333,7 @@ export function syncNavMusic(on: boolean): void { syncNav("music", on); }
 
 function syncNav(tab: NavTab, on: boolean): void {
   const pills = document.querySelectorAll(`.nav-pill[data-tab="${tab}"]`);
-  for (let i = 0; i < pills.length; i++) offPill(pills[i] as HTMLElement, !on && !pills[i].classList.contains("active"));
+  for (let i = 0; i < pills.length; i++) { offPill(pills[i] as HTMLElement, !on && !pills[i].classList.contains("active")); navRoom(pills[i].parentElement); }
 }
 
 // ── ambient glow ───────────────────────────────────────────────────────────────────────────

@@ -87,6 +87,8 @@ html.m .topnav { position: fixed; z-index: 40; pointer-events: auto; }
 html.m .topnav { left: 0; right: 0; top: auto; bottom: 0; height: var(--m-bottom); padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l); align-items: stretch;
   background: #090c13; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
 html.m .topnav > * + * { margin-left: 0; }
+/* icons only: the page says its own name */
+html.m .nav-tab .nav-name { display: none; }
 html.m .nav-pill { flex: 1; height: auto; padding: 0; border-radius: 0; font-size: 13px; font-weight: 700; letter-spacing: .3px; }
 html.m .nav-icon { width: 24px; height: 24px; }
 html.m .nav-dot { top: 6px; bottom: auto; width: 5px; height: 5px; margin-left: -2.5px; }

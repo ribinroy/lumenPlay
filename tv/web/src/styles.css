@@ -75,15 +75,23 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .hdr-wifi.off { fill: rgba(138, 148, 166, .6); }
 .hdr-wifi.off .hdr-wifi-x { display: inline; }
 
-.topnav { position: absolute; left: 0; right: 0; top: 44px; height: 52px; display: flex; align-items: center; justify-content: center; z-index: 6; }
+.topnav { position: absolute; left: 0; right: 0; top: 44px; height: 52px; display: flex; align-items: center; justify-content: flex-end; padding-right: calc(50% - var(--nav-half, 400px)); z-index: 6; }
 .topnav > * + * { margin-left: 8px; }
 .nav-pill { position: relative; height: 48px; padding: 0 22px; border-radius: 24px; display: flex; align-items: center; justify-content: center; color: rgba(var(--c-text2-rgb), .48); font-size: 25px; font-weight: 600; letter-spacing: .2px; background: rgba(255, 255, 255, 0); transition: background-color .11s linear, color .11s linear, transform .26s var(--spring-press-e); }
 .nav-pill.active { color: #fff; }
 .nav-pill.nav-off { display: none; }
 .nav-pill.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); transform: scale(1.06); }
-.nav-icon { width: 24px; height: 24px; }
+.nav-icon { width: 24px; height: 24px; flex: none; }
+/* a tab's name slides out beside its icon, as Details' buttons do; the current tab's stays. 14 px
+   between the drawn shapes: the margin leaves out what the icon keeps free inside its box */
+.nav-tab.focused { transform: none; }
+.nav-name { display: block; max-width: 0; margin-left: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .12s linear; }
+.nav-tab.active .nav-name, .nav-tab.kept .nav-name { max-width: 180px; margin-left: 12px; opacity: 1; }
+.nav-tab.focused .nav-name { max-width: 180px; margin-left: 12px; opacity: 1; transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .16s linear .06s; }
+.nav-tab.active[data-tab="music"] .nav-name, .nav-tab.kept[data-tab="music"] .nav-name, .nav-tab.focused[data-tab="music"] .nav-name { margin-left: 10px; }
+html.lite .nav-name { transition-duration: .12s; }
 .nav-dot { position: absolute; left: 50%; bottom: -16px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); transition: opacity .11s linear; }
-.topnav.instant .nav-pill, .topnav.instant .nav-dot { transition: none; }
+.topnav.instant .nav-pill, .topnav.instant .nav-name, .topnav.instant .nav-dot { transition: none; }
 .nav-pill.focused .nav-dot { opacity: 0; }
 /* pushed pages (Details, Person, Collection): search · settings in the header row, left of the
    avatars (ui/chrome.ts headerTabs) — the nav's icon pills, a soft shadow over bright backdrops */
