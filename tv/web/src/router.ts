@@ -35,13 +35,14 @@ import { requestsScreen } from "./screens/requests";
 import { requestsHub } from "./requests/hub";
 import { parseRef } from "./requests/rules";
 import { musicScreen, type MusicView } from "./screens/music";
+import { folderPage } from "./music/folder";
 import { musicPage } from "./music/page";
 import { nowPlayingScreen } from "./music/nowPlaying";
 import { music } from "./music/store";
 import { settingsScreen } from "./screens/settings";
 import { openTab } from "./screens/tabs";
 import type { MediaItem } from "./model";
-import { APP_NAME, formatRoute, parseRoute, routeHref, tabTitle, type Route } from "./routes";
+import { APP_NAME, formatRoute, parseRoute, routeHref, tabTitle, type Route, type TitleRoute } from "./routes";
 
 /** Open overlay layers on a screen (the ".in" ones: a closing layer fades out without it). */
 const OPEN_LAYERS = ".sheet-layer.in, .pp-layer.in";
@@ -61,7 +62,7 @@ export interface RouterDeps {
   history: History;
   location: Location;
   /** Fetch a title by its server id (null = not found / not reachable). Default: the signed-in servers. */
-  loadTitle?: (app: App, r: Extract<Route, { kind: unknown }>) => Promise<MediaItem | null>;
+  loadTitle?: (app: App, r: TitleRoute) => Promise<MediaItem | null>;
 }
 
 export interface Router {
@@ -199,6 +200,17 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
         app.push(musicPage(app, r.type, { kind: r.kind, serverId, id: r.id }));
         return;
       }
+      case "music-folder": {
+        const s = app.demo ? null : app.store.servers().filter((c) => c.kind === r.kind)[0];
+        const serverId = app.demo ? `demo-${r.kind}` : s ? (s.kind === "plex" ? s.machineId : s.serverId) : null;
+        if (!serverId) return;
+        await musicReady(app);
+        // those above it too: Back goes up, as when it was opened from there
+        const trail = r.trail.map((f) => ({ ref: { kind: r.kind, serverId, id: f.id }, title: f.title }));
+        app.push(musicScreen(app, false, "folders"));
+        if (!kidsActive()) trail.forEach((_, i) => app.push(folderPage(app, trail.slice(0, i + 1))));
+        return;
+      }
       case "settings": app.push(settingsScreen(app, r.section)); return;
       // only with a request server connected (else Home stays); in Kids the page says it isn't there
       case "requests": if (kidsActive() || requestsHub(app).connected) app.push(requestsScreen(app)); return;
@@ -314,7 +326,7 @@ function formatOrEmpty(hash: string): string {
 }
 
 /** A title by its server id: the demo catalogue, else the signed-in server of that kind. */
-async function defaultLoadTitle(app: App, r: Extract<Route, { kind: unknown }>): Promise<MediaItem | null> {
+async function defaultLoadTitle(app: App, r: TitleRoute): Promise<MediaItem | null> {
   if (app.demo) { const t = demoTitle(r.kind, r.id); if (!t && kidsActive()) throw new KidsBlockedError(); return t; }
   const api = app.apis().find((a) => a.kind === r.kind);
   return api ? api.item(r.id) : null;

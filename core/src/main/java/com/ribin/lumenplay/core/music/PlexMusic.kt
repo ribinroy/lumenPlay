@@ -77,8 +77,32 @@ class PlexMusic(
         pic = pic(o.str("parentThumb"), o.str("thumb"), o.str("grandparentThumb")),
     )
 
-    private suspend fun libs(): List<String> = sections ?: get("library/sections").arr("Directory")?.objects().orEmpty()
-        .filter { it.str("type") == "artist" }.mapNotNull { it.str("key") }.also { sections = it }
+    private suspend fun libraries() = get("library/sections").arr("Directory")?.objects().orEmpty().filter { it.str("type") == "artist" }
+    private suspend fun libs(): List<String> = sections ?: libraries().mapNotNull { it.str("key") }.also { sections = it }
+
+    /**
+     * /library/sections/<library>/folder, and under it ?parent=<number>. A folder is listed with that address
+     * as its key and has no other id: here "<library>/<number>", so that no address a server names is ever followed.
+     */
+    override val folders: MusicFolders = object : MusicFolders {
+        override suspend fun roots(): List<Folder> = libraries().mapNotNull { d -> d.str("key")?.let { Folder(ref(it), d.str("title").orEmpty()) } }
+
+        override suspend fun list(ref: MusicRef, start: Int, size: Int): FolderPart {
+            val lib = ref.id.substringBefore('/')
+            val o = get("library/sections/$lib/folder", "parent" to ref.id.substringAfter('/', "").ifEmpty { null }, START to start, SIZE to size)
+            val got = o.arr("Directory")?.objects().orEmpty() + rows(o)
+            val end = start + got.size
+            val total = o.int("totalSize") ?: end
+            val folders = ArrayList<Folder>()
+            val songs = ArrayList<FolderPart.Song>()
+            for (x in got) {
+                val id = FOLDER_KEY.find(x.str("key").orEmpty())?.groupValues?.get(1)
+                if (id != null) folders += Folder(ref("$lib/$id"), x.str("title").orEmpty())
+                else if (x.str("type") == "track") track(x)?.let { songs += FolderPart.Song(it, x.arr("Media")?.objects()?.firstOrNull()?.arr("Part")?.objects()?.firstOrNull()?.str("file")?.ifEmpty { null }) }
+            }
+            return FolderPart(folders, songs, end.takeIf { got.isNotEmpty() && it < total }, total)
+        }
+    }
 
     override suspend fun available(): Boolean { sections = null; return libs().isNotEmpty() }
 
@@ -207,6 +231,7 @@ class PlexMusic(
     }
 
     private companion object {
+        private val FOLDER_KEY = Regex("^/library/sections/[^/]+/folder\\?(?:.*&)?parent=([0-9]+)")
         const val START = "X-Plex-Container-Start"
         const val SIZE = "X-Plex-Container-Size"
         const val TRACKS = 300

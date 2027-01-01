@@ -5,6 +5,7 @@
 import { PlexApi, plexHeaders } from "../api/plex";
 import type { Identity } from "../api/jellyfin";
 import { cappedText, json, qs, request } from "../http";
+import type { Folder, FolderPart } from "./folders";
 import { fromPlex, type Lyrics } from "./lyrics";
 import { asMedia } from "./jellyfin";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
@@ -56,10 +57,31 @@ export class PlexMusic implements MusicSource {
     };
   }
 
+  private async libraries(): Promise<O[]> { return list((await this.get("/library/sections")).Directory).filter((d) => str(d.type) === "artist"); }
   private async libs(): Promise<string[]> {
-    if (!this.sections) this.sections = list((await this.get("/library/sections")).Directory).filter((d) => str(d.type) === "artist").map((d) => str(d.key));
+    if (!this.sections) this.sections = (await this.libraries()).map((d) => str(d.key));
     return this.sections;
   }
+
+  /**
+   * /library/sections/<library>/folder, and under it ?parent=<number>. A folder is listed with that address as its
+   * key and has no other id: here "<library>/<number>", so that no address a server names is ever followed.
+   */
+  readonly folders = {
+    roots: async (): Promise<Folder[]> => (await this.libraries()).map((d) => ({ ref: this.ref(d.key), title: str(d.title) })),
+    list: async (ref: MusicRef, start: number, size: number): Promise<FolderPart> => {
+      const [lib, parent] = ref.id.split("/");
+      const o = await this.get(`/library/sections/${encodeURIComponent(lib)}/folder`, { parent, "X-Plex-Container-Start": start, "X-Plex-Container-Size": size });
+      const got = list(o.Directory).concat(list(o.Metadata)), total = num(o.totalSize) ?? start + got.length, end = start + got.length;
+      const part: FolderPart = { folders: [], songs: [], next: got.length && end < total ? end : null, total };
+      for (const x of got) {
+        const id = /^\/library\/sections\/[^/]+\/folder\?(?:.*&)?parent=(\d+)/.exec(str(x.key));
+        if (id) part.folders.push({ ref: this.ref(`${lib}/${id[1]}`), title: str(x.title) });
+        else if (str(x.type) === "track") part.songs.push({ track: this.track(x), path: str((list((list(x.Media)[0] || {}).Part)[0] || {}).file) || undefined });
+      }
+      return part;
+    },
+  };
   async available(): Promise<boolean> { this.sections = null; return (await this.libs()).length > 0; }
 
   /** One page over all music libraries: each is asked for the same window. */

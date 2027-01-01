@@ -166,6 +166,23 @@ html.lite .mu-word, html.lite .mu-word b, html.lite .mu-go .pp { transition: non
 .mu-disc { display: flex; align-items: flex-end; padding: 0 0 10px 26px; font-size: 20px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--c-label); }
 .mu-songs.two { display: flex; flex-wrap: wrap; margin: 0 -14px; }
 .mu-songs.two .mu-song { width: calc(50% - 28px); margin: 2px 14px; }
+/* folders (src/music/folder.ts): the way there on top, then folders and songs in one list */
+.mu-folders .mu-in { padding-top: 22px; }
+.mu-path { display: flex; align-items: center; height: 34px; font-size: 22px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.mu-path span { min-width: 34px; overflow: hidden; text-overflow: ellipsis; }
+.mu-path .here { flex-shrink: 4; color: var(--text2); }
+.mu-path i { flex: none; margin: 0 12px; font-style: normal; opacity: .5; }
+.mu-path .up { cursor: pointer; }
+.mu-path .up:hover { color: #fff; text-decoration: underline; }
+h1.mu-folder-name { margin: 6px 0 0; font-size: 58px; line-height: 72px; font-weight: 800; letter-spacing: -1.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h1.mu-folder-name.long { font-size: 42px; letter-spacing: -.6px; }
+.mu-page .mu-folder-top { margin-top: -8px; }
+/* (the numbers' column lines folders and songs up; without songs it is only a gap) */
+.no-songs .mu-n { display: none; }
+.mu-folder .mu-song-art { display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--accent); background: rgba(var(--c-accent-rgb, 143, 185, 255), .12); }
+.mu-folder .mu-into { flex: none; margin: 0 -6px 0 16px; font-size: 26px; color: var(--muted); }
+.mu-folder.focused .mu-into { color: #fff; }
+.mu-empty .lumen-btn { display: inline-flex; margin-top: 34px; color: var(--text); }
 /* the moving equaliser of the playing song; it stands still while paused */
 .mu-eq { display: none; width: 24px; height: 24px; overflow: hidden; }
 .now > .mu-eq, .now > .mu-n > .mu-eq { display: block; }

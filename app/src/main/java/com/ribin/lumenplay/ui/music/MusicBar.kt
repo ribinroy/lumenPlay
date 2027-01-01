@@ -20,10 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -116,7 +114,7 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     else PhoneSheet(menu != null, ui.lastMenu?.title.orEmpty(), ui::closeMenu) {
         val m = ui.lastMenu ?: return@PhoneSheet
         m.sub?.let { Txt(it, LumenType.style(14.sp, FontWeight.Medium, LumenColors.Muted)) }
-        Column(Modifier.verticalScroll(rememberScrollState())) { m.options.forEach { o -> SheetOption(o.label, null, false, o.action) } }
+        m.options.forEach { o -> SheetOption(o.label, null, false, o.action) } // (the sheet scrolls by itself: a second scroll in it crashes)
     }
 }
 

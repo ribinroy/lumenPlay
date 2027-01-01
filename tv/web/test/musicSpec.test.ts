@@ -3,6 +3,8 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
 import { BAR, behind, contrast, FAINT, GLOW, tame } from "../src/music/contrast";
+import { HttpError } from "../src/http";
+import { arrange, collect, compareNames, failWords, fileName, pathParts, rootsOf, type Level } from "../src/music/folders";
 import { fromJellyfin, fromPlex, fromText, lineAt, untilNext, type Lyrics } from "../src/music/lyrics";
 import { MergedList, mergeSongs, sameMusic, sortName } from "../src/music/merge";
 import type { Album, MusicItem, Track } from "../src/music/model";
@@ -91,4 +93,30 @@ describe("music-contrast", () => {
     expect([tame(k.cover, GLOW), tame(k.cover, BAR)]).toEqual([k.glow, k.bar]);
     expect(Math.min(contrast(FAINT, behind(k.glow, GLOW)), contrast(FAINT, behind(k.bar, BAR)))).toBeGreaterThan(4.5);
   });
+});
+
+describe("music-folders", () => {
+  const c = load("music-folders");
+  const at = (id: string) => ({ kind: "jellyfin" as const, serverId: "s", id });
+  it("fileName", () => { for (const [path, name] of c.fileName) expect(fileName(path)).toBe(name); });
+  for (const k of c.order) it(`order: ${k.name}`, () => expect(k.in.slice().sort(compareNames)).toEqual(k.expect));
+  for (const k of c.arrange) it(`arrange: ${k.name}`, () => {
+    const l = arrange(at(k.id), k.base || undefined, k.folders.map(([id, title]: string[]) => ({ ref: at(id), title })), k.songs.map(([id, path]: string[]) => ({ track: song(id), path: path || undefined })));
+    expect([l.folders.map((f) => `${f.ref.id}=${f.title}`), l.songs.map((t) => t.title)]).toEqual(k.expect);
+  });
+  for (const k of c.path) it(`path: ${k.expect}`, () => {
+    const parts = pathParts(k.trail);
+    expect(parts.map((p) => p.title).join(" / ")).toBe(k.expect);
+    for (const p of parts) if (p.depth) expect(k.trail[p.depth - 1]).toBe(p.title);
+  });
+  for (const k of c.roots) it(`roots: ${k.name}`, () => expect(rootsOf(k.servers.map(([kind, name, libs]: [string, string, string[] | null]) => ({ kind, name, libs: libs && libs.map((title) => ({ ref: at(title), title })) })))
+    .map((f) => `${f.title}|${f.sub || ""}`)).toEqual(k.expect));
+  const read = (tree: J) => (f: { id: string }): Promise<Level> => (tree[f.id] ? Promise.resolve({ folders: tree[f.id][0].map((id: string) => ({ ref: at(id), title: id })), songs: (tree[f.id][1] as string).split("").map((t) => song(t)) }) : Promise.reject(new HttpError(500, "")));
+  for (const k of c.collect) it(`collect: ${k.name}`, async () => {
+    const r = collect(at("r"), read(k.tree), k.cap);
+    if (k.expect === null) { await expect(r).rejects.toThrow(); return; }
+    expect([(await r).songs.map((t) => t.title).join(""), (await r).more]).toEqual([k.expect, k.more]);
+    if (!k.more) expect((await collect(at("r"), read(k.tree), k.cap, zero)).songs.map((t) => t.title).sort().join("")).toBe(k.expect.split("").sort().join(""));
+  });
+  it("words", () => { for (const k of c.words) expect(failWords(k.status ? new HttpError(k.status, "") : new Error("x"))).toBe(k.expect); });
 });
