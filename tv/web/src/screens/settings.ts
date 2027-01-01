@@ -15,7 +15,7 @@ import { ageLabel, DEFAULT_KIDS_AGE, KIDS_AGES, KIDS_COPY, type KidsFilter } fro
 import { changeKidsPin, kidsActive, kidsConfig, kidsSettingsOpen, openKidsSettings, setKidsFilter, setUpKids } from "../kidsState";
 import { kidsGateFor, kidsPinScreen, switchKids, turnOffKids } from "./kids";
 import { VERSION, type App, type Screen } from "../app";
-import { addRow, genreKey, K, moveShownRow, REQUEST_ROWS, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
+import { addRow, genreKey, K, moveShownRow, oneContinueRow, REQUEST_ROWS, resolveRows, rowInfo, SHOWN_IN_CONTINUE, toggleRow, type RowContext, type RowSetting } from "../homeRows";
 import { fetchGenres, fetchLibraries, homeRows, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
 import { demoRows } from "../demo";
 import type { Row } from "../library";
@@ -650,7 +650,10 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
   /** "On now" is listed only while a server has Live TV, the request rows only with a request server (they keep their place and state meanwhile). */
   const offered = (key: string) => (key !== K.ON_NOW || liveActive(app)) && (REQUEST_ROWS.indexOf(key) < 0 || requestsHub(app).connected);
   const listed = (rows: RowSetting[]) => rows.filter((r) => offered(r.key));
-  const rowInfoOf = (key: string, kinds: ServerKind[], libs: Library[]) => rowInfo(key, kinds, libs, settings().favoritesOff ?? [], requestsHub(app).name);
+  const rowInfoOf = (key: string, kinds: ServerKind[], libs: Library[]) => {
+    const info = rowInfo(key, kinds, libs, settings().favoritesOff ?? [], requestsHub(app).name);
+    return key === K.UP_NEXT && oneContinueRow(settings()) ? { ...info, source: SHOWN_IN_CONTINUE } : info;
+  };
 
   /** Libraries (a row each) and genres (Add row) load once per visit, GETs only; the pane redraws when they land. */
   function loadHomeExtras(): void {
@@ -712,7 +715,8 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     flipLast(scroller, before);
 
     // right column: PREVIEW, the mini Home, the hint, the move keys
-    const shown = rows.filter((r) => r.enabled).slice(0, 4);
+    const oneRow = oneContinueRow(settings());
+    const shown = rows.filter((r) => r.enabled && !(oneRow && r.key === K.UP_NEXT)).slice(0, 4);
     const preview = h("div", { class: "hp-box" }, h("i", { class: "hp-bar1" }), h("i", { class: "hp-bar2" }));
     for (const r of shown) {
       const d = rowInfoOf(r.key, kinds, libs);

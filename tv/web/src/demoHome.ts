@@ -92,6 +92,11 @@ function source(kind: Kind): HomeSource {
       const sorted = sort === "added" ? newest(l) : l.slice().sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""));
       return sorted.slice(0, limit);
     }),
+    randomItems: (lib, size) => wait(60, () => {
+      const l = itemsOf(lib).slice(), total = l.length;
+      for (let i = total - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = l[i]; l[i] = l[j]; l[j] = t; }
+      return { items: l.slice(0, size), total };
+    }),
     genres: (lib) => demoGenres(lib),
     genreItems: (lib, genre, limit) => wait(80, () => newest(itemsOf(lib).filter((t) => (t.genres ?? []).some((g) => g.toLowerCase() === genre.toLowerCase()))).slice(0, limit)),
     collections: () => wait(90, () => {

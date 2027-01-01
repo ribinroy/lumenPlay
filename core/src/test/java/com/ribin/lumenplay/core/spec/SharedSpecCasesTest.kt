@@ -25,6 +25,10 @@ import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.library.HomeLoadWindow
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.ContinueRow
+import com.ribin.lumenplay.core.library.HomeRow
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.EpisodeCell
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -35,6 +39,8 @@ import com.ribin.lumenplay.core.library.ServerAuthState
 import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.library.SeasonTabs
+import com.ribin.lumenplay.core.library.ScreensaverDeck
+import com.ribin.lumenplay.core.library.ScreensaverPlaylist
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.TitleLogo
@@ -105,6 +111,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
@@ -117,6 +124,8 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.random.Random
 import java.io.File
 import java.time.ZoneOffset
 
@@ -131,6 +140,62 @@ class SharedSpecCasesTest {
     @Test fun everyTopicHasARunner() {
         val files = casesDir().listFiles { f -> f.name.endsWith(".json") }!!.map { it.name.removeSuffix(".json") }.sorted()
         assertEquals(TOPICS.sorted(), files)
+    }
+
+    @Test fun screensaver() = topic("screensaver") { c, fail ->
+        fun backdropped(o: JsonObject) = item(o).copy(backdrop = if (o["art"]?.jsonPrimitive?.booleanOrNull == false) null else Artwork("/b/${o.s("ref")}"))
+        c.list("deck").forEach { k ->
+            val numbers = k.a("random").map { it.jsonPrimitive.double }
+            var n = 0
+            val deck = ScreensaverDeck { numbers[n++ % numbers.size] }
+            k.list("steps").forEachIndexed { i, s ->
+                val at = "deck/${k.s("name")}, step ${i + 1}"
+                when {
+                    "libraries" in s -> deck.libraries(s.strings("libraries"))
+                    "add" in s -> s.list("items").map(::backdropped).let { deck.add(s.s("add")!!, it, s.l("scanned")?.toInt() ?: it.size, s.l("total")?.toInt() ?: it.size) }
+                    "failed" in s -> deck.failed(s.s("failed")!!)
+                    "refresh" in s -> deck.refresh()
+                    "shown" in s -> deck.noteShown(ScreensaverPlaylist.slideOf(MergedTitle(backdropped(s.o("shown"))))!!)
+                    "needs" in s -> check(fail, at, s["needs"], JsonArray(deck.needs().map(::JsonPrimitive)))
+                    else -> check(fail, at, s["next"], JsonPrimitive(deck.next()?.item?.id))
+                }
+            }
+        }
+        c.list("draws").forEach { k ->
+            val totals = k.o("libraries").mapValues { it.value.jsonObject.l("total")!!.toInt() }
+            val overlap = k.bool("overlap")
+            fun ref(key: String, n: Int) = if (overlap) "${(k.o("libraries").o(key).l("from")?.toInt() ?: 0) + n}" else "$key-$n"
+            val slides = k.l("slides")!!.toInt()
+            val random = Random(7)
+            val deck = ScreensaverDeck { random.nextDouble() }
+            deck.libraries(totals.keys)
+            val last = HashMap<String, Int>()
+            val counts = HashMap<String, Int>()
+            var minGap = Int.MAX_VALUE
+            repeat(slides) { i ->
+                deck.needs().forEach { key ->
+                    val total = totals.getValue(key)
+                    val batch = (0 until total).shuffled(random).take(ScreensaverDeck.BATCH).map { n ->
+                        val r = ref(key, n)
+                        MediaItem(
+                            SERVERS.getValue(if (key == totals.keys.first()) "plex:p" else "jellyfin:j"), r, MediaType.MOVIE, "T $r", year = 2000,
+                            ids = ExternalIds(imdb = if (overlap) "tt$r" else null), backdrop = Artwork("/b"),
+                        )
+                    }
+                    deck.add(key, batch, batch.size, total)
+                }
+                val id = deck.next()!!.item.id
+                last.put(id, i)?.let { minGap = minOf(minGap, i - it - 1) }
+                counts.merge(id, 1, Int::plus)
+            }
+            val titles = totals.flatMap { (key, total) -> List(total) { ref(key, it) } }.toSet().size
+            totals.forEach { (key, total) ->
+                val share = (List(total) { counts.getOrDefault(ref(key, it), 0) }.sum().toDouble() / total) / (slides.toDouble() / titles)
+                if (abs(share - 1) >= k.getValue("tolerance").jsonPrimitive.double) fail("draws/${k.s("name")}: $key gets $share of an equal share")
+            }
+            if (minGap < k.l("minGap")!!) fail("draws/${k.s("name")}: a title again after $minGap others")
+            if (last.size != titles) fail("draws/${k.s("name")}: ${last.size} of $titles titles came up")
+        }
     }
 
     @Test fun titleIdentity() = topic("title-identity") { c, fail ->
@@ -746,6 +811,14 @@ class SharedSpecCasesTest {
         c.list("byRelease").forEach { k ->
             check(fail, "byRelease/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.byRelease(perServer(k.a("perServer")), limit(k))))
         }
+        c.list("continueRow").forEach { k ->
+            val rows = k.list("rows").map { r -> HomeRow(r.s("key")!!, HomeRowKeys.kindOf(r.s("key")!!)!!, r.s("key")!!, null, CardStyle.LANDSCAPE, items(r.a("items")).map { MergedTitle(it) }) }
+            val (got, pending) = ContinueRow.merge(rows, k.strings("pending").toCollection(LinkedHashSet()))
+            check(fail, "continueRow/${k.s("name")}", k["expect"], buildJsonObject {
+                put("rows", JsonArray(got.map { r -> buildJsonObject { put("key", JsonPrimitive(r.key)); put("items", JsonArray(r.items.map { JsonPrimitive(it.primary.id) })) } }))
+                put("pending", JsonArray(pending.map(::JsonPrimitive)))
+            })
+        }
         c.list("library").forEach { k ->
             check(fail, "library/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.library(items(k.a("items")), limit(k))))
         }
@@ -1105,7 +1178,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "screensaver")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

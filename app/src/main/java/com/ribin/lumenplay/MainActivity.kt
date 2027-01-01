@@ -11,8 +11,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ribin.lumenplay.cast.CastHub
-import com.ribin.lumenplay.core.model.ServerKind
-import com.ribin.lumenplay.data.demo.DemoCatalog
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.link.DeepLinks
 import com.ribin.lumenplay.link.LinkCaller
@@ -60,17 +58,17 @@ class MainActivity : ComponentActivity() {
             PhoneWindow.setUp(this)
             // Google Cast (touch layout only; nothing without Google Play services): cast/CastHub.
             // Debug demo mode: `--es demo_cast devices|playing` fakes devices / a title on one instead.
-            val demoCast = if (BuildConfig.DEMO_MODE && DemoMode.active) intent?.getStringExtra("demo_cast") else null
-            if (demoCast != null) CastHub.startDemo(demoCast, DemoCatalog.data[ServerKind.JELLYFIN]?.continueWatching?.firstOrNull())
+            val demoCast = if (DemoMode.active) intent?.getStringExtra("demo_cast") else null
+            if (demoCast != null) CastHub.startDemo(demoCast, DemoMode.castItem())
             else CastHub.init(this, graph, phoneLayout = true)
             // debug demo mode only (screenshots on a test phone): show over the lock screen
-            if (BuildConfig.DEMO_MODE && DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
+            if (DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
             setContent { PhoneRoot(graph) }
             devProfilesDemo(intent)
             return
         }
         // debug demo mode only (the TV layout forced on a test phone with --es form tv): over the lock screen
-        if (BuildConfig.DEMO_MODE && DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        if (DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
         setContent { LumenPlayRoot(graph) }
         devProfilesDemo(intent)
         // The design canvas paints an opaque background on every frame, so the window's own

@@ -10,6 +10,7 @@ vi.mock("../src/homeLoad", async (orig) => ({
   loadHome: (_s: unknown, _k: unknown, _o: unknown, step: unknown) => new Promise((r) => { load.step = step; load.finish = r; }),
 }));
 import { App } from "../src/app";
+import { P, withPref } from "../src/prefs";
 import { homeScreen } from "../src/screens/home";
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -102,5 +103,46 @@ describe("Home refresh", () => {
     expect(c.classList.contains("pc-enter")).toBe(true);
     c.dispatchEvent(new Event("animationend", { bubbles: true }));
     expect(c.classList.contains("pc-enter")).toBe(false);
+  });
+
+  describe("Up Next's episodes in Continue Watching", () => {
+    const ep = (id: string, extra: Partial<MediaItem> = {}) => t(id, { type: "episode", seriesTitle: id, seriesId: id, ...extra });
+    const up = (...items: MediaItem[]): Row => ({ id: "up_next", title: "Up Next", style: "landscape", items });
+    const withNext = () => { const h = home(); h.splice(1, 0, up(ep("s1", { positionMs: 1000, durationMs: 9000, lastPlayedAt: 5 }), ep("s2"))); return h; };
+    const heads = () => rowEls().map((r) => (r.querySelector(".row-head b") as HTMLElement).textContent);
+
+    it("one row: in progress first, then the next episodes; only their cards are added, and the same again touches nothing", () => {
+      const before = cardsOf(0);
+      step(withNext());
+      expect(heads()).toEqual(["Continue Watching", "Recently Added", "Movies"]);
+      expect(cardsOf(0).length).toBe(4);
+      expect(cardsOf(0).slice(1, 3)).toEqual(before);
+      expect(changes()).toEqual(["+ card", "+ card"]);
+      step(withNext());
+      expect(changes()).toEqual([]);
+    });
+
+    it("Up Next still loading: no skeleton beside Continue Watching; Continue Watching empty: its skeleton", () => {
+      const h = home();
+      (load.step as Step)([h[0], up(), h[1], h[2]], false, { pending: ["up_next"], settled: false });
+      expect(root.querySelectorAll(".home .row-pending").length).toBe(0);
+      (load.step as Step)([up(), h[1], h[2]], false, { pending: ["up_next"], settled: false });
+      const wait = Array.prototype.map.call(root.querySelectorAll(".home .row-pending .row-holder"), (e: HTMLElement) => e.getAttribute("data-row"));
+      expect(wait).toEqual(["continue_watching"]);
+    });
+
+    it("the setting off, or one of the rows off: two rows as before", async () => {
+      const s = app.store.settings();
+      app.store.setSettings(withPref(s, P.NEXT_IN_CONTINUE, false));
+      app.reset(homeScreen(app));
+      await tick(20);
+      step(withNext());
+      expect(heads()).toEqual(["Continue Watching", "Up Next", "Recently Added", "Movies"]);
+      app.store.setSettings({ ...s, homeRows: [{ key: "continue_watching", enabled: false }] });
+      app.reset(homeScreen(app));
+      await tick(20);
+      step(withNext());
+      expect(heads()).toEqual(["Up Next", "Recently Added", "Movies"]);
+    });
   });
 });

@@ -63,6 +63,10 @@ internal class DemoSource(
         }.take(limit).map(::w)
     }
 
+    override suspend fun randomItems(library: Library, size: Int, start: Int) = answer {
+        itemsOf(library).let { Page(it.shuffled().take(size), 0, it.size) }
+    }
+
     /**
      * A title as its server would answer: with the Continue Watching resume point (as on the web
      * demo), so Details shows its progress, Resume and Play from start.

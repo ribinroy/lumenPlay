@@ -25,7 +25,7 @@ import { isKidsBlocked, KidsBlockedError } from "./kidsGate";
 import { kidsActive } from "./kidsState";
 import { kidsBlockedScreen } from "./screens/kids";
 import type { App, Screen } from "./app";
-import { demoLibrary } from "./demo";
+import { demoTitle } from "./demo";
 import { cardScale } from "./screens/cards";
 import { collectionScreen } from "./screens/collection";
 import { personScreen } from "./screens/person";
@@ -315,13 +315,3 @@ async function defaultLoadTitle(app: App, r: Extract<Route, { kind: unknown }>):
   const api = app.apis().find((a) => a.kind === r.kind);
   return api ? api.item(r.id) : null;
 }
-
-/** `?demo`: a demo title (movie, show or episode) by id. */
-export function demoTitle(kind: string, id: string): MediaItem | null {
-  if (kind !== "plex" && kind !== "jellyfin") return null;
-  const lib = demoLibrary(kind);
-  const all = lib.movies.concat(lib.shows);
-  for (const k of Object.keys(lib.episodes)) all.push(...lib.episodes[k]);
-  return all.filter((m) => m.id === id)[0] ?? null;
-}
-

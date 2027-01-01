@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.delay
+import com.ribin.lumenplay.core.library.ContinueRow
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.resume.HomeView
@@ -50,10 +51,15 @@ data class HomeUiState(
     val writable: Set<String> = emptySet(),
     /** Rows still loading (empty placeholders in [snapshot]: Home draws a skeleton row). */
     val pending: Set<String> = emptySet(),
+    /** Up Next's episodes are in Continue Watching ([ContinueRow]): one row, one skeleton. */
+    val oneContinueRow: Boolean = true,
 )
 
 /** Home as the servers (or the cache) gave it so far, and which rows are still loading. */
 private data class Raw(val snap: HomeSnapshot? = null, val pending: Set<String> = emptySet(), val complete: Boolean = false)
+
+/** What Home draws: [Raw] with everything local applied ([HomeUiState.oneContinueRow] = [one]). */
+private data class Composed(val snap: HomeSnapshot?, val pending: Set<String>, val one: Boolean)
 
 /**
  * Home data: last cached rows immediately, then a load ONE ROW AT A TIME, as you go
@@ -110,6 +116,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Settings → Home → "Watched on any server counts as watched". */
     private val watchedAnywhere = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
+    /** … with "Next episodes in Continue Watching": how the rows are composed. */
+    private val rowPrefs = graph.settingsStore.state.map { it.home.watchedAnywhere to it.home.nextInContinue }.distinctUntilChanged()
 
     init {
         viewModelScope.launch {
@@ -142,11 +150,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
             // (an offline server counts as not connected: its titles leave the rows, cached ones too)
             val online = combine(shown, graph.serverHealth.unavailable) { sh, off -> sh?.let { ServerHealth.online(it, off) } }
-            combine(raw, graph.resume.book, online, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
+            combine(raw, graph.resume.book, online, graph.watchedLookup.found, rowPrefs) { r, b, sh, found, (anywhere, nextInContinue) ->
                 // (copies deleted this session stay out, even while a server's listing lags behind)
                 // Kids: saved rows and the local resume memory don't come through a (filtered) source
-                r.snap?.let { HomeView.compose(graph.mediaDeletes.hide(it), b, config, anywhere, found, sh) }
-                    ?.let { graph.kids.gateNow()?.home(it, r.pending) ?: it } to r.pending
+                val snap = r.snap?.let { HomeView.compose(graph.mediaDeletes.hide(it), b, config, anywhere, found, sh) }
+                    ?.let { graph.kids.gateNow()?.home(it, r.pending) ?: it }
+                // last, for the screen only: Up Next's episodes go into Continue Watching
+                val one = ContinueRow.applies(nextInContinue, config.enabledKeys(snap?.libraries.orEmpty()))
+                if (snap == null || !one) Composed(snap, r.pending, one)
+                else ContinueRow.merge(snap.rows, r.pending).let { (rows, pending) -> Composed(snap.copy(rows = rows), pending, true) }
             }
                 // composing the rows walks every row: off the main thread. The player records
                 // resume memory every 10 s, so this runs during playback too (it must: the player
@@ -154,9 +166,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 // Conflated: a busy main thread only ever applies the newest result.
                 .conflate()
                 .flowOn(Dispatchers.Default)
-                .collect { (snap, pending) ->
+                .collect { (snap, pending, one) ->
                 graph.snapshot.value = snap
-                _state.update { it.copy(snapshot = snap, pending = pending) }
+                _state.update { it.copy(snapshot = snap, pending = pending, oneContinueRow = one) }
             }
         }
         // the other servers' copies of Continue Watching / Up Next titles (are they watched

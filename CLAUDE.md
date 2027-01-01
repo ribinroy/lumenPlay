@@ -11,7 +11,8 @@ in LumenPlay instead of the Plex / Jellyfin apps.
 ## Product requirements (from the user)
 - Looks and feels like LumenTV — snappier, best animations, fully professional.
 - Home: **separate carousels** per category — Continue Watching (in progress, both servers),
-  Up Next (next episode of followed shows), then Recently Added / Movies / Shows / per-library /
+  Up Next (next episode of followed shows; since 2027-01-01 inside Continue Watching by default,
+  `ContinueRow`, Settings → Home switches it back), then Recently Added / Movies / Shows / per-library /
   genre rows. Details row at top follows the focused card.
 - Settings: configure **both Plex and Jellyfin**; choose **which Home rows appear and their order**.
 - First run (nothing configured): show the Plex + Jellyfin marks and ask to connect; both via a

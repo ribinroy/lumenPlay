@@ -12,7 +12,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okio.Path.Companion.toOkioPath
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.CrashGuard
-import com.ribin.lumenplay.data.demo.DemoArt
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.trimTitleLogoCache
 import com.ribin.lumenplay.update.Updater
 import kotlinx.coroutines.CompletableDeferred
@@ -77,9 +77,9 @@ class LumenPlayApp : Application(), SingletonImageLoader.Factory {
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(160L * 1024 * 1024).build() }
         // Coil 3 ignores Cache-Control by default (Coil 2 needed respectCacheHeaders(false))
         .components {
-            // debug demo mode: generated artwork for the fictional servers (release: compiled out).
+            // debug demo mode: generated artwork for the fictional servers (release: none).
             // Before the network fetcher: Coil asks fetchers in the order they were added.
-            if (BuildConfig.DEMO_MODE) add(DemoArt.Factory(this@LumenPlayApp))
+            DemoMode.imageFetcher(this@LumenPlayApp)?.let { add(it) }
             add(OkHttpNetworkFetcherFactory(callFactory = { Http.images }))
         }
         .build()

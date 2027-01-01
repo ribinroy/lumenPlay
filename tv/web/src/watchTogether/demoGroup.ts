@@ -2,6 +2,8 @@
  * `?demo`: a SyncPlay group with fictional members and no server — it answers as Jellyfin's would
  * (Waiting until the player is ready, then everyone starts half a second later).
  */
+import { demoPlayable } from "../demo";
+import type { MediaItem } from "../model";
 import type { JellyfinLikeConfig } from "../store";
 import type { GroupSocket, SocketEvents } from "./client";
 import type { GroupClient } from "./hub";
@@ -10,6 +12,12 @@ import { guid, type CommandName, type GroupAccess, type GroupInfo, type GroupSta
 export const DEMO_CFG: JellyfinLikeConfig = { kind: "jellyfin", baseUrl: "https://demo.invalid", token: "demo", userId: "demo", serverId: "demo-jellyfin", serverName: "Demo", userName: "Robin" };
 /** What the demo's group is watching. */
 export const DEMO_TITLE = "paper-lanterns";
+/** The demo group's title, under the id its queue names it by. */
+export function demoItem(id: string): MediaItem | null {
+  const it = demoPlayable(DEMO_TITLE);
+  return it && id === guid(DEMO_TITLE) ? { ...it, id } : null;
+}
+
 const LATENCY_MS = 60;
 
 export class DemoGroupClient implements GroupClient {

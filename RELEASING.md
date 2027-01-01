@@ -71,6 +71,8 @@ What that means:
   `-PDEV_LOGS=true` builds and only through the `.DevLaunch` alias, which needs the DUMP
   permission (adb shell has it, other apps don't):
   `adb shell am start -n com.ribin.lumenplay/.DevLaunch --ez demo true`.
+  `demo` itself is in debug builds only (`app/src/debug`): a release APK has no demo title, art or
+  word, and release.yml stops before publishing if `scripts/check-demo.mjs` finds one.
 - CI's debug builds (PRs, the `main` artifact) never have the keystore and use the debug key.
 - Without the keystore, debug builds use the debug key and can't replace a release install.
 

@@ -6,7 +6,7 @@ import { isOffline, isServerOffline, onOfflineChange, PROBE_EVERY_MS, PROBE_TIME
 import { forceSignedOut, isSignedOut, onSignedOutChange, RECHECK_EVERY_MS, RECHECK_TIMEOUT_MS, setAuthServers, signedOutKeys } from "./serverAuth";
 import { onServersChanged } from "./libraryEvents";
 import type { Identity } from "./api/jellyfin";
-import { BROWSER_OR_TEST } from "./buildTarget";
+import { BROWSER_OR_TEST, DEMO_BUILD } from "./buildTarget";
 import { apiFor, type Api } from "./library";
 import { deviceName, exitApp, type Action } from "./platform";
 import { configKey, Store, type ServerConfig } from "./store";
@@ -116,18 +116,18 @@ export class App {
   changed?: (stack: readonly Screen[]) => void;
 
   constructor(private root: HTMLElement, search: string = location.search) {
-    this.demo = /[?&]demo\b/.test(search);
+    this.demo = DEMO_BUILD && /[?&]demo\b/.test(search);
     this.identity = { product: "LumenPlay", version: VERSION, deviceName: deviceName(), deviceId: this.store.deviceId() };
     // per-title server marks only with 2+ servers connected (demo: Plex + Jellyfin; `&servers=jellyfin` previews one)
-    const demoKinds = (new URLSearchParams(search).get("servers") || "plex,jellyfin").split(",") as ServerKind[];
-    setServerMarksSource(() => this.demo ? demoKinds.filter((k) => !isOffline(k)) : this.connectedKinds());
+    const demoKinds = !DEMO_BUILD ? [] : (new URLSearchParams(search).get("servers") || "plex,jellyfin").split(",") as ServerKind[];
+    setServerMarksSource(() => DEMO_BUILD && this.demo ? demoKinds.filter((k) => !isOffline(k)) : this.connectedKinds());
     // a server found offline / back: the marks recount, and while one is offline a probe asks it
     // every 30 s (Android AppGraph): an answer brings it back, its titles return
     this.unwatchOffline = onOfflineChange(() => { invalidateServerMarks(); this.probe(); });
     // a revoked sign-in (serverAuth.ts): the signed-in servers' addresses + tokens tell which
     // answers are whose (a new token = signed in again); while one is signed out, one light
     // re-check every few minutes (Settings → Servers' check counts too)
-    if (this.demo) {
+    if (DEMO_BUILD && this.demo) {
       // `?demo&signedout=jellyfin`: that demo server is signed out (Android `--es demo_signed_out jellyfin`)
       const so = new URLSearchParams(search).get("signedout");
       if (so) forceSignedOut(so.split(",").map((k) => `${k}:demo-${k}`));

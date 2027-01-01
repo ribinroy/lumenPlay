@@ -20,7 +20,7 @@ import {
 } from "../src/kidsState";
 import { canDeleteTitle, deleteServices } from "../src/mediaDelete";
 import type { MediaItem } from "../src/model";
-import { demoTitle } from "../src/router";
+import { demoTitle } from "../src/demo";
 import { collectionScreen } from "../src/screens/collection";
 import { detailsScreen } from "../src/screens/details";
 import { homeScreen } from "../src/screens/home";
@@ -312,6 +312,7 @@ describe("every way in (demo: Kids up to 12)", () => {
     for (const s of demoSources()) {
       const w = await s.watching({});
       allowedOnly(w.cw.concat(w.next, await s.recentlyAdded(), await s.favourites()));
+      for (const l of (await s.libraries()).filter((x) => x.type !== "other")) { const r = (await s.randomItems(l, 24, 0)).items; expect(r.length).toBeGreaterThan(0); allowedOnly(r); } // the screensaver
       allowedOnly((await s.watchlist()).map((e) => e.item));
       for (const c of await s.collections([])) { const items = await s.collectionItems(c); expect(items.length).toBeGreaterThan(0); allowedOnly(items); }
     }

@@ -586,7 +586,7 @@
         errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
         errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
             line="105"
             column="19"/>
     </issue>
@@ -597,7 +597,7 @@
         errorLine1="                c.save(); c.rotate(-18f, cx, cy)"
         errorLine2="                ~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
             line="207"
             column="17"/>
     </issue>
@@ -608,7 +608,7 @@
         errorLine1="        c.save(); c.translate((w - maxW) / 2f, top); layout.draw(c); c.restore()"
         errorLine2="        ~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
             line="272"
             column="9"/>
     </issue>
@@ -619,7 +619,7 @@
         errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
         errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
             line="312"
             column="19"/>
     </issue>

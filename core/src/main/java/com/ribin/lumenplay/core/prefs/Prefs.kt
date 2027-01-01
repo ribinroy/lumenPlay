@@ -76,6 +76,7 @@ object Prefs {
     val SCREENSAVER = ChoicePref("display.screensaver", ScreensaverDelay.entries) { it.display.screensaver }
 
     // Home
+    val NEXT_IN_CONTINUE = BoolPref("home.next_in_continue") { it.home.nextInContinue }
     val NEXT_UP_DAYS = IntPref("home.next_up_days", listOf(30, 90, 180, 365, 0), { if (it == 0) "Unlimited" else "$it days" }) { it.home.nextUpMaxDays }
     val NEXT_UP_REWATCH = BoolPref("home.next_up_rewatching") { it.home.nextUpRewatching }
     val HIDE_WATCHED = BoolPref("home.hide_watched") { it.home.hideWatched }
@@ -105,7 +106,7 @@ object Prefs {
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
         AMBIENT, BACKDROPS, CARD_ART, CARD_SIZE, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, MISSING_EPISODES, THEME_MUSIC,
         SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
-        NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
+        NEXT_IN_CONTINUE, NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
         PLEX_CONNECTION, JELLYFIN_CONNECTION, REPORT_PROGRESS, PREFERRED_SOURCE,
     )
@@ -180,6 +181,7 @@ object SettingsCodec {
                 screensaver = SCREENSAVER.read(p),
             ),
             home = HomeSettings(
+                nextInContinue = NEXT_IN_CONTINUE.read(p),
                 nextUpMaxDays = NEXT_UP_DAYS.read(p),
                 nextUpRewatching = NEXT_UP_REWATCH.read(p),
                 hideWatched = HIDE_WATCHED.read(p),

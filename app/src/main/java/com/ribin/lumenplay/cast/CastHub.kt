@@ -21,6 +21,7 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.core.cast.CastMedia
 import com.ribin.lumenplay.core.cast.CastMeta
 import com.ribin.lumenplay.core.cast.CastProgress
@@ -374,9 +375,9 @@ object CastHub {
 
     /** `--es demo_cast devices|playing`: fictional devices, and with "playing" a title on one. */
     fun startDemo(mode: String?, item: MediaItem?) {
-        if (!BuildConfig.DEMO_MODE || mode == null) return
+        if (!DemoMode.active || mode == null) return
         demo = true
-        val devices = listOf(CastTarget("d1", "Living Room TV", "Chromecast with Google TV"), CastTarget("d2", "Bedroom", "Chromecast"))
+        val devices = DemoMode.castDevices
         _state.value = CastUiState(supported = true, devices = devices)
         if (mode == "playing") {
             _state.update { it.copy(connectedTo = devices.first().name) }

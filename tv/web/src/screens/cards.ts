@@ -5,7 +5,7 @@
  * player's shelf build their cards here.
  */
 import type { App } from "../app";
-import { artUrl } from "../demo";
+import { artUrl } from "../artUrl";
 import { progress, type MediaItem, type ServerKind } from "../model";
 import { cardLook, spoilerArt } from "../prefs";
 import { serverMarks } from "../serverMarks";
