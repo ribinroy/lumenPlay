@@ -6,7 +6,7 @@ import com.ribin.lumenplay.core.playback.ReportEvent
 enum class AlbumOrder { TITLE, ADDED, PLAYED }
 
 /** [next]: where the following page starts; null = that was all. */
-data class MusicPage<T>(val items: List<T>, val next: Int?, val total: Int? = null)
+data class MusicPage<out T>(val items: List<T>, val next: Int?, val total: Int? = null)
 
 data class MusicHits(
     val artists: List<Artist> = emptyList(),

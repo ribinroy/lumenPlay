@@ -180,6 +180,9 @@ class Music(
     fun castStarted() = player.giveWay()
     val videoShowing: Boolean get() = video > 0
 
+    /** What the remote's play key does instead of pausing the player: set by the cover or song that has the focus. */
+    var playKey: (() -> Unit)? = null
+
     /** Stop: the queue goes and is forgotten, unless [undoStop] brings it back while it can. */
     fun stop() {
         val q = player.queue.value

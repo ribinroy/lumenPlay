@@ -1,0 +1,175 @@
+package com.ribin.lumenplay.ui.music
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.BitmapImage
+import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import com.ribin.lumenplay.core.music.CoverContrast
+import com.ribin.lumenplay.core.music.MusicPic
+import com.ribin.lumenplay.ui.components.ArtworkResolver
+import com.ribin.lumenplay.ui.components.CardColors
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.SkeletonBlock
+import com.ribin.lumenplay.ui.components.dominantColor
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** What a server is asked to scale a cover to: few sizes, so one file serves rows, tiles and pages alike. */
+internal fun coverPx(px: Int): Int = when { px <= 130 -> 120; px <= 270 -> 240; px <= 540 -> 480; else -> 960 }
+
+@Composable
+private fun coverPx(size: Dp): Int = coverPx(with(LocalDensity.current) { size.roundToPx() })
+
+/** No picture (or none that loads): the cards' gradient with a note, a person for artists. */
+@Composable
+private fun BoxScope.NoCover(round: Boolean) = BoxWithConstraints(
+    Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0xFF232C40), Color(0xFF131824)))), contentAlignment = Alignment.Center,
+) { MIcon(if (round) MGlyph.PERSON else MGlyph.NOTE, Color(0x47FFFFFF), maxWidth * 0.4f) }
+
+/** A cover in a list or a grid, shown as the film cards show theirs: a shimmer until it is decoded, then it fades in and settles. */
+@Composable
+internal fun Cover(pic: MusicPic?, size: Dp, shape: Shape, modifier: Modifier = Modifier, round: Boolean = false, dim: Boolean = false) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val light = LocalLightweight.current
+    val px = coverPx(size)
+    val req = remember(pic, px, resolver) { resolver.music(ctx, pic, px) }
+    var loaded by remember(req) { mutableStateOf(req == null) }
+    var failed by remember(req) { mutableStateOf(req == null) }
+    val reveal = animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "cover")
+    val faint by animateFloatAsState(if (dim) 0.28f else 1f, tween(Motion.T_FAST), label = "coverDim")
+    Box(modifier.size(size).clip(shape).background(LumenColors.CardBase)) {
+        if (!loaded) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
+        if (failed) NoCover(round)
+        if (req != null && !failed) AsyncImage(
+            req, null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                val r = reveal.value
+                alpha = r * faint
+                val s = if (light) 1f else 1.08f - 0.08f * r
+                scaleX = s; scaleY = s
+            },
+            onSuccess = { loaded = true }, onError = { failed = true; loaded = true },
+        )
+    }
+}
+
+@Stable
+private class Layer(val pic: MusicPic?, val req: ImageRequest?, val dir: Int) {
+    var ready by mutableStateOf(req == null)
+    var failed by mutableStateOf(req == null)
+    val t = Animatable(if (dir == 0) 1f else 0f)
+    val reveal = Animatable(0f)
+}
+
+/**
+ * The playing song's cover. Another song's waits until it is decoded and then slides over the old one
+ * as the names do ([dir]: 1 = from below, -1 = from above, 0 = it fades in over it). [seed]: the size of
+ * a smaller copy that is there already, shown until the large one is.
+ */
+@Composable
+internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifier: Modifier = Modifier, seed: Dp? = null) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val light = LocalLightweight.current
+    val px = coverPx(size)
+    val seedPx = seed?.let { coverPx(it) }
+    val layers = remember(px) {
+        mutableStateListOf<Layer>().apply {
+            if (seedPx != null && seedPx < px) add(Layer(pic, resolver.music(ctx, pic, seedPx), 0))
+            add(Layer(pic, resolver.music(ctx, pic, px), 0))
+        }
+    }
+    val dirNow by rememberUpdatedState(dir)
+    LaunchedEffect(pic, resolver) { if (layers.last().pic != pic) layers += Layer(pic, resolver.music(ctx, pic, px), if (light) 0 else dirNow) }
+    Box(modifier.size(size).clip(shape).background(LumenColors.CardBase)) {
+        if (layers.none { it.ready }) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
+        layers.forEachIndexed { i, l ->
+            key(l) {
+                val over = layers.getOrNull(i + 1)?.takeIf { it.dir != 0 && it.ready }
+                LaunchedEffect(l.ready) {
+                    if (!l.ready) return@LaunchedEffect
+                    if (l.dir != 0) { l.reveal.snapTo(1f); l.t.animateTo(1f, tween(Roll.IN_MS, easing = LinearEasing)) }
+                    else l.reveal.animateTo(1f, tween(if (light) Motion.T_FADE else Motion.T_REVEAL, easing = Motion.EaseOut))
+                    // everything under it is covered now
+                    val at = layers.indexOf(l)
+                    if (at > 0) layers.removeRange(0, at)
+                }
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val t = l.t.value
+                        val gone = over?.let { Roll.Out.transform((it.t.value * Roll.IN_MS / Roll.OUT_MS).coerceIn(0f, 1f)) * -it.dir } ?: 0f
+                        translationY = this.size.height * (Roll.cover(t) * l.dir + gone)
+                        val s = if (l.dir != 0) Roll.larger(t) else if (light || i > 0) 1f else 1.08f - 0.08f * l.reveal.value
+                        scaleX = s; scaleY = s
+                        alpha = if (l.dir != 0) (if (l.ready) 1f else 0f) else l.reveal.value
+                    },
+                ) {
+                    if (l.failed) NoCover(false)
+                    if (l.req != null && !l.failed) AsyncImage(l.req, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { l.ready = true }, onError = { l.failed = true; l.ready = true })
+                }
+            }
+        }
+    }
+}
+
+/** [pic]'s colour as the ambient glow's or the bar's, dark enough for the text on it ([CoverContrast]). */
+@Composable
+internal fun coverColor(pic: MusicPic?, ground: CoverContrast.Ground): Color {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val c by produceState(known(pic) ?: LumenColors.DefaultAmbient, pic, resolver) { value = known(pic) ?: read(ctx, resolver, pic) ?: LumenColors.DefaultAmbient }
+    return remember(c, ground) { Color(CoverContrast.tame(c.toArgb() and 0xFFFFFF, ground) or (0xFF shl 24)) }
+}
+
+private fun colorKey(pic: MusicPic) = "music:${pic.serverKey}:${pic.art.path}"
+private fun known(pic: MusicPic?): Color? = pic?.let { CardColors.get(colorKey(it)) }
+
+private suspend fun read(ctx: Context, resolver: ArtworkResolver, pic: MusicPic?): Color? {
+    val req = resolver.music(ctx, pic ?: return null, 120) ?: return null
+    delay(80) // (songs skipped past cost nothing)
+    val image = ctx.imageLoader.execute(req.newBuilder(ctx).allowHardware(false).build()).image
+    val bmp: Bitmap = (image as? BitmapImage)?.bitmap ?: return null
+    return withContext(Dispatchers.Default) { dominantColor(bmp) }.also { CardColors.put(colorKey(pic), it) }
+}

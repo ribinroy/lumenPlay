@@ -178,6 +178,7 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
             NavTab.LIVE -> tabRoute(Routes.LIVE)
+            NavTab.MUSIC -> tabRoute(Routes.MUSIC)
             NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
             NavTab.SEARCH -> tabRoute(Routes.SEARCH)
             NavTab.SETTINGS -> if (settingsTab) tabRoute(Routes.SETTINGS) else nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
@@ -252,6 +253,20 @@ fun LiveTvOnly(graph: AppGraph, nav: NavHostController, content: @Composable () 
     }
 }
 
+/**
+ * The music pages only exist where music is allowed ([com.ribin.lumenplay.music.Music.allowed]), as
+ * [LiveTvOnly]: in Kids whatever led here ends on Home, and [content] is never made.
+ */
+@Composable
+fun MusicOnly(graph: AppGraph, nav: NavHostController, content: @Composable () -> Unit) {
+    val kids by graph.kids.state.collectAsState()
+    val allowed by graph.music.allowed.collectAsState()
+    if (allowed) content()
+    else LaunchedEffect(kids != null) {
+        if (kids != null && !nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+    }
+}
+
 /** The Kids PIN given for Settings counts until Settings is left ([inSettings]). */
 @Composable
 fun LockKidsSettings(graph: AppGraph, inSettings: Boolean) {
@@ -266,6 +281,8 @@ object NavArgs {
     )
     val collection: List<NamedNavArgument> = details
     val requestTitle: List<NamedNavArgument> = listOf(navArgument(Routes.ARG_ID) { type = NavType.StringType })
+    val musicItem: List<NamedNavArgument> = details + navArgument(Routes.ARG_KIND) { type = NavType.StringType }
+    val musicPlaying: List<NamedNavArgument> = listOf(navArgument(Routes.ARG_QUEUE) { type = NavType.BoolType; defaultValue = false })
     val person: List<NamedNavArgument> = listOf(
         navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
         navArgument(Routes.ARG_ID) { type = NavType.StringType },

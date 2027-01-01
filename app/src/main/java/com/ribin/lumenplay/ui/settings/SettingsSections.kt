@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.settings
 
+import androidx.compose.ui.unit.Dp
+import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.kids.KidsPinPanel
 import android.app.ActivityManager
 import android.content.Context
@@ -60,6 +62,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Room under a section's last setting, more while music's bar lies there. */
+@Composable
+internal fun settingsFoot(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 124.dp else 56.dp
 
 /** What a section asks the screen to show on top. */
 sealed interface SheetRequest {
@@ -173,7 +179,7 @@ fun PrefsSection(section: SettingsSection, vm: SettingsViewModel, openSheet: (Sh
         state = listState,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = settingsFoot()),
     ) {
         catalogItems(section, items, settings, vm, openSheet, chime)
     }
@@ -308,7 +314,7 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         state = listState,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = settingsFoot()),
     ) {
         item(key = "update") { UpdateRow(vm) }
         items(rows, key = { it.first }) { (id, title, sub) ->

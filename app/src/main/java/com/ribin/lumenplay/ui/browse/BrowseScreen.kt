@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.ui.music.LocalMusicUi
 import androidx.compose.ui.platform.LocalContext
 import com.ribin.lumenplay.ui.components.LogoPrefetch
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -164,6 +165,7 @@ fun BrowseScreen(
     onOpenTab: (NavTab) -> Unit,
 ) {
     val ui by vm.state.collectAsState()
+    val musicBar = LocalMusicUi.current?.bar
     val titles = ui.titles
     val display = LocalAppSettings.current.display
     val g = remember(display.cardArt, display.cardSize) { gridSpec(display.cardArt, display.cardSize.scale) }
@@ -448,6 +450,7 @@ fun BrowseScreen(
                             when {
                                 t <= last -> moveTo(t)
                                 i / g.cols < last / g.cols -> moveTo(last) // partial last row
+                                else -> musicBar?.take { moveTo(i) }
                             }
                             true
                         }

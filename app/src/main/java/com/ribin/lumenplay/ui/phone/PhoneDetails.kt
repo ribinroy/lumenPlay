@@ -204,7 +204,7 @@ fun PhoneDetails(
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
                             // loaded after the rest; nothing found → no row (no empty header)
                             if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
-                            item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
+                            item(key = "bottom") { Spacer(Modifier.pageFoot()) }
                         }
                     }
                     ui.error -> Txt(if (ui.blocked) KidsCopy.BLOCKED else "Couldn't load this title", PT.Body, Modifier.align(Alignment.Center))

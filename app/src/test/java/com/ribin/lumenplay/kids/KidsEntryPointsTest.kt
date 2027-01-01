@@ -73,4 +73,16 @@ class KidsEntryPointsTest {
         assertTrue("allowed = graph.kids.music" in src("music/MusicWiring.kt"))
         assertTrue("{ !allowed.value || video > 0 }" in src("music/Music.kt"))
     }
+
+    /** Every music page opens through the gate, in both layouts; its tab and Search go by `active`, which Kids switches off. */
+    @Test fun musicPagesOpenThroughTheirGate() {
+        for (root in listOf("ui/nav/LumenPlayRoot.kt", "ui/phone/PhoneRoot.kt")) {
+            val t = src(root)
+            for (screen in listOf("MusicTabScreen(", "MusicItemScreen(", "NowPlayingScreen(")) {
+                val at = t.indexOf(screen)
+                assertTrue("$root $screen", at > 0 && "MusicOnly(graph, nav) {" in t.substring(0, at).substringAfterLast("Routes.MUSIC"))
+            }
+            assertTrue(root, "liveActive, musicActive)" in t)
+        }
+    }
 }

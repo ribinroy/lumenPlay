@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.home
 
+import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
@@ -333,10 +334,11 @@ fun HomeScreen(
 
     // Stable callbacks (remembered wrappers over the latest implementation): a focus move
     // only recomposes the rows whose index / active flag changed; their cards skip.
+    val musicBar = LocalMusicUi.current?.bar
     val rowKeyImpl by rememberUpdatedState { ev: KeyEvent, r: Int, row: HomeRow ->
         if (ev.action != KeyEvent.ACTION_DOWN) false
         else when (ev.keyCode) {
-            KeyEvent.KEYCODE_DPAD_DOWN -> { if (r < rows.lastIndex) moveToRow(r + 1); true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (r < rows.lastIndex) moveToRow(r + 1) else musicBar?.take { moveToRow(r) }; true }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (r > 0) moveToRow(r - 1)
                 // the signed-out banner sits between the rows and the top nav
