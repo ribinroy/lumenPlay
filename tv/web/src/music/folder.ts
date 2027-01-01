@@ -13,7 +13,7 @@ import { glyph } from "./parts";
 import { makeShell, Windowed, type Shell } from "./shell";
 import { music, musicBlocked } from "./store";
 
-const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+export const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 export const folderSources = (app: App) => music(app).sources.filter((s) => s.folders);
 
 /** What was asked for last: reading a large folder takes a while, and something else may play by then. */

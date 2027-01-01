@@ -6,7 +6,9 @@ import type { MediaItem, ServerKind } from "../model";
 import { fileName, type Folder, type FolderPart } from "./folders";
 import { readStarts, saw } from "./heartBook";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
-import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Stream } from "./source";
+import type { SongOrder } from "./queue";
+import type { TitleSort } from "./songs";
+import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Shelf, Stream } from "./source";
 
 type O = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -109,6 +111,28 @@ export class JellyfinMusic implements MusicSource {
       return this.paths[ref.id] || undefined;
     },
   };
+
+  /**
+   * Songs' own SortName starts with their track number: they are sorted by Name. Jellyfin before 10.11 compares
+   * it by character code. (Emby has no Name to sort by; untested.) Ties go by album and number, so pages don't overlap.
+   */
+  readonly library = {
+    shelves: (): Promise<Shelf[]> => Promise.resolve([{ ref: this.ref("songs"), title: "" }]),
+    songs: async (_: MusicRef, order: SongOrder | "random", start: number, size: number): Promise<{ items: Track[]; total: number }> => {
+      const name = this.kind === "emby" ? "SortName" : "Name", place = `ParentIndexNumber,IndexNumber,${name}`;
+      const by = { title: `${name},Album,SortName`, artist: `Artist,Album,${place}`, album: `Album,AlbumArtist,${place}`, added: `DateCreated,Album,${place}`, random: "Random" }[order];
+      const o = await this.items({ IncludeItemTypes: "Audio", SortBy: by, SortOrder: order === "added" ? "Descending,Ascending" : "Ascending", StartIndex: start, Limit: size });
+      const items = list(o.Items).map((x) => this.track(x));
+      return { items, total: num(o.TotalRecordCount) ?? start + items.length };
+    },
+    sorts: async (): Promise<TitleSort> => {
+      if (this.kind === "emby") return "bare";
+      if (!this.version) this.version = str((await this.get("System/Info/Public", {})).Version);
+      const [a, b] = this.version.split(".").map(Number);
+      return a === 10 && b < 11 ? "raw" : "plain";
+    },
+  };
+  private version = "";
 
   async albums(order: AlbumOrder, start: number, size: number): Promise<MusicPage<Album>> {
     if (order === "played") {

@@ -9,7 +9,9 @@ import type { Folder, FolderPart } from "./folders";
 import { fromPlex, type Lyrics } from "./lyrics";
 import { asMedia } from "./jellyfin";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
-import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Stream } from "./source";
+import type { SongOrder } from "./queue";
+import type { TitleSort } from "./songs";
+import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Shelf, Stream } from "./source";
 
 type O = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -81,6 +83,18 @@ export class PlexMusic implements MusicSource {
       }
       return part;
     },
+  };
+  /** One list per music library: Plex can't sort across them. */
+  readonly library = {
+    shelves: async (): Promise<Shelf[]> => { const l = await this.libraries(); return l.map((d) => ({ ref: this.ref(d.key), title: l.length > 1 ? str(d.title) : "" })); },
+    songs: async (shelf: MusicRef, order: SongOrder | "random", start: number, size: number): Promise<{ items: Track[]; total: number }> => {
+      const place = "track.absoluteIndex,track.index,track.titleSort,track.id";
+      const sort = { title: "titleSort,track.id", artist: `artist.titleSort,album.titleSort,album.year,${place}`, album: `album.titleSort,artist.titleSort,album.year,${place}`, added: "addedAt:desc,track.id", random: "random" }[order];
+      const o = await this.get(`/library/sections/${encodeURIComponent(shelf.id)}/all`, { type: 10, sort, includeCollections: 0, "X-Plex-Container-Start": start, "X-Plex-Container-Size": size });
+      const items = list(o.Metadata).map((x) => this.track(x));
+      return { items, total: num(o.totalSize) ?? start + items.length };
+    },
+    sorts: (): Promise<TitleSort> => Promise.resolve("bare"),
   };
   async available(): Promise<boolean> { this.sections = null; return (await this.libs()).length > 0; }
 

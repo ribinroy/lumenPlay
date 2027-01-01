@@ -38,7 +38,7 @@ export type Route =
   | { name: "person"; kind: ServerKind; id: string; person: string; role?: string };
 
 const KINDS: ServerKind[] = ["plex", "jellyfin", "emby"];
-const MUSIC_VIEWS = ["favorites", "albums", "artists", "playlists", "folders", "playing"];
+const MUSIC_VIEWS = ["favorites", "albums", "artists", "songs", "playlists", "folders", "playing"];
 const MUSIC_TYPES = ["album", "artist", "playlist"];
 const TITLE_TYPES = ["movie", "show", "episode", "season", "title"];
 

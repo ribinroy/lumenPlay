@@ -6,7 +6,24 @@ import type { MusicRef, Track } from "./model";
 
 export type Repeat = "off" | "all" | "one";
 /** [id] tells the same song queued twice apart. */
-export interface QueueEntry { id: number; track: Track }
+export interface QueueEntry {
+  id: number;
+  track: Track;
+  /** Put there by the queue's [Feed], not by someone: its place in the list, -1 = a random one. */
+  fed?: number;
+}
+export type SongOrder = "title" | "artist" | "album" | "added";
+/** A queue without an end: more songs follow as it plays (feed.ts), from the long list of songs or at random. */
+export interface Feed {
+  /** Random songs of all libraries; else [shelf] in [order]. */
+  mix: boolean;
+  shelf?: MusicRef;
+  order: SongOrder;
+  /** The place in the list to go on from; -1 = behind the playing song, wherever that is. */
+  next: number;
+  /** Shuffle was switched: what follows is still of the other kind. */
+  stale?: boolean;
+}
 export interface Queue {
   /** In play order. */
   entries: QueueEntry[];
@@ -18,6 +35,7 @@ export interface Queue {
   order: number[];
   /** What was started, where no song tells: a playlist, or the favorites. */
   from?: MusicRef | "favorites";
+  feed?: Feed;
 }
 
 export const EMPTY: Queue = { entries: [], at: -1, shuffle: false, repeat: "off", order: [] };
@@ -47,6 +65,10 @@ export const current = (q: Queue): QueueEntry | null => q.entries[q.at] || null;
 /** Shuffle on: what follows is mixed, what played stays. Off: back to the album's own order, same song playing. */
 export function setShuffle(q: Queue, on: boolean, rnd: () => number = Math.random): Queue {
   if (q.shuffle === on) return q;
+  if (q.feed) {
+    const last = q.feed.mix ? undefined : q.entries.slice(0, q.at + 1).filter((e) => e.fed !== undefined && e.fed >= 0).pop();
+    return { ...q, shuffle: on, feed: { ...q.feed, mix: on, next: last ? (last.fed as number) + 1 : q.feed.next, stale: true } };
+  }
   const now = current(q);
   if (!now) return { ...q, shuffle: on };
   if (on) {
@@ -76,7 +98,9 @@ export function prevAt(q: Queue): number | null {
 export function insert(q: Queue, tracks: Track[], next: boolean): Queue {
   if (q.at < 0) return load(q, tracks, 0, false);
   const add = tracks.map((track): QueueEntry => ({ id: nextId++, track }));
-  const i = next ? q.at + 1 : q.entries.length;
+  let i = next ? q.at + 1 : q.entries.length;
+  // an endless queue has no end to add to: behind what was added before
+  if (q.feed && !next) for (i = q.at + 1; i < q.entries.length && q.entries[i].fed === undefined;) i++;
   const entries = q.entries.slice(0, i).concat(add, q.entries.slice(i));
   const now = (current(q) as QueueEntry).id;
   const o = next ? q.order.indexOf(now) + 1 : q.order.length;
@@ -94,14 +118,14 @@ export function move(q: Queue, from: number, to: number): Queue {
   if (!e || t === from) return q;
   const now = current(q);
   const entries = q.entries.filter((x) => x !== e);
-  entries.splice(t, 0, e);
-  return { ...q, entries, at: now ? entries.indexOf(now) : -1, order: q.shuffle ? q.order : entries.map((x) => x.id) };
+  entries.splice(t, 0, q.feed ? { id: e.id, track: e.track } : e); // someone wants it there
+  return { ...q, entries, at: now ? entries.map((x) => x.id).indexOf(now.id) : -1, order: q.shuffle ? q.order : entries.map((x) => x.id) };
 }
 /** Only the copies [ok] lets through; songs without one go. Null = nothing left; [moved]: the playing song went too. */
 export function keepOnly(q: Queue, ok: (t: Track["refs"][number]) => boolean): { queue: Queue; moved: boolean } | null {
   if (q.entries.every((e) => e.track.refs.every(ok))) return { queue: q, moved: false };
   const now = current(q);
-  const entries = q.entries.map((e): QueueEntry => (e.track.refs.every(ok) ? e : { id: e.id, track: { ...e.track, refs: e.track.refs.filter(ok) } })).filter((e) => e.track.refs.length > 0);
+  const entries = q.entries.map((e): QueueEntry => (e.track.refs.every(ok) ? e : { ...e, track: { ...e.track, refs: e.track.refs.filter(ok) } })).filter((e) => e.track.refs.length > 0);
   if (!entries.length) return null;
   const ids = entries.map((e) => e.id);
   const next = now ? q.entries.slice(q.at).filter((e) => ids.indexOf(e.id) >= 0)[0] : undefined;
@@ -115,4 +139,19 @@ export function remove(q: Queue, i: number): Queue {
   if (i === q.at || !q.entries[i]) return q;
   const id = q.entries[i].id;
   return { ...q, entries: q.entries.filter((_, j) => j !== i), at: i < q.at ? q.at - 1 : q.at, order: q.order.filter((x) => x !== id) };
+}
+
+/** Already played songs an endless queue keeps. */
+export const BEHIND = 50;
+/** An endless queue: [tracks] from [start], the first one standing at [place] of the list (-1: random songs). */
+export function loadFed(q: Queue, tracks: Track[], start: number, feed: Feed, place = -1): Queue {
+  const entries = tracks.map((track, i): QueueEntry => ({ id: nextId++, track, fed: place < 0 ? -1 : place + i }));
+  return { entries, at: start, shuffle: feed.mix, repeat: q.repeat, order: entries.map((e) => e.id), feed };
+}
+/** [tracks] follow. After a switch of shuffle they stand in for what was there, except what someone put there. */
+export function topUp(q: Queue, tracks: Track[], feed: Feed, place = -1): Queue {
+  const stale = !!q.feed && !!q.feed.stale, cut = Math.max(0, q.at - BEHIND);
+  const add = tracks.map((track, i): QueueEntry => ({ id: nextId++, track, fed: place < 0 ? -1 : place + i }));
+  const entries = q.entries.filter((e, i) => i >= cut && (i <= q.at || !stale || e.fed === undefined)).concat(add);
+  return { ...q, entries, at: q.at - cut, order: entries.map((e) => e.id), feed: { ...feed, stale: undefined } };
 }

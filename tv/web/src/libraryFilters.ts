@@ -174,18 +174,22 @@ export function beforeLetter(item: MediaItem, letter: string): boolean {
  * (the servers' "name starts with" filters disagree about articles and, on Jellyfin 10.11, skip
  * the letter itself). A handful of requests, three at a time.
  */
-export async function letterStart(letter: string, page: (start: number, size: number) => Promise<Page>): Promise<number> {
+export function letterStart(letter: string, page: (start: number, size: number) => Promise<Page>): Promise<number> {
+  return startOf(page, (i) => beforeLetter(i, letter));
+}
+/** The first row of a sorted listing that isn't [before]. */
+export async function startOf<T>(page: (start: number, size: number) => Promise<{ items: T[]; total: number }>, before: (x: T) => boolean): Promise<number> {
   const first = await page(0, 1);
   let lo = 0, hi = first.total;
-  if (hi <= 0 || (first.items[0] && !beforeLetter(first.items[0], letter))) return 0;
+  if (hi <= 0 || (first.items[0] && !before(first.items[0]))) return 0;
   while (hi - lo > WINDOW) {
     const at = [1, 2, 3].map((n) => lo + Math.floor(((hi - lo) * n) / 4));
-    const before = await Promise.all(at.map((p) => page(p, 1).then((r) => !!r.items[0] && beforeLetter(r.items[0], letter))));
-    const i = before.indexOf(false), n = i < 0 ? at.length : i;
+    const is = await Promise.all(at.map((p) => page(p, 1).then((r) => !!r.items[0] && before(r.items[0]))));
+    const i = is.indexOf(false), n = i < 0 ? at.length : i;
     if (n > 0) lo = at[n - 1];
     if (n < at.length) hi = at[n];
   }
-  return lo + (await page(lo, Math.max(1, hi - lo))).items.filter((i) => beforeLetter(i, letter)).length;
+  return lo + (await page(lo, Math.max(1, hi - lo))).items.filter(before).length;
 }
 
 /** Pages of a filtered listing, from a letter on: where it starts is looked up once per listing ([key]). */

@@ -24,7 +24,10 @@ export interface Acts {
   item(m: MusicItem, row: string, o?: Entrance): HTMLElement;
   /** The big Play button: pause while what it starts ([now]) plays, and on with it from there. */
   start(row: string, now: () => boolean, play: () => void): HTMLElement;
-  onTrackRow(el: HTMLElement, t: Track): void;
+  /** [rest]: don't look for its copies on other servers yet (a list that rushes by). */
+  onTrackRow(el: HTMLElement, t: Track, rest?: boolean): void;
+  /** A sheet to choose from, over the page. */
+  ask(title: string, options: string[], selected: number, pick: (i: number) => void): void;
   menuFor(t: Track): MenuRow[];
   /** "Add to favorites" for a menu; nothing where hearts are off. */
   heartRow(m: MusicItem | Track): MenuRow[];
@@ -113,7 +116,12 @@ export function makeActs(app: App, host: HTMLElement, root: HTMLElement, opened:
       starts.push([b, now]);
       return me.act(b, { ok: () => (now() ? p.toggle() : play()) });
     },
-    onTrackRow(f, t) { trackRows.push([f, t]); music(app).twins.want(t); },
+    onTrackRow(f, t, rest) { trackRows.push([f, t]); if (!rest) music(app).twins.want(t); },
+    ask(title, options, selected, pick) {
+      if (menu) return;
+      menu = optionSheet(host, title, options, selected, (i) => { menu = null; pick(i); }, () => { menu = null; });
+      menu.el.classList.add("mu-menu");
+    },
     menuFor(t) {
       const rows: MenuRow[] = [["Play next", () => { p.add([t], true); note("Plays next"); }], ["Add to queue", () => { p.add([t], false); note("Added to the queue"); }]];
       rows.push(...me.heartRow(t));

@@ -5,7 +5,7 @@
  */
 import type { ServerKind } from "../model";
 import type { MusicRef, Track } from "./model";
-import { EMPTY, type Queue, type QueueEntry, type Repeat } from "./queue";
+import { EMPTY, type Feed, type Queue, type QueueEntry, type Repeat, type SongOrder } from "./queue";
 
 const VERSION = 1;
 export const MAX_SAVED = 500;
@@ -18,6 +18,7 @@ const KINDS: ServerKind[] = ["plex", "jellyfin", "emby"];
 const str = (v: unknown, max = 1000): string => (typeof v === "string" ? v.slice(0, max) : "");
 const whole = (v: unknown): number => (typeof v === "number" && isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 type Row = unknown[];
+const ORDERS: SongOrder[] = ["title", "artist", "album", "added"];
 
 /** [q] as text ([stamp] names this version of it); "" = nothing worth keeping. [limit]: at most so many songs, around the playing one. */
 export function write(q: Queue, positionMs: number, stamp: string, owners: Owner[], limit = MAX_SAVED): string {
@@ -33,12 +34,13 @@ export function write(q: Queue, positionMs: number, stamp: string, owners: Owner
   };
   const rows = entries.map((e): Row => {
     const t = e.track;
-    return [t.refs.map(ref).filter(Boolean), t.title, t.artist, t.album, Math.round(t.durationMs), ref(t.albumRef), ref(t.artistRef), t.media || 0, t.pic ? [t.pic.from, t.pic.path] : 0, t.disc || 0, t.index || 0];
+    return [t.refs.map(ref).filter(Boolean), t.title, t.artist, t.album, Math.round(t.durationMs), ref(t.albumRef), ref(t.artistRef), t.media || 0, t.pic ? [t.pic.from, t.pic.path] : 0, t.disc || 0, t.index || 0, e.fed === undefined ? null : e.fed];
   });
   const begun = q.from === "favorites" ? q.from : ref(q.from);
   const ids = entries.map((e) => e.id);
   return JSON.stringify({
     v: VERSION, stamp, servers, at: q.at - from, ms: Math.round(positionMs), shuffle: q.shuffle ? 1 : 0, repeat: q.repeat, from: begun,
+    feed: q.feed ? [q.feed.mix ? 1 : 0, ref(q.feed.shelf), q.feed.order, q.feed.next, q.feed.stale ? 1 : 0] : 0,
     order: q.shuffle ? q.order.map((id) => ids.indexOf(id)).filter((i) => i >= 0) : 0, songs: rows,
   });
 }
@@ -71,7 +73,7 @@ export function read(text: string | null, place: string | null, owners: Owner[],
       const pic = Array.isArray(r[8]) ? { from: str(r[8][0], 200), path: str(r[8][1]) } : undefined;
       const t: Track = { type: "track", refs, title: str(r[1]), artist: str(r[2]), album: str(r[3]), durationMs: whole(r[4]), albumRef: ref(r[5]), artistRef: ref(r[6]), media: str(r[7]) || undefined, pic, disc: whole(r[9]) || undefined, index: whole(r[10]) || undefined };
       t.art = art(t);
-      return { id: nextId(), track: t };
+      return typeof r[11] === "number" ? { id: nextId(), track: t, fed: r[11] } : { id: nextId(), track: t };
     });
     const entries = made.filter((e): e is QueueEntry => !!e);
     if (!entries.length) return null;
@@ -82,8 +84,10 @@ export function read(text: string | null, place: string | null, owners: Owner[],
     if (o.shuffle && Array.isArray(o.order)) for (const i of o.order as number[]) { const e = made[i]; if (e && order.indexOf(e.id) < 0) order.push(e.id); }
     for (const e of entries) if (order.indexOf(e.id) < 0) order.push(e.id);
     const repeat: Repeat = o.repeat === "all" || o.repeat === "one" ? o.repeat : "off";
+    const f = Array.isArray(o.feed) ? o.feed as Row : null;
+    const feed: Feed | undefined = f ? { mix: !!f[0], shelf: ref(f[1]), order: ORDERS.filter((x) => x === f[2])[0] || "title", next: typeof f[3] === "number" && f[3] >= 0 ? whole(f[3]) : -1, stale: !!f[4] || undefined } : undefined;
     return {
-      queue: { ...EMPTY, entries, at: entries.indexOf(now), shuffle: !!o.shuffle, repeat, order, from: o.from === "favorites" ? o.from : ref(o.from) }, stamp, dropped: entries.length < made.length,
+      queue: { ...EMPTY, entries, at: entries.indexOf(now), shuffle: !!o.shuffle, repeat, order, from: o.from === "favorites" ? o.from : ref(o.from), feed: feed && (feed.mix || feed.shelf || feed.next < 0) ? feed : undefined }, stamp, dropped: entries.length < made.length,
       positionMs: same && (!same.track.durationMs || ms < same.track.durationMs - 1000) ? ms : 0,
     };
   } catch { return null; }

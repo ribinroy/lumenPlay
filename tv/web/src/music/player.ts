@@ -103,6 +103,25 @@ export class MusicPlayer {
     this.tell("queue");
     this.begin(0);
   }
+  /** An endless queue (queue.ts Feed) from its playing song on. */
+  playFed(q: Queue): void {
+    if (q.at < 0 || this.deps.blocked()) return;
+    this.end();
+    this.way = 1;
+    this.queue = q;
+    this.fails = 0;
+    this.bad = {};
+    this.tell("queue");
+    this.begin(0);
+  }
+  /** Other songs around the playing one, which isn't touched. */
+  refill(q: Queue): void {
+    const was = current(this.queue), now = current(q);
+    if (!was || !now || was.id !== now.id) return;
+    this.queue = q;
+    this.rewarm();
+    this.tell("queue");
+  }
   jump(i: number, way: 1 | -1 = i < this.queue.at ? -1 : 1): void {
     const e = this.queue.entries[i];
     if (!e || this.deps.blocked()) return;
