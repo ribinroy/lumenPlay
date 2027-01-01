@@ -25,6 +25,8 @@ import java.util.Locale
  *   (Jellyfin / Emby: `Policy.EnableContentDeletion`, or the library folders in
  *   `EnableContentDeletionFromFolders`; Plex: the server setting `allowMediaDeletion`).
  * - [reasonFor]: whether one copy may go (its library folder against [DeleteAccess.Folders]).
+ * - a copy whose entry couldn't be read afresh ([DeleteCopies]) is not offered: what goes is said
+ *   from that read alone, never from what a card remembers;
  * - [plan]: only the copies the user ticked, nothing pre-ticked, never a non-deletable one.
  * - [label] / [total] / [name]: the texts of the pick-servers and confirm sheets.
  */
@@ -170,6 +172,7 @@ object DeletePlanner {
             DeleteReason.DELETION_OFF -> if (kind.jellyfinApi) "Deleting is turned off for your $label user." else "“Allow media deletion” is off in Plex's settings."
             DeleteReason.FOLDER -> "Your $label user can't delete from this library."
             DeleteReason.UNREACHABLE -> "Couldn't reach $label."
+            DeleteReason.UNREAD -> "Couldn't check on $label which files would go."
             DeleteReason.SIGNED_OUT -> "Not signed in to $label."
         }
     }
