@@ -7,6 +7,9 @@ import { JellyfinApi } from "../api/jellyfin";
 import { PlexApi } from "../api/plex";
 import { BROWSER_BUILD } from "../buildTarget";
 import { cleartextAllowed } from "../http";
+import { forgetHearts } from "./heartBook";
+import { Keeper, type Memory } from "./keeper";
+import type { Owner } from "./saved";
 import { kidsActive } from "../kidsState";
 import { onServersChanged } from "../libraryEvents";
 import { DemoMusic } from "./demo";
@@ -28,6 +31,8 @@ const RETRY_MAX_MS = 10 * 60_000;
 
 export class Music {
   readonly player: MusicPlayer;
+  keeper: Keeper | null = null;
+  private users = "";
   private offering: MusicSource[] = [];
   private listeners: Array<() => void> = [];
   private generation = 0;
@@ -35,8 +40,12 @@ export class Music {
   private told = false;
 
   constructor(private app: App) {
-    let memory: Storage | null = null;
-    try { memory = app.demo ? null : window.localStorage; } catch { /* none */ }
+    let memory: Memory | null = null;
+    try {
+      const s = window.localStorage, end = app.demo ? ".demo" : ""; // the demo's songs never mix with the real ones
+      memory = { getItem: (k) => s.getItem(k + end), setItem: (k, v) => s.setItem(k + end, v), removeItem: (k) => s.removeItem(k + end) };
+      window.addEventListener("storage", (e) => { if (this.keeper && e.key && e.key.slice(-end.length || undefined) === (end || e.key)) this.keeper.heard(end ? e.key.slice(0, -end.length) : e.key); });
+    } catch { /* none */ }
     this.player = new MusicPlayer({
       audio: () => new Audio(),
       sources: (t) => this.holding(t),
@@ -45,6 +54,14 @@ export class Music {
       ahead: BROWSER_BUILD,
       memory,
     });
+    if (memory) this.keeper = new Keeper({ player: this.player, memory, owners: () => this.owners(), art: (t) => { const p = t.pic, s = p && this.offering.filter((x) => `${x.kind}:${x.serverId}` === p.from)[0]; return p && s ? s.picture(p.path) : undefined; } });
+  }
+
+  /** The servers signed in and shown, whether they answer or not. */
+  private owners(): Owner[] {
+    if (this.app.demo) return [{ kind: "plex", serverId: "demo-plex", user: "demo" }, { kind: "jellyfin", serverId: "demo-jellyfin", user: "demo" }];
+    const hidden = this.app.store.settings().hidden || [];
+    return this.app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0).map((c) => ({ kind: c.kind, serverId: c.kind === "plex" ? c.machineId : c.serverId, user: c.kind === "plex" ? c.userName : c.userId }));
   }
 
   /** The servers with music this user can see; none while [musicBlocked]. */
@@ -58,8 +75,15 @@ export class Music {
   private offer(next: MusicSource[]): void {
     this.offering = next;
     const t = this.player.track;
-    // its server signed out / was hidden, or Kids took over: what plays ends
-    if (t && !this.holding(t).length) this.player.stop();
+    // Kids took over, or its server is away: what plays ends, and is kept for when that is over
+    if (t && !this.holding(t).length) { if (this.keeper) this.keeper.suspend(); else this.player.stop(); }
+    if (this.keeper && this.sources.length && this.keeper.restore((x) => this.holding(x).length > 0)) {
+      const all = this.player.queue.entries.map((e) => e.track);
+      for (const s of this.sources) {
+        const ids = ([] as string[]).concat(...all.map((x) => x.refs.filter((r) => r.kind === s.kind && r.serverId === s.serverId).map((r) => r.id))).filter((x, i, l) => l.indexOf(x) === i);
+        if (ids.length) void s.hearts(ids).catch(() => undefined);
+      }
+    }
     if (this.active === this.told) return;
     this.told = this.active;
     for (const f of this.listeners.slice()) f();
@@ -69,6 +93,13 @@ export class Music {
   check(): void {
     const mine = ++this.generation;
     if (this.retry) clearTimeout(this.retry);
+    const own = this.owners(), users = JSON.stringify(own);
+    if (users !== this.users) {
+      // signed out, hidden, or someone else signed in: their songs and hearts go
+      if (this.users) { forgetHearts(); this.player.restrict((r) => own.some((o) => o.kind === r.kind && o.serverId === r.serverId) && this.users.indexOf(JSON.stringify(own.filter((o) => o.kind === r.kind && o.serverId === r.serverId)[0])) >= 0); }
+      this.users = users;
+      if (this.keeper) this.keeper.prune();
+    }
     if (musicBlocked()) { this.offer([]); return; }
     if (this.app.demo) { this.offer(this.offering.length ? this.offering : [new DemoMusic("plex", "Home Server"), new DemoMusic("jellyfin", "Media Room")]); return; }
     const id = this.app.identity;
@@ -115,7 +146,8 @@ export function installMusic(app: App, theme: ThemeHold, changed: (on: boolean) 
     // the TVs stop an app's sound when it leaves the screen; a browser tab plays on
     if (e === "hidden" && !BROWSER_BUILD) p.yieldTo(true);
   });
-  app.onClosing(() => p.leaving());
+  app.onClosing(() => { p.leaving(); if (m.keeper) m.keeper.leaving(); });
+  app.watch((e) => { if (e === "hidden" && m.keeper) m.keeper.place(); });
   let held = false;
   p.listen((e) => {
     if (e !== "state") return;

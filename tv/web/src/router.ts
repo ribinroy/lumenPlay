@@ -180,9 +180,10 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     switch (r.name) {
       case "home": if (app.depth > 1) openTab(app, "home"); return;
       case "movies": case "shows": case "live": case "favorites": case "search": openTab(app, r.name); return;
-      // in Kids these are the page that says so; a reload forgets the queue, so Now playing opens the tab then
+      // in Kids these are the page that says so; Now playing with nothing queued is the tab
       case "music": {
         const playing = r.view === "playing";
+        if (playing && !kidsActive()) await musicReady(app); // the queue from before the reload comes with the servers
         if (playing && (kidsActive() || music(app).player.track)) app.push(nowPlayingScreen(app)); else app.push(musicScreen(app, false, playing || !r.view ? "start" : (r.view as MusicView)));
         return;
       }

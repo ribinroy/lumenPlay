@@ -13,52 +13,34 @@ import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs, topNav 
 import { h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
-import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { musicBar } from "./bar";
-import { refKey, type Album, type MusicItem, type Track } from "./model";
-import { openItem, albumPage, artistPage, playItem, tracksOf } from "./open";
-import { artSrc, isTrack, setGlyph, tile } from "./parts";
-import { music, musicActive } from "./store";
+import { makeActs, type Acts } from "./acts";
+import { artSrc, loadNear } from "./parts";
+import { musicActive } from "./store";
 
-/** What a focusable thing does. */
-export interface Act { ok(): void; play?(): void; menu?(): Array<[string, () => void]>; title?: string }
-
-export interface Shell {
+export interface Shell extends Acts {
   el: HTMLElement;
   /** The one scrolling box. */
   scroller: HTMLElement;
   focus: Focus;
   ambient: Ambient;
-  act(el: HTMLElement, a: Act): HTMLElement;
-  /** An album, artist or playlist as a cover with its actions. */
-  item(m: MusicItem, row: string, px?: number): HTMLElement;
   /** Take the page's colour from [art]. */
   glow(art: string | undefined): void;
-  /** Mark the playing song / album in everything shown (call it on newly made rows too). */
-  mark(): void;
-  onTrackRow(el: HTMLElement, t: Track): void;
-  menuFor(t: Track): Array<[string, () => void]>;
-  note(text: string): void;
   lists: Windowed[];
   screen: Screen;
   alive(): boolean;
 }
 
 export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(first: boolean): void; destroy?(): void; down?(): void; start(): HTMLElement | null } ): Shell {
-  const m = music(app), p = m.player;
-  const ambient = new Ambient(DEFAULT_AMBIENT);
+    const ambient = new Ambient(DEFAULT_AMBIENT);
   const nav = tab ? topNav("music", favoritesActive(app), liveActive(app), musicActive(app)) : null;
   const tabs = tab ? null : headerTabs();
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers(), tabs || undefined);
   const scroller = h("div", { class: "mu-scroll" });
-  const toast = h("div", { class: "mu-toast" });
-  const el = h("div", { class: `screen mu ${cls}` }, ambient.el, headerLogo(), nav ? nav.el : null, status.el, scroller, toast);
-  const acts = new WeakMap<HTMLElement, Act>();
-  const trackRows: Array<[HTMLElement, Track]> = [];
+  const el = h("div", { class: `screen mu ${cls}` }, ambient.el, headerLogo(), nav ? nav.el : null, status.el, scroller);
+  const kit = makeActs(app, el, scroller);
   const lists: Windowed[] = [];
   let alive = true, entered = false, top = 0, smooth = false;
-  let menu: OptionSheet | null = null;
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let lastBody: HTMLElement | null = null;
 
   const focus = new Focus(el, (f, pointer) => {
@@ -83,75 +65,15 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
     if (y - above < scroller.scrollTop) go(scroller, { top: Math.max(0, y - above) });
     else if (y + f.offsetHeight + below > scroller.scrollTop + scroller.clientHeight) go(scroller, { top: y + f.offsetHeight + below - scroller.clientHeight });
   }
-  scroller.addEventListener("scroll", () => { if (!el.isConnected) return; top = scroller.scrollTop; for (const l of lists) l.draw(); }, { passive: true });
+  scroller.addEventListener("scroll", () => { if (!el.isConnected) return; top = scroller.scrollTop; for (const l of lists) l.draw(); loadNear(scroller); }, { passive: true });
 
-  const note = (text: string): void => {
-    toast.textContent = text;
-    toast.classList.add("in");
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove("in"), 2600);
-  };
-  function openMenu(f: HTMLElement): boolean {
-    const a = acts.get(f);
-    const rows = a && a.menu ? a.menu() : null;
-    if (!a || !rows || menu) return false;
-    menu = optionSheet(el, a.title || "", rows.map((r) => r[0]), 0, (i) => { menu = null; rows[i][1](); }, () => { menu = null; });
-    menu.el.classList.add("mu-menu");
-    return true;
-  }
-  const start = (x: MusicItem, shuffle = false): void => {
-    void playItem(app, x, shuffle).then((ok) => { if (!ok && alive) note(x.type === "playlist" ? "This playlist is empty" : "Couldn't play this. Is the server on?"); });
-  };
-  const queueAll = (x: MusicItem, next: boolean): void => { void tracksOf(app, x).then((l) => { p.add(l, next); if (alive) note(next ? "Plays next" : "Added to the queue"); }, () => note("Couldn't read the songs")); };
-  const playingIs = (ref: string): boolean => {
-    const t = p.track;
-    return !!t && [t.albumRef, t.artistRef].some((r) => !!r && (` ${ref} `).indexOf(` ${refKey(r)} `) >= 0);
-  };
-
-  const shell: Shell = {
-    el, scroller, focus, ambient, lists, note,
+  const shell: Shell = Object.assign(Object.create(kit) as Acts, {
+    el, scroller, focus, ambient, lists,
     alive: () => alive,
-    act(f, a) { acts.set(f, a); return f; },
-    item(x, row, px) {
-      const t = tile(x, row, px);
-      // the cover that is playing pauses and goes on; any other starts
-      const play = (): void => { if (x.type === "album" && playingIs(x.refs.map(refKey).join(" "))) p.toggle(); else start(x); };
-      acts.set(t, {
-        title: x.title, ok: () => openItem(app, x), play,
-        menu: () => [
-          ["Play", () => start(x)], ["Shuffle", () => start(x, true)],
-          ...(x.type === "artist" ? [] : [["Play next", () => queueAll(x, true)], ["Add to queue", () => queueAll(x, false)]] as Array<[string, () => void]>),
-          ...(x.type === "album" && x.artistRef ? [["Go to artist", () => artistPage(app, (x as Album).artistRef as never)]] as Array<[string, () => void]> : []),
-        ],
-      });
-      return t;
-    },
-    glow(art) { void dominantColor(`music:${art || ""}`, artSrc(art, 240)).then((c) => { if (alive) ambient.set(c); }); },
-    onTrackRow(f, t) { trackRows.push([f, t]); },
-    menuFor(t) {
-      const rows: Array<[string, () => void]> = [["Play next", () => { p.add([t], true); note("Plays next"); }], ["Add to queue", () => { p.add([t], false); note("Added to the queue"); }]];
-      if (t.albumRef) rows.push(["Go to album", () => albumPage(app, t.albumRef as never)]);
-      if (t.artistRef) rows.push(["Go to artist", () => artistPage(app, t.artistRef as never)]);
-      return rows;
-    },
-    mark() {
-      const t = p.track;
-      for (let i = trackRows.length - 1; i >= 0; i--) {
-        if (!scroller.contains(trackRows[i][0])) { trackRows.splice(i, 1); continue; }
-        trackRows[i][0].classList.toggle("now", isTrack(t, trackRows[i][1]));
-      }
-      const all = scroller.querySelectorAll("[data-ref]");
-      for (let i = 0; i < all.length; i++) {
-        const now = !all[i].classList.contains("artist") && playingIs(all[i].getAttribute("data-ref") || "");
-        all[i].classList.toggle("now", now);
-        const b = all[i].querySelector(".mu-play") as HTMLElement | null;
-        if (b) setGlyph(b, now && p.on ? "pause" : "play");
-      }
-    },
+    glow(art: string | undefined) { void dominantColor(`music:${art || ""}`, artSrc(art, 240)).then((c) => { if (alive) ambient.set(c); }); },
     screen: null as unknown as Screen,
-  };
-  const unlisten = p.listen((e) => { if (alive && el.isConnected && (e === "track" || e === "state")) shell.mark(); });
-  const onResize = (): void => { if (el.isConnected) for (const l of lists) l.layout(); };
+  });
+  const onResize = (): void => { if (el.isConnected) for (const l of lists) l.layout(); loadNear(scroller); };
   window.addEventListener("resize", onResize);
 
   const toNav = (): void => { if (nav) nav.pills.forEach((t, f) => { if (t === "music") focus.set(f); }); else if (tabs) focus.set(tabs.entry()); };
@@ -169,23 +91,17 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
       entered = true;
       if (!first) { scroller.scrollTop = top; for (const l of lists) l.layout(); }
       hooks.enter?.(first);
-      shell.mark();
+      kit.mark();
+      loadNear(scroller);
       if (!first && focus.element) focus.set(focus.element);
       smooth = true;
     },
-    longPress: (f) => openMenu(f),
+    longPress: (f) => kit.openMenu(f),
     pointerClick(target) {
-      if (menu) return false;
-      const play = target.closest("[data-play]"), more = target.closest("[data-more]");
-      const f = (play || more) && ((play || more) as Element).closest("[data-row]") as HTMLElement | null;
-      if (!f) return false;
-      const a = acts.get(f);
-      focus.set(f, true);
-      if (more) openMenu(f); else if (a && a.play) a.play();
-      return true;
+      return !kit.menu && kit.click(target, (f) => focus.set(f, true));
     },
     action(a: Action, repeat: boolean) {
-      if (menu) return menu.action(a);
+      if (kit.menu) return kit.menu.action(a);
       const f = focus.element;
       if (!f) { if (a === "back") return false; body(); return true; }
       const pills = nav ? nav.pills : tabs ? tabs.pills : null;
@@ -206,21 +122,15 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
         return true;
       }
       if (a === "left" || a === "right") { focus.move(a); return true; }
-      const act = acts.get(f);
-      if (a === "ok") {
-        if (!act) return true;
-        if (act.menu) holdOk.press(() => { if (focus.element === f && !menu) act.ok(); }, () => { openMenu(f); }, repeat); else if (!repeat) act.ok();
-        return true;
-      }
-      if (a === "play" || a === "playpause") { if (act) (act.play || act.ok)(); return true; }
+      if (a === "ok") { kit.ok(f, repeat, () => focus.element === f); return true; }
+      if (a === "play" || a === "playpause") { const act = kit.get(f); if (act) (act.play || act.ok)(); return true; }
       return false;
     },
     destroy() {
       alive = false;
       holdOk.cancel();
-      unlisten();
+      kit.destroy();
       window.removeEventListener("resize", onResize);
-      if (toastTimer) clearTimeout(toastTimer);
       status.destroy();
       ambient.destroy();
       hooks.destroy?.();
@@ -237,6 +147,9 @@ export class Windowed {
   private made: Record<number, HTMLElement> = {};
   private box: Box = { cols: 1, w: 0, h: 1, gapX: 0, gapY: 0 };
   private count = 0;
+  private keys: Record<number, string | number> = {};
+  /** What the [i]-th is: with it, [reset] keeps what is still there and only moves it ([glide]: visibly). */
+  key?: (i: number) => string | number;
   /** The view came near the end of what there is. */
   onEnd?: () => void;
   constructor(private shell: Shell, cls: string, private measure: (width: number) => Box, private make: (i: number, row: string) => HTMLElement, private row: string) {
@@ -244,8 +157,32 @@ export class Windowed {
     shell.lists.push(this);
   }
   setCount(n: number): void { this.count = n; this.layout(); }
-  /** What is shown changed: every row is made again. */
-  reset(): void { for (const k of Object.keys(this.made)) this.drop(Number(k)); this.layout(); }
+  /** What is shown changed: every row is made again, or moved to its new place ([key]). */
+  reset(glide = false): void {
+    const old = this.made, keys = this.keys, was: Array<[HTMLElement, number]> = [];
+    if (!this.key) { for (const k of Object.keys(old)) this.drop(Number(k)); this.layout(); return; }
+    const by: Record<string, HTMLElement> = {};
+    for (const k of Object.keys(old)) { const e = old[Number(k)]; by[keys[Number(k)]] = e; if (glide) was.push([e, e.getBoundingClientRect().top]); }
+    this.made = {};
+    this.keys = {};
+    for (let i = 0; i < this.count; i++) { const k = this.key(i), e = by[k]; if (e) { this.made[i] = e; this.keys[i] = k; delete by[k]; } }
+    for (const k of Object.keys(by)) if (by[k].parentNode) (by[k].parentNode as Node).removeChild(by[k]);
+    // document order is the focus order
+    let prev: HTMLElement | null = null;
+    for (const k of Object.keys(this.made)) { const e = this.made[Number(k)], at: ChildNode | null = prev ? prev.nextSibling : this.el.firstChild; if (at !== e) this.el.insertBefore(e, at); prev = e; }
+    this.layout();
+    this.each((_, e) => { e.style.transition = "none"; e.style.transform = ""; });
+    const scale = this.scale();
+    for (const [e, y] of was) if (e.parentNode) { const d = (y - e.getBoundingClientRect().top) / scale; if (Math.abs(d) > 0.5) e.style.transform = `translateY(${d.toFixed(1)}px)`; }
+    void this.el.offsetWidth;
+    this.each((_, e) => { e.style.transition = ""; e.style.transform = ""; });
+  }
+  /** Client px per px here (the TV canvas is scaled to the window). */
+  scale(): number { const s = this.shell.scroller; return s.offsetHeight ? s.getBoundingClientRect().height / s.offsetHeight || 1 : 1; }
+  get pitch(): number { return this.box.h + this.box.gapY; }
+  get size(): number { return this.count; }
+  each(fn: (i: number, e: HTMLElement) => void): void { for (const k of Object.keys(this.made)) fn(Number(k), this.made[Number(k)]); }
+  indexOf(e: Element | null): number { for (const k of Object.keys(this.made)) if (this.made[Number(k)] === e) return Number(k); return -1; }
   /** The [i]-th, made now if need be. */
   at(i: number): HTMLElement | null { if (i < 0 || i >= this.count) return null; return this.made[i] || this.put(i); }
 
@@ -277,6 +214,7 @@ export class Windowed {
     const r = `${this.row}~${Math.floor(i / this.box.cols)}`;
     const e = this.make(i, r);
     this.made[i] = e;
+    if (this.key) this.keys[i] = this.key(i);
     this.place(i);
     // document order is the focus order: in front of the next one there is
     let after: HTMLElement | null = null, best = Infinity;
@@ -293,5 +231,5 @@ export class Windowed {
     e.style.left = `${(i % cols) * (w + gapX)}px`;
     e.style.top = `${r * (hh + gapY)}px`;
   }
-  private drop(i: number): void { const e = this.made[i]; delete this.made[i]; if (e && e.parentNode) e.parentNode.removeChild(e); }
+  private drop(i: number): void { const e = this.made[i]; delete this.made[i]; delete this.keys[i]; if (e && e.parentNode) e.parentNode.removeChild(e); }
 }

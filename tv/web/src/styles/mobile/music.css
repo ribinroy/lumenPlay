@@ -139,10 +139,48 @@ html.m .np .np-left .mu-controls > * + * { margin-left: 0; }
 html.m .np .np-left .mu-btn { width: 56px; height: 56px; font-size: 38px; }
 html.m .np .np-left .mu-btn.small { width: 46px; height: 46px; font-size: 25px; }
 html.m .np .np-left .mu-btn.main { width: 72px; height: 72px; margin: 0; font-size: 42px; }
-html.m .np-foot { margin-top: 12px; justify-content: flex-end; }
+html.m .np-foot { margin-top: 12px; justify-content: space-between; }
+html.m .np .np-left .mu-btn.np-love { margin-left: -6px; }
 html.m .np-foot .mu-volume { display: none; } /* phones have their own volume keys */
 html.m .np .np-left .mu-btn.np-q { display: flex; margin-right: -4px; }
-html.m .np-queue { display: none; }
-html.m .np-row > .mu-eq { left: 23px; top: 18px; }
+/* the queue: a sheet over the page */
+html.m .np-queue { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; top: calc(var(--m-safe-t) + 44px); width: auto; max-width: 640px; margin: 0 auto; border-radius: 24px 24px 0 0; background: #141925; visibility: hidden; transform: translateY(102%); transition: transform .34s var(--spring-row-e), visibility 0s linear .34s; }
+html.m .q-open .np-queue { visibility: visible; transform: none; transition-delay: 0s; }
+html.m .np-scrim { display: block; position: fixed; z-index: 29; left: 0; top: 0; right: 0; bottom: 0; background: rgba(4, 6, 10, .6); opacity: 0; pointer-events: none; transition: opacity var(--d-ui) linear; }
+html.m .q-open .np-scrim { opacity: 1; pointer-events: auto; }
+html.m .np-queue-head { left: 20px; right: 8px; top: 12px; height: 44px; }
+html.m .np-queue-head b { font-size: 20px; }
+html.m .np-count { margin-left: 10px; font-size: 13px; }
+html.m .np-clear { height: 36px; line-height: 36px; padding: 0 12px; font-size: 14px; }
+html.m .np .np-shut { display: flex; width: 44px; height: 44px; font-size: 25px; }
+html.m .np-queue .mu-scroll { top: 62px; bottom: 0; left: 8px; right: 8px; }
+html.m .np-queue .mu-window { margin-bottom: calc(var(--m-safe-b) + 24px); }
+html.m .np-row .mu-heart { display: none; }
+html.m .np-row .mu-heart[data-heart="1"] { display: flex; }
+html.m .np-grip { order: 4; width: 42px; height: 56px; margin-right: -6px; font-size: 22px; opacity: .6; }
+html.m .np-row .mu-len { display: none; }
+html.m .np-row { padding-left: 6px; }
+html.m:not(.m-kbd) .np-row.dragged { background: #262d3c; }
+html.m .np-row > .mu-eq { left: 17px; top: 18px; }
+/* hearts: a finger has no hover, so only the given ones show in lists; the rest is in the menu */
+html.m .mu-heart { width: 30px; height: 44px; margin: 0; font-size: 17px; }
+html.m .mu-heart[data-heart="0"] { display: none; }
+html.m .mu-fav { left: 7px; top: 7px; }
+html.m .mu-tile.line .mu-fav { display: none; }
+html.m .mu-favs { margin-bottom: 10px; }
+html.m .mu-favs-text span { font-size: 13px; }
+html.m .mu-favs .lumen-btn { flex: none; height: 42px; padding: 0 16px; font-size: 14px; }
+html.m .mu-favs .mu-i { font-size: 19px; margin: 0 6px 0 -3px; }
+html.m .mu-all { height: 38px; padding: 0 16px; font-size: 14px; }
+html.m .mu-head-go .mu-love { flex: none; padding: 0 14px; }
+html.m .mu-head-go .mu-love span { display: none; }
+html.m .mu-head-go .mu-love .mu-i { margin: 0; }
+/* Search */
+html.m .srow .s-covers { padding-bottom: 4px; }
+html.m .srow .s-covers .mu-tile { width: 124px !important; }
+html.m .srow .s-covers .mu-tile.artist { width: 92px !important; }
+html.m .s-col { width: calc(100vw - 2 * var(--m-gutter) - 22px) !important; max-width: 420px; }
+html.m .s-col .mu-song { height: 56px !important; }
+html.m .s-col > .mu-song + .mu-song { margin-top: 2px; }
 html.m-landscape .np-left { flex-direction: row; justify-content: center; }
 html.m-landscape .np-art { width: 62vh; height: 62vh; max-width: 40vw; max-height: 40vw; margin-right: 34px; }

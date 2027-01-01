@@ -5,11 +5,11 @@
  * change is quick; it is still a change of element, not a true gapless join. TVs have one decoder:
  * there the next song loads when its turn comes.
  */
-import type { Track } from "./model";
-import { current, cycleRepeat, EMPTY, insert, load, nextAt, prevAt, remove, setShuffle, type Queue } from "./queue";
+import type { MusicRef, Track } from "./model";
+import { current, cycleRepeat, EMPTY, insert, load, move, keepOnly, nextAt, prevAt, remove, setShuffle, type Queue } from "./queue";
 import type { MusicSource, Stream } from "./source";
 
-export type PlayerEvent = "track" | "state" | "time" | "queue" | "volume";
+export type PlayerEvent = "track" | "state" | "time" | "queue" | "volume" | "seek" | "skipped";
 export type PlayState = "idle" | "loading" | "playing" | "paused" | "failed";
 
 export interface PlayerDeps {
@@ -32,13 +32,15 @@ const REPORT_MS = 10_000;
 export const RESTART_MS = 3000;
 const MAX_FAILS = 3;
 
-interface Deck { el: HTMLAudioElement; id: number; stream: Stream; source: MusicSource; session: string; offsetMs: number }
+interface Deck { el: HTMLAudioElement; id: number; stream: Stream; source: MusicSource; session: string; offsetMs: number; /** On its way to this place in the file. */ toMs?: number }
 
 export class MusicPlayer {
   queue: Queue = EMPTY;
   state: PlayState = "idle";
   volume = 1;
   muted = false;
+  /** The song just passed over because no server could play it ("skipped"). */
+  skipped = "";
   private deck: Deck | null = null;
   private warm: Deck | null = null;
   private warming = -1;
@@ -65,7 +67,7 @@ export class MusicPlayer {
   get track(): Track | null { const e = current(this.queue); return e ? e.track : null; }
   /** Sounding, or about to. */
   get on(): boolean { return this.state === "playing" || this.state === "loading"; }
-  get positionMs(): number { return this.deck ? this.deck.offsetMs + (this.deck.el.currentTime || 0) * 1000 : this.heldMs; }
+  get positionMs(): number { return this.deck ? this.deck.toMs !== undefined ? this.deck.toMs : this.deck.offsetMs + (this.deck.el.currentTime || 0) * 1000 : this.heldMs; }
   get durationMs(): number {
     const t = this.track;
     const d = this.deck && !this.deck.stream.converted ? this.deck.el.duration : NaN;
@@ -105,6 +107,8 @@ export class MusicPlayer {
     if (idle) this.begin(0);
   }
   remove(i: number): void { this.queue = remove(this.queue, i); this.rewarm(); this.tell("queue"); }
+  /** Another order; what plays isn't touched. */
+  move(from: number, to: number): void { const q = move(this.queue, from, to); if (q === this.queue) return; this.queue = q; this.rewarm(); this.tell("queue"); }
   setShuffle(on: boolean): void { this.queue = setShuffle(this.queue, on); this.rewarm(); this.tell("queue"); }
   cycleRepeat(): void { this.queue = cycleRepeat(this.queue); this.rewarm(); this.tell("queue"); }
 
@@ -126,11 +130,35 @@ export class MusicPlayer {
   seek(ms: number): void {
     const at = Math.max(0, Math.min(ms, Math.max(0, this.durationMs - 250)));
     const d = this.deck;
-    if (!d) { this.heldMs = at; this.tell("time"); return; }
+    if (!d) { this.heldMs = at; this.tell("time"); this.tell("seek"); return; }
     if (d.stream.converted) { const was = this.on; this.drop(); this.reporting = false; this.heldMs = at; if (was) this.begin(at, true); else this.tell("time"); return; }
-    try { d.el.currentTime = at / 1000; } catch { /* not loaded yet */ }
+    if (d.toMs !== undefined) d.toMs = at;
+    else try { d.el.currentTime = at / 1000; } catch { /* not loaded yet */ }
     this.tell("time");
+    this.tell("seek");
     this.report("progress");
+  }
+  /** A queue from before the reload: there, paused at [fromMs]; no sound and no word to a server until Play. */
+  restore(q: Queue, fromMs: number): void {
+    if (this.queue.at >= 0 || q.at < 0 || this.deps.blocked()) return;
+    this.queue = q;
+    this.heldMs = fromMs;
+    this.become("paused");
+    this.tell("queue");
+    this.tell("track");
+    this.tell("time");
+  }
+  /** Servers went: only songs with a copy [ok] lets through stay. */
+  restrict(ok: (r: MusicRef) => boolean): void {
+    if (this.queue.at < 0) return;
+    const k = keepOnly(this.queue, ok);
+    if (!k) { this.stop(); return; }
+    if (k.queue === this.queue) return;
+    if (k.moved) { this.end(); this.become("paused"); }
+    this.queue = k.queue;
+    this.rewarm();
+    this.tell("queue");
+    if (k.moved) { this.tell("track"); this.tell("state"); this.tell("time"); }
   }
   /** Nothing queued any more. */
   stop(): void {
@@ -175,7 +203,7 @@ export class MusicPlayer {
     this.tell("time");
     this.become("loading");
     const w = this.warm;
-    if (w && w.id === entry.id && !fromMs) { this.warm = null; this.take(w, mine); return; }
+    if (w && w.id === entry.id && !fromMs) { this.warm = null; this.warming = -1; this.take(w, mine); return; }
     this.cool();
     void this.open(entry.track, entry.id, fromMs, converted, mine, 0);
   }
@@ -190,7 +218,7 @@ export class MusicPlayer {
       if (mine !== this.gen) return;
       if (!stream) continue;
       const el = this.spare.pop() || this.deps.audio();
-      const deck: Deck = { el, id, stream, source: ways[i].s, session, offsetMs: stream.converted ? fromMs : 0 };
+      const deck: Deck = { el, id, stream, source: ways[i].s, session, offsetMs: stream.converted ? fromMs : 0, toMs: !stream.converted && fromMs > 0 ? fromMs : undefined };
       el.onerror = () => {
         if (this.deck !== deck) return;
         const at = this.positionMs || fromMs;
@@ -199,7 +227,7 @@ export class MusicPlayer {
         void this.open(track, id, at, converted, mine, i + 1);
       };
       el.src = stream.url;
-      if (!stream.converted && fromMs > 0) el.addEventListener("loadedmetadata", () => { if (this.deck === deck) try { el.currentTime = fromMs / 1000; } catch { /* from the start */ } }, { once: true });
+      if (!stream.converted && fromMs > 0) el.addEventListener("loadedmetadata", () => { if (this.deck !== deck) return; try { el.currentTime = (deck.toMs || 0) / 1000; } catch { /* from the start */ } deck.toMs = undefined; }, { once: true });
       this.take(deck, mine);
       return;
     }
@@ -231,8 +259,9 @@ export class MusicPlayer {
     this.tell("time");
     const now = Date.now();
     if (now - this.reportedAt > REPORT_MS) this.report("progress");
-    if (this.deps.ahead && this.durationMs - this.positionMs < AHEAD_MS) this.warmNext();
+    this.ahead();
   }
+  private ahead(): void { if (this.deps.ahead && this.durationMs - this.positionMs < AHEAD_MS) this.warmNext(); }
   private ended(): void {
     const i = nextAt(this.queue, true);
     this.report("stop");
@@ -251,7 +280,7 @@ export class MusicPlayer {
   private failed(): void {
     this.fails++;
     const i = nextAt(this.queue, false);
-    if (this.fails < MAX_FAILS && i !== null && i !== this.queue.at) { this.queue = { ...this.queue, at: i }; this.tell("queue"); this.begin(0); return; }
+    if (this.fails < MAX_FAILS && i !== null && i !== this.queue.at) { this.skipped = this.track ? this.track.title : ""; this.tell("skipped"); this.queue = { ...this.queue, at: i }; this.tell("queue"); this.begin(0); return; }
     this.become("failed");
   }
 
@@ -281,6 +310,7 @@ export class MusicPlayer {
   private rewarm(): void {
     const i = nextAt(this.queue, true);
     if (i === null || (this.queue.entries[i] && this.queue.entries[i].id !== this.warming)) this.cool();
+    if (this.deck && this.on) this.ahead(); // near the end already: the new next song at once
   }
 
   private release(d: Deck): void {

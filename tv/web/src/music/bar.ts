@@ -9,6 +9,8 @@ import type { Action } from "../platform";
 import { dominantColor } from "../screens/ambientColor";
 import { h } from "../ui/dom";
 import { Focus } from "../ui/focus";
+import { favNotice } from "../ui/favoriteUi";
+import { heart, paintHearts, toggleHeart } from "./hearts";
 import { artistPage, albumPage } from "./open";
 import { clock } from "./model";
 import { artSrc, cover, equaliser, setCover, setGlyph, slider, type Glyph } from "./parts";
@@ -92,9 +94,10 @@ export function installMusicBar(app: App): MusicBar {
   const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, h("div", { class: "mu-bar-text" }, title, artist), equaliser());
   const c = controls(app, "mbar"), seek = seekLine(app, "mseek"), vol = volumeLine(app, "mbar");
   const small = (name: string, g: Glyph, label: string): HTMLElement => { const b = h("div", { class: "mu-btn small", "data-row": "mbar", "data-do": name, role: "button", "aria-label": label }); setGlyph(b, g); return b; };
+  const love = heart(app, h("div", { class: "mu-btn small", "data-row": "mbar", "data-do": "heart", role: "button" }), () => p.track);
   const queue = small("queue", "queue", "Queue"), expand = small("open", "expand", "Now playing");
   const thin = h("i", { class: "mu-bar-thin" });
-  const el = h("div", { class: "mu-bar" }, h("div", { class: "mu-bar-glass" }, thin, info, h("div", { class: "mu-bar-mid" }, c.el, seek.el), h("div", { class: "mu-bar-end" }, queue, vol.el, expand)));
+  const el = h("div", { class: "mu-bar" }, h("div", { class: "mu-bar-glass" }, thin, info, h("div", { class: "mu-bar-mid" }, c.el, seek.el), h("div", { class: "mu-bar-end" }, love, queue, vol.el, expand)));
   let shown = false, held = false;
   let back: (() => void) | null = null;
   const focus = new Focus(el);
@@ -112,6 +115,7 @@ export function installMusicBar(app: App): MusicBar {
     const what = f.getAttribute("data-do");
     if (what === "open") open();
     else if (what === "queue") open(true);
+    else if (what === "heart") { if (p.track) void toggleHeart(app, p.track).then((say) => { if (say) favNotice(el.parentElement || el, say); }); }
     else if (what === "mute") p.setVolume(p.volume || 0.5, !p.muted && p.volume > 0);
     else c.ok(f);
   }
@@ -144,6 +148,7 @@ export function installMusicBar(app: App): MusicBar {
     const t = p.track;
     if (!t) return;
     setCover(art, t.art, 120);
+    paintHearts(el);
     title.textContent = t.title;
     artist.textContent = t.artist;
     if (tinted !== (t.art || "")) {
@@ -182,6 +187,8 @@ export function installMusicBar(app: App): MusicBar {
   p.listen((e) => {
     if (e === "time") { time(); return; }
     if (e === "volume") { vol.sync(); return; }
+    if (e === "seek") return;
+    if (e === "skipped") { favNotice(el.parentElement || el, `Skipped “${p.skipped}”: it can't be played`); return; }
     if (e === "track") track();
     if (e === "track" || e === "queue") place();
     sync();

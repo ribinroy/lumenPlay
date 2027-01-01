@@ -6,6 +6,9 @@ import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./mode
 import type { ServerKind } from "../model";
 
 export type Section = "albums" | "artists" | "playlists";
+/** What a search found, the server's best first. */
+export interface MusicHits { artists: Artist[]; albums: Album[]; songs: Track[]; playlists: Playlist[] }
+
 export type AlbumOrder = "title" | "added" | "played";
 
 /** One page of a listing; [next] = where the following page starts, null = that was the last. */
@@ -30,6 +33,14 @@ export interface MusicSource {
   artistAlbums(ref: MusicRef): Promise<Album[]>;
   /** The artist's most played songs first. */
   artistTracks(ref: MusicRef, limit: number): Promise<Track[]>;
+  /** At most [limit] of each. Throws when the server didn't answer. */
+  search(text: string, limit: number): Promise<MusicHits>;
+  favorites(type: "album" | "artist" | "track", start: number, size: number): Promise<MusicPage<Album | Artist | Track>>;
+  setFavorite(ref: MusicRef, on: boolean): Promise<void>;
+  /** Ask which of these songs are favorites (heartBook.ts hears it): a queue kept over a reload doesn't know. */
+  hearts(ids: string[]): Promise<void>;
+  /** The address of a picture as [Track.pic] names it. */
+  picture(path: string): string | undefined;
   /** The track's address; [fromMs]: a converted stream starts there (it can't be sought). Null = can't. */
   stream(track: Track, converted: boolean, fromMs: number, session: string): Promise<Stream | null>;
   /** What is playing, for the server's own history ("Sync progress & watched"). Never throws. */

@@ -31,6 +31,8 @@ export interface Track extends Named {
   durationMs: number;
   /** The source's own hint for playing it (Plex: the file's path on the server). */
   media?: string;
+  /** The picture as its server ("kind:id") names it: what [art] is built from, without address or sign-in. */
+  pic?: { from: string; path: string };
 }
 export type MusicItem = Album | Artist | Playlist;
 

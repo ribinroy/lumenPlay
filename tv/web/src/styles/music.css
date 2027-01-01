@@ -23,10 +23,9 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-body > .mu-h2:first-child, .mu-page-body > .mu-h2:first-child { margin-top: 0; }
 
 /* ── covers ── */
-.mu-cover { position: relative; overflow: hidden; border-radius: 14px; background: linear-gradient(145deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .04)); transform: translateZ(0); }
+.mu-cover { position: relative; overflow: hidden; border-radius: 14px; transform: translateZ(0); }
 .mu-cover.round { border-radius: 50%; }
-.mu-art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .24s linear; }
-.mu-art.in { opacity: 1; }
+.mu-cover > .pc-art.mu-art, .mu-cover.pc-loading::before { border-radius: inherit; } /* the picture itself: styles.css, as on the film cards */
 .mu-none { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; color: rgba(255, 255, 255, .28); }
 .mu-tile { position: relative; }
 .mu-face { position: relative; }
@@ -46,6 +45,32 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-tile.focused .mu-play, .mu-tile.now .mu-play { opacity: 1; transform: none; }
 .mu-play:hover { transform: scale(1.1); }
 .mu-play:active { transform: scale(.94); }
+
+/* the hearts: on a cover the film cards' badge; in a list a button, there on hover and while it is one */
+.mu-fav { position: absolute; left: 10px; top: 10px; }
+.mu-tile.artist .mu-fav { left: 12%; top: 4%; }
+.mu-fav[data-heart="0"], .mu-fav.off, .mu-heart.off, .mu-btn.off[data-heart], .lumen-btn.off { display: none; }
+.mu-tile.line .mu-fav { left: 72px; top: 8px; }
+.mu-heart { flex: none; width: 48px; height: 48px; margin: 0 -12px 0 16px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 26px; color: var(--text2); opacity: 0; transition: transform .26s var(--spring-press-e); }
+.mu-song.hover .mu-heart { opacity: .7; }
+.mu-heart[data-heart="1"] { opacity: 1 !important; }
+.mu-heart:hover { opacity: 1 !important; background: rgba(255, 255, 255, .12); }
+.mu-heart:active { transform: scale(.84); }
+
+/* favorites */
+.mu-favs { display: flex; align-items: center; margin-bottom: 18px; }
+.mu-favs-text { flex: 1; min-width: 0; }
+.mu-favs .mu-h2 { margin: 0; }
+.mu-favs-text span { font-size: 21px; font-weight: 500; color: var(--muted); }
+.mu-favs .mu-head-go { margin: 0; }
+.mu-all { display: inline-flex; margin-top: 16px; }
+.fchip.off { display: none; }
+
+/* Search: covers and songs as rows under the films */
+.s-covers .mu-tile { flex: none; }
+.row.below .s-covers, .row.below .s-songs { opacity: .72; }
+.s-col { flex: none; }
+.s-col > .mu-song + .mu-song { margin-top: 4px; }
 
 /* rails */
 .mu-rail-box { position: relative; margin: 0 -96px; }
@@ -217,11 +242,23 @@ html.mu-playing .np-art { transform: none; }
 .np-clear.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); }
 .np-queue .mu-scroll { top: 80px; bottom: 14px; left: 14px; right: 14px; border-radius: 18px; -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 50px), rgba(0, 0, 0, 0) 100%); }
 .np-queue .mu-window { margin-bottom: 50px; }
-.np-row { padding-left: 12px; }
+.np-row { padding-left: 4px; transition: background-color var(--d-fast) linear, transform .28s var(--spring-lift-e), box-shadow var(--d-fast) linear; }
+/* the handle; the row in hand, and where it would land */
+.np-grip { flex: none; width: 40px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--muted); opacity: 0; cursor: grab; touch-action: none; }
+.np-row.hover .np-grip, .np-row.focused .np-grip { opacity: .75; }
+.np-grip:hover { opacity: 1 !important; color: #fff; }
+.sorting .np-row { will-change: transform; }
+.np-row.past.dragged, .np-row.past.carried { opacity: 1; }
+.np-row.dragged, .np-row.carried { z-index: 3; background: #262d3c; box-shadow: 0 18px 44px rgba(0, 0, 0, .55), inset 0 0 0 2px rgba(255, 255, 255, .16); }
+.np-row.dragged { transition: box-shadow var(--d-fast) linear; cursor: grabbing; }
+.np-row.dragged .np-grip, .np-row.carried .np-grip { opacity: 1; color: var(--accent); }
+.np-slot { position: absolute; left: 0; right: 0; top: 0; box-sizing: border-box; border-radius: 14px; border: 2px dashed rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .04); pointer-events: none; }
+.sorting, .sorting * { -webkit-user-select: none; user-select: none; }
 .np-row.past { opacity: .5; }
 .np-row.past.focused, .np-row.past.hover { opacity: 1; }
-.np-row > .mu-eq { position: absolute; left: 26px; top: 26px; }
-.np-row.now .mu-song-art .mu-art { opacity: .28; }
+.np-row > .mu-eq { position: absolute; left: 58px; top: 26px; }
+.np-shut, .np-scrim { display: none; }
+.np-row.now .mu-song-art .mu-art.in { opacity: .28; }
 .np > .mu-empty { display: none; position: absolute; left: 0; right: 0; top: 50%; margin-top: -140px; }
 .np.none .np-body { display: none; }
 .np.none > .mu-empty { display: block; }

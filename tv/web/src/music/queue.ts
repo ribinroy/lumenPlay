@@ -20,6 +20,7 @@ export interface Queue {
 
 export const EMPTY: Queue = { entries: [], at: -1, shuffle: false, repeat: "off", order: [] };
 let nextId = 1;
+export const newEntryId = (): number => nextId++;
 
 /** Fisher–Yates with [rnd] (0 ≤ x < 1). */
 export function shuffled<T>(list: T[], rnd: () => number = Math.random): T[] {
@@ -79,6 +80,33 @@ export function insert(q: Queue, tracks: Track[], next: boolean): Queue {
   const o = next ? q.order.indexOf(now) + 1 : q.order.length;
   return { ...q, entries, order: q.order.slice(0, o).concat(add.map((e) => e.id), q.order.slice(o)) };
 }
+
+/**
+ * The entry at [from] moved to place [to] (its place afterwards); the same song keeps playing, also when
+ * it is the one that moves. Shuffled: only the mixed order changes, so shuffle off still gives back the
+ * list's own order, where songs added meanwhile stand behind the song they were put behind, else at the end.
+ */
+export function move(q: Queue, from: number, to: number): Queue {
+  const e = q.entries[from];
+  const t = Math.max(0, Math.min(to, q.entries.length - 1));
+  if (!e || t === from) return q;
+  const now = current(q);
+  const entries = q.entries.filter((x) => x !== e);
+  entries.splice(t, 0, e);
+  return { ...q, entries, at: now ? entries.indexOf(now) : -1, order: q.shuffle ? q.order : entries.map((x) => x.id) };
+}
+/** Only the copies [ok] lets through; songs without one go. Null = nothing left; [moved]: the playing song went too. */
+export function keepOnly(q: Queue, ok: (t: Track["refs"][number]) => boolean): { queue: Queue; moved: boolean } | null {
+  if (q.entries.every((e) => e.track.refs.every(ok))) return { queue: q, moved: false };
+  const now = current(q);
+  const entries = q.entries.map((e): QueueEntry => (e.track.refs.every(ok) ? e : { id: e.id, track: { ...e.track, refs: e.track.refs.filter(ok) } })).filter((e) => e.track.refs.length > 0);
+  if (!entries.length) return null;
+  const ids = entries.map((e) => e.id);
+  const next = now ? q.entries.slice(q.at).filter((e) => ids.indexOf(e.id) >= 0)[0] : undefined;
+  return { queue: { ...q, entries, at: now ? Math.max(0, next ? ids.indexOf(next.id) : 0) : -1, order: q.order.filter((id) => ids.indexOf(id) >= 0) }, moved: !!now && (!next || next.id !== now.id) };
+}
+/** Where the entry at [i] has to go to play next. */
+export const afterCurrent = (q: Queue, i: number): number => (i < q.at ? q.at : q.at + 1);
 
 /** Drop the entry at [i]; the playing one stays (false). */
 export function remove(q: Queue, i: number): Queue {

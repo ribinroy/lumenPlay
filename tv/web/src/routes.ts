@@ -5,7 +5,7 @@
  *   (no hash)                      Home
  *   #/movies · #/shows · #/live · #/favorites · #/search  the top-nav tabs (#/live: also while a channel
  *                                  plays — a reload shows the channels, it never tunes)
- *   #/music · #/music/albums (artists · playlists)  the Music tab · #/music/playing  Now playing
+ *   #/music · #/music/albums (artists · playlists · favorites)  the Music tab · #/music/playing  Now playing
  *   #/music/album/<kind>/<id>      an album (also artist · playlist)
  *   #/settings · #/settings/<sec>  Settings (at a section)
  *   #/movie/<kind>/<id>            Details of a movie (also show · episode · season · title)
@@ -33,7 +33,7 @@ export type Route =
   | { name: "person"; kind: ServerKind; id: string; person: string; role?: string };
 
 const KINDS: ServerKind[] = ["plex", "jellyfin", "emby"];
-const MUSIC_VIEWS = ["albums", "artists", "playlists", "playing"];
+const MUSIC_VIEWS = ["favorites", "albums", "artists", "playlists", "playing"];
 const MUSIC_TYPES = ["album", "artist", "playlist"];
 const TITLE_TYPES = ["movie", "show", "episode", "season", "title"];
 

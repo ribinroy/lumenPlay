@@ -8,15 +8,17 @@ import { h } from "../ui/dom";
 import { mergeInto } from "./merge";
 import { clock, longTime, songs, type Album, type MusicItem, type MusicRef, type Track } from "./model";
 import { artistPage, playItem, tracksOf } from "./open";
-import { cover, equaliser, glyph, setCover, subtitle } from "./parts";
-import { makeShell, Windowed, type Shell } from "./shell";
+import { cover, entry, equaliser, glyph, setCover, subtitle } from "./parts";
+import { makeShell, Windowed } from "./shell";
+import type { Acts, MenuRow } from "./acts";
+import { heart, paintHearts } from "./hearts";
 import { music, musicBlocked } from "./store";
 
 const KIND = { album: "Album", artist: "Artist", playlist: "Playlist" };
 const TOP_SONGS = 10;
 
 /** One song as a row: number (the play glyph under the pointer, the equaliser while it plays), names, length. */
-export function songRow(s: Shell, app: App, t: Track, o: { row: string; n: string; art?: boolean; album?: boolean; artist?: string; play(): void }): HTMLElement {
+export function songRow(s: Acts, app: App, t: Track, o: { row: string; n: string; art?: boolean; album?: boolean; artist?: string; play(): void }): HTMLElement {
   const p = music(app).player;
   const showArtist = !o.artist || t.artist !== o.artist;
   const el = h("div", { class: `mu-song${o.art ? " art" : ""}${o.album ? " wide" : ""}`, "data-row": o.row, "aria-label": `${t.title}, ${t.artist}` },
@@ -24,11 +26,12 @@ export function songRow(s: Shell, app: App, t: Track, o: { row: string; n: strin
     o.art ? cover("mu-song-art", t.art, 120) : null,
     h("div", { class: "mu-song-names" }, h("b", { text: t.title }), showArtist ? h("span", { text: t.artist }) : null),
     o.album ? h("div", { class: "mu-song-album", text: t.album }) : null,
+    heart(app, h("div", { class: "mu-heart", role: "button" }), () => t),
     h("div", { class: "mu-more", "data-more": "", role: "button", "aria-label": "More" }, glyph("more")),
     h("div", { class: "mu-len", text: t.durationMs ? clock(t.durationMs) : "" }));
   const same = (): boolean => el.classList.contains("now");
   const go = (): void => { if (same()) p.toggle(); else o.play(); };
-  s.act(el, { title: t.title, ok: go, play: go, menu: () => [[same() && p.on ? "Pause" : "Play", go] as [string, () => void]].concat(s.menuFor(t)) });
+  s.act(el, { title: t.title, ok: go, play: go, heart: () => s.heart(t), menu: () => [[same() && p.on ? "Pause" : "Play", go] as MenuRow].concat(s.menuFor(t)) });
   s.onTrackRow(el, t);
   return el;
 }
@@ -36,14 +39,15 @@ export function songRow(s: Shell, app: App, t: Track, o: { row: string; n: strin
 export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, known?: MusicItem): Screen {
   if (musicBlocked()) return kidsBlockedScreen(app);
   const m = music(app), p = m.player;
+  let item: MusicItem | null = known || null;
   const mobile = (): boolean => BROWSER_BUILD && isMobile();
   const art = cover("mu-head-art", known && known.art, 480, type === "artist");
   const title = h("h1", { text: known ? known.title : "" }), facts = h("div", { class: "mu-facts" });
   const play = h("div", { class: "lumen-btn mu-go", "data-row": "go", role: "button" }, glyph("play"), h("span", { text: "Play" }));
   const mix = h("div", { class: "lumen-btn", "data-row": "go", role: "button" }, glyph("shuffle"), h("span", { text: "Shuffle" }));
-  const head = h("div", { class: `mu-head ${type}` }, art, h("div", { class: "mu-head-text" }, h("div", { class: "mu-kind", text: KIND[type] }), title, facts, h("div", { class: "mu-head-go" }, play, mix)));
+  const love = heart(app, h("div", { class: "lumen-btn mu-love", "data-row": "go", role: "button" }), () => item, true);
+  const head = h("div", { class: `mu-head ${type}` }, art, h("div", { class: "mu-head-text" }, h("div", { class: "mu-kind", text: KIND[type] }), title, facts, h("div", { class: "mu-head-go" }, play, mix, love)));
   const body = h("div", { class: "mu-page-body" });
-  let item: MusicItem | null = known || null;
   let tracks: Track[] = [];
   const s = makeShell(app, "mu-page", false, {
     enter(first) { if (first) { show(); void load(); s.focus.set(play); } },
@@ -57,6 +61,7 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
   };
   s.act(play, { ok: () => start(false) });
   s.act(mix, { ok: () => start(true) });
+  s.act(love, { ok: () => { if (item) s.heart(item); }, heart: () => { if (item) s.heart(item); } });
 
   /** The artist's name in an album's header leads to them. */
   function show(): void {
@@ -64,6 +69,7 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
     title.textContent = item.title;
     title.classList.toggle("long", item.title.length > 22);
     setCover(art, item.art, 480, type === "artist");
+    paintHearts(head);
     s.glow(item.art);
     s.screen.tabName = item.title;
     while (facts.firstChild) facts.removeChild(facts.firstChild);
@@ -129,7 +135,7 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
     if (albums.length) {
       body.appendChild(h("h2", { class: "mu-h2", text: "Albums" }));
       const grid = new Windowed(s, "", gridBox(mobile), (i, row) => {
-        const t = s.item(albums[i], row);
+        const t = s.item(albums[i], row, { delay: entry(i) });
         const sub = t.querySelector(".mu-sub") as HTMLElement;
         sub.textContent = albums[i].year ? String(albums[i].year) : subtitle(albums[i]);
         return t;

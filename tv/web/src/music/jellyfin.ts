@@ -2,8 +2,9 @@
 import { authHeaders, TICKS_PER_MS, tokenParam, type Identity, type JellyfinApi } from "../api/jellyfin";
 import { json, qs } from "../http";
 import type { MediaItem, ServerKind } from "../model";
+import { readStarts, saw } from "./heartBook";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
-import type { AlbumOrder, MusicPage, MusicSource, Stream } from "./source";
+import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Stream } from "./source";
 
 type O = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -20,8 +21,11 @@ export class JellyfinMusic implements MusicSource {
     this.name = api.cfg.serverName;
   }
 
-  private get(path: string, params: Record<string, string | number | boolean | undefined>): Promise<O> {
-    return json<O>(`${this.api.cfg.baseUrl}/${path}${qs(params)}`, { headers: authHeaders(this.api.cfg.kind, this.id, this.api.cfg.token) });
+  private async get(path: string, params: Record<string, string | number | boolean | undefined>): Promise<O> {
+    const since = readStarts();
+    const o = await json<O>(`${this.api.cfg.baseUrl}/${path}${qs(params)}`, { headers: authHeaders(this.api.cfg.kind, this.id, this.api.cfg.token) });
+    for (const x of Array.isArray(o.Items) ? list(o.Items) : [o]) { const u = x.UserData as O | undefined; if (u && x.Id && typeof u.IsFavorite === "boolean") saw(this.ref(x.Id), u.IsFavorite, since); }
+    return o;
   }
   private get user(): string { return encodeURIComponent(this.api.cfg.userId); }
   private items(params: Record<string, string | number | boolean | undefined>): Promise<O> {
@@ -30,11 +34,17 @@ export class JellyfinMusic implements MusicSource {
   private ref(id: unknown): MusicRef { return { kind: this.kind, serverId: this.serverId, id: str(id) }; }
 
   /** The item's own picture, else its album's. */
-  private art(o: O): string | undefined {
+  private pic(o: O): string | undefined {
     const tag = str(((o.ImageTags || {}) as O).Primary);
     const id = tag ? str(o.Id) : str(o.AlbumPrimaryImageTag) ? str(o.AlbumId) : "";
     if (!id) return undefined;
     const t = tag || str(o.AlbumPrimaryImageTag);
+    return `${id}|${t}`;
+  }
+  private art(o: O): string | undefined { return this.picture(this.pic(o) || ""); }
+  picture(path: string): string | undefined {
+    const at = path.indexOf("|"), id = path.slice(0, at), t = path.slice(at + 1);
+    if (at < 1) return undefined;
     return artTemplate((px) => `${this.api.cfg.baseUrl}/Items/${encodeURIComponent(id)}/Images/Primary?maxHeight=${px}&maxWidth=${px}&quality=90&tag=${encodeURIComponent(t)}`);
   }
 
@@ -51,11 +61,12 @@ export class JellyfinMusic implements MusicSource {
   }
   private track(o: O): Track {
     const by = list(o.ArtistItems)[0] || list(o.AlbumArtists)[0];
+    const pic = this.pic(o);
     const names = Array.isArray(o.Artists) ? (o.Artists as string[]).filter(Boolean) : [];
     return {
       type: "track", refs: [this.ref(o.Id)], title: str(o.Name), artist: names.join(", ") || str(o.AlbumArtist), album: str(o.Album),
       albumRef: o.AlbumId ? this.ref(o.AlbumId) : undefined, artistRef: by && by.Id ? this.ref(by.Id) : undefined,
-      disc: num(o.ParentIndexNumber), index: num(o.IndexNumber), durationMs: Math.round((num(o.RunTimeTicks) || 0) / TICKS_PER_MS), art: this.art(o),
+      disc: num(o.ParentIndexNumber), index: num(o.IndexNumber), durationMs: Math.round((num(o.RunTimeTicks) || 0) / TICKS_PER_MS), art: this.picture(pic || ""), pic: pic ? { from: `${this.kind}:${this.serverId}`, path: pic } : undefined,
     };
   }
   private page<T>(o: O, start: number, map: (x: O) => T, keep: (x: O) => boolean = () => true): MusicPage<T> {
@@ -120,6 +131,29 @@ export class JellyfinMusic implements MusicSource {
     const o = await this.items({ ArtistIds: ref.id, IncludeItemTypes: "Audio", SortBy: "PlayCount,SortName", SortOrder: "Descending,Ascending", Limit: limit });
     return list(o.Items).map((x) => this.track(x));
   }
+
+  async search(text: string, limit: number): Promise<MusicHits> {
+    const find = (type: string): Promise<O> => this.items({ searchTerm: text, IncludeItemTypes: type, Fields: "ChildCount", Limit: limit });
+    const none = (): O => ({});
+    // the albums' answer says whether the server is there; any other may be missing
+    const [albums, artists, songs, lists] = await Promise.all([
+      find("MusicAlbum"), this.get("Artists", { searchTerm: text, UserId: this.api.cfg.userId, EnableImageTypes: "Primary", Limit: limit }).catch(none),
+      find("Audio").catch(none), find("Playlist").catch(none),
+    ]);
+    return {
+      albums: list(albums.Items).map((x) => this.album(x)), artists: list(artists.Items).map((x) => this.artist(x)), songs: list(songs.Items).map((x) => this.track(x)),
+      playlists: list(lists.Items).filter((x) => str(x.MediaType) === "Audio").map((x) => this.playlist(x)),
+    };
+  }
+  async favorites(type: "album" | "artist" | "track", start: number, size: number): Promise<MusicPage<Album | Artist | Track>> {
+    const range = { SortBy: "SortName", SortOrder: "Ascending", StartIndex: start, Limit: size };
+    // Artists, not AlbumArtists: a guest on one song can be a favorite too
+    if (type === "artist") return this.page<Artist>(await this.get("Artists", { IsFavorite: true, UserId: this.api.cfg.userId, EnableImageTypes: "Primary", ...range }), start, (x) => this.artist(x));
+    const o = await this.items({ IsFavorite: true, IncludeItemTypes: type === "album" ? "MusicAlbum" : "Audio", Fields: "ChildCount", ...range });
+    return this.page<Album | Track>(o, start, (x) => (type === "album" ? this.album(x) : this.track(x)));
+  }
+  async hearts(ids: string[]): Promise<void> { for (let i = 0; i < ids.length; i += 100) await this.items({ Ids: ids.slice(i, i + 100).join(",") }); }
+  setFavorite(ref: MusicRef, on: boolean): Promise<void> { return this.api.setFavorite(ref.id, on); }
 
   async stream(track: Track, converted: boolean, fromMs: number, session: string): Promise<Stream | null> {
     const ref = this.own(track);

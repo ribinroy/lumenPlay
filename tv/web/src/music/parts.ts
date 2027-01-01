@@ -1,6 +1,6 @@
 /** The pieces the music pages, the bar and Now playing share: glyphs, covers, tiles, sliders, the little equaliser. */
 import { demoArt } from "../demoArt";
-import { clear, h, icon } from "../ui/dom";
+import { clear, h, icon, revealArt } from "../ui/dom";
 import { demoCover } from "./demoArt";
 import { artAt, refKey, songs, type MusicItem, type Track } from "./model";
 
@@ -20,6 +20,8 @@ export const GLYPH = {
   more: '<circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/>',
   note: line("M9.5 17.5V5.8l9-2v11.7", 1.7) + '<circle cx="7" cy="17.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="16" cy="15.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/>',
   person: '<circle cx="12" cy="8.5" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7"/>' + line("M4.8 19.5c1-3.4 3.8-5.2 7.2-5.2s6.2 1.8 7.2 5.2", 1.7),
+  down: line("M5.5 9 12 15.5 18.5 9", 2.3),
+  grip: [7, 12, 17].map((y) => `<circle cx="9" cy="${y}" r="1.55" fill="currentColor"/><circle cx="15" cy="${y}" r="1.55" fill="currentColor"/>`).join(""),
   close: line("M6.5 6.5l11 11M17.5 6.5l-11 11", 2.2),
 };
 export type Glyph = keyof typeof GLYPH;
@@ -41,33 +43,63 @@ export function artSrc(art: string | undefined, px: number): string | undefined 
   return url;
 }
 
-/** [box] shows [art]; until it is there, and when there is none: a note, or a person for artists. */
-export function setCover(box: HTMLElement, art: string | undefined, px: number, round = false): void {
+/** Covers made but not asked for yet: they come near the view first ([loadNear]). */
+const later = new WeakMap<Element, () => void>();
+
+/**
+ * [box] shows [art], the way the film cards show theirs (revealArt, `.pc-loading`, `.pc-fallback`):
+ * a shimmer while it is on its way, revealed once decoded; none or failed: the gradient, with a note (a
+ * person for artists). A picture already there stays until the next one covers it. [wait]: see [loadNear].
+ */
+export function setCover(box: HTMLElement, art: string | undefined, px: number, round = false, wait = false): void {
   const key = `${art || "-"}@${px}`;
   if (box.getAttribute("data-art") === key) return;
   box.setAttribute("data-art", key);
-  const old = box.querySelectorAll(".mu-art, .mu-none");
-  for (let i = 0; i < old.length; i++) old[i].classList.add("old");
-  const gone = (): void => { for (let i = 0; i < old.length; i++) if (old[i].parentNode) (old[i].parentNode as Node).removeChild(old[i]); };
-  const none = (): void => { gone(); box.insertBefore(glyph(round ? "person" : "note", "mu-none"), box.firstChild); };
-  const src = artSrc(art, px);
-  if (!src) { none(); return; }
-  const img = new Image();
-  img.className = "mu-art";
-  img.alt = "";
-  img.draggable = false;
-  img.onload = () => {
-    if (box.getAttribute("data-art") !== key) return;
-    box.insertBefore(img, old[0] ? old[0].nextSibling : box.firstChild);
-    requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add("in")));
-    setTimeout(gone, 260);
+  later.delete(box);
+  box.removeAttribute("data-later");
+  const old: Element[] = [];
+  const was = box.querySelectorAll(".mu-art, .mu-none");
+  for (let i = 0; i < was.length; i++) { if (was[i].classList.contains("in")) old.push(was[i]); else box.removeChild(was[i]); }
+  const gone = (): void => { for (const o of old) if (o.parentNode) o.parentNode.removeChild(o); };
+  const pic = h("div", { class: "pc-art mu-art" });
+  box.classList.remove("pc-fallback", "pc-loading");
+  box.insertBefore(pic, old.length ? old[old.length - 1].nextSibling : box.firstChild);
+  const none = (): void => { gone(); box.classList.remove("pc-loading"); box.classList.add("pc-fallback"); box.insertBefore(glyph(round ? "person" : "note", "mu-none"), pic.nextSibling); };
+  if (!art) { none(); return; }
+  if (!old.length) box.classList.add("pc-loading");
+  const go = (): void => {
+    const src = artSrc(art, px);
+    if (!src) { none(); return; }
+    revealArt(pic, src, (img) => {
+      if (pic.parentNode !== box) return; // another one was asked for meanwhile
+      if (!img) { none(); return; }
+      box.classList.remove("pc-loading");
+      if (old.length) setTimeout(gone, REVEAL_MS);
+    });
   };
-  img.onerror = () => { if (box.getAttribute("data-art") === key) none(); };
-  img.src = src;
+  if (!wait) { go(); return; }
+  later.set(box, go);
+  box.setAttribute("data-later", "");
 }
-export function cover(cls: string, art: string | undefined, px: number, round = false): HTMLElement {
+const REVEAL_MS = 500; // --d-reveal and a little
+
+/** Ask for the waiting covers under [root] that are in or near the window. */
+export function loadNear(root: HTMLElement): void {
+  const all = root.querySelectorAll("[data-later]");
+  if (!all.length) return;
+  const w = window.innerWidth, hh = window.innerHeight;
+  for (let i = 0; i < all.length; i++) {
+    const r = all[i].getBoundingClientRect();
+    if (r.bottom < -hh * 0.6 || r.top > hh * 1.6 || r.right < -w * 0.5 || r.left > w * 1.5) continue;
+    const go = later.get(all[i]);
+    later.delete(all[i]);
+    all[i].removeAttribute("data-later");
+    if (go) go();
+  }
+}
+export function cover(cls: string, art: string | undefined, px: number, round = false, wait = false): HTMLElement {
   const box = h("div", { class: `mu-cover ${cls}${round ? " round" : ""}` });
-  setCover(box, art, px, round);
+  setCover(box, art, px, round, wait);
   return box;
 }
 
@@ -79,15 +111,20 @@ export function subtitle(m: MusicItem): string {
   return m.artist;
 }
 
+/** How a tile comes in: [delay] ms after the page (the film cards' staggered entrance), its cover once near the view. */
+export interface Entrance { px?: number; delay?: number; wait?: boolean }
+/** The [i]-th card's delay, as in the film rows. */
+export const entry = (i: number): number => Math.min(i, 6) * 30;
+
 /** A cover with its name; the round button on it plays at once. [row] = its focus row. */
-export function tile(m: MusicItem, row: string, px = 240): HTMLElement {
+export function tile(m: MusicItem, row: string, o: Entrance = {}): HTMLElement {
   const round = m.type === "artist";
-  const c = cover("", m.art, px, round);
+  const c = cover("", m.art, o.px || 240, round, o.wait);
   const play = h("span", { class: "mu-play", "data-play": "", role: "button", "aria-label": `Play ${m.title}` });
   setGlyph(play, "play");
   const face = round ? h("div", { class: "mu-face" }, c, play) : c;
   if (!round) c.appendChild(play);
-  return h("div", { class: `mu-tile${round ? " artist" : ""}`, "data-row": row, "data-ref": m.refs.map(refKey).join(" "), "aria-label": m.title }, face,
+  return h("div", { class: `mu-tile${round ? " artist" : ""}${o.delay === undefined ? "" : " pc-enter"}`, style: o.delay ? `animation-delay:${o.delay}ms` : "", "data-row": row, "data-ref": m.refs.map(refKey).join(" "), "aria-label": m.title }, face,
     h("div", { class: "mu-name", text: m.title }), round ? null : h("div", { class: "mu-sub", text: subtitle(m) }));
 }
 
