@@ -4,7 +4,7 @@
  * Phones: a slim bar over the tab bar; a tap opens Now playing.
  */
 import type { App } from "../app";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import type { Action } from "../platform";
 import { dominantColor } from "../screens/ambientColor";
 import { h } from "../ui/dom";
@@ -16,6 +16,7 @@ import { clock } from "./model";
 import { artSrc, cover, equaliser, setCover, setGlyph, slider, type Glyph } from "./parts";
 import { music } from "./store";
 import { nowPlayingScreen } from "./nowPlaying";
+import { volumeButton } from "./volume";
 
 const SEEK_MS = 10_000;
 const html = document.documentElement;
@@ -72,17 +73,6 @@ export function seekLine(app: App, row: string): { el: HTMLElement; sync(): void
   };
 }
 
-export function volumeLine(app: App, row: string): { el: HTMLElement; sync(): void; step(dir: number): void; slide: HTMLElement; mute: HTMLElement } {
-  const p = music(app).player;
-  const mute = h("div", { class: "mu-btn small", "data-row": row, "data-do": "mute", role: "button", "aria-label": "Mute" });
-  const s = slider({ row, label: "Volume", cls: "vol", live: true, set: (v) => p.setVolume(v) });
-  return {
-    el: h("div", { class: "mu-volume" }, mute, s.el), slide: s.el, mute,
-    sync() { const off = p.muted || p.volume === 0; setGlyph(mute, off ? "muted" : "volume"); s.show(p.muted ? 0 : p.volume); },
-    step(dir) { p.setVolume(p.volume + dir * 0.05); },
-  };
-}
-
 export interface MusicBar { el: HTMLElement; readonly shown: boolean; focus(back: () => void): boolean }
 const bars = new WeakMap<App, MusicBar>();
 export const musicBar = (app: App): MusicBar | undefined => bars.get(app);
@@ -92,12 +82,13 @@ export function installMusicBar(app: App): MusicBar {
   const art = cover("mu-bar-art", undefined, 120);
   const title = h("div", { class: "mu-bar-title", "data-to": "album" }), artist = h("div", { class: "mu-bar-artist", "data-to": "artist" });
   const info = h("div", { class: "mu-bar-info", "data-row": "mbar", "data-do": "open", role: "button", "aria-label": "Now playing" }, art, h("div", { class: "mu-bar-text" }, title, artist), equaliser());
-  const c = controls(app, "mbar"), seek = seekLine(app, "mseek"), vol = volumeLine(app, "mbar");
+  const c = controls(app, "mbar"), seek = seekLine(app, "mseek");
+  const vol = BROWSER_OR_TEST ? volumeButton(app, "mbar", "up") : null;
   const small = (name: string, g: Glyph, label: string): HTMLElement => { const b = h("div", { class: "mu-btn small", "data-row": "mbar", "data-do": name, role: "button", "aria-label": label }); setGlyph(b, g); return b; };
   const love = heart(app, h("div", { class: "mu-btn small", "data-row": "mbar", "data-do": "heart", role: "button" }), () => p.track);
   const queue = small("queue", "queue", "Queue"), expand = small("open", "expand", "Now playing");
   const thin = h("i", { class: "mu-bar-thin" });
-  const el = h("div", { class: "mu-bar" }, h("div", { class: "mu-bar-glass" }, thin, info, h("div", { class: "mu-bar-mid" }, c.el, seek.el), h("div", { class: "mu-bar-end" }, love, queue, vol.el, expand)));
+  const el = h("div", { class: "mu-bar" }, h("div", { class: "mu-bar-glass" }, thin, info, h("div", { class: "mu-bar-mid" }, c.el, seek.el), h("div", { class: "mu-bar-end" }, love, queue, vol ? vol.el : null, expand)));
   let shown = false, held = false;
   let back: (() => void) | null = null;
   const focus = new Focus(el);
@@ -106,6 +97,7 @@ export function installMusicBar(app: App): MusicBar {
   const open = (queueFirst = false): void => { leave(); app.push(nowPlayingScreen(app, queueFirst)); };
   function leave(): void {
     held = false;
+    if (vol) vol.close();
     if (focus.element) focus.element.classList.remove("focused");
     const b = back;
     back = null;
@@ -116,7 +108,7 @@ export function installMusicBar(app: App): MusicBar {
     if (what === "open") open();
     else if (what === "queue") open(true);
     else if (what === "heart") { if (p.track) void toggleHeart(app, p.track).then((say) => { if (say) favNotice(el.parentElement || el, say); }); }
-    else if (what === "mute") p.setVolume(p.volume || 0.5, !p.muted && p.volume > 0);
+    else if (what === "volume" && vol) vol.toggle();
     else c.ok(f);
   }
   el.addEventListener("click", (e) => {
@@ -136,7 +128,6 @@ export function installMusicBar(app: App): MusicBar {
     const f = focus.element;
     if (a === "back" || a === "up" && f !== seek.slide) { leave(); return true; }
     if (f === seek.slide && (a === "left" || a === "right")) { seek.step(a === "left" ? -1 : 1); return true; }
-    if (f === vol.slide && (a === "left" || a === "right")) { const at = p.volume; if (a === "right" || at > 0) { vol.step(a === "left" ? -1 : 1); return true; } }
     if (a === "up" || a === "down") { if (f === seek.slide && a === "up") { focus.set(c.play); return true; } if (a === "down") focus.set(seek.slide); return true; }
     if (a === "left" || a === "right") { focus.move(a); return true; }
     if (a === "ok" && f) { ok(f); return true; }
@@ -171,7 +162,7 @@ export function installMusicBar(app: App): MusicBar {
     const on = p.queue.at >= 0 && !!top && !top.playsVideo && !top.ownsMusic;
     if (on !== shown) {
       shown = on;
-      if (!on && held) leave();
+      if (!on && held) leave(); else if (!on && vol) vol.close();
       html.classList.toggle("mu-on", on);
       el.classList.toggle("on", on);
     }
@@ -187,7 +178,7 @@ export function installMusicBar(app: App): MusicBar {
   };
   p.listen((e) => {
     if (e === "time") { time(); return; }
-    if (e === "volume") { vol.sync(); return; }
+    if (e === "volume") { if (vol) vol.sync(); return; }
     if (e === "seek") return;
     if (e === "skipped") { favNotice(el.parentElement || el, `Skipped “${p.skipped}”: it can't be played`); return; }
     if (e === "track") track();
@@ -195,7 +186,7 @@ export function installMusicBar(app: App): MusicBar {
     sync();
   });
   app.watch((e) => { if (e === "stack") { if (held) { back = null; leave(); } place(); } });
-  track(); sync(); vol.sync(); place();
+  track(); sync(); if (vol) vol.sync(); place();
 
   const bar: MusicBar = {
     el,

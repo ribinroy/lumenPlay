@@ -187,8 +187,24 @@ html.mu-playing .mu-eq b { animation-play-state: running; }
 .mu-knob { position: absolute; left: 0; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); transform: scale(0); transition: transform .16s var(--ease); }
 .mu-slide.hover .mu-knob, .mu-slide.drag .mu-knob { transform: none; }
 .mu-slide.focused .mu-knob { transform: scale(1.3); }
-.mu-volume { display: flex; align-items: center; width: 210px; }
-.mu-volume .mu-slide { margin: 0 8px 0 10px; }
+/* the volume: an icon and its pane. The pane's ::before bridges the gap, so the mouse gets across */
+.mu-vol { position: relative; flex: none; }
+.mu-vol-pop { position: absolute; z-index: 5; width: 72px; height: 264px; padding: 22px 0 10px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, #1a2130, #11161f); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14), 0 22px 60px rgba(0, 0, 0, .6); opacity: 0; visibility: hidden; transform: translateY(10px) scale(.96); transition: opacity var(--d-fast) linear, transform .24s var(--spring-row-e), visibility 0s linear .2s; }
+.mu-vol.open .mu-vol-pop { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.mu-vol-pop::before { content: ""; position: absolute; }
+.mu-vol.up .mu-vol-pop { left: 50%; margin-left: -36px; bottom: calc(100% + 16px); transform-origin: 50% 100%; }
+.mu-vol.up .mu-vol-pop::before { left: 0; right: 0; top: 100%; height: 20px; }
+.mu-vol.right .mu-vol-pop { left: calc(100% + 14px); bottom: -84px; transform-origin: 0 70%; }
+.mu-vol.right .mu-vol-pop::before { right: 100%; top: 0; bottom: 0; width: 18px; }
+.mu-vol.open > .mu-btn:not(.focused) { color: #fff; background: rgba(255, 255, 255, .12); }
+.mu-vol-pop .mu-btn { margin-top: 12px; cursor: pointer; }
+.mu-vol-pop .mu-btn:hover { color: #fff; background: rgba(255, 255, 255, .12); }
+.mu-slide.upright { width: 40px; height: auto; margin: 0; cursor: pointer; }
+.mu-slide.upright .mu-rule { left: 17px; right: 17px; top: 0; bottom: 0; height: auto; }
+.mu-slide.upright .mu-fill { transform: scaleY(0); transform-origin: 50% 100%; }
+.mu-slide.upright .mu-knob { left: 10px; top: auto; bottom: 0; margin: 0 0 -10px; transform: none; }
+.mu-slide.upright:hover .mu-fill { background: var(--accent); }
+html.m .mu-vol { display: none; } /* phones have their own volume keys */
 
 /* ── the now-playing bar: a pane of glass over the page's foot, tinted by the cover ── */
 .mu-bar { --mu-tint: 47, 111, 176; position: absolute; z-index: 12; left: var(--s-bar-x); right: var(--s-bar-x); bottom: 24px; height: 112px; opacity: 0; transform: translateY(150px); visibility: hidden; transition: transform .42s var(--spring-row-e), opacity var(--d-ui) linear, visibility 0s linear .42s; }
@@ -228,15 +244,14 @@ html.mu-playing .np-art { transform: none; }
 .np-title.hover:not(.focused), .np-artist.hover:not(.focused) { background: none; color: #fff; text-decoration: underline; }
 .np .mu-seek { margin-top: 18px; }
 .np .mu-time { font-size: 20px; }
-.np .np-left .mu-controls { margin-top: 12px; }
-.np .np-left .mu-controls > * + * { margin-left: 22px; }
-.np .np-left .mu-btn { width: 68px; height: 68px; font-size: 42px; }
-.np .np-left .mu-btn.small { width: 56px; height: 56px; font-size: 32px; }
-.np .np-left .mu-btn.main { width: 88px; height: 88px; font-size: 52px; }
-.np-foot { position: relative; display: flex; justify-content: center; margin-top: 10px; }
-.np-love { position: absolute; right: calc(50% + 168px); top: 0; } /* beside the volume, which stays in the middle without it */
-.np-foot .mu-volume { width: 320px; }
-.np-q { display: none; }
+.np .np-left .mu-controls { margin-top: 16px; justify-content: space-between; }
+.np .np-left .mu-controls > .mu-btn, .np .np-left .mu-vol, .np .np-left .mu-vol > .mu-btn { width: 60px; height: 60px; font-size: 36px; color: rgba(var(--c-text2-rgb), .8); }
+.np .np-left .mu-controls > .mu-btn.main { width: 88px; height: 88px; margin: 0; font-size: 52px; color: var(--on-light); }
+.np .np-left .mu-controls > .mu-btn.lit { color: var(--accent); }
+.np .np-left .mu-controls > .mu-btn.focused, .np .np-left .mu-vol > .mu-btn.focused { color: var(--on-light); }
+.np .np-left .np-love .mu-i { font-size: 33px; }
+.np .np-left .mu-btn.np-love.off { display: flex; visibility: hidden; } /* its place stays */
+.np .np-left .mu-controls > .np-q { display: none; }
 .np-queue { position: relative; flex: none; width: 780px; border-radius: 32px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); }
 .np-queue-head { position: absolute; left: 34px; right: 26px; top: 20px; height: 52px; display: flex; align-items: center; }
 .np-tab { font-size: 28px; line-height: 46px; font-weight: 800; letter-spacing: -.3px; transition: background-color .11s linear, color .11s linear; }

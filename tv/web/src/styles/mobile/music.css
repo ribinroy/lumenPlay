@@ -124,16 +124,12 @@ html.m:not(.m-kbd) .np-artist.focused { background: none; color: var(--muted); }
 html.m .np .mu-seek { position: relative; display: block; height: 50px; margin-top: 14px; }
 html.m .np .mu-time { position: absolute; left: 0; bottom: 0; width: auto; font-size: 12.5px; }
 html.m .np .mu-time.end { left: auto; right: 0; }
-html.m .np .np-left .mu-controls { margin-top: 8px; justify-content: space-between; }
-html.m .np .np-left .mu-controls > * + * { margin-left: 0; }
-html.m .np .np-left .mu-btn { width: 56px; height: 56px; font-size: 38px; }
-html.m .np .np-left .mu-btn.small { width: 46px; height: 46px; font-size: 25px; }
-html.m .np .np-left .mu-btn.main { width: 72px; height: 72px; margin: 0; font-size: 42px; }
-html.m .np-foot { margin-top: 12px; justify-content: space-between; }
-html.m .np .np-left .mu-btn.np-love { position: static; margin-left: -6px; }
-html.m .np .np-left .mu-btn.np-love.off ~ .np-w.off ~ .np-q { margin-left: auto; }
-html.m .np-foot .mu-volume { display: none; } /* phones have their own volume keys */
-html.m .np .np-left .mu-btn.np-q { display: flex; margin-right: -4px; }
+html.m .np .np-left .mu-controls { margin: 8px -8px 0; }
+html.m .np .np-left .mu-controls > .mu-btn { width: 42px; height: 46px; font-size: 27px; }
+html.m .np .np-left .mu-controls > .mu-btn.main { width: 70px; height: 70px; font-size: 41px; }
+html.m .np .np-left .np-love .mu-i { font-size: 24px; }
+html.m .np .np-left .mu-controls > .np-q { display: flex; }
+html.m .np-names { position: relative; padding-right: 54px; }
 /* the queue: a sheet over the page */
 html.m .np-queue { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; top: calc(var(--m-safe-t) + 44px); width: auto; max-width: 640px; margin: 0 auto; border-radius: 24px 24px 0 0; background: #141925; visibility: hidden; transform: translateY(102%); transition: transform .34s var(--spring-row-e), visibility 0s linear .34s; }
 html.m .q-open .np-queue { visibility: visible; transform: none; transition-delay: 0s; }
@@ -150,7 +146,7 @@ html.m .np-words.plain .np-text { padding: 30px 6px 90px; }
 html.m .np-words.plain .np-line { padding: 2px 10px; font-size: 18px; line-height: 27px; }
 html.m:not(.m-kbd) .np-line.focused, html.m:not(.m-kbd) .np-words.focused { background: none; box-shadow: none; }
 html.m:not(.m-kbd) .np-line.focused:not(.on) { color: rgba(255, 255, 255, .5); }
-html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; margin-left: auto; margin-right: 10px; }
+html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; position: absolute; right: -8px; top: 4px; width: 46px; height: 46px; font-size: 27px; color: rgba(var(--c-text2-rgb), .8); }
 html.m .np-count { margin-left: 10px; font-size: 13px; }
 html.m .np-clear { height: 36px; line-height: 36px; padding: 0 12px; font-size: 14px; }
 html.m .np .np-shut { display: flex; width: 44px; height: 44px; font-size: 25px; }

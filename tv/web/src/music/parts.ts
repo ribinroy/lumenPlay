@@ -14,6 +14,7 @@ export const GLYPH = {
   shuffle: line("M3 7h3.2c1.7 0 3.2.9 4.1 2.3l3.4 5.4c.9 1.4 2.4 2.3 4.1 2.3H21M18.2 4.2 21 7l-2.8 2.8M21 7h-3.2c-1.3 0-2.5.5-3.4 1.4M3 17h3.2c1.3 0 2.5-.5 3.4-1.4M18.2 14.2 21 17l-2.8 2.8"),
   repeat: line("M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M17.2 3.2 20 6l-2.8 2.8M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4M6.8 20.8 4 18l2.8-2.8"),
   queue: line("M4 6h16M4 11h9M4 16h6") + fill("M15 12.5v7l5.5-3.5Z"),
+  low: fill("M4 9.3v5.4c0 .5.4.9.9.9h3l4.3 3.7c.6.5 1.5.1 1.5-.7V5.4c0-.8-.9-1.2-1.5-.7L7.9 8.4h-3c-.5 0-.9.4-.9.9Z") + line("M16.8 9a4.2 4.2 0 0 1 0 6"),
   volume: fill("M4 9.3v5.4c0 .5.4.9.9.9h3l4.3 3.7c.6.5 1.5.1 1.5-.7V5.4c0-.8-.9-1.2-1.5-.7L7.9 8.4h-3c-.5 0-.9.4-.9.9Z") + line("M16.8 9a4.2 4.2 0 0 1 0 6M19.3 6.5a7.8 7.8 0 0 1 0 11"),
   muted: fill("M4 9.3v5.4c0 .5.4.9.9.9h3l4.3 3.7c.6.5 1.5.1 1.5-.7V5.4c0-.8-.9-1.2-1.5-.7L7.9 8.4h-3c-.5 0-.9.4-.9.9Z") + line("M17 9.5l4.5 5M21.5 9.5l-4.5 5"),
   expand: line("M5.5 15 12 8.5 18.5 15", 2.3),
@@ -134,17 +135,18 @@ export interface Slider { el: HTMLElement; show(at: number): void; step(by: numb
  * A track with a knob: drag or click it, or ← / → while it has the focus. [live]: told while it is
  * dragged (volume); else only where it is let go (seeking).
  */
-export function slider(o: { row: string; label: string; cls?: string; live?: boolean; set(at: number): void; moving?(at: number): void }): Slider {
+export function slider(o: { /** Its focus row; none = not for the arrows. */ row?: string; /** Full at the top. */ upright?: boolean; label: string; cls?: string; live?: boolean; set(at: number): void; moving?(at: number): void }): Slider {
   const bar = h("i", { class: "mu-fill" }), knob = h("i", { class: "mu-knob" });
-  const el = h("div", { class: `mu-slide ${o.cls || ""}`, "data-row": o.row, role: "slider", "aria-label": o.label, "aria-valuemin": 0, "aria-valuemax": 100 }, h("div", { class: "mu-rule" }, bar), knob);
+  const el = h("div", { class: `mu-slide ${o.cls || ""}${o.upright ? " upright" : ""}`, role: "slider", "aria-label": o.label, "aria-valuemin": 0, "aria-valuemax": 100 }, h("div", { class: "mu-rule" }, bar), knob);
+  if (o.row) el.setAttribute("data-row", o.row);
   let at = 0, drag = false;
   const paint = (v: number): void => {
     at = Math.max(0, Math.min(1, v || 0));
-    bar.style.transform = `scaleX(${at.toFixed(4)})`;
-    knob.style.left = `${(at * 100).toFixed(2)}%`;
+    bar.style.transform = `scale${o.upright ? "Y" : "X"}(${at.toFixed(4)})`;
+    knob.style[o.upright ? "bottom" : "left"] = `${(at * 100).toFixed(2)}%`;
     el.setAttribute("aria-valuenow", String(Math.round(at * 100)));
   };
-  const where = (e: PointerEvent): number => { const r = el.getBoundingClientRect(); return r.width ? (e.clientX - r.left) / r.width : 0; };
+  const where = (e: PointerEvent): number => { const r = el.getBoundingClientRect(); return o.upright ? (r.height ? (r.bottom - e.clientY) / r.height : 0) : r.width ? (e.clientX - r.left) / r.width : 0; };
   el.addEventListener("pointerdown", (e) => {
     if (e.button) return;
     drag = true;
