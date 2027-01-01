@@ -144,7 +144,9 @@ export function installMusicBar(app: App): MusicBar {
   const queue = small("queue", "queue", "Queue"), expand = small("open", "expand", "Now playing"), end = small("stop", "stop", "Stop");
   tip(end);
   const thin = h("i", { class: "mu-bar-thin" });
-  const el = h("div", { class: "mu-bar" }, h("div", { class: "mu-bar-glass" }, thin, info, h("div", { class: "mu-bar-mid" }, c.el, seek.el), h("div", { class: "mu-bar-end" }, love, queue, vol ? vol.el : null, expand, end)));
+  let tint = h("i", { class: "mu-bar-tint on" });
+  const glass = h("div", { class: "mu-bar-glass" }, tint, thin, info, h("div", { class: "mu-bar-mid" }, c.el, seek.el), h("div", { class: "mu-bar-end" }, love, queue, vol ? vol.el : null, expand, end));
+  const el = h("div", { class: "mu-bar" }, glass);
   let shown = false, held = false, lately = false;
   let back: (() => void) | null = null;
   const focus = new Focus(el);
@@ -230,12 +232,13 @@ export function installMusicBar(app: App): MusicBar {
   };
 
   let named = -1;
-  /** The song's name and artist; another song's roll in while the bar is there to see. */
+  /** The song's cover, name and artist; another song's roll in while the bar is there to see. */
   function names(): void {
     const e = p.queue.entries[p.queue.at];
     if (!e) { named = -1; return; }
     const way = shown && named >= 0 && named !== e.id ? p.way : 0;
     named = e.id;
+    setCover(art, e.track.art, 120, false, false, way);
     const by = p.state === "failed" ? "This song can't be played" : e.track.artist;
     if (title.textContent === e.track.title && artist.textContent === by) return;
     rollText(title, e.track.title, way);
@@ -245,7 +248,6 @@ export function installMusicBar(app: App): MusicBar {
   function track(): void {
     const t = p.track;
     if (!t) return;
-    setCover(art, t.art, 120);
     paintHearts(el);
     if (held && focus.element === love && love.classList.contains("off")) focus.set(queue, true);
     names();
@@ -253,7 +255,13 @@ export function installMusicBar(app: App): MusicBar {
       const key = tinted = t.art || "";
       void dominantColor(`music:${key}`, artSrc(t.art, 240)).then((hex) => {
         if (tinted !== key) return;
-        el.style.setProperty("--mu-tint", rgbOf(tame(hex, BAR)).join(", "));
+        const was = tint;
+        tint = h("i", { class: "mu-bar-tint", style: `--mu-tint:${rgbOf(tame(hex, BAR)).join(", ")}` });
+        glass.insertBefore(tint, glass.firstChild);
+        void tint.offsetWidth;
+        tint.classList.add("on");
+        was.classList.remove("on");
+        setTimeout(() => { if (was.parentNode) was.parentNode.removeChild(was); }, 700);
       });
     }
   }

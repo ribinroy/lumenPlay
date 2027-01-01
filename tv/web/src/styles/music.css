@@ -230,7 +230,11 @@ html.m .mu-vol { display: none; } /* phones have their own volume keys */
 .mu-bar.on { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
 /* the page fades out under the bar */
 .mu-bar::before { content: ""; position: absolute; left: calc(-1 * var(--s-bar-x)); right: calc(-1 * var(--s-bar-x)); top: -50px; bottom: -24px; background: linear-gradient(180deg, rgba(5, 7, 13, 0) 0, rgba(5, 7, 13, .88) 70%); pointer-events: none; }
-.mu-bar-glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; padding: 0 26px 0 16px; border-radius: 26px; background: linear-gradient(90deg, rgba(var(--mu-tint), .34) 0, rgba(var(--mu-tint), .1) 38%, rgba(var(--mu-tint), 0) 60%), rgba(13, 17, 26, .96); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .1), 0 22px 60px rgba(0, 0, 0, .55); }
+/* the cover's colour, one layer a song: they cross-fade */
+.mu-bar-tint { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(var(--mu-tint), .34) 0, rgba(var(--mu-tint), .1) 38%, rgba(var(--mu-tint), 0) 60%); opacity: 0; transition: opacity .55s linear; pointer-events: none; }
+.mu-bar-tint.on { opacity: 1; }
+.mu-bar-tint ~ * { position: relative; }
+.mu-bar-glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; padding: 0 26px 0 16px; border-radius: 26px; background: rgba(13, 17, 26, .96); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .1), 0 22px 60px rgba(0, 0, 0, .55); }
 .mu-bar-info { flex: 1; min-width: 0; height: 84px; display: flex; align-items: center; padding-right: 20px; border-radius: 16px; }
 .mu-bar-info.focused { background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .95); }
 .mu-bar-info.hover:not(.focused) { background: none; box-shadow: none; }
@@ -266,6 +270,17 @@ html.m .mu-vol { display: none; } /* phones have their own volume keys */
   100% { opacity: 1; transform: none; }
 }
 @keyframes mu-roll-out { 0% { opacity: var(--o0, 1); transform: translateY(var(--y0, 0px)); } 100% { opacity: 0; transform: translateY(calc(var(--roll) * -114%)); } }
+/* the covers with it: a touch larger on the way, so the bounce never shows an edge */
+.mu-cover > .mu-pic-in { animation: mu-pic-in .62s linear both; }
+.mu-cover > .mu-pic-out { animation: mu-pic-out .27s cubic-bezier(.2, .7, .4, 1) both; }
+@keyframes mu-pic-in {
+  0% { opacity: 1; transform: translateY(calc(var(--roll) * 107%)) scale(1.14); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  44% { transform: translateY(calc(var(--roll) * -6%)) scale(1.14); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  67% { transform: translateY(calc(var(--roll) * 2.5%)) scale(1.06); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  85% { transform: translateY(calc(var(--roll) * -.8%)) scale(1.02); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes mu-pic-out { 0% { opacity: 1; transform: none; } 100% { opacity: 1; transform: translateY(calc(var(--roll) * -100%)); } }
 @keyframes mu-fade-in { 0% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes mu-fade-out { 0% { opacity: 1; } 100% { opacity: 0; } }
 html.lite .mu-rolls { animation: mu-fade-in .16s linear both; }
@@ -386,7 +401,8 @@ html.lite .np-text, html.lite .np-line { transition: none; }
 .np.none .np-body { display: none; }
 .np.none > .mu-empty { display: block; }
 html.blur .np-queue, html.blur .mu-bar-glass { -webkit-backdrop-filter: blur(30px) saturate(150%); backdrop-filter: blur(30px) saturate(150%); }
-html.blur .mu-bar-glass { background: linear-gradient(90deg, rgba(var(--mu-tint), .4) 0, rgba(var(--mu-tint), .14) 38%, rgba(var(--mu-tint), .04) 60%), rgba(13, 17, 26, .92); } /* src/music/contrast.ts BAR counts on both numbers */
+html.blur .mu-bar-tint { background: linear-gradient(90deg, rgba(var(--mu-tint), .4) 0, rgba(var(--mu-tint), .14) 38%, rgba(var(--mu-tint), .04) 60%); }
+html.blur .mu-bar-glass { background: rgba(13, 17, 26, .92); } /* src/music/contrast.ts BAR counts on both numbers */
 /* pages that end at the stage's foot end above the bar instead */
 html.mu-on:not(.m) .set-pane2 { bottom: 150px; }
 html.mu-on:not(.m) .set-side { transform: translateY(-66px); }

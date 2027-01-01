@@ -1,4 +1,5 @@
 /** The pieces the music pages, the bar and Now playing share: glyphs, covers, tiles, sliders, the little equaliser. */
+import { calm, movedBy } from "./arrive";
 import { playPause } from "../ui/playPause";
 import { demoArt } from "../demoArt";
 import { clear, h, icon, revealArt } from "../ui/dom";
@@ -54,8 +55,9 @@ const later = new WeakMap<Element, () => void>();
  * [box] shows [art], the way the film cards show theirs (revealArt, `.pc-loading`, `.pc-fallback`):
  * a shimmer while it is on its way, revealed once decoded; none or failed: the gradient, with a note (a
  * person for artists). A picture already there stays until the next one covers it. [wait]: see [loadNear].
+ * [dir]: another song's: once decoded it slides over the old one as the names do (roll.ts), 1 = from below, -1 = from above.
  */
-export function setCover(box: HTMLElement, art: string | undefined, px: number, round = false, wait = false): void {
+export function setCover(box: HTMLElement, art: string | undefined, px: number, round = false, wait = false, dir = 0): void {
   const key = `${art || "-"}@${px}`;
   if (box.getAttribute("data-art") === key) return;
   box.setAttribute("data-art", key);
@@ -64,8 +66,10 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
   const old: Element[] = [];
   const was = box.querySelectorAll(".mu-art, .mu-none");
   for (let i = 0; i < was.length; i++) { if (was[i].classList.contains("in")) old.push(was[i]); else box.removeChild(was[i]); }
+  const last = old[old.length - 1] as HTMLElement | undefined;
+  if (last && last.getAttribute("data-k") === key) return; // back to what is still there
   const gone = (): void => { for (const o of old) if (o.parentNode) o.parentNode.removeChild(o); };
-  const pic = h("div", { class: "pc-art mu-art" });
+  const pic = h("div", { class: "pc-art mu-art", "data-k": key });
   box.classList.remove("pc-fallback", "pc-loading");
   box.insertBefore(pic, old.length ? old[old.length - 1].nextSibling : box.firstChild);
   const none = (): void => { gone(); box.classList.remove("pc-loading"); box.classList.add("pc-fallback"); box.insertBefore(glyph(round ? "person" : "note", "mu-none"), pic.nextSibling); };
@@ -78,7 +82,8 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
       if (pic.parentNode !== box) return; // another one was asked for meanwhile
       if (!img) { none(); return; }
       box.classList.remove("pc-loading");
-      if (old.length) setTimeout(gone, REVEAL_MS);
+      if (old.length) setTimeout(gone, dir ? SLIDE_MS : REVEAL_MS);
+      if (dir && last && !calm()) slide(old as HTMLElement[], pic, dir);
     });
   };
   if (!wait) { go(); return; }
@@ -86,6 +91,19 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
   box.setAttribute("data-later", "");
 }
 const REVEAL_MS = 500; // --d-reveal and a little
+
+const SLIDE_MS = 660; // music.css mu-pic-in
+/** [pic] comes in over [old], which makes way; one still on its way itself stays where it is, under it. */
+function slide(old: HTMLElement[], pic: HTMLElement, dir: number): void {
+  const at = old.map((o) => movedBy(o)[2]), still = at.every((y) => Math.abs(y) < 2);
+  old.forEach((o, i) => {
+    o.classList.remove("mu-pic-in", "mu-pic-out");
+    o.style.setProperty("--roll", String(dir));
+    if (still) o.classList.add("mu-pic-out"); else { o.style.transition = "none"; o.style.transform = `translateY(${at[i].toFixed(1)}px)`; }
+  });
+  pic.style.setProperty("--roll", String(dir));
+  pic.classList.add("mu-pic-in");
+}
 
 /** Ask for the waiting covers under [root] that are in or near the window. */
 export function loadNear(root: HTMLElement): void {

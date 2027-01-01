@@ -167,14 +167,13 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
     const el = p.queue.at >= 0 ? list.at(p.queue.at) : null;
     if (el && s.scroller.clientHeight) s.scroller.scrollTop = Math.max(0, el.offsetTop - s.scroller.clientHeight * 0.15);
   }
-  let named = -1, seed: HTMLElement | null = null;
+  let named = -1;
   function sync(): void {
     const t = p.track, e = p.queue.entries[p.queue.at], way = e && named >= 0 && named !== e.id ? p.way : 0;
     named = e ? e.id : -1;
     s.el.classList.toggle("none", !t);
     if (t) {
-      if (way && seed) { if (seed.parentNode) seed.parentNode.removeChild(seed); seed = null; }
-      setCover(art, t.art, 960);
+      setCover(art, t.art, 960, false, false, way);
       rollText(title, t.title, way);
       rollText(artist, p.state === "failed" ? "This song can't be played" : t.artist, way);
       s.glow(t.art);
@@ -259,7 +258,7 @@ export function nowPlayingScreen(app: App, queueFirst = false): Screen {
   if (bar) {
     // the bar's small picture is there at once, until the large one is
     const small = bar.el.querySelector(".mu-bar-art .mu-art.in");
-    if (small && bar.shown) { seed = small.cloneNode(true) as HTMLElement; seed.className = "mu-art np-seed"; art.insertBefore(seed, art.firstChild); }
+    if (small && bar.shown) { const seed = small.cloneNode(true) as HTMLElement; seed.className = "mu-art np-seed in"; seed.removeAttribute("style"); art.insertBefore(seed, art.firstChild); }
     s.screen.over = arrival({ el: s.el, art, spot: bar.spot, lend: (away) => bar.lend(s, away), phone: mobile }, bar.shown);
   }
   if (BROWSER_OR_TEST) s.screen.route = "music/playing";
