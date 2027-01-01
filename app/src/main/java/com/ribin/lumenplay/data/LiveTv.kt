@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.TimeZone
+import com.ribin.lumenplay.core.time.TimeZones
 
 /**
  * Live TV across the Jellyfin / Emby servers: who offers it ([active] — the tab, the Home row's
@@ -225,7 +225,7 @@ class LiveTv(
         private const val MIN_AHEAD_MS = DAY_MS / 2
         private const val MAX_AHEAD_MS = 7 * DAY_MS
 
-        /** The half hour the guide starts with at [nowMs], on this device's clock. */
-        fun guideStart(nowMs: Long): Long = LiveGuide.floorStep(nowMs, TimeZone.getDefault().getOffset(nowMs).toLong())
+        /** The half hour the guide starts with at [nowMs], on the viewer's clock (Settings → Display → Time zone). */
+        fun guideStart(nowMs: Long): Long = LiveGuide.floorStep(nowMs, TimeZones.offsetMs(nowMs))
     }
 }

@@ -66,7 +66,15 @@ import com.ribin.lumenplay.core.prefs.Pref
 import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
-import com.ribin.lumenplay.core.prefs.labelOf
+import com.ribin.lumenplay.core.prefs.ZonePref
+import com.ribin.lumenplay.core.time.TimeZones
+import com.ribin.lumenplay.ui.settings.settingValue
+import com.ribin.lumenplay.ui.settings.zoneIds
+import com.ribin.lumenplay.ui.settings.zoneOptions
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.ui.settings.rememberMemoryClassMb
 import com.ribin.lumenplay.ui.settings.settingSummary
 import com.ribin.lumenplay.ui.components.Txt
@@ -214,8 +222,10 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 4)
                     settingSummary(item, s, rememberMemoryClassMb())?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 8) }
+                    // "Automatic · Buenos Aires · 12:16 PM" gets a line of its own
+                    if (p is ZonePref) Box(Modifier.padding(top = 10.dp)) { ValuePill(settingValue(p, s), maxWidth = 300.dp) }
                 }
-                if (p is BoolPref) BigToggle(p.get(s), enabled) else ValuePill(p.labelOf(s))
+                if (p is BoolPref) BigToggle(p.get(s), enabled) else if (p !is ZonePref) ValuePill(settingValue(p, s))
             }
         }
         is SettingItem.Action -> Unit // PhoneActionRow
@@ -243,10 +253,10 @@ internal fun BigToggle(on: Boolean, enabled: Boolean) {
 
 /** "Original ›" — the current value; tapping the row opens the options. */
 @Composable
-internal fun ValuePill(text: String, chevron: Boolean = true) {
+internal fun ValuePill(text: String, chevron: Boolean = true, maxWidth: Dp = 116.dp) {
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Row(
-        Modifier.widthIn(max = 116.dp).height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
+        Modifier.widthIn(max = maxWidth).height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(text, PT.Button.copy(color = LumenColors.Accent, fontWeight = FontWeight.SemiBold), Modifier.weight(1f, fill = false).padding(end = if (chevron) 6.dp else 0.dp))
@@ -289,8 +299,27 @@ private fun OptionsSheet(pref: Pref<*>?, s: AppSettings, onDismiss: () -> Unit, 
                     }
                 }
             }
+            is ZonePref -> ZoneChoices(p, s) { onSet(p, it); onDismiss() }
             else -> Unit
         }
+    }
+}
+
+/** Time zone: Automatic and the main cities; typing searches every zone the phone knows. */
+@Composable
+private fun ZoneChoices(pref: ZonePref, s: AppSettings, onPick: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val now = remember { System.currentTimeMillis() }
+    var query by remember { mutableStateOf("") }
+    val searching = query.trim().length >= TimeZones.MIN_CHARS
+    val rows = remember(query, s) {
+        zoneOptions(ctx, s, if (searching) TimeZones.search(query, java.util.TimeZone.getAvailableIDs().asList()) else zoneIds(pref.get(s), now), now)
+    }
+    PhoneField(TimeZones.SEARCH_LABEL, query, { query = it.take(60) }, TimeZones.SEARCH_PLACEHOLDER, ime = ImeAction.Search)
+    // as tall with one result as with the whole list: the field and the results stay above the keyboard
+    Column(Modifier.fillMaxWidth().defaultMinSize(minHeight = (LocalConfiguration.current.screenHeightDp * 0.7f).dp)) {
+        if (rows.isEmpty()) Txt(TimeZones.NO_MATCH, PT.Body, Modifier.padding(start = 6.dp, top = 14.dp))
+        rows.forEach { o -> SheetOption(o.label, detail = o.sub, selected = o.id == pref.get(s)) { onPick(o.id) } }
     }
 }
 

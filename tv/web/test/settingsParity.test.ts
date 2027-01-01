@@ -15,7 +15,7 @@ import type { Settings } from "../src/store";
 
 interface SpecValue { id: string | number; label: string }
 interface SpecSetting {
-  id: string; type: "bool" | "int" | "choice" | "languages"; default: unknown; label: string; summary: string | null;
+  id: string; type: "bool" | "int" | "choice" | "languages" | "zone"; default: unknown; label: string; summary: string | null;
   section: string; group: string | null; order: number; values?: SpecValue[];
 }
 interface Spec {
@@ -95,10 +95,10 @@ describe("settings parity with Android (spec/settings.json)", () => {
     it(`${s.id}: same type, default and values`, () => {
       const p = webPref(s.id);
       expect(p, `${s.id} ("${s.label}") is missing on web — add it to prefs.ts or WEB_OMITTED`).toBeDefined();
-      const kind = { bool: "bool", int: "int", choice: "choice", languages: "langs" }[s.type];
+      const kind = { bool: "bool", int: "int", choice: "choice", languages: "langs", zone: "zone" }[s.type];
       expect(p.kind).toBe(kind);
       expect(get(base, p)).toEqual(s.default);
-      if (p.kind === "choice") expect(p.values.map((v) => ({ id: v.id, label: v.label }))).toEqual(s.values);
+      if (p.kind === "choice" || p.kind === "zone") expect(p.values.map((v) => ({ id: v.id, label: v.label }))).toEqual(s.values);
       if (p.kind === "int") {
         expect(p.def).toBe(s.default);
         expect(p.choices.map((c) => ({ id: c, label: p.format(c) }))).toEqual(s.values);

@@ -3,6 +3,7 @@
  * spec/cases/live-guide.json). Everything is computed on instants (epoch ms): a DST change only
  * shows in the labels, never as a missing or doubled hour in the grid.
  */
+import { zoneOffset } from "../timeZone";
 import type { MediaItem, ServerKind } from "../model";
 
 /** One programme in the guide. */
@@ -119,9 +120,9 @@ export function floorStep(ms: number, offsetMs: number): number {
   return Math.floor((ms + offsetMs) / STEP_MS) * STEP_MS - offsetMs;
 }
 
-/** The half hour the guide starts with at [nowMs], on this device's clock. */
+/** The half hour the guide starts with at [nowMs], on the viewer's clock. */
 export function guideStart(nowMs: number): number {
-  return floorStep(nowMs, -new Date(nowMs).getTimezoneOffset() * 60_000);
+  return floorStep(nowMs, zoneOffset(nowMs) * 60_000);
 }
 
 /** The requests a view needs: what it shows first, then the channels and the hours next to it. [toMs] is exclusive. */

@@ -4,12 +4,12 @@ import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.time.TimeZones
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
@@ -86,15 +86,16 @@ object MissingEpisodes {
     }
 
     /**
-     * What a server's premiere date means at [nowMs] in [zone]. Midnight (UTC, or the viewer's
-     * own) is a bare date: that calendar day, not a time — today still counts as upcoming. Any
-     * other time of day is a real moment: upcoming until it has passed.
+     * What a server's premiere date means at [nowMs] on the viewer's clock ([offsetMs] ahead of
+     * UTC). Midnight (UTC, or the viewer's own) is a bare date: that calendar day, not a time —
+     * today still counts as upcoming. Any other time of day is a real moment: upcoming until it
+     * has passed.
      */
-    fun air(premiere: String?, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Air {
+    fun air(premiere: String?, nowMs: Long, offsetMs: (Long) -> Long = { TimeZones.offsetMs(it) }): Air {
         val p = parse(premiere) ?: return Air(upcoming = false, date = null)
-        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val today = Instant.ofEpochMilli(nowMs + offsetMs(nowMs)).atOffset(ZoneOffset.UTC).toLocalDate()
         val utc = p.atOffset(ZoneOffset.UTC).toLocalDateTime()
-        val local = p.atZone(zone).toLocalDateTime()
+        val local = p.plusMillis(offsetMs(p.toEpochMilli())).atOffset(ZoneOffset.UTC).toLocalDateTime()
         val (date, upcoming) = when {
             utc.toLocalTime() == LocalTime.MIDNIGHT -> utc.toLocalDate().let { it to !it.isBefore(today) }
             local.toLocalTime() == LocalTime.MIDNIGHT -> local.toLocalDate().let { it to !it.isBefore(today) }

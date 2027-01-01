@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.prefs
 
 import com.ribin.lumenplay.core.kids.KidsCopy
+import com.ribin.lumenplay.core.time.TimeZones
 import com.ribin.lumenplay.core.weather.WeatherLocationCopy
 
 /**
@@ -180,6 +181,7 @@ object SettingsCatalog {
             "Plex “Play theme music” · Jellyfin “Theme songs”"),
         s(Prefs.SHOW_CLOCK, "Clock", null, "LumenTV clock"),
         s(Prefs.CLOCK, "Clock format", null, "Android system 12/24-hour", enabledWhen = { it.display.showClock }),
+        s(Prefs.TIME_ZONE, "Time zone", "LumenPlay uses this device's clock. If it is hours off, pick your time zone.", "Android system time zone"),
         s(Prefs.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
             "Android TV ambient mode"),
         SettingItem.Action(ACTION_WEATHER_LOCATION, WeatherLocationCopy.TITLE, WeatherLocationCopy.SUMMARY),
@@ -260,5 +262,6 @@ fun Pref<*>.labelOf(settings: AppSettings): String = when (this) {
     is BoolPref -> if (get(settings)) "On" else "Off"
     is IntPref -> format(get(settings))
     is ChoicePref<*> -> (get(settings) as Choice).label
+    is ZonePref -> get(settings).let { if (it == TimeZones.AUTOMATIC) TimeZones.AUTOMATIC_LABEL else TimeZones.placeName(it) ?: it }
     is LanguagesPref -> get(settings).let { l -> if (l.isEmpty()) "TV language" else l.joinToString(", ", transform = Languages::name) }
 }

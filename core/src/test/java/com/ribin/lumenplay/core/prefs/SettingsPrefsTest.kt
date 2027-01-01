@@ -129,6 +129,7 @@ class SettingsPrefsTest {
         is IntPref -> pref.choices.last { it != pref.default }
         is ChoicePref<*> -> pref.values.last { it != pref.default }
         is LanguagesPref -> listOf("ger", "eng")
+        is ZonePref -> "Asia/Tokyo"
     } as T
 
     @Test fun choicesAreStoredByStableIdNotName() {
