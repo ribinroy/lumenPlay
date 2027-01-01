@@ -70,6 +70,7 @@ import com.ribin.lumenplay.core.time.TimeZones
 import com.ribin.lumenplay.ui.settings.settingValue
 import com.ribin.lumenplay.ui.settings.zoneIds
 import com.ribin.lumenplay.ui.settings.zoneOptions
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
@@ -314,8 +315,11 @@ private fun ZoneChoices(pref: ZonePref, s: AppSettings, onPick: (String) -> Unit
         zoneOptions(ctx, s, if (searching) TimeZones.search(query, java.util.TimeZone.getAvailableIDs().asList()) else zoneIds(pref.get(s), now), now)
     }
     PhoneField(TimeZones.SEARCH_LABEL, query, { query = it.take(60) }, TimeZones.SEARCH_PLACEHOLDER, ime = ImeAction.Search)
-    if (rows.isEmpty()) Txt(TimeZones.NO_MATCH, PT.Body, Modifier.padding(start = 6.dp, top = 14.dp))
-    rows.forEach { o -> SheetOption(o.label, detail = o.sub, selected = o.id == pref.get(s)) { onPick(o.id) } }
+    // as tall with one result as with the whole list: the field and the results stay above the keyboard
+    Column(Modifier.fillMaxWidth().defaultMinSize(minHeight = (LocalConfiguration.current.screenHeightDp * 0.7f).dp)) {
+        if (rows.isEmpty()) Txt(TimeZones.NO_MATCH, PT.Body, Modifier.padding(start = 6.dp, top = 14.dp))
+        rows.forEach { o -> SheetOption(o.label, detail = o.sub, selected = o.id == pref.get(s)) { onPick(o.id) } }
+    }
 }
 
 private fun titleOf(p: Pref<*>): String =
