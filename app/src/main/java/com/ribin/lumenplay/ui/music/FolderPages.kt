@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.music
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,11 +65,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 
 /*
  * Folders: the Music tab's "Folders", and a page for each folder opened from it. Nothing is merged here:
@@ -107,13 +104,13 @@ internal suspend fun Music.openFolder(trail: List<Folder>, show: (FolderState) -
     }.onFailure { show(FolderState.Words(Folders.failWords(it), FolderState.Button.AGAIN)) }
 }
 
-/** A folder and those above it, as the page's route has them: [[id, title], …]. */
+/** A folder and those above it, as the page's route has them: id/title/id/title…, each encoded. */
 internal object FolderTrail {
-    fun write(trail: List<Folder>): String = JsonArray(trail.map { JsonArray(listOf(JsonPrimitive(it.ref.id), JsonPrimitive(it.title))) }).toString()
-    fun read(serverKey: String, text: String): List<Folder> = runCatching {
-        val kind = ServerKind.valueOf(serverKey.substringBefore(':'))
-        Json.parseToJsonElement(text).jsonArray.map { f -> f.jsonArray.let { Folder(MusicRef(kind, serverKey.substringAfter(':'), it[0].jsonPrimitive.content), it[1].jsonPrimitive.content) } }
-    }.getOrDefault(emptyList())
+    fun write(trail: List<Folder>): String = trail.joinToString("/") { "${Uri.encode(it.ref.id)}/${Uri.encode(it.title)}" }
+    fun read(serverKey: String, text: String): List<Folder> {
+        val kind = ServerKind.entries.firstOrNull { it.name == serverKey.substringBefore(':') } ?: return emptyList()
+        return text.split('/').map(Uri::decode).chunked(2).filter { it.size == 2 }.map { (id, title) -> Folder(MusicRef(kind, serverKey.substringAfter(':'), id), title) }
+    }
 }
 
 class MusicFolderViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
@@ -166,7 +163,7 @@ private fun PathHead(ui: MusicUi, trail: List<Folder>) {
                 val up = p.depth?.let { trail.size - it } ?: 0
                 Txt(
                     p.title, mStyle(phone, 22f, 13.5f, FontWeight.SemiBold, if (last) LumenColors.Text2 else LumenColors.Muted),
-                    Modifier.weight(if (last) 2f else 1f, fill = false).then(if (phone && up > 0) Modifier.press(0.97f, onClick = { ui.up(up) }) else Modifier),
+                    (if (last) Modifier.weight(1f, fill = false) else Modifier.widthIn(max = if (phone) 88.dp else 200.dp)).then(if (phone && up > 0) Modifier.press(0.97f, onClick = { ui.up(up) }) else Modifier),
                 )
             }
         }
