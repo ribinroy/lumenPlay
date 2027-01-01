@@ -74,6 +74,13 @@ const QUALITY_CAP: Record<string, [number | null, number | null]> = {
   "720p-2": [2_000, 720], "480p-1.5": [1_500, 480], "480p-0.7": [720, 480],
 };
 
+/** The steps below "Original" ([id, label]), and a quality's caps (the player's Quality: playerQuality.ts). */
+export const QUALITY_STEPS = QUALITIES.slice(2);
+export function qualityCap(id: string | null): { maxKbps: number | null; maxHeight: number | null } {
+  const [maxKbps, maxHeight] = (id !== null && QUALITY_CAP[id]) || [null, null];
+  return { maxKbps, maxHeight };
+}
+
 /** Intro / credits / recap handling (SkipMode). */
 const SKIP_MODES: Array<[string, string]> = [["auto", "Skip automatically"], ["button", "Show skip button"], ["off", "Off"]];
 

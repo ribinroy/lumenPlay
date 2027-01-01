@@ -11,12 +11,15 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.prefs.VideoQuality
 import com.ribin.lumenplay.core.playback.ReportState
 import com.ribin.lumenplay.core.playback.NetworkRetry
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.PlaybackAttempt
 import com.ribin.lumenplay.core.playback.PlaybackDecider
 import com.ribin.lumenplay.core.playback.PlaybackSource
+import com.ribin.lumenplay.core.playback.PlayerQuality
 import com.ribin.lumenplay.core.playback.ServerRefusedException
 import com.ribin.lumenplay.core.playback.StreamRequest
 import com.ribin.lumenplay.core.playback.StreamSpec
@@ -27,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import java.util.UUID
 
 /**
@@ -34,7 +38,8 @@ import java.util.UUID
  * stream → transcode → best effort) until the server hands out a stream, switches to the next
  * method on a player error, reconnects after network failures (backoff via
  * [NetworkRecovery]), applies track changes in-stream or by re-planning, and owns the
- * server-side session bits (Plex transcode session, extra stream headers).
+ * server-side session bits (the conversion's session, extra stream headers). Another quality is
+ * tried while the stream that plays stays, and gone back from when the server can't.
  *
  * Every open goes through [PlaybackSession]: it replaces the open in flight (the latest
  * request wins, one engine), is held back while the app is in the background, and starts at
@@ -61,7 +66,7 @@ class StreamOpener<E : StreamEngine>(
     var spec: StreamSpec? = null
         private set
 
-    /** Plex transcode session of the open stream (sent with Plex requests; ended on stop). */
+    /** The server's conversion session of the open stream (sent with Plex requests; ended on stop). */
     @Volatile var plexStreamSession: String? = null
         private set
 
@@ -78,11 +83,59 @@ class StreamOpener<E : StreamEngine>(
         attempts = PlaybackDecider.plan(now.decisionInput())
         attemptIndex = 0
         lastFailure = null
+        trial = null
         launchOpen(startMs, playWhenReady = true)
     }
 
+    // ── another quality (OSD → Quality) ───────────────────────────────────────────────
+
+    /** What played when another quality was picked, until the new stream plays: where to go back to. */
+    private class Trial(val index: Int, val pick: VideoQuality?, val state: String) {
+        /** The new stream replaced the old one in the engine. */
+        var opened = false
+        /** The old stream broke off meanwhile. */
+        var lost = false
+    }
+    private var trial: Trial? = null
+
+    /**
+     * The same file in quality [pick] (null = as Settings say), at [pos]. The stream playing stays
+     * until the server hands out the new one; if it can't, that one plays on ([revert]).
+     */
+    fun setQuality(e: E, pos: Long, pick: VideoQuality?) {
+        if (spec == null || pick == now.quality) return
+        trial = trial ?: Trial(attemptIndex, now.quality, qualityUi()?.state ?: "Original")
+        now.quality = pick
+        attempts = PlaybackDecider.plan(now.decisionInput())
+        attemptIndex = 0
+        lastFailure = null
+        launchOpen(pos, e.playWhenReady)
+    }
+
+    /** The server can't convert to the picked quality: back to what played, with a message. */
+    private fun revert(pos: Long, playWhenReady: Boolean) {
+        val t = trial ?: return
+        val asked = now.quality
+        trial = null
+        now.quality = t.pick
+        attempts = PlaybackDecider.plan(now.decisionInput())
+        attemptIndex = t.index.coerceAtMost(attempts.lastIndex)
+        lastFailure = null
+        ui.update { it.copy(quality = qualityUi()) }
+        notice(PlayerQuality.refused(asked, t.state))
+        // still there, and nobody seeked: it never stopped
+        if (!t.opened && !t.lost && playback.engine != null && playback.pendingSeekMs == null) ui.update { it.copy(buffering = false) }
+        else launchOpen(pos, playWhenReady)
+    }
+
+    /** The quality control for the open stream (null = none). */
+    private fun qualityUi(): PlayerQuality.Ui? {
+        val a = attempts.getOrNull(attemptIndex) ?: return null
+        return if (now.offersQuality && now.source != null) PlayerQuality.ui(now.decisionInput(), converted = !a.copyVideo) else null
+    }
+
     fun launchOpen(posMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false, delayMs: Long = 0L): Job? =
-        playback.open(posMs, delayMs, afterDelay = ::stopPlexTranscode) { startAttempt(this, playWhenReady, reconnecting) }
+        playback.open(posMs, delayMs, afterDelay = ::stopConversion) { startAttempt(this, playWhenReady, reconnecting) }
 
     private suspend fun startAttempt(open: PlaybackSession<E>.Open, playWhenReady: Boolean, reconnecting: Boolean) {
         val s = now.session ?: return
@@ -110,6 +163,11 @@ class StreamOpener<E : StreamEngine>(
                     reconnect(posMs, playWhenReady)
                     return
                 }
+                if (trial != null && (now.quality != null || attemptIndex == attempts.lastIndex)) {
+                    PlayerLog.w { "quality ${now.quality?.id} refused: ${err?.message}" }
+                    revert(posMs, playWhenReady)
+                    return
+                }
                 lastFailure = err?.let(PlayerText::friendly)
                 PlayerLog.w { "attempt ${attempt.method} unavailable: ${err?.message}" }
                 attemptIndex++
@@ -123,10 +181,11 @@ class StreamOpener<E : StreamEngine>(
                 posMs = seekTo
                 if (sp.seekByRestart) {
                     // same attempt, new start position (end the server transcode just started for the old one)
-                    if (sp.method != PlayMethod.DIRECT_PLAY) { plexStreamSession = sid; stopPlexTranscode() }
+                    if (sp.method != PlayMethod.DIRECT_PLAY) now.client?.let { endConversion(s, it, sid) }
                     continue
                 }
             }
+            val old = plexStreamSession
             plexStreamSession = if (sp.method == PlayMethod.DIRECT_PLAY) null else sid
             if (sp.sessionId != null && sp.method != PlayMethod.DIRECT_PLAY) progress.adoptSessionId(sp.sessionId!!)
             spec = sp
@@ -134,7 +193,9 @@ class StreamOpener<E : StreamEngine>(
             extraHeaders = r.streamHeaders(s, req)
             tracksApplied = false
             e.open(sp, posMs - sp.startOffsetMs, playWhenReady, subtitleFor(attempt), now.audio)
-            ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, now.caps), stats = statsLine(src, attempt), subtitleBurned = attempt.burnSubtitle != null) }
+            if (old != null) now.client?.let { endConversion(s, it, old) }
+            trial?.opened = true
+            ui.update { it.copy(quality = qualityUi(), tech = TechLines.describe(s.server.kind, src, attempt, now.caps), stats = statsLine(src, attempt), subtitleBurned = attempt.burnSubtitle != null) }
             if (attemptIndex > 0 && lastFailure != null) {
                 notice(if (attempt.bestEffort) "Playing the original file — ${lastFailure!!.removeSuffix(".")}" else "Switched to ${attempt.method.label}")
             }
@@ -150,6 +211,8 @@ class StreamOpener<E : StreamEngine>(
         attempts = p.attempts
         attemptIndex = 0
         lastFailure = null
+        trial = null
+        ui.update { it.copy(quality = qualityUi()) }
         spec = p.spec
         plexStreamSession = null
         tracksApplied = false
@@ -176,6 +239,7 @@ class StreamOpener<E : StreamEngine>(
     fun onReady() {
         network.healthy()
         setReconnecting(false)
+        if (trial?.opened == true) trial = null
     }
 
     /** The loader reports network trouble ([trouble]) or that it cleared. */
@@ -193,6 +257,10 @@ class StreamOpener<E : StreamEngine>(
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             launchOpen(pos, playWhenReady = true)
             return
+        }
+        trial?.let { t ->
+            if (!t.opened) { t.lost = true; return } // (the open in flight takes over, or goes back to it)
+            if (now.quality != null || attemptIndex == attempts.lastIndex) return revert(pos, playWhenReady)
         }
         if (PlayerText.isNetwork(error)) {
             // the loader already retried the same URL; re-resolve it (new session / URL) at the
@@ -239,7 +307,8 @@ class StreamOpener<E : StreamEngine>(
             (sub == null || !sub.external || sp.sidecars.any { it.trackId == sub.id })
         if (inStream && e.applyTracks(e.currentTracks, now.audio, sub)) return
         val wasPlaying = e.playWhenReady
-        stopPlexTranscode()
+        // (Jellyfin / Emby: once the new stream is open — a segment the old one still asks for would start it again)
+        if (now.session?.server?.kind == ServerKind.PLEX) stopConversion()
         attempts = replan
         attemptIndex = 0
         launchOpen(pos, wasPlaying)
@@ -267,18 +336,23 @@ class StreamOpener<E : StreamEngine>(
     /** Another server takes over: no stream, no network trouble carried over. */
     fun switchedServer() {
         spec = null
+        trial = null
         network.healthy()
         setReconnecting(false)
     }
 
-    /** Plex: end a server transcode we started. */
-    fun stopPlexTranscode() {
+    /** End the server's conversion we started (Plex transcode, Jellyfin / Emby encoding). */
+    fun stopConversion() {
         val sid = plexStreamSession ?: return
         val s = now.session ?: return
         val c = now.client ?: return
-        if (s.server.kind != ServerKind.PLEX) return
         plexStreamSession = null
-        PlayerHttp.stopPlexTranscode(c, s, sid)
+        endConversion(s, c, sid)
+    }
+
+    private fun endConversion(s: ServerSession, c: OkHttpClient, sid: String) {
+        if (s.server.kind == ServerKind.PLEX) PlayerHttp.stopPlexTranscode(c, s, sid)
+        else now.repo?.let { PlayerHttp.endEncoding(c, s, it.deviceId, sid) }
     }
 
     companion object {

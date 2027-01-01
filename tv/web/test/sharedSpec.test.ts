@@ -24,6 +24,7 @@ import { finished, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sl
 import { GLIDE_MS, JUMP_MS, SeekGlide, WINDOW_MS } from "../src/seekGlide";
 import type { ResumeMode } from "../src/prefs";
 import { carrySpeed, mediaMs, SPEEDS, speedLabel, speedRowLabel, speedStep, wallMs } from "../src/playbackSpeed";
+import { qualityChip, qualityRefused, qualityRows, qualityState } from "../src/playerQuality";
 import { buttonVisible, upNextAt } from "../src/skip";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameOnServer, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
@@ -55,7 +56,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "live-guide", "live-tuner", "missing-episodes", "playable-files", "playback-speed", "player-quality", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "screensaver", "season-tabs", "seek-glide", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -526,6 +527,18 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("sleep-timer");
     for (const k of c.volume) it(`volume ${k.remainingMs}`, () => expect(Math.round(sleepVolume(k.remainingMs) * 1000)).toBe(k.expectPermille));
     for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
+  });
+
+  describe("player-quality", () => {
+    const c = load("player-quality");
+    const limit = (k: J) => ({ maxKbps: k.limitKbps, maxHeight: k.limitLines });
+    for (const k of c.rows) it(`rows: ${k.name}`, () => {
+      const got = qualityRows(k.lines ?? undefined, k.kbps ?? undefined, limit(k), k.maxLines);
+      expect([got.length ? [got[0].label, got[0].tag] : null, got.slice(1).map((r) => r.pick)]).toEqual([k.first, k.picks]);
+    });
+    for (const k of c.now) it(`now: ${k.name}`, () =>
+      expect([qualityChip(k.converted, k.lines ?? undefined, k.limitLines), qualityState(k.converted, k.lines ?? undefined, k.kbps ?? undefined, limit(k))]).toEqual([k.chip, k.state]));
+    for (const k of c.refused) it(`refused: ${k.pick}`, () => expect(qualityRefused(k.pick, k.back)).toBe(k.expect));
   });
 
   describe("playback-speed", () => {

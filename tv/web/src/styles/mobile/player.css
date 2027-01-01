@@ -61,7 +61,7 @@ html.m-tablet .player .ib.big .ib-glyph { left: 25px; top: 25px; width: 38px; he
 /* while the finger scrubs, the preview takes the space above the bar */
 html.m .player.mp-scrubbing .osd-transport { opacity: 0; }
 
-/* bottom row: Audio · Subtitles · Sleep · Speed chips */
+/* bottom row: Audio · Subtitles · Sleep · Speed · Quality chips */
 html.m .osd-chips { position: absolute; left: var(--m-gutter); right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 10px); height: 44px; }
 html.m .osd-chips > * + * { margin-left: 8px; }
 html.m .player .pchip { flex: 0 1 auto; min-width: 0; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--c-card-focus); background: rgba(20, 25, 36, .55); }
@@ -71,12 +71,14 @@ html.m .player .pc-tag { margin-left: 6px; font-size: 12px; }
 html.m .player .pchip:active { transform: scale(.95); }
 html.m-phone.m-portrait .player .pc-tag { display: none; }
 html.m-phone.m-portrait .player .pc-label { max-width: 76px; }
-/* four chips across an upright phone: tighter, Sleep by its moon alone until it is set, and only the track names shorten */
-html.m-phone.m-portrait .player .pchip[data-slot="sleep"]:not(.accent) .pc-label { display: none; }
+/* the chips across an upright phone: tighter, Sleep and Quality by their glyph alone until set / converted, only the track names shorten; what still doesn't fit scrolls */
+html.m-phone.m-portrait .player .pchip[data-slot="sleep"]:not(.accent) .pc-label, html.m-phone.m-portrait .player .pchip[data-slot="quality"]:not(.accent) .pc-label { display: none; }
 html.m-phone.m-portrait .osd-chips > * + * { margin-left: 6px; }
-html.m-phone.m-portrait .player .pchip { padding: 0 10px; }
+html.m-phone.m-portrait .player .pchip { padding: 0 10px; min-width: 38px; }
+html.m-phone.m-portrait .osd-chips { overflow-x: auto; scrollbar-width: none; }
+html.m-phone.m-portrait .osd-chips::-webkit-scrollbar { display: none; }
 html.m-phone.m-portrait .player .pc-label { margin-left: 6px; }
-html.m-phone.m-portrait .player .pchip[data-slot="sleep"], html.m-phone.m-portrait .player .pchip[data-slot="speed"] { flex-shrink: 0; }
+html.m-phone.m-portrait .player .pchip[data-slot="sleep"], html.m-phone.m-portrait .player .pchip[data-slot="speed"], html.m-phone.m-portrait .player .pchip[data-slot="quality"] { flex-shrink: 0; }
 html.m-phone.m-portrait .player .pchip[data-slot="subs"] { flex-shrink: .2; min-width: 72px; }
 /* the tech line: top right, under the clock / the round buttons */
 html.m .osd-tech { right: var(--m-gutter); top: calc(var(--m-safe-t) + 54px); height: 20px; font-size: 13px; }

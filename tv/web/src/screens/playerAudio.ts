@@ -80,6 +80,14 @@ export function playerAudio(host: AudioHost) {
       if (wanted !== null) switchInFile(wanted);
       return current()?.language ?? null;
     },
+    /** The title opens again in another quality: the track playing goes along ([toFile]: into the file itself). */
+    keep(toFile: boolean): void {
+      const cur = current();
+      if (!cur) return;
+      wanted = cur.id;
+      const def = fileDefaultAudio(streams);
+      session.setAudio(cur.id, toFile && !engine.switchesAudio && !!def && def.id !== cur.id);
+    },
     /** The user picked [id]. */
     select(id: string): void {
       if (!streams.length) { engine.selectTrack("audio", id); return; }

@@ -253,6 +253,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     init {
+        now.offersQuality = !trailer
         if (!trailer) together.attach(port)
         viewModelScope.launch { start() }
         viewModelScope.launch { together.primeWhenOpen() }
@@ -314,6 +315,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun applyResolved(s: ServerSession, r: PlaybackRepository, res: Resolved): Long {
         val loaded = res.loaded
         val src = res.src
+        if (!PlaybackSpeed.goesOn(item?.item, loaded.item)) now.quality = null
         item = loaded
         source = src
         audio = res.audio
@@ -366,7 +368,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (together.active) return // (the group opens the next title, everyone at once)
         val s = session ?: return
         val r = repo ?: return
-        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, { s2, id, loaded, set, c -> resolver.resolve(s2, id, loaded, set, c, n.fileId) }, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
+        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, { s2, id, loaded, set, c -> resolver.resolve(s2, id, loaded, set, c, n.fileId) }, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId, now.quality) }) {
             _ui.value.upNext != null && !upNext.dismissed
         }
     }
@@ -383,7 +385,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val endMs = durationMs()
         progress.stop(reportState()?.let { st -> if (auto && endMs > 0) st.copy(positionMs = endMs) else st })
         recordResume(ended = auto)
-        opener.stopPlexTranscode()
+        opener.stopConversion()
         playback.cancelOpen()
         playback.clearPendingSeek()
         progress.newSession()
@@ -529,7 +531,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         cancelPrepared()
         progress.stop(reportState())
         if (player?.playbackState != Player.STATE_ENDED) recordResume() // (credits → ≥ 90 % = finished)
-        opener.stopPlexTranscode()
+        opener.stopConversion()
         progress.newSession()
         engine?.player?.stop()
         _ui.update { it.copy(upNext = null, firstFrame = false) }
@@ -618,7 +620,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             val rel = t - sp.startOffsetMs
             if (rel >= 0 && rel <= p.bufferedPosition) p.seekTo(rel)
             else {
-                opener.stopPlexTranscode()
+                opener.stopConversion()
                 opener.launchOpen(t, playWhenReady = p.playWhenReady)
             }
         } else {
@@ -739,6 +741,15 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     /** OSD → Speed. */
     fun setSpeed(s: Float) = speed.set(s)
 
+    /** OSD → Quality: [row] of the sheet, from where playback is (this player alone, also in a group). */
+    fun setQuality(row: Int) {
+        val q = _ui.value.quality ?: return
+        if (row == q.selected) return
+        val r = q.rows.getOrNull(row) ?: return
+        cancelPrepared() // (queued as the old quality had it)
+        engine?.let { opener.setQuality(it, mediaPositionMs(), r.pick) }
+    }
+
     /** Keyboard < / >: one choice slower / faster. */
     fun stepSpeed(dir: Int) = speed.step(dir)
 
@@ -803,7 +814,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         graph.resume.flush()
         progress.stop(reportState()?.copy(paused = true))
         progress.clearStarted()
-        opener.stopPlexTranscode()
+        opener.stopConversion()
         playback.releaseEngine()
     }
 
@@ -842,7 +853,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             // tear down the failed copy's stream, then open the other server's
             if (wasPlaying) recordResume()
             progress.stop(reportState())
-            opener.stopPlexTranscode()
+            opener.stopConversion()
             prebuffer.forget()
             playback.cancelOpen()
             useServer(s2)
@@ -876,7 +887,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         progress.close() // (the queue still delivers that last report)
         if (engine != null) recordResume()
         graph.resume.flush()
-        opener.stopPlexTranscode()
+        opener.stopConversion()
         ticker?.cancel()
         fallbackJob?.cancel()
         prebuffer.forget()

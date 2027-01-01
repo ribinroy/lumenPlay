@@ -92,10 +92,10 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit, together: Bo
             audioLabel = "English 5.1" to "AC3", subtitleLabel = "Off" to null,
             tech = TechLine(m?.server?.kind?.label() ?: "Plex", PlayMethod.DIRECT_PLAY, "1080p H.264", null),
             stats = null, seekBackSec = 10, seekFwdSec = 10, sleepLabel = "Sleep", sleepOn = false,
-            together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active,
+            together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active, quality = "1080p",
         )
     }
-    val row = listOfNotNull(Slot.SLEEP, Slot.SPEED, Slot.TOGETHER.takeIf { groupRows.isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
+    val row = listOfNotNull(Slot.SLEEP, Slot.SPEED, Slot.QUALITY, Slot.TOGETHER.takeIf { groupRows.isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
     fun key(code: Int) {
         groupAt?.let { g ->
             val acts = groupRows.filter { it.pick != null }

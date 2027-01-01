@@ -73,6 +73,9 @@ class PlaybackRepository(
     /** The Kids profile's last word on what may play (null = no restriction right now). */
     private val guard: suspend () -> TitleGuard? = { null },
 ) {
+    /** What Jellyfin / Emby know this device's conversions by. */
+    val deviceId: String get() = identity.deviceId
+
     private val plex = PlexPlaybackApi(identity, plexClient, http)
     private val jellyfin = JellyfinPlaybackApi(identity, http)
     private val serverSubtitles = ServerSubtitles(identity, http)
