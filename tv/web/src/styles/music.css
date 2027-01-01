@@ -115,7 +115,9 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-by.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); text-decoration: none; }
 .mu-head-go { display: flex; margin-top: 28px; }
 .mu-head-go > * + * { margin-left: 18px; }
-.mu-head-go .mu-i { font-size: 32px; margin: 0 12px 0 -6px; }
+/* 14 px from the drawn glyph to the word, whatever the glyph leaves free in its box */
+.mu-head-go .mu-i { font-size: 32px; margin: 0 11px 0 -6px; }
+.mu-head-go .mu-go .mu-i { margin-right: 9px; }
 .mu-go { background: var(--accent); color: var(--on-light); box-shadow: none; }
 
 /* songs */
