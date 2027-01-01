@@ -282,6 +282,7 @@ object NavArgs {
     val collection: List<NamedNavArgument> = details
     val requestTitle: List<NamedNavArgument> = listOf(navArgument(Routes.ARG_ID) { type = NavType.StringType })
     val musicItem: List<NamedNavArgument> = details + navArgument(Routes.ARG_KIND) { type = NavType.StringType }
+    val musicFolder: List<NamedNavArgument> = listOf(Routes.ARG_SERVER, Routes.ARG_TRAIL).map { navArgument(it) { type = NavType.StringType } }
     val person: List<NamedNavArgument> = listOf(
         navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
         navArgument(Routes.ARG_ID) { type = NavType.StringType },

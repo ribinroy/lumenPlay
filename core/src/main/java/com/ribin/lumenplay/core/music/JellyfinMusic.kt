@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.ConcurrentHashMap
 
 /** Music on a Jellyfin or Emby server (the same calls; Emby is untested). Web port: tv/web/src/music/jellyfin.ts. */
 class JellyfinMusic(
@@ -55,7 +56,7 @@ class JellyfinMusic(
     }
 
     private suspend fun items(vararg params: Pair<String, Any?>): JsonObject =
-        get("Users/${session.userId}/Items", "Recursive" to true, "EnableImageTypes" to "Primary", *params)
+        get("Users/${session.userId}/Items", *(if (params.any { it.first == "Recursive" }) emptyArray() else arrayOf<Pair<String, Any?>>("Recursive" to true)), "EnableImageTypes" to "Primary", *params)
 
     private fun ref(id: String) = MusicRef(server, id)
 
@@ -101,7 +102,41 @@ class JellyfinMusic(
         return MusicPage(all.mapNotNull(map), if (all.isNotEmpty() && (total == null || end < total)) end else null, total)
     }
 
-    override suspend fun available(): Boolean = rows(get("Users/${session.userId}/Views")).any { it.str("CollectionType").equals("music", ignoreCase = true) }
+    private suspend fun libs() = rows(get("Users/${session.userId}/Views")).filter { it.str("CollectionType").equals("music", ignoreCase = true) }
+    override suspend fun available(): Boolean = libs().isNotEmpty()
+
+    /**
+     * Every folder of a music library comes as what the server takes it for: an album, an artist or a plain
+     * Folder. An album is named by its songs' tags, and its subfolders' songs come as its own: the paths tell.
+     */
+    override val folders: MusicFolders = object : MusicFolders {
+        /** Folders' own paths, as listed; "" = a library, which has none. */
+        private val paths = ConcurrentHashMap<String, String>()
+
+        override suspend fun roots(): List<Folder> = libs().mapNotNull { v -> v.str("Id")?.let { paths[it] = ""; Folder(ref(it), v.str("Name").orEmpty()) } }
+
+        override suspend fun list(ref: MusicRef, start: Int, size: Int): FolderPart {
+            val o = items("ParentId" to ref.id, "Recursive" to false, "Fields" to "Path", "SortBy" to "IsFolder,SortName", "SortOrder" to "Ascending", "StartIndex" to start, "Limit" to size)
+            val folders = ArrayList<Folder>()
+            val songs = ArrayList<FolderPart.Song>()
+            for (x in rows(o)) {
+                val path = x.str("Path")?.ifEmpty { null }
+                val type = x.str("Type")
+                if (type == "Audio") track(x)?.let { songs += FolderPart.Song(it, path) }
+                // (a playlist file counts as a folder there)
+                else if (x.bool("IsFolder") == true && type != "Playlist" && type != "BoxSet") {
+                    val id = x.str("Id") ?: continue
+                    if (path != null) paths[id] = path
+                    folders += Folder(ref(id), path?.let(Folders::fileName) ?: x.str("Name").orEmpty())
+                }
+            }
+            return FolderPart(folders, songs, page(o, start) { it }.next, o.int("TotalRecordCount"))
+        }
+
+        override suspend fun where(ref: MusicRef): String? = (paths[ref.id] ?: get("Users/${session.userId}/Items/${ref.id}").let { o ->
+            (if (o.str("Type") == "CollectionFolder" || o.str("Type") == "UserView") "" else o.str("Path").orEmpty()).also { paths[ref.id] = it }
+        }).ifEmpty { null }
+    }
 
     override suspend fun albums(order: AlbumOrder, start: Int, size: Int): MusicPage<Album> {
         if (order == AlbumOrder.PLAYED) {

@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.music
 
 import com.ribin.lumenplay.core.music.MiniPlayerBack
+import com.ribin.lumenplay.ui.nav.BACK_TO_MUSIC
+import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.update.UpdateCardState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,5 +33,16 @@ class BackOrderTest {
         bar.leave()
         assertEquals(listOf("player", "place on the page"), got)
         assertEquals(listOf(true, false, false), listOf(card.shown, card.held, bar.held))
+    }
+
+    @Test fun `in a folder, an album or on a title Back is the page's`() {
+        for (r in listOf(Routes.MUSIC_FOLDER, Routes.MUSIC_ITEM, Routes.DETAILS)) assertEquals(MiniPlayerBack.To.PAGE, MiniPlayerBack.to(tab = r in BACK_TO_MUSIC, shown = true, held = false))
+    }
+
+    @Test fun `two quick Downs still lead back to the first place`() {
+        bar.take { got += "place on the page" }
+        bar.take { got += "the mini player itself" }
+        bar.leave()
+        assertEquals(listOf("place on the page"), got)
     }
 }

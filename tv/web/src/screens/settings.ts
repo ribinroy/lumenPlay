@@ -30,7 +30,7 @@ import { platform, type Action } from "../platform";
 import {
   ACTION_DIAGNOSTICS,
   ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_WEATHER_LOCATION, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
-  get, getBool, getStr, isLanUrl, labelOf, resetSettings, withPref, type Item, type Pref,
+  formatTime, get, getBool, getStr, isLanUrl, labelOf, resetSettings, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
 import { isKindSignedOut, SIGNED_OUT_STATUS } from "../serverAuth";
@@ -54,6 +54,8 @@ import { approveQuickConnect } from "../api/jellyfin";
 import { APPROVE_COPY, normalizeApproveCode, type ApproveResult } from "../quickConnectApproval";
 import { savedPlace, setSavedPlace, weatherLocationValue } from "../weather";
 import { weatherLocationSheet } from "../ui/weatherSheet";
+import { deviceZone, zoneOffset, zoneValue } from "../timeZone";
+import { timeZoneSheet } from "../ui/timeZoneSheet";
 import { connectedLine, openRequestsConnect, REQUESTS_ROW_HINT, REQUESTS_SIGNED_OUT, REQUESTS_TITLE } from "../requests/connect";
 import { requestsHub } from "../requests/hub";
 import { requestsScreen } from "./requests";
@@ -122,6 +124,9 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
   let armTimer: ReturnType<typeof setTimeout> | null = null;
   /** False once the screen is gone: late checks / timers don't re-render it. */
   let alive = true;
+  /** Time zone's value shows a time: kept up to date while the pane is up. */
+  let zonePill: HTMLElement | null = null;
+  const zoneTimer = setInterval(() => { if (zonePill && zonePill.isConnected && zonePill.textContent !== zoneLabel()) zonePill.textContent = zoneLabel(); }, 1000);
   const notes: Record<string, string> = {};
   /** Arm [id]'s "press OK again"; it disarms by itself after [ARM_MS] (Android: 3 s), [repaint] showing it. */
   function arm(id: string, repaint: () => void): void {
@@ -320,7 +325,9 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
         const pref = it.pref;
         handlers.set(r, () => { if (!enabled) return; save(withPref(settings(), pref, !on)); render(0, r.getAttribute("data-row"), true); });
       } else {
-        r.append(rowText(it.title, it.summary, enabled), valuePill(labelOf(s, it.pref), true, enabled));
+        const pill = valuePill(it.pref.kind === "zone" ? zoneLabel() : labelOf(s, it.pref), true, enabled);
+        if (it.pref.kind === "zone") zonePill = pill.firstChild as HTMLElement;
+        r.append(rowText(it.title, it.summary, enabled), pill);
         const item = it;
         handlers.set(r, () => { if (enabled) openPicker(item, r.getAttribute("data-row") ?? ""); });
       }
@@ -362,10 +369,20 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     return () => { sheet = null; const r = page ? (page.el.querySelector(`[data-row="${row}"]`) as HTMLElement | null) : null; if (r) focus.set(r); };
   }
 
+  /** "Automatic · Berlin · 21:16": what was found or picked, and its time now. */
+  function zoneLabel(): string {
+    const now = Date.now(), pick = getStr(settings(), P.TIME_ZONE);
+    return zoneValue(pick, deviceZone(), zoneOffset(now, pick), formatTime(new Date(now), getStr(settings(), P.CLOCK), pick));
+  }
+
   function openPicker(it: Extract<Item, { type: "setting" }>, row: string): void {
     const p: Pref = it.pref;
     const s = settings();
     if (p.kind === "langs") { openLanguages(it.title, p, row); return; }
+    if (p.kind === "zone") {
+      sheet = timeZoneSheet(el, it.title, it.summary ?? null, getStr(s, p), getStr(s, P.CLOCK), (id) => { save(withPref(settings(), p, id)); render(0, row, true); }, back(row));
+      return;
+    }
     const opts = p.kind === "choice" ? p.values.map((v) => ({ id: v.id, label: v.label })) : p.kind === "int" ? p.choices.map((n) => ({ id: String(n), label: p.format(n) })) : [];
     const cur = String(get(s, p));
     const preview = p.key === P.CARD_SIZE.key ? (id: string | null) => { csHighlight = id; paintPreview(); } : undefined;
@@ -948,6 +965,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     },
     destroy() {
       alive = false;
+      clearInterval(zoneTimer);
       holdOk.cancel();
       if (armTimer) { clearTimeout(armTimer); armTimer = null; }
     },

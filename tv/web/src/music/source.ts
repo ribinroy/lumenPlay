@@ -3,6 +3,7 @@
  * only ever talk to this; jellyfin.ts, plex.ts and demo.ts implement it.
  */
 import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./model";
+import type { Folder, FolderPart } from "./folders";
 import type { Lyrics } from "./lyrics";
 import type { ServerKind } from "../model";
 
@@ -41,6 +42,15 @@ export interface MusicSource {
   setFavorite?(ref: MusicRef, on: boolean): Promise<void>;
   /** Ask which of these songs are favorites (heartBook.ts hears it): a queue kept over a reload doesn't know. */
   hearts?(ids: string[]): Promise<void>;
+  /** The music as it lies on the server, where it can say so. */
+  readonly folders?: {
+    /** The music libraries this user can see. */
+    roots(): Promise<Folder[]>;
+    /** What lies directly in [ref] (a library or a folder), in the server's order. Throws when it didn't answer. */
+    list(ref: MusicRef, start: number, size: number): Promise<FolderPart>;
+    /** Only where [list] may name the songs of subfolders too: [ref]'s own path; undefined = it has none. */
+    where?(ref: MusicRef): Promise<string | undefined>;
+  };
   /** The song's words as this server has them; null = none. Throws when it didn't answer. */
   lyrics(track: Track): Promise<Lyrics | null>;
   /** The address of a picture as [Track.pic] names it. */

@@ -82,6 +82,7 @@ import com.ribin.lumenplay.ui.music.BackToMusic
 import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.music.leadsToMusic
 import com.ribin.lumenplay.ui.music.MusicHost
+import com.ribin.lumenplay.ui.music.MusicFolderScreen
 import com.ribin.lumenplay.ui.music.MusicItemScreen
 import com.ribin.lumenplay.ui.music.MusicTabScreen
 import com.ribin.lumenplay.ui.music.NowPlayingScreen
@@ -265,6 +266,7 @@ private fun AppNav(
                 MusicOnly(graph, nav) { MusicTabScreen(viewModel(), musicUi, emptyList(), openTab) }
             }
             page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
+            page(Routes.MUSIC_FOLDER, arguments = NavArgs.musicFolder) { MusicOnly(graph, nav) { MusicFolderScreen(viewModel(), musicUi) } }
             composable(
                 Routes.MUSIC_PLAYING,
                 // it moves by itself, the page under it stays
@@ -403,11 +405,11 @@ private fun AppNav(
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(
     Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.LIVE, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
-    Routes.REQUEST_TITLE, Routes.REQUESTS, Routes.MUSIC, Routes.MUSIC_ITEM, Routes.MUSIC_PLAYING,
+    Routes.REQUEST_TITLE, Routes.REQUESTS, Routes.MUSIC, Routes.MUSIC_ITEM, Routes.MUSIC_FOLDER, Routes.MUSIC_PLAYING,
 )
 
 /** The menu's own pages, where Back goes to the mini player first (not Live TV's guide). */
-private val BACK_TO_MUSIC = setOf(Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.MUSIC, Routes.SEARCH)
+internal val BACK_TO_MUSIC = setOf(Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.MUSIC, Routes.SEARCH)
 
 /** Screens without the now-playing bar: a video's, signing in, and Now playing itself. */
 internal val NO_BAR = setOf(Routes.PLAYER, Routes.LIVE_PLAYER, Routes.ONBOARDING, Routes.MUSIC_PLAYING)

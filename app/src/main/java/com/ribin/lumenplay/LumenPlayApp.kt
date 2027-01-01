@@ -18,7 +18,9 @@ import com.ribin.lumenplay.update.Updater
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.time.TimeZones
 import com.ribin.lumenplay.core.util.CoreLog
+import com.ribin.lumenplay.ui.components.DeviceClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 /**
@@ -49,6 +51,8 @@ class LumenPlayApp : Application(), SingletonImageLoader.Factory {
         }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
         graph = AppGraph(this)
         graphReady.complete(graph)
+        TimeZones.picked = { graph.settings.state.value.display.timeZone }
+        DeviceClock.watch(this)
         // :core logging only in dev builds (DEBUG is false: debug builds are non-debuggable
         // for AOT speed, so DEV_LOGS marks them). Never logs tokens either way.
         CoreLog.enabled = BuildConfig.DEBUG || BuildConfig.DEV_LOGS

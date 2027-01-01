@@ -2,6 +2,7 @@ package com.ribin.lumenplay.core.prefs
 
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
+import com.ribin.lumenplay.core.time.TimeZones
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -98,6 +99,10 @@ class SettingsSpecExportTest {
                 is ChoicePref<*> -> {
                     type = "choice"; default = JsonPrimitive((p.default as Choice).id)
                     values = JsonArray(p.values.map { JsonObject(linkedMapOf("id" to str((it as Choice).id), "label" to str(it.label))) })
+                }
+                is ZonePref -> {
+                    type = "zone"; default = JsonPrimitive(p.default)
+                    values = JsonArray(TimeZones.CITIES.map { JsonObject(linkedMapOf("id" to str(it.id), "label" to str(it.name))) })
                 }
                 is LanguagesPref -> { type = "languages"; default = JsonArray(p.default.map(::JsonPrimitive)) }
             }
