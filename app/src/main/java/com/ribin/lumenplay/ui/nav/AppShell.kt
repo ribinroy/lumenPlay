@@ -37,6 +37,7 @@ import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.NoNavSoundOverMusic
 import com.ribin.lumenplay.ui.components.ProfileSwitch
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.VideoHostState
@@ -133,7 +134,10 @@ fun AppRootHost(
         LocalVideoHost provides videoHost,
         LocalProfileSwitch provides profileSwitch,
         *extraLocals,
-    ) { content(root) }
+    ) {
+        if (root.ready) NoNavSoundOverMusic(graph.music.player)
+        content(root)
+    }
 }
 
 /**

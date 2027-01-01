@@ -9,6 +9,7 @@
  * TV packages (fetch() doesn't there).
  */
 import chimeUrl from "./assets/nav_move.flac";
+import type { MusicPlayer, PlayState } from "./music/player";
 
 export const VOLUMES: Record<string, number> = { low: 0.3, medium: 0.55, high: 0.85 };
 
@@ -22,6 +23,10 @@ let lastMoveAt = 0;
 let lastPlayAt = 0;
 let enabled = true;
 let gain = VOLUMES.medium;
+/** Music sounds: no chime. */
+let music = false;
+/** Chimes started and not over (with the context suspended: still to come). */
+let live: AudioBufferSourceNode[] = [];
 
 /** Pure gate (unit-tested): play when on, a user move was within 400 ms and 90 ms passed since the last chime. */
 export function shouldChime(on: boolean, now: number, lastMove: number, lastPlay: number): boolean {
@@ -66,7 +71,32 @@ function sound(volume: number): void {
   src.buffer = buffer;
   src.connect(g);
   g.connect(ctx.destination);
+  src.onended = () => { live = live.filter((x) => x !== src); };
+  live.push(src);
   src.start(0);
+}
+
+/**
+ * No chime over music: none while it plays or is about to go on (buffering, the next song), as Settings →
+ * Sound says while it is paused, stopped or muted. Theme music is not meant. Android: core NavSoundRule.kt;
+ * spec/cases/nav-sound.json.
+ */
+export function musicSilences(state: PlayState, muted: boolean): boolean {
+  return !muted && (state === "playing" || state === "loading");
+}
+
+/**
+ * Keep to [musicSilences] for [p]; a chime that still sounds, or waits to, when the music starts ends.
+ * Told, not asked: between two songs the player's state is "paused" for a moment, and it doesn't say so.
+ */
+export function followMusic(p: MusicPlayer): void {
+  const look = (): void => {
+    const on = musicSilences(p.state, p.muted || p.volume <= 0);
+    if (on && !music) { for (const s of live) try { s.stop(); } catch { /* over */ } live = []; }
+    music = on;
+  };
+  p.listen((e) => { if (e === "state" || e === "volume") look(); });
+  look();
 }
 
 /** An arrow key was pressed (main.ts): the next focus move within 400 ms may chime. */
@@ -81,7 +111,7 @@ export function setNavChimeQuiet(on: boolean): void { quiet = on; }
 
 /** Focus moved (ui/focus.ts, the player's slots): chime if it was the user's doing. */
 export function navChime(): void {
-  if (quiet) return;
+  if (quiet || music) return;
   const now = Date.now();
   if (!shouldChime(enabled, now, lastMoveAt, lastPlayAt)) return;
   lastPlayAt = now;

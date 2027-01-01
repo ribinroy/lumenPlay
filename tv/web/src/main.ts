@@ -55,7 +55,7 @@ import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focu
 import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
 import { demoClearFavorites, demoPlayable } from "./demo";
-import { markUserMove } from "./navSound";
+import { followMusic, markUserMove } from "./navSound";
 import { introWanted, launchIntro } from "./launchIntro";
 import { installThemeMusic } from "./themeMusic";
 import { installLiveTv } from "./live/store";
@@ -125,7 +125,7 @@ installLiveTv(app, syncNavLive);
 // Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
 const themeMusic = installThemeMusic(app);
 // Music: asks the servers whether they have any; the nav tab follows. The bar stays under every page
-installMusic(app, themeMusic, syncNavMusic);
+followMusic(installMusic(app, themeMusic, syncNavMusic).player); // no navigation sound over it
 installMusicBar(app);
 installMediaSession(app);
 // "a new version is out", under the header
