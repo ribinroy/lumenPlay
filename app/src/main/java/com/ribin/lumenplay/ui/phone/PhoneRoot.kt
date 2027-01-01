@@ -77,6 +77,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.requests.RequestsGate
 import com.ribin.lumenplay.ui.theme.LumenColors
+import androidx.compose.ui.platform.LocalContext
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.data.UiFlags
 import com.ribin.lumenplay.ui.together.TogetherHostEffects
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.update.UpdateCard
@@ -91,7 +94,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 @Composable
 fun PhoneRoot(graph: AppGraph) {
     val switchFocus = remember { FocusRequester() }
-    AppRootHost(graph, switchFocus) { root ->
+    val lightweight by UiFlags.lightweight.collectAsState()
+    val resolver = LocalContext.current.contentResolver
+    val still = remember { android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    AppRootHost(graph, switchFocus, extraLocals = arrayOf(LocalLightweight provides (lightweight || still))) { root ->
         val videoHost = root.videoHost
         Box(Modifier.fillMaxSize().background(if (videoHost.active) Color.Black else LumenColors.Bg)) {
             VideoSurface(videoHost)
@@ -128,8 +134,12 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val openFromHeader = actions.openFromHeader
     val entry = nav.currentBackStackEntryAsState().value
     val route = entry?.destination?.route
+    val musicUi = rememberMusicUi(graph.music, phone = true, nav)
+    // while a finger pulls Now playing up, the page under it stays as it is, tabs and all
+    val hand = musicUi.bar.hand
+    val seen = if (hand != null && route == Routes.MUSIC_PLAYING) nav.previousBackStackEntry?.destination?.route else route
     LockKidsSettings(graph, inSettings = route == null || route == Routes.SETTINGS || route == SETTINGS_SECTION)
-    val tab = when (route) {
+    val tab = when (seen) {
         Routes.HOME -> NavTab.HOME
         Routes.MOVIES -> NavTab.MOVIES
         Routes.SHOWS -> NavTab.SHOWS
@@ -144,7 +154,8 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val reselect = remember { MutableSharedFlow<NavTab>(extraBufferCapacity = 1) }
     val barScroll = remember { TabBarScroll() }
     // a new page always shows the bar
-    LaunchedEffect(route) { barScroll.hidden = false }
+    LaunchedEffect(seen) { barScroll.hidden = false }
+    LaunchedEffect(route) { if (route != Routes.MUSIC_PLAYING) musicUi.bar.taken = false }
     // an open bottom sheet (card menu, Sort, Identify…) has the whole bottom edge
     val openSheets = remember { mutableIntStateOf(0) }
     val hide by animateFloatAsState(
@@ -157,7 +168,6 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val favoritesUi = rememberFavoritesUi(graph.favorites)
     val liveActive by graph.liveTv.active.collectAsState()
     val musicActive by graph.music.active.collectAsState()
-    val musicUi = rememberMusicUi(graph.music, phone = true, nav)
     val update = remember { UpdateCardState() }
     val tabs = navTabs(favoritesActive, liveActive, musicActive)
     CompositionLocalProvider(
@@ -286,14 +296,14 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             TabBar(
                 tab, root,
                 onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
-                modifier = Modifier.graphicsLayer { translationY = size.height * hide },
+                modifier = Modifier.graphicsLayer { translationY = size.height * hide; alpha = musicUi.bar.veil },
             )
         }
     }
     // the tab bar slides away while scrolling: music's bar comes down to its place; an open sheet has the whole edge
     val sheet by animateFloatAsState(if (openSheets.intValue > 0) 1f else 0f, tween(Motion.T_DIM), label = "musicAway")
     CompositionLocalProvider(LocalOpenSheets provides openSheets) {
-        MusicHost(musicUi, barOk = route != null && route !in NO_BAR, page = entry?.id, bottom = navInset + (if (tab != null) TAB_BAR_H * (1f - hide) else 2.dp), away = sheet)
+        MusicHost(musicUi, barOk = seen != null && seen !in NO_BAR, page = entry?.id, bottom = navInset + (if (tab != null) TAB_BAR_H * (1f - hide) else 2.dp), away = sheet)
     }
     }
 }
