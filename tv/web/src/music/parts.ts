@@ -153,20 +153,23 @@ export function tile(m: MusicItem, row: string, o: Entrance = {}, playing = fals
     h("div", { class: "mu-name", text: m.title }), round ? null : h("div", { class: "mu-sub", text: subtitle(m) }));
 }
 
-export interface Slider { el: HTMLElement; show(at: number): void; step(by: number): void; readonly dragging: boolean }
+export interface Slider { el: HTMLElement; /** [glide]: move there quickly, from wherever it is; a new target on the way takes over. */ show(at: number, glide?: boolean): void; /** Stop gliding. */ settle(): void; step(by: number): void; readonly dragging: boolean }
 /**
  * A track with a knob: drag or click it, or ← / → while it has the focus. [live]: told while it is
- * dragged (volume); else only where it is let go (seeking).
+ * dragged (volume); else only where it is let go (seeking), and a click glides there.
  */
 export function slider(o: { /** Its focus row; none = not for the arrows. */ row?: string; /** Full at the top. */ upright?: boolean; label: string; cls?: string; live?: boolean; set(at: number): void; moving?(at: number): void }): Slider {
-  const bar = h("i", { class: "mu-fill" }), knob = h("i", { class: "mu-knob" });
-  const el = h("div", { class: `mu-slide ${o.cls || ""}${o.upright ? " upright" : ""}`, role: "slider", "aria-label": o.label, "aria-valuemin": 0, "aria-valuemax": 100 }, h("div", { class: "mu-rule" }, bar), knob);
+  const bar = h("i", { class: "mu-fill" }), run = h("div", { class: "mu-run" }, h("i", { class: "mu-knob" }));
+  const el = h("div", { class: `mu-slide ${o.cls || ""}${o.upright ? " upright" : ""}`, role: "slider", "aria-label": o.label, "aria-valuemin": 0, "aria-valuemax": 100 }, h("div", { class: "mu-rule" }, bar), run);
   if (o.row) el.setAttribute("data-row", o.row);
-  let at = 0, drag = false;
+  let at = 0, drag = false, from: number[] | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const settle = (): void => { if (timer) clearTimeout(timer); timer = undefined; el.classList.remove("glide"); };
+  const glide = (): void => { if (calm()) return; if (timer) clearTimeout(timer); el.classList.add("glide"); timer = setTimeout(settle, GLIDE_MS + 40); };
   const paint = (v: number): void => {
     at = Math.max(0, Math.min(1, v || 0));
     bar.style.transform = `scale${o.upright ? "Y" : "X"}(${at.toFixed(4)})`;
-    knob.style[o.upright ? "bottom" : "left"] = `${(at * 100).toFixed(2)}%`;
+    run.style.transform = o.upright ? `translateY(${(-at * 100).toFixed(2)}%)` : `translateX(${(at * 100).toFixed(2)}%)`;
     el.setAttribute("aria-valuenow", String(Math.round(at * 100)));
   };
   const where = (e: PointerEvent): number => { const r = el.getBoundingClientRect(); return o.upright ? (r.height ? (r.bottom - e.clientY) / r.height : 0) : r.width ? (e.clientX - r.left) / r.width : 0; };
@@ -175,15 +178,24 @@ export function slider(o: { /** Its focus row; none = not for the arrows. */ row
     drag = true;
     el.classList.add("drag");
     try { el.setPointerCapture(e.pointerId); } catch { /* */ }
+    from = o.live ? null : [e.clientX, e.clientY];
+    if (from) glide();
     paint(where(e));
     if (o.live) o.set(at); else if (o.moving) o.moving(at);
   });
-  el.addEventListener("pointermove", (e) => { if (!drag) return; paint(where(e)); if (o.live) o.set(at); else if (o.moving) o.moving(at); });
+  el.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    // a click's little shake isn't a drag yet; a drag stays under the finger
+    if (from) { if (Math.abs(e.clientX - from[0]) < 4 && Math.abs(e.clientY - from[1]) < 4) return; from = null; settle(); }
+    paint(where(e)); if (o.live) o.set(at); else if (o.moving) o.moving(at);
+  });
   const up = (ok: boolean) => (): void => { if (!drag) return; drag = false; el.classList.remove("drag"); if (ok) o.set(at); };
   el.addEventListener("pointerup", up(true));
   el.addEventListener("pointercancel", up(false));
-  return { el, show(v) { if (!drag) paint(v); }, step(by) { paint(at + by); o.set(at); }, get dragging() { return drag; } };
+  return { el, show(v, g = false) { if (drag) return; if (g) glide(); paint(v); }, settle, step(by) { paint(at + by); o.set(at); }, get dragging() { return drag; } };
 }
+
+const GLIDE_MS = 180; // music.css .glide
 
 /** The song, for marking it in a list. */
 export const isTrack = (a: Track | null, b: Track): boolean => !!a && a.refs.some((x) => b.refs.some((y) => refKey(x) === refKey(y)));
