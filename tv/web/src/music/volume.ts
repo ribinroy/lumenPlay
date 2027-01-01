@@ -67,7 +67,8 @@ export function volumeButton(app: App, row: string, side: "up" | "right"): Volum
       s.show(p.muted ? 0 : p.volume);
     },
   };
-  el.addEventListener("mouseenter", show);
+  btn.addEventListener("mouseenter", show);
+  el.addEventListener("mouseenter", stay); // back in time; a pane closed by a key under the mouse stays closed
   const leave = (): void => { stay(); if (open && !pinned) timer = setTimeout(() => { timer = undefined; if (s.dragging) leave(); else if (!pinned) me.close(); }, LEAVE_MS); };
   el.addEventListener("mouseleave", leave);
   el.addEventListener("wheel", (e) => {

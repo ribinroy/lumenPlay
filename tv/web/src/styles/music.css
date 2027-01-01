@@ -122,7 +122,11 @@ html.mu-on .mu-in { padding-bottom: 220px; }
 .mu-word b { font-weight: inherit; transition: opacity var(--d-fade) linear; }
 .mu-word b:first-child { position: absolute; left: 0; top: 0; }
 .mu-go:not(.on) .mu-word b:last-child, .mu-go.on .mu-word b:first-child { opacity: 0; }
-html.lite .mu-word b { transition: none; }
+/* "Play" is the shorter word: glyph and word stand half the difference further in */
+.mu-go .mu-word, .mu-go .pp { transition: transform var(--d-fade) linear; }
+.mu-go:not(.on) .mu-word { transform: translateX(.47em); }
+.mu-go:not(.on) .pp { transform: translateX(.39em); }
+html.lite .mu-word, html.lite .mu-word b, html.lite .mu-go .pp { transition: none; }
 .mu-head-go .lumen-btn:active, .mu-head-go .lumen-btn.hover:active { transform: scale(.96); transition-duration: .09s; }
 .mu-go { background: var(--accent); color: var(--on-light); box-shadow: none; }
 
