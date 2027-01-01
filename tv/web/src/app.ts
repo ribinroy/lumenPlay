@@ -96,6 +96,10 @@ export interface Screen {
    * page again pops back to it, and a run of them is capped (src/pageChain.ts).
    */
   pageKeys?: string[];
+  /** One of the menu's own pages (Home, Movies, Shows, Favorites, Music, Search): Back goes to the mini player first (src/music/miniBack.ts). */
+  tabPage?: boolean;
+  /** A page that moves inside one focused element (the TV guide): whether the last Down found nothing below. */
+  atFoot?(): boolean;
   /** Settings, the sign-in and the PIN page in front of them: behind the Kids PIN (screens/kids.ts installKids). */
   kidsGuarded?: boolean;
   /** "Who's watching?" at launch: nothing opens over it or instead of it before somebody is picked. */
@@ -259,7 +263,11 @@ export class App {
   /** Where the focus is: in what is docked, else in the screen on top. */
   get inHand(): HTMLElement | null { return this.docked && this.docked.querySelector(".focused") ? this.docked : this.top ? this.top.el : null; }
   /** The docked bar's keys while it has the focus; false = the screen's. */
-  dockKeys?: (a: Action) => boolean;
+  dockKeys?: (a: Action, repeat?: boolean) => boolean;
+  /** Before Down goes to the screen; what it gives is called after: if nothing moved, what is docked comes next. */
+  dockDown?: () => (() => void) | null;
+  /** Back, when the screen had nothing of its own to close; true = it stays (src/music/miniBack.ts). */
+  dockBack?: () => boolean;
 
   /** [stays]: the other page of a move: under a new one, over the one that comes back. */
   private show(stays: HTMLElement | null = null): void {
@@ -353,9 +361,12 @@ export class App {
   dispatch(a: Action, repeat: boolean): void {
     const s = this.top;
     if (!s) return;
-    if (this.dockKeys && this.dockKeys(a)) return;
-    if (s.action(a, repeat)) return;
-    if (a === "back" && !repeat) this.pop();
+    if (this.dockKeys && this.dockKeys(a, repeat)) return;
+    const after = a === "down" && !repeat && this.dockDown ? this.dockDown() : null;
+    const done = s.action(a, repeat);
+    if (after) after();
+    if (done || a !== "back" || repeat || this.dockBack && this.dockBack()) return;
+    this.pop();
   }
 
   /** A page-level Back (browser Back button / on-screen Back): see [Screen.pageBack]. */

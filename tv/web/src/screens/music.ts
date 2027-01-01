@@ -182,5 +182,6 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     more();
   }
 
+  s.screen.tabPage = true;
   return s.screen;
 }

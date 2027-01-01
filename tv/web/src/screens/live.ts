@@ -113,6 +113,8 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
   const maxX = (): number => Math.max(0, (maxMs() - base - spanMs()) * perMs());
   const cellsOf = (row: number, from = base, to = maxMs()): GuideCell[] => cells(live.guide.programs(row), from, to);
   const inBody = (): boolean => focus.element === body;
+  /** The last Down was below the last channel. */
+  let foot = false;
 
   // ── the view ──
 
@@ -477,6 +479,7 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
     route: "live",
     screensaver: true,
     channelKeys: true,
+    atFoot: () => !inBody() || foot,
     enter() {
       nowMs = Date.now();
       live.refresh();
@@ -562,7 +565,8 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
       switch (a) {
         // (held at the top: stop there, the chips take a fresh press)
         case "up": if (!move("up") && !repeat) focus.set(chipOf(view)); return true;
-        case "down": case "left": case "right": move(a); return true;
+        case "down": foot = !move(a); return true;
+        case "left": case "right": move(a); return true;
         case "chup": page(-1); return true;
         case "chdown": page(1); return true;
         case "ok": case "play": case "playpause": if (!repeat) watch(channels()[f.row]); return true;

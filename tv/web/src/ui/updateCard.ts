@@ -127,7 +127,7 @@ export function installUpdateCard(app: App, demo: Found | null = null, reload: (
     return f;
   }
   const others = app.dockKeys;
-  app.dockKeys = (a: Action): boolean => {
+  app.dockKeys = (a: Action, repeat?: boolean): boolean => {
     if (back) {
       if (a === "left" || a === "right") focus.move(a);
       else if (a === "up" || a === "down") leave();
@@ -135,7 +135,7 @@ export function installUpdateCard(app: App, demo: Found | null = null, reload: (
       else if (a === "ok" && focus.element) ok(focus.element);
       return true;
     }
-    if (others && others(a)) return true;
+    if (others && others(a, repeat)) return true;
     const last = shown && a === "right" ? lastStop() : null;
     if (last) hold(last);
     return !!last;

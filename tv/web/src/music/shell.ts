@@ -14,7 +14,6 @@ import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs, topNav 
 import { h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
-import { musicBar } from "./bar";
 import { makeActs, type Acts } from "./acts";
 import { artSrc, loadNear } from "./parts";
 import { musicActive } from "./store";
@@ -79,11 +78,6 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
 
   const toNav = (): void => { if (nav) nav.pills.forEach((t, f) => { if (t === "music") focus.set(f); }); else if (tabs) focus.set(tabs.entry()); };
   const body = (): void => { const f = lastBody && scroller.contains(lastBody) ? lastBody : hooks.start(); if (f) focus.set(f); };
-  function toBar(): void {
-    const bar = musicBar(app), from = focus.element;
-    if (!bar || !from) return;
-    if (bar.focus(() => { if (alive) focus.set(from); })) from.classList.remove("focused");
-  }
 
   shell.screen = {
     el,
@@ -119,7 +113,7 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
         const before = focus.element;
         const moved = focus.move(a);
         if (a === "up" && (!moved || focus.element && !scroller.contains(focus.element))) { if (before) lastBody = before; toNav(); }
-        else if (!moved && a === "down") { if (hooks.down) hooks.down(); if (!repeat) toBar(); }
+        else if (!moved && a === "down" && hooks.down) hooks.down();
         return true;
       }
       if (a === "left" || a === "right") { focus.move(a); return true; }
