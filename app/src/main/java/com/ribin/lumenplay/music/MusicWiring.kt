@@ -32,8 +32,10 @@ internal fun musicOf(graph: AppGraph): Music {
         allowed = graph.kids.music,
         settings = { graph.settingsStore.state.value },
         sourcesOf = { s, book ->
-            // (demo mode has no music: its servers don't exist)
-            if (DemoMode.active) emptyList() else {
+            if (DemoMode.active) {
+                DemoMode.musicClient?.let { http = it }
+                s.sessions.mapNotNull { DemoMode.musicSource(it.server, book) }
+            } else {
                 val id = graph.identity()
                 http = streamClient(s.sessions, id)
                 s.sessions.mapNotNull<ServerSession, MusicSource> {

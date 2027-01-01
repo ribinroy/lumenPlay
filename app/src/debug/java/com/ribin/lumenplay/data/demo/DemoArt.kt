@@ -73,7 +73,7 @@ internal object DemoArt {
 
     private enum class Motif { HORIZON, ORBS, ARCS, MONOLITH, WAVES, PLANET }
 
-    private fun hash(s: String): Int {
+    internal fun hash(s: String): Int {
         var h = 1125899907
         s.forEach { h = 31 * h + it.code }
         return h and 0x7FFFFFFF
@@ -89,6 +89,7 @@ internal object DemoArt {
 
     fun render(ctx: Context, kind: String, slug: String, reqW: Int, reqH: Int): Bitmap {
         if (kind == "logo") return logo(ctx, slug, reqW, reqH)
+        if (kind == "cover") return DemoCovers.draw(slug, min(reqW, reqH).coerceIn(32, 720))
         if (kind == "channel") return DemoLive.logo(slug, reqW, reqH)
         val (aw, ah) = when (kind) {
             "poster" -> 2f to 3f

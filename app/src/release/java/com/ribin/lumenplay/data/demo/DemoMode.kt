@@ -13,12 +13,15 @@ import com.ribin.lumenplay.core.livetv.LiveProgram
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.music.HeartBook
+import com.ribin.lumenplay.core.music.MusicSource
 import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.core.watch.GroupClient
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
 import kotlinx.coroutines.CoroutineScope
+import okhttp3.OkHttpClient
 
 /**
  * Release builds have no demo mode: the members of the debug source set's DemoMode, without its titles,
@@ -35,6 +38,8 @@ object DemoMode {
     fun imageFetcher(context: Context): Fetcher.Factory<Uri>? = null
     fun deleteService(server: Server): DeleteService = none()
     fun matchService(server: Server): MatchService = none()
+    fun musicSource(server: Server, book: HeartBook): MusicSource? = null
+    val musicClient: OkHttpClient? get() = null
     fun groupClient(scope: CoroutineScope): GroupClient = none()
     fun groupItem(id: String): MediaItem? = null
     fun liveOn(server: Server): Boolean = false
