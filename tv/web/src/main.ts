@@ -1,6 +1,7 @@
 /** Boot: scale the 1920×1080 stage to the screen, wire the remote, open Home or first run. */
 import { demoKids } from "./demoKids";
 import { installKids } from "./screens/kids";
+import { startProfiles, whoIsWatchingScreen } from "./screens/whoIsWatching";
 import "./styles.css";
 import "./styles/browse.css";
 import "./styles/settings.css";
@@ -44,7 +45,7 @@ import { parseRef } from "./requests/rules";
 import { settingsScreen } from "./screens/settings";
 import { applyLook } from "./ui/look";
 import { migrateHomeRows } from "./homeRows";
-import { getNum, migratePrefs, P } from "./prefs";
+import { getNum, getStr, migratePrefs, P } from "./prefs";
 import { pressDown, pressUp } from "./ui/pressDip";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
@@ -59,6 +60,7 @@ import { introWanted, launchIntro } from "./launchIntro";
 import { installThemeMusic } from "./themeMusic";
 import { installLiveTv } from "./live/store";
 import { syncNavLive, syncNavMusic } from "./ui/chrome";
+import { waitForPick } from "./profileScope";
 import { installMusic } from "./music/store";
 import { installMusicBar } from "./music/bar";
 import { installMediaSession, musicKey } from "./music/keys";
@@ -108,6 +110,16 @@ registerMediaKeys();
 // browser: no focus highlight until the user navigates with the keyboard (ui/focus.ts)
 if (BROWSER_BUILD) enableHighlightGate();
 const app = new App(root);
+const params = new URLSearchParams(location.search);
+{ // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
+  // + the prefs schema (prefs.ts migratePrefs: an old Subtitles "Always" → Preferred language)
+  const s = app.store.settings(), m = migratePrefs(migrateHomeRows(s));
+  if (m !== s) app.store.setSettings(m);
+}
+if (app.demo) demoKids(params);
+// several people: who is it? (Settings → Home screen → On launch). Before anything asks the servers: it is theirs then
+const ask = startProfiles(app, getStr(app.store.settings(), P.PROFILE_ON_LAUNCH) === "remember") && !(app.demo && params.has("screen"));
+if (ask) waitForPick(); // (before music starts: the last queue isn't for whoever holds the remote)
 // Live TV: asks the servers whether they offer it; the nav tab follows
 installLiveTv(app, syncNavLive);
 // Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
@@ -126,7 +138,7 @@ document.addEventListener("click", (e) => {
   if (!t || !t.closest(".hdr-logo")) return;
   e.stopPropagation();
   e.preventDefault();
-  if (!app.configured) return; // first run: there is no Home yet
+  if (!app.configured || app.gated) return; // first run: there is no Home yet
   if (app.depth === 1 && app.top && app.top.el.classList.contains("home")) return; // already Home
   app.reset(homeScreen(app));
 }, true);
@@ -135,11 +147,6 @@ document.addEventListener("click", (e) => {
 if (BROWSER_BUILD) setWebPointer();
 installPointer(app);
 installScreensaver(app, root);
-{ // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
-  // + the prefs schema (prefs.ts migratePrefs: an old Subtitles "Always" → Preferred language)
-  const s = app.store.settings(), m = migratePrefs(migrateHomeRows(s));
-  if (m !== s) app.store.setSettings(m);
-}
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
 // browser: a computer keyboard — in the player ← / → seek even with the controls up (platform.ts)
@@ -199,12 +206,10 @@ document.addEventListener("visibilitychange", () => {
 // a TV app by unloading its page): the player's stop report goes, not just a progress report
 window.addEventListener("pagehide", (e) => { if ((e as PageTransitionEvent).persisted) app.backgrounded(); else app.closing(); });
 
-const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state
 if (params.has("still")) document.documentElement.classList.add("still");
-if (app.demo) demoKids(params);
 installKids(app);
-app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
+app.reset(!app.configured || params.get("screen") === "welcome" ? welcomeScreen(app) : ask ? whoIsWatchingScreen(app, true) : homeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section (`&tab=jellyfin`: Servers on that tab)
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined, (params.get("tab") as ServerKind | null) ?? undefined));
 // `?demo&screen=requests` opens My requests, `&title=tv:995002` a title of the demo's request server

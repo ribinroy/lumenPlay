@@ -21,6 +21,8 @@ const cfgServer = configKey;
 
 let book = FavoritesBook.EMPTY;
 let loadedFor: string | null = null;
+/** Counts [forgetFavorites]. */
+let people = 0;
 let loading: Promise<void> | null = null;
 const listeners: Array<() => void> = [];
 const serverListeners: Array<(on: boolean) => void> = [];
@@ -97,6 +99,7 @@ export function loadFavorites(app: App, force = false): Promise<void> {
   publish(book.only(servers));
   // toggles whose writes have ended are on the servers now: this read sees them
   pending = pending.filter((p) => !p.done);
+  const who = people;
   const run = (async () => {
     if (app.demo) {
       let b = book;
@@ -108,15 +111,20 @@ export function loadFavorites(app: App, force = false): Promise<void> {
       const q = a instanceof PlexApi ? a.favorites(200) : a instanceof JellyfinApi ? a.favourites(200) : Promise.resolve([] as MediaItem[]);
       return q.then((l): [string, MediaItem[] | null] => [cfgServer(a.cfg as ServerConfig), l], (): [string, MediaItem[] | null] => [cfgServer(a.cfg as ServerConfig), null]);
     }));
+    if (who !== people) return;
     let b = book;
     // a server that didn't answer keeps what it had
     for (const [key, list] of lists) if (list) b = b.withServer(key, list);
     // toggles made meanwhile win over what this (possibly older) read says
     publish(reapplyPending(b).only(favoriteServers(app)));
   })();
-  loading = run.then(() => { loading = null; }, () => { loading = null; });
+  const ended = (): void => { if (who === people) loading = null; };
+  loading = run.then(ended, ended);
   return loading;
 }
+
+/** Someone else is watching: nobody's hearts until theirs are read (an older read or write no longer counts). */
+export function forgetFavorites(): void { people++; pending = []; loadedFor = null; loading = null; publish(FavoritesBook.EMPTY); }
 
 /** Settings → Servers: a "Use favorites" switch (or a server's sign-in / visibility) changed. */
 export function favoritesChanged(app: App): void { void loadFavorites(app, true); }
@@ -156,6 +164,7 @@ export async function toggleFavorite(app: App, item: MediaItem, on: boolean): Pr
 }
 
 async function writeToggle(app: App, item: MediaItem, on: boolean, servers: string[], before: FavoritesBook, known: MediaItem[], p: Pending): Promise<string | null> {
+  const who = people;
   let b = book;
   for (const c of known) b = setRecorded(p, b, c, on);
   if (!on) for (const v of item.versions ?? [item]) for (const e of b.entriesFor(v)) b = setRecorded(p, b, e, false);
@@ -164,6 +173,7 @@ async function writeToggle(app: App, item: MediaItem, on: boolean, servers: stri
   const scoped = Object.create(app) as App;
   scoped.apis = () => participatingApis(app);
   const found = await copiesOf(scoped, item).catch(() => [] as MediaItem[]);
+  if (who !== people) return null; // someone else is watching now: nothing is written in their name
   let all = (item.versions ?? [item]).concat(found);
   if (!on) for (const v of item.versions ?? [item]) all = all.concat(before.entriesFor(v));
   all = all.filter((c) => c.type === item.type);
@@ -173,6 +183,7 @@ async function writeToggle(app: App, item: MediaItem, on: boolean, servers: stri
   for (const c of writes) b = setRecorded(p, b, c, on);
   publish(b);
   const results = await Promise.all(writes.map((c) => write(app, c, on).then(() => true, () => false)));
+  if (who !== people) return null;
   // a server that refused: its entry goes back to what it was
   const failed: ServerKind[] = [];
   b = book;

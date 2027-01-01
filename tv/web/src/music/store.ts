@@ -14,19 +14,21 @@ import { Keeper, type Memory } from "./keeper";
 import type { Owner } from "./saved";
 import { kidsActive } from "../kidsState";
 import { onServersChanged } from "../libraryEvents";
+import { nobodyPicked, profileKey, profileSuffix } from "../profileScope";
 import { DemoHearts, DemoMusic } from "./demo";
 import { JellyfinMusic } from "./jellyfin";
 import type { MusicRef, Track } from "./model";
-import { MusicPlayer } from "./player";
+import { MusicPlayer, VOLUME_KEY } from "./player";
 import { PlexMusic } from "./plex";
 import type { MusicSource } from "./source";
 
 /**
- * THE music switch: none while Kids is watching — songs carry no rating to go by. [Music] then
+ * THE music switch: none while Kids is watching — songs carry no rating to go by — nor before
+ * somebody is picked at launch. [Music] then
  * offers, lists and plays nothing and ends what is on; the tab, the pages, the routes, the bar and
  * the keys only reflect it. A Kids setup that can't be read counts as Kids watching (kidsState.ts).
  */
-export function musicBlocked(): boolean { return kidsActive(); }
+export function musicBlocked(): boolean { return kidsActive() || nobodyPicked(); }
 
 const RETRY_MS = 30_000;
 const RETRY_MAX_MS = 10 * 60_000;
@@ -47,8 +49,11 @@ export class Music {
     let memory: Memory | null = null;
     try {
       const s = window.localStorage, end = app.demo ? ".demo" : ""; // the demo's songs never mix with the real ones
-      memory = { getItem: (k) => s.getItem(k + end), setItem: (k, v) => s.setItem(k + end, v), removeItem: (k) => s.removeItem(k + end) };
-      window.addEventListener("storage", (e) => { if (this.keeper && e.key && e.key.slice(-end.length || undefined) === (end || e.key)) this.keeper.heard(end ? e.key.slice(0, -end.length) : e.key); });
+      // the volume is the TV's, the queue each person's own
+      const at = (k: string): string => (k === VOLUME_KEY ? k + end : profileKey(k + end));
+      memory = { getItem: (k) => s.getItem(at(k)), setItem: (k, v) => s.setItem(at(k), v), removeItem: (k) => s.removeItem(at(k)) };
+      window.addEventListener("storage", (e) => { const own = profileSuffix(), tail = end + own;
+        if (this.keeper && e.key && e.key.slice(-tail.length || undefined) === (tail || e.key)) this.keeper.heard(tail ? e.key.slice(0, -tail.length) : e.key); });
     } catch { /* none */ }
     this.player = new MusicPlayer({
       audio: () => new Audio(),
@@ -81,6 +86,9 @@ export class Music {
     const first = (r: MusicRef): boolean => (r.kind === "plex") === (want === "plex");
     return refs.filter(first).concat(refs.filter((r) => !first(r)));
   }
+
+  /** Someone else is about to watch: what plays ends and stays in the queue of who leaves. */
+  handOver(): void { if (this.keeper) this.keeper.suspend(); else this.player.stop(); }
 
   /** [active] changed. */
   listen(fn: () => void): () => void { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }

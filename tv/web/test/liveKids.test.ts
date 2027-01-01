@@ -151,9 +151,11 @@ describe("no way to Live TV in Kids", () => {
     expect(await onNow(demoSources())).toBeGreaterThan(0);
     expect([shown(true), shown(false)]).toEqual([true, false]);
     kids(true);
-    const before = server.seen.length;
+    // (Live TV only: "Who's watching?" asks the server for its people on its own, at any moment)
+    const live = () => server.seen.filter((x) => /LiveTv/.test(x)).length;
+    const before = live();
     expect([await onNow(demoSources()), await onNow(sourcesFor(app))]).toEqual([0, 0]);
-    expect(server.seen.length).toBe(before);
+    expect(live()).toBe(before);
   });
   it("Home saved before the switch: another tag, and its channels don't pass the filter", () => {
     const row = { id: "on_now", title: "On now", items: [channelItem(CH as never, Date.now())] } as unknown as Row;

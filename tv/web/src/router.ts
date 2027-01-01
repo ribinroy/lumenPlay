@@ -87,6 +87,9 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
   /** A title link opened while signed out: opened once the sign-in lands on Home. */
   let pending: Route | null = null;
 
+  /** "Who's watching?" before Home: what was asked for opens once somebody is picked. */
+  const gated = (): boolean => app.gated;
+
   const effective = (stack: readonly Screen[], i: number): string => {
     for (let j = i; j >= 0; j--) { const r = stack[j].route; if (r != null) return r; }
     // nothing routed (first run): keep the URL the page opened with (a title link waiting for the sign-in)
@@ -161,7 +164,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     else if (top >= 0) levels[top] = want[top];
     for (let i = levels.length; i < want.length; i++) { levels.push(want[i]); write(i, true); }
     // a title link opened while signed out: the sign-in has reached Home
-    if (pending && app.configured && want.length === 1 && want[0].route === "") {
+    if (pending && app.configured && !gated() && want.length === 1 && want[0].route === "") {
       const r = pending;
       pending = null;
       void open(r);
@@ -177,6 +180,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
   /** Open [r] on top of the current stack (boot: over Home; forward: over the current screen). */
   async function open(r: Route | null): Promise<void> {
     if (!r) return;
+    if (gated()) { pending = r; return; }
     switch (r.name) {
       case "home": if (app.depth > 1) openTab(app, "home"); return;
       case "movies": case "shows": case "live": case "favorites": case "search": openTab(app, r.name); return;

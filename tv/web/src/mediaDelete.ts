@@ -14,7 +14,7 @@ import { deletable, deleteMessage, deleteReason, mayOfferDelete, planDelete, wit
 import { resolveMatchTargets } from "./identify";
 import { libraryChanged } from "./libraryEvents";
 import type { MediaItem } from "./model";
-import type { ServerConfig } from "./store";
+import { signInKey, type ServerConfig } from "./store";
 import { sameEpisodes, serverOf } from "./titleIdentity";
 
 const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
@@ -22,8 +22,13 @@ const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machin
 const known: Record<string, DeleteAccess> = {};
 const asked: Record<string, Promise<void>> = {};
 let services: { sig: string; list: DeleteService[] } | null = null;
+/** Counts [forgetDeleteAccess]: an older answer no longer counts. */
+let round = 0;
 let gone: MediaItem[] = [];
 const listeners: Array<(deleted: MediaItem[]) => void> = [];
+
+/** Someone else is watching: what they may delete is asked anew. */
+export function forgetDeleteAccess(): void { round++; for (const k of Object.keys(known)) delete known[k]; for (const k of Object.keys(asked)) delete asked[k]; services = null; }
 
 /** The delete services of the signed-in, shown servers (demo: the two fictional servers). */
 export function deleteServices(app: App): DeleteService[] {
@@ -31,7 +36,7 @@ export function deleteServices(app: App): DeleteService[] {
   if (app.demo) return DEMO_DELETE_SERVICES;
   const hidden = app.store.settings().hidden ?? [];
   const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
-  const sig = cfgs.map((c) => `${cfgServer(c)}@${c.baseUrl}#${c.token.length}`).join(",");
+  const sig = cfgs.map(signInKey).join(",");
   if (!services || services.sig !== sig) {
     services = { sig, list: cfgs.map((c): DeleteService => (c.kind === "plex" ? new PlexDeleteService(c, app.identity) : new JellyfinDeleteService(c, app.identity))) };
   }
@@ -42,9 +47,11 @@ const serviceFor = (app: App, server: string): DeleteService | null => deleteSer
 
 /** Ask every server once per session what this user may delete there; resolves when all answered. */
 export function primeDeleteCaps(app: App): Promise<void> {
+  const mine = round;
   return Promise.all(deleteServices(app).map((s) => {
     if (!asked[s.server]) {
       asked[s.server] = s.access().then((a) => {
+        if (mine !== round) return;
         known[s.server] = a;
         if (a.access === "denied" && a.reason === "unreachable") delete asked[s.server]; // ask again next time
       });
@@ -71,16 +78,18 @@ export function canDeleteTitle(item: MediaItem): boolean {
 
 /** Every server's copy of [item] at its level, each with its verdict ([item]'s own first). */
 export async function deleteCopiesOf(app: App, item: MediaItem): Promise<DeleteCopy[]> {
+  const services = deleteServices(app), mine = round; // (whoever asks now)
+  const serviceOf = (server: string): DeleteService | null => services.filter((s) => s.server === server)[0] ?? null;
   const found = await resolveDeleteCopies(app, item).catch((): DeleteCopy[] => [{ item, reason: "unread" }]);
   const copies = found.map((c) => c.item);
   const access: Record<string, DeleteAccess> = {};
   await Promise.all(copies.map(async (c) => {
     const s = serverOf(c);
-    if (!access[s]) { const svc = serviceFor(app, s); access[s] = svc ? await svc.access() : { access: "denied", reason: "signed-out" }; known[s] = access[s]; }
+    if (!access[s]) { const svc = serviceOf(s); access[s] = svc ? await svc.access() : { access: "denied", reason: "signed-out" }; if (mine === round) known[s] = access[s]; }
   }));
   return Promise.all(found.map(async ({ item: c, reason: unread }): Promise<DeleteCopy> => {
     const a = access[serverOf(c)];
-    const folders = a.access === "folders" ? await (serviceFor(app, serverOf(c))?.libraryIds(c) ?? Promise.resolve(null)).catch(() => null) : null;
+    const folders = a.access === "folders" ? await (serviceOf(serverOf(c))?.libraryIds(c) ?? Promise.resolve(null)).catch(() => null) : null;
     const reason = deleteReason(a, folders) ?? unread;
     return reason ? { item: c, reason } : { item: c };
   }));

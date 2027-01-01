@@ -19,7 +19,7 @@ import { onAServer } from "./library";
 import { libraryChanged } from "./libraryEvents";
 import { matchLead, matchTargets, planMatch, runMatchPlan, type ServerResult } from "./matchPlan";
 import { KIND_LABEL, type MediaItem } from "./model";
-import type { ServerConfig } from "./store";
+import { signInKey, type ServerConfig } from "./store";
 import { family, idsMatch, mergeTitles, sameTitle, serverOf } from "./titleIdentity";
 
 const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
@@ -28,6 +28,8 @@ const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machin
 const editableServers: Record<string, boolean> = {};
 const asked: Record<string, Promise<void>> = {};
 let services: { sig: string; list: MatchService[] } | null = null;
+/** Counts [resetMatchCaps]: an older answer no longer counts. */
+let round = 0;
 
 /** The match services of the signed-in, shown servers (demo: the two fictional servers). Kept while the sign-ins don't change. */
 export function matchServices(app: App): MatchService[] {
@@ -35,7 +37,7 @@ export function matchServices(app: App): MatchService[] {
   if (app.demo) return DEMO_MATCH_SERVICES;
   const hidden = app.store.settings().hidden ?? [];
   const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
-  const sig = cfgs.map((c) => `${cfgServer(c)}@${c.baseUrl}#${c.token.length}`).join(",");
+  const sig = cfgs.map(signInKey).join(",");
   if (!services || services.sig !== sig) {
     services = { sig, list: cfgs.map((c): MatchService => (c.kind === "plex" ? new PlexMatchService(c, app.identity) : new JellyfinMatchService(c, app.identity))) };
   }
@@ -49,14 +51,16 @@ function serviceFor(app: App, server: string): MatchService | null {
 /** Ask every server once per session whether this user may change matches; resolves when all answered. */
 export function primeMatchCaps(app: App): Promise<void> {
   if (app.demo) return Promise.resolve();
+  const mine = round;
   return Promise.all(matchServices(app).map((s) => {
-    if (!asked[s.server]) asked[s.server] = s.canEdit().then((ok) => { editableServers[s.server] = ok; });
+    if (!asked[s.server]) asked[s.server] = s.canEdit().then((ok) => { if (mine === round) editableServers[s.server] = ok; });
     return asked[s.server];
   })).then(() => undefined);
 }
 
-/** Tests: forget the session's answers. */
+/** Someone else is watching (or a test begins): what they may change is asked anew. */
 export function resetMatchCaps(): void {
+  round++;
   for (const k of Object.keys(editableServers)) delete editableServers[k];
   for (const k of Object.keys(asked)) delete asked[k];
   services = null;

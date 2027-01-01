@@ -52,6 +52,7 @@ import { songRow } from "../music/page";
 import { artSrc, entry } from "../music/parts";
 import { musicFound, searchMusic } from "../music/search";
 import { music, musicActive } from "../music/store";
+import { profileKey } from "../profileScope";
 import { onLibraryChanged, onServersChanged, serversEpoch } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 
@@ -106,7 +107,7 @@ function cachePut(q: string, g: SearchGroups): void {
 /** Demo mode keeps its recent searches for the tab's session only (never the real list). */
 function recentStorage(app: App): Storage { return app.demo ? sessionStorage : localStorage; }
 /** What the grown-ups searched for is not offered in Kids (nor the other way round). */
-const recentKey = (): string => RECENT_KEY + (kidsActive() ? ".kids" : "");
+const recentKey = (): string => profileKey(RECENT_KEY + (kidsActive() ? ".kids" : ""));
 function readRecent(app: App): string[] {
   try { const v = JSON.parse(recentStorage(app).getItem(recentKey()) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : []; } catch { return []; }
 }

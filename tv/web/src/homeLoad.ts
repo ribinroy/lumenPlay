@@ -12,7 +12,7 @@
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
 import { serverMarksVisible } from "./serverMarks";
-import { onServersChanged } from "./libraryEvents";
+import { onServersChanged, serversEpoch } from "./libraryEvents";
 import { isKindSignedOut } from "./serverAuth";
 import { failed, HOME_CALL_TIMEOUT_MS, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
@@ -29,6 +29,7 @@ import {
   mergeWatchlist, ROW_LIMIT, watchedAnywhere, type Api, type Row, type WatchlistEntry,
 } from "./library";
 import { kidsTag } from "./kidsState";
+import { profileSuffix } from "./profileScope";
 import { KIND_LABEL, rowSubtitle, serverKey, type MediaItem, type ServerKind } from "./model";
 import { getBool, getNum, P } from "./prefs";
 import { favoritesOn, type Settings } from "./store";
@@ -295,10 +296,11 @@ onServersChanged(() => { libCache = null; });
 
 /** Every source's libraries; [live] = the sources that answered (a server that can't list them is down). */
 async function librariesOf(sources: HomeSource[]): Promise<{ live: HomeSource[]; libraries: Library[] }> {
+  const asked = serversEpoch();
   const res = await Promise.all(sources.map((s) => s.libraries().then((l) => l, () => null)));
   const live = sources.filter((_, i) => res[i] !== null);
   const libraries = ([] as Library[]).concat(...res.map((l) => l ?? []));
-  if (live.length === sources.length) libCache = { sig: sigOf(sources), libraries };
+  if (live.length === sources.length && asked === serversEpoch()) libCache = { sig: sigOf(sources), libraries };
   return { live, libraries };
 }
 
@@ -390,7 +392,7 @@ export function sourcesFor(app: App, withOffline = false): HomeSource[] {
 }
 
 /** What saved Home rows are tagged with: the servers they came from and the Kids filter (homeCache.ts). */
-export const homeCacheTag = (sources: HomeSource[]): string => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + kidsTag();
+export const homeCacheTag = (sources: HomeSource[]): string => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + profileSuffix() + kidsTag();
 
 function withoutFavorites(src: HomeSource): HomeSource {
   const w = Object.create(src) as HomeSource & { favourites(): Promise<MediaItem[]> };

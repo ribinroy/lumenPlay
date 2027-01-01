@@ -8,10 +8,12 @@
 import { serversChanged } from "./libraryEvents";
 import { decodeTries, KIDS_AGES, NO_TRIES, remainingMs, STRICTEST, tried, type KidsFilter } from "./kids";
 import { KidsGate } from "./kidsGate";
+import { activeProfile, OWNER } from "./profileScope";
 import { hashPin, verifyPin } from "./kidsPin";
 
 export interface KidsKV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
-export interface KidsConfig { filter: KidsFilter; pin: string; broken?: boolean }
+/** [base]: the profile Kids was set up from, whose servers it shows (none stored: the owner). */
+export interface KidsConfig { filter: KidsFilter; pin: string; base?: string; broken?: boolean }
 export const KIDS_KEY = "lumenplay.kids.v1";
 export const KIDS_TRIES_KEY = "lumenplay.kids.tries.v1";
 
@@ -35,9 +37,9 @@ const listeners: Array<() => void> = [];
 function parse(text: string | null): { config: KidsConfig | null; active: boolean } {
   if (text === null) return { config: null, active: false };
   try {
-    const o = JSON.parse(text) as { maxAge: number; showUnrated: boolean; pin: string; active: boolean };
+    const o = JSON.parse(text) as { maxAge: number; showUnrated: boolean; pin: string; active: boolean; base?: unknown };
     if (KIDS_AGES.indexOf(o.maxAge) >= 0 && typeof o.showUnrated === "boolean" && typeof o.pin === "string" && typeof o.active === "boolean") {
-      return { config: { filter: { maxAge: o.maxAge, showUnrated: o.showUnrated }, pin: o.pin }, active: o.active };
+      return { config: { filter: { maxAge: o.maxAge, showUnrated: o.showUnrated }, pin: o.pin, ...(typeof o.base === "string" ? { base: o.base } : {}) }, active: o.active };
     }
   } catch { /* unreadable: below */ }
   return { config: { filter: STRICTEST, pin: "", broken: true }, active: true };
@@ -63,6 +65,8 @@ export function useKids(next: KidsKV | null, clock: () => number = () => Date.no
 }
 
 export function kidsConfig(): KidsConfig | null { store(); return config; }
+/** The profile whose servers Kids shows. */
+export function kidsBase(): string { const c = kidsConfig(); return (c && c.base) || OWNER; }
 /** Kids is who's watching. */
 export function kidsActive(): boolean { store(); return active; }
 /** What to filter by; null = Kids is off. */
@@ -83,29 +87,31 @@ export function onKidsChange(fn: () => void): () => void {
 function save(c: KidsConfig, on: boolean): void {
   const was = gate;
   // written first: a restart never comes back unfiltered
-  put(KIDS_KEY, JSON.stringify({ maxAge: c.filter.maxAge, showUnrated: c.filter.showUnrated, pin: c.pin, active: on }));
+  put(KIDS_KEY, JSON.stringify({ maxAge: c.filter.maxAge, showUnrated: c.filter.showUnrated, pin: c.pin, active: on, ...(c.base && c.base !== OWNER ? { base: c.base } : {}) }));
   apply(c, on);
   if (gate !== was) serversChanged(); // every cache of titles goes
   for (const l of listeners.slice()) l();
 }
 
-export async function setUpKids(filter: KidsFilter, pin: string): Promise<void> {
+export async function setUpKids(filter: KidsFilter, pin: string, base: string = activeProfile()): Promise<void> {
   store();
   const record = await hashPin(pin);
   put(KIDS_TRIES_KEY, JSON.stringify(NO_TRIES));
   settingsOpen = true;
-  save({ filter, pin: record }, active);
+  save({ filter, pin: record, base }, active);
 }
+/** Kids shows [base]'s servers from now (the profile it was set up from is gone). */
+export function setKidsBase(base: string): void { const c = kidsConfig(); if (c && !c.broken) save({ ...c, base }, active); }
 export function setKidsFilter(filter: KidsFilter): void {
   const c = kidsConfig();
   if (!c || c.broken || same(c.filter, filter)) return;
   if (active) filterChanged = true;
-  save({ filter, pin: c.pin }, active);
+  save({ ...c, filter }, active);
 }
 export async function changeKidsPin(pin: string): Promise<void> {
   const record = await hashPin(pin);
   const c = kidsConfig();
-  if (c && !c.broken) save({ filter: c.filter, pin: record }, active);
+  if (c && !c.broken) save({ ...c, pin: record }, active);
 }
 /** Turned off, or removed by signing out of every server ("Forgot PIN?"). */
 export function removeKids(): void {

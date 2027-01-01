@@ -7,6 +7,7 @@ import { watchTips } from "./navTip";
 import { HEART_PATH } from "./favoriteUi";
 import { KIDS_COPY } from "../kids";
 import { kidsActive, kidsConfig } from "../kidsState";
+import { severalProfiles } from "../profileScope";
 import { BROWSER_BUILD } from "../buildTarget";
 import { withToken } from "../api/jellyfin";
 import { json } from "../http";
@@ -145,6 +146,8 @@ const FS_ICON = !BROWSER_BUILD ? "" : '<g class="nfs-in" fill="none" stroke="cur
   '<g class="nfs-out" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></g>';
 
 const KIDS_ICON = '<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M7.8 14a4.6 4.6 0 0 0 8.4 0"/></g><circle cx="8.8" cy="9.8" r="1.35" fill="currentColor"/><circle cx="15.2" cy="9.8" r="1.35" fill="currentColor"/>';
+/** Two people. */
+const PEOPLE_ICON = '<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.2" cy="8.2" r="3.6"/><path d="M2.8 19.6a6.4 6.4 0 0 1 12.8 0M15.4 4.9a3.6 3.6 0 0 1 0 6.6M18 14.2a6.4 6.4 0 0 1 3.4 5.4"/></g>';
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 const line = (d: string): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`;
 /** Each one path where lines meet: two see-through strokes would show a brighter joint.
@@ -209,12 +212,16 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
   return { el, pills };
 }
 
-/** "Who's watching?" in the navs under [root]: once Kids is set up; named while Kids is watching. */
+/** "Who's watching?" in the navs under [root]: with several people or once Kids is set up; named while Kids is watching. */
 export function syncNavKids(root: Element): void {
   const p = root.querySelector('.nav-pill[data-tab="profiles"]') as HTMLElement | null;
   if (!p) return;
-  offPill(p, !kidsConfig());
-  if (p.parentElement) p.parentElement.classList.toggle("with-kids", !!kidsConfig());
+  const shown = !!kidsConfig() || severalProfiles();
+  offPill(p, !shown);
+  if (p.parentElement) p.parentElement.classList.toggle("with-kids", shown);
+  // Kids' face only where the choice is about Kids
+  const glyph = p.querySelector(".nav-icon");
+  if (glyph) glyph.innerHTML = severalProfiles() && !kidsActive() ? PEOPLE_ICON : KIDS_ICON;
   p.classList.toggle("kids-on", kidsActive());
   navRoom(p.parentElement);
 }

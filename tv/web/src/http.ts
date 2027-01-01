@@ -82,6 +82,8 @@ export interface Req {
    * as for a token in the headers ([redirectMode]).
    */
   secret?: boolean;
+  /** Its answer says nothing about the signed-in user ([onServerAnswer] isn't told): another person's kept sign-in is tried. */
+  quiet?: boolean;
 }
 
 /**
@@ -181,7 +183,7 @@ async function timed<T>(url: string, req: Req, run: (res: Response) => Promise<T
       }).catch(tag("connect")),
       late,
     ]);
-    if (answerObserver && (carriesToken(req.headers) || urlCarriesToken(url))) {
+    if (answerObserver && !req.quiet && (carriesToken(req.headers) || urlCarriesToken(url))) {
       try { answerObserver(url, req.method ?? "GET", res.status); } catch { /* never breaks the request */ }
     }
     return await Promise.race([run(res).catch(tag("read")), late]);

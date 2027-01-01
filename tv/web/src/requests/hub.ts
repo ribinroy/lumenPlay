@@ -14,9 +14,10 @@ import { asTitle, sameTitle, serverOf } from "../titleIdentity";
 import { demoSearchSources } from "../demoBrowse";
 import { KidsBlockedError } from "../kidsGate";
 import { kidsActive } from "../kidsState";
+import { severalProfiles } from "../profileScope";
 import { RequestClient, RequestError, type RequestBackend } from "./client";
 import { DemoRequests } from "./demo";
-import { refId, type MyRequest, type RequestConnection, type RequestQuotas, type RequestRef, type RequestTitle } from "./rules";
+import { refId, SIGNED_OUT, type MyRequest, type RequestConnection, type RequestQuotas, type RequestRef, type RequestTitle } from "./rules";
 
 export class RequestsHub {
   private saved: RequestBackend | null;
@@ -25,10 +26,30 @@ export class RequestsHub {
   /** The server refused our sign-in: Settings asks to connect again. */
   signedOut = false;
 
+  /** A session is the browser's one cookie, and someone else of the household may have signed in since: asked before it is used. */
+  private unsure = false;
+
   constructor(private app: Pick<App, "demo" | "store">) {
     // `?demo&requests=0`: the demo without a request server
     const c = app.demo ? null : decodeConnection(app.store.requestServer());
+    this.unsure = !app.demo && severalProfiles();
     this.saved = app.demo ? (/[?&]requests=0\b/.test(location.search) ? null : new DemoRequests()) : c && new RequestClient(c);
+  }
+
+  /** Someone else is watching: their own connection, or none. */
+  personChanged(): void {
+    if (this.app.demo) return;
+    const c = decodeConnection(this.app.store.requestServer());
+    this.signedOut = false;
+    this.unsure = true;
+    this.saved = c && new RequestClient(c);
+    this.changed();
+  }
+  /** Is the session still the saved user's? */
+  private async sure(b: RequestBackend): Promise<void> {
+    if (!this.unsure || b.connection.auth.type !== "session") return;
+    if ((await b.refreshed()).user.id !== b.connection.user.id) throw new RequestError(401, SIGNED_OUT);
+    if (b === this.backend) this.unsure = false;
   }
 
   /** The saved server, unless Kids is watching. */
@@ -53,6 +74,7 @@ export class RequestsHub {
     const b = this.backend;
     if (!b) throw new RequestError(0, "No request server is connected.");
     try {
+      await this.sure(b);
       const r = await call(b);
       if (kidsActive()) throw new KidsBlockedError(); // Kids began meanwhile: nothing of it is shown
       if (b === this.backend) this.signedOut = false;
@@ -105,6 +127,7 @@ export class RequestsHub {
     if (this.app.demo) return;
     const old = this.saved;
     this.signedOut = false;
+    this.unsure = false;
     this.app.store.setRequestServer(JSON.stringify(c));
     this.saved = new RequestClient(c);
     // (a session on the same server is the browser's one cookie: signing the old one out would end the new one)

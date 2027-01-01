@@ -10,6 +10,7 @@ import type { MediaItem } from "./model";
 import { seriesChoiceKey } from "./playableFiles";
 import { versionTitleKey } from "./policies";
 import { normalizeLang } from "./prefs";
+import { profileKey } from "./profileScope";
 import type { KV } from "./store";
 import type { AudioCandidate, SubtitleCandidate } from "./trackPicker";
 
@@ -85,8 +86,8 @@ const KEY = "lumenplay.showLanguages.v1";
 const MAX = 300;
 
 function kv(): KV | null { try { return window.localStorage; } catch { return null; } }
-/** Who's watching: Kids has picks of its own. */
-const storeKey = (): string => (kidsActive() ? `${KEY}.kids` : KEY);
+/** Each person their own; Kids too, whoever it was set up from. */
+const storeKey = (): string => (kidsActive() ? `${KEY}.kids` : profileKey(KEY));
 
 function load(store: KV | null): Record<string, TitleLanguages> {
   try {

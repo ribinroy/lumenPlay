@@ -98,6 +98,8 @@ export interface Screen {
   pageKeys?: string[];
   /** Settings, the sign-in and the PIN page in front of them: behind the Kids PIN (screens/kids.ts installKids). */
   kidsGuarded?: boolean;
+  /** "Who's watching?" at launch: nothing opens over it or instead of it before somebody is picked. */
+  gates?: boolean;
 }
 
 /** What [App.watch] hears: the stack / the top screen changed, the app went to / came back from the background. */
@@ -193,6 +195,9 @@ export class App {
 
   /** Kids is watching: the API answers with allowed titles only (kidsGate.ts, the one place this is decided). */
   private apiOf(c: ServerConfig): Api { const g = kidsGate(), a = apiFor(c, this.identity); return g ? guardApi(a, g) : a; }
+
+  /** "Who's watching?" comes before Home (also under its PIN or sign-in page). */
+  get gated(): boolean { const s = this.stackView()[0]; return !!s && s.gates === true; }
 
   get configured(): boolean { return this.demo || this.store.servers().length > 0; }
 

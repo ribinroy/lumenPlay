@@ -1,29 +1,25 @@
 /**
- * The Kids profile's screens (Android ui/kids + WhoIsWatching): the PIN pad, "Who's watching?"
- * (the signed-in user + Kids) and "not available in Kids". The PIN pad is a page of its own; as
+ * The Kids profile's screens (Android ui/kids): the PIN pad (also for a Plex Home PIN, whoIsWatching.ts)
+ * and "not available in Kids". The PIN pad is a page of its own; as
  * the gate in front of Settings and the sign-in it turns into the page it guards.
  */
 import type { App, Screen } from "../app";
-import { ageLabel, KIDS_COPY } from "../kids";
+import { KIDS_COPY } from "../kids";
 import { PIN_LENGTH } from "../kidsPin";
 import {
   checkKidsPin, kidsActive, kidsConfig, kidsLocked, kidsWaitMs, lockKidsSettings, openKidsSettings, removeKids, setKidsActive, KIDS_KEY,
 } from "../kidsState";
 import type { Action } from "../platform";
-import { KIND_LABEL, type ServerKind } from "../model";
-import { demoUsers } from "../demoHome";
 import { clearHomeCache } from "../homeCache";
 import { castKidsStarted } from "../cast";
-import { Ambient, avatarUrl, DEFAULT_AMBIENT, headerLogo, syncNavKids } from "../ui/chrome";
-import { h, serverGlyph } from "../ui/dom";
+import { Ambient, DEFAULT_AMBIENT, headerLogo, syncNavKids } from "../ui/chrome";
+import { h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { favoritesChanged } from "../favoritesStore";
-import { ICONS, svg } from "./settingsIcons";
+import { profilesOf } from "../profileManager";
 import { homeScreen } from "./home";
 import { requestsHub } from "../requests/hub";
 import { welcomeScreen } from "./onboarding";
-
-const LOCK = '<path d="M6.5 9V7a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4" y="9" width="12" height="9" rx="2" fill="currentColor"/>';
 
 const still = () => document.documentElement.classList.contains("still");
 
@@ -35,6 +31,8 @@ export interface PinOpts {
   onCancel?(): void;
   /** Checked when the page shows again: already unlocked meanwhile → [onPin]'s way without the PIN. */
   passed?(): boolean;
+  /** Another PIN than Kids's: [check] says what is wrong with it (null: taken). */
+  ask?: { title: string; sub: string; check(pin: string): Promise<string | null> };
 }
 
 /** The PIN pad: D-pad + OK, digit keys, touch and mouse; four dots, never the digits. */
@@ -50,7 +48,7 @@ export function kidsPinScreen(app: App, o: PinOpts): Screen {
   let busy = false;
   let alive = true;
   let forgot = false;
-  let shutMs = o.choose ? 0 : kidsWaitMs();
+  let shutMs = o.choose || o.ask ? 0 : kidsWaitMs();
   let title: HTMLElement, sub: HTMLElement, dots: HTMLElement, pad: HTMLElement;
 
   const cancel = () => { if (o.onCancel) o.onCancel(); else app.pop(); };
@@ -86,16 +84,16 @@ export function kidsPinScreen(app: App, o: PinOpts): Screen {
       pad.appendChild(row);
     });
     panel.append(title, sub, dots, pad);
-    if (!o.choose) panel.appendChild(key(KIDS_COPY.FORGOT, "k4", "act forgot", () => { forgot = true; build(); }));
+    if (!o.choose && !o.ask) panel.appendChild(key(KIDS_COPY.FORGOT, "k4", "act forgot", () => { forgot = true; build(); }));
     focus.set(pad.querySelector("[data-row]") as HTMLElement);
     paint();
   }
 
   function paint(): void {
     if (forgot || !alive) return;
-    const broken = !o.choose && !!kidsConfig()?.broken;
-    title.textContent = !o.choose ? KIDS_COPY.ENTER : chosen === null ? KIDS_COPY.CHOOSE : KIDS_COPY.AGAIN;
-    sub.textContent = shutMs > 0 ? KIDS_COPY.wait(shutMs) : error ?? (!o.choose ? (broken ? KIDS_COPY.BROKEN : " ") : chosen === null ? KIDS_COPY.CHOOSE_SUB : KIDS_COPY.AGAIN_SUB);
+    const broken = !o.choose && !o.ask && !!kidsConfig()?.broken;
+    title.textContent = o.ask ? o.ask.title : !o.choose ? KIDS_COPY.ENTER : chosen === null ? KIDS_COPY.CHOOSE : KIDS_COPY.AGAIN;
+    sub.textContent = shutMs > 0 ? KIDS_COPY.wait(shutMs) : error ?? (o.ask ? o.ask.sub : !o.choose ? (broken ? KIDS_COPY.BROKEN : " ") : chosen === null ? KIDS_COPY.CHOOSE_SUB : KIDS_COPY.AGAIN_SUB);
     sub.classList.toggle("bad", shutMs > 0 || !!error || broken);
     Array.prototype.forEach.call(dots.children, (d: HTMLElement, i: number) => d.classList.toggle("on", i < pin.length));
     pad.classList.toggle("shut", !open());
@@ -120,6 +118,11 @@ export function kidsPinScreen(app: App, o: PinOpts): Screen {
     busy = true;
     paint();
     try {
+      if (o.ask) {
+        const wrong = await o.ask.check(p);
+        if (alive && wrong !== null) { busy = false; refuse(wrong); }
+        return;
+      }
       if (!o.choose) {
         const r = await checkKidsPin(p);
         if (!alive) return;
@@ -132,7 +135,7 @@ export function kidsPinScreen(app: App, o: PinOpts): Screen {
 
   // the wait runs down on screen (also one left from before a restart)
   const timer = setInterval(() => {
-    if (o.choose || forgot) return;
+    if (o.choose || o.ask || forgot) return;
     const w = kidsWaitMs();
     if (w === shutMs) return;
     if (w <= 0) error = null;
@@ -168,8 +171,12 @@ export function kidsPinScreen(app: App, o: PinOpts): Screen {
 
 /** "Forgot PIN?": Kids goes, and every server's sign-in with it. */
 function signOutKids(app: App): void {
-  if (!app.demo) for (const c of app.store.servers()) app.store.remove(c.kind);
-  requestsHub(app).disconnect();
+  const hub = requestsHub(app);
+  hub.disconnect();
+  profilesOf(app).forgetEveryone();
+  if (!app.demo) for (const c of app.store.ownerServers()) app.store.remove(c.kind);
+  hub.personChanged(); // the owner's, if it was somebody else's
+  hub.disconnect();
   clearHomeCache();
   removeKids();
   app.reset(welcomeScreen(app));
@@ -194,13 +201,16 @@ export function turnOffKids(app: App): void {
   app.reset(homeScreen(app));
 }
 
-/** Kids starts / ends being who's watching: every page goes, Home loads anew. */
-export function switchKids(app: App, on: boolean): void {
+/** Kids starts / ends being who's watching: every page goes, Home loads anew. An error, or null. */
+export function switchKids(app: App, on: boolean): string | null {
+  const error = on ? profilesOf(app).toKids() : null;
+  if (error) return error;
   setKidsActive(on);
   clearHomeCache();
   castKidsStarted();
   favoritesChanged(app);
   app.reset(homeScreen(app));
+  return null;
 }
 
 /** The final guard where a title opens: a page saying it isn't available. */
@@ -211,49 +221,6 @@ export function kidsBlockedScreen(app: App): Screen {
   const focus = new Focus(el);
   focus.set(back);
   return { el, action(a) { if (a === "ok") { app.pop(); return true; } return a !== "back"; } };
-}
-
-/** "Who's watching?": the signed-in user and Kids. Leaving Kids asks for its PIN. */
-export function whoIsWatchingScreen(app: App): Screen {
-  const users = app.demo ? demoUsers() : app.store.servers();
-  const on = kidsActive();
-  const cfg = kidsConfig();
-  const name = users.map((u) => u.userName).filter((n) => !!n)[0] || "You";
-  const face = h("div", { class: "who-face", text: name.charAt(0).toUpperCase() });
-  if (users[0]) void avatarUrl(users[0]).then((url) => {
-    if (!url) return;
-    const img = new Image();
-    img.alt = "";
-    img.onload = () => { if (img.naturalWidth) face.appendChild(img); };
-    img.src = url;
-  });
-  const tile = (f: HTMLElement, label: string, marks: Array<Node | null>, active: boolean): HTMLElement =>
-    h("div", { class: `who-tile${active ? " active" : ""}`, "data-row": "who", role: "button" }, f, h("div", { class: "who-name", text: label }),
-      h("div", { class: "who-marks" }, ...marks), h("i", { class: "who-dot" }));
-  const kinds = users.map((u) => u.kind as ServerKind);
-  const own = tile(face, name, (kinds.map((k) => serverGlyph(k, "who-mark")) as Node[]).concat(on ? [svg("0 0 20 20", "who-lock", LOCK)] : []), !on);
-  own.setAttribute("aria-label", `${name}, ${kinds.map((k) => KIND_LABEL[k]).join(", ")}`);
-  const kids = tile(h("div", { class: "who-face kids" }, svg("0 0 16 16", "who-kids", ICONS.kids)), KIDS_COPY.NAME,
-    [h("span", { text: cfg ? ageLabel(cfg.filter.maxAge) : "" })], on);
-  const ambient = new Ambient(DEFAULT_AMBIENT);
-  const el = h("div", { class: "screen who" }, ambient.el, headerLogo(), h("div", { class: "who-title", text: "Who's watching?" }),
-    h("div", { class: "who-sub", text: "Choose a profile" }), h("div", { class: "who-row" }, own, kids));
-  const focus = new Focus(el);
-  focus.set(on ? kids : own);
-  return {
-    el,
-    destroy() { ambient.destroy(); },
-    action(a: Action, repeat: boolean) {
-      if (a === "left" || a === "right" || a === "up" || a === "down") { focus.move(a); return true; }
-      if (a !== "ok") return false;
-      if (repeat) return true;
-      const toKids = focus.element === kids;
-      if (toKids === on) app.pop();
-      else if (toKids) switchKids(app, true);
-      else app.push(kidsPinScreen(app, { choose: false, onPin: () => switchKids(app, false) }));
-      return true;
-    },
-  };
 }
 
 /**

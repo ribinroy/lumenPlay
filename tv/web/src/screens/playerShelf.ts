@@ -16,6 +16,7 @@
 import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl } from "../artUrl";
 import { SHELF_MAX_CARDS, shelfOrder, shelfSeasonLabels } from "../episodeShelf";
+import { onServersChanged } from "../libraryEvents";
 import { isMobile } from "../mobile/kit";
 import { episodeCode, progress, type MediaItem } from "../model";
 import { navChime } from "../navSound";
@@ -74,6 +75,7 @@ export interface EpisodeShelf {
 
 /** The show's episodes from the last player (Up Next / the shelf open the next one at once). */
 let cache: { show: string; eps: MediaItem[] } | null = null;
+onServersChanged(() => { cache = null; }); // someone else: their own progress
 
 /**
  * An episode card ([w] × [h]; the playing one tagged "PLAYING"); its art URL waits in `data-art`

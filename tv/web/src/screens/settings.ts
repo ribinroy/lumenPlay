@@ -14,6 +14,11 @@
 import { ageLabel, DEFAULT_KIDS_AGE, KIDS_AGES, KIDS_COPY, type KidsFilter } from "../kids";
 import { changeKidsPin, kidsActive, kidsConfig, kidsSettingsOpen, openKidsSettings, setKidsFilter, setUpKids } from "../kidsState";
 import { kidsGateFor, kidsPinScreen, switchKids, turnOffKids } from "./kids";
+import { profilesOf } from "../profileManager";
+import { activeProfile, OWNER } from "../profileScope";
+import { PROFILE_COPY, usersOf, type LikeKind } from "../profiles";
+import { profileSignInScreen } from "./profileSignIn";
+import { whoIsWatchingScreen } from "./whoIsWatching";
 import { VERSION, type App, type Screen } from "../app";
 import { addRow, genreKey, K, moveShownRow, oneContinueRow, REQUEST_ROWS, resolveRows, rowInfo, SHOWN_IN_CONTINUE, toggleRow, type RowContext, type RowSetting } from "../homeRows";
 import { fetchGenres, fetchLibraries, homeRows, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
@@ -280,8 +285,8 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
   function catalog(body: HTMLElement, items: Item[]): void {
     const s = settings();
     for (const it of items) {
-      // Profiles: only with more than one profile, as on Android — the web app has one
-      if (PROFILE_ITEMS.indexOf(it.type === "setting" ? it.pref.key : it.id) >= 0) continue;
+      // Profiles: only with more than one profile, as on Android
+      if (!profilesOf(app).several && PROFILE_ITEMS.indexOf(it.type === "setting" ? it.pref.key : it.id) >= 0) continue;
       if (it.type === "header") { body.appendChild(slab(it.title)); continue; }
       if (it.type === "locked") {
         const r = glass(`r:${it.id}`);
@@ -574,6 +579,15 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     card.appendChild(favs);
     card.appendChild(h("div", { class: "srv-note2", text: sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
     card.appendChild(h("div", { class: "grow" }));
+    if (activeProfile() !== OWNER) {
+      // the sign-in is this person's, the server the owner's: picked again, they sign in again
+      const owner = profilesOf(app).list[0];
+      card.appendChild(h("div", { class: "srv-note2", text: `${owner ? owner.name : "The first profile"} connects and signs out of servers.` }));
+      const who = pillButton(PROFILE_COPY.TITLE, "actions");
+      handlers.set(who, () => app.push(whoIsWatchingScreen(app)));
+      card.appendChild(h("div", { class: "srv-actions2" }, who));
+      return;
+    }
     // signed out: the first button signs in to it again (its code / form starts at once)
     const out1 = isKindSignedOut(k);
     const change = pillButton(out1 ? "Sign in again" : "Change server", "actions");
@@ -620,7 +634,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
       : k === "plex" ? "Sign in with a short code at plex.tv/link — no typing on the TV." : "Approve a Quick Connect code from any signed-in device, or sign in with your Jellyfin user name and password.";
     card.append(h("div", { class: "srv-lead", text: lead }), h("div", { class: "srv-more", text: more }));
     const go = pillButton(k === "emby" ? "Connect Emby" : k === "plex" ? "Get a Plex code" : "Get a Jellyfin code", "actions", true);
-    handlers.set(go, () => { if (!app.demo) app.push(welcomeScreen(app, true)); });
+    handlers.set(go, () => { if (activeProfile() !== OWNER) app.push(whoIsWatchingScreen(app)); else if (!app.demo) app.push(welcomeScreen(app, true)); });
     card.appendChild(h("div", { class: "srv-actions2 top" }, go));
   }
 
@@ -712,6 +726,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     });
     scroller.appendChild(add);
     catalog(scroller, CATALOG.home);
+    profileRows(scroller);
     flipLast(scroller, before);
 
     // right column: PREVIEW, the mini Home, the hint, the move keys
@@ -735,6 +750,31 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     }
     viewport.classList.add("hr-list");
     pel.appendChild(h("div", { class: "hr-cols" }, viewport, side));
+  }
+
+  /** Under "Profiles": who is watching, and people who sign in to Jellyfin / Emby by hand (servers hide most users by default). */
+  function profileRows(body: HTMLElement): void {
+    const people = profilesOf(app);
+    const like = people.owners().filter((c): c is JellyfinLikeConfig => c.kind !== "plex");
+    if (!people.several && !like.length) return;
+    const row = (id: string, title: string, sub: string, end: HTMLElement | null, run: () => void): void => { const r = glass(id); append(r, rowText(title, sub), end); handlers.set(r, run); body.appendChild(r); };
+    if (people.several) row("who", PROFILE_COPY.TITLE, "Switch to another person's profile.", valuePill(kidsActive() ? KIDS_COPY.NAME : people.active ? people.active.name : ""), () => app.push(whoIsWatchingScreen(app)));
+    else body.appendChild(slab("Profiles"));
+    if (like.length) row("who:add", "Add someone", `They sign in to ${like.map((c) => KIND_LABEL[c.kind]).join(" or ")} once, then pick themselves in “Who's watching?”.`, valuePill("Add"), () => {
+      const open = (c: JellyfinLikeConfig): void => app.push(profileSignInScreen(app, {
+        cfg: c, user: null, onCancel: () => app.pop(),
+        onDone: async (s) => { const error = app.demo ? null : await people.add(c.kind as LikeKind, s); if (!error && alive) { while (app.top && app.top.el !== el && app.depth > 1) app.pop(); render(0, "who:add", true); } return error; },
+      }));
+      if (like.length === 1) { open(like[0]); return; }
+      sheet = optionSheet(el, "Add someone", "Which server do they use?", like.map((c) => ({ id: c.kind, label: KIND_LABEL[c.kind], sub: c.serverName })), [], (id) => { const c = like.filter((x) => x.kind === id)[0]; setTimeout(() => open(c), 0); }, back("who:add"));
+    });
+    const kept = people.list.filter((p) => people.signedInHere(p));
+    if (kept.length) row("who:remove", "Remove someone", "Deletes their sign-in and what was saved for them on this device.", valuePill("Choose"), () => {
+      sheet = optionSheet(el, "Remove someone", "Nothing changes on the servers.", kept.map((p) => ({ id: p.id, label: p.name, sub: usersOf(p).map((u) => KIND_LABEL[u.kind]).join(" · ") })), [], (id) => {
+        const p = people.find(id);
+        if (p) void people.remove(p).then((error) => { if (!alive) return; render(0, "who:remove", true); if (error) setTimeout(() => openInfo("Remove someone", error, [], "who:remove"), 0); });
+      }, back("who:remove"));
+    });
   }
 
   /** FLIP, first half: where the rows were (settingsRowsEditor.flipLast slides them from there). */
@@ -763,6 +803,8 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     const set = (next: KidsFilter, id: string): void => { if (kidsConfig()) setKidsFilter(next); else kidsDraft = next; again(id); };
     row("kids:on", KIDS_COPY.TOGGLE, KIDS_COPY.TOGGLE_SUMMARY, toggle(!!cfg), () => {
       if (kidsConfig()) { guarded(() => { turnOffKids(app); again("kids:on"); }); return; }
+      const no = profilesOf(app).noKids();
+      if (no) { openInfo(KIDS_COPY.TOGGLE, no, [], "kids:on"); return; }
       app.push(kidsPinScreen(app, { choose: true, onPin: async (pin) => { await setUpKids(kidsDraft, pin); if (alive) app.pop(); } }));
     });
     row("kids:age", KIDS_COPY.AGE, KIDS_COPY.AGE_SUMMARY, valuePill(ageLabel(f.maxAge)), () => guarded(() => {
@@ -774,7 +816,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
       row("kids:pin", KIDS_COPY.CHANGE_PIN, null, valuePill("Change"), () => guarded(() => {
         app.push(kidsPinScreen(app, { choose: true, onPin: async (pin) => { await changeKidsPin(pin); if (alive) app.pop(); } }));
       }));
-      if (!kidsActive()) row("kids:switch", KIDS_COPY.SWITCH, KIDS_COPY.SWITCH_SUMMARY, null, () => switchKids(app, true));
+      if (!kidsActive()) row("kids:switch", KIDS_COPY.SWITCH, KIDS_COPY.SWITCH_SUMMARY, null, () => { const error = switchKids(app, true); if (error) openInfo(KIDS_COPY.SWITCH, error, [], "kids:switch"); });
     }
     body.appendChild(h("div", { class: "kids-honest", text: KIDS_COPY.HONEST }));
   }

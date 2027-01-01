@@ -42,7 +42,8 @@ export async function toggleHeart(app: App, m: MusicItem | Track): Promise<strin
   if (!refs.length) return null;
   const on = !refs.some(hearted);
   const to = on ? refs : refs.filter(hearted);
-  const done = await Promise.all(to.map((r) => change(r, on, () => (music(app).source(r) as Keeps).setFavorite(r, on))));
+  // (the sources now: a change waiting for the one before it is still this user's)
+  const done = await Promise.all(to.map((r) => { const s = music(app).source(r) as Keeps; return change(r, on, () => s.setFavorite(r, on)); }));
   const failed = to.filter((_, i) => !done[i]).map((r) => KIND_LABEL[r.kind]);
   if (failed.length) return `Couldn't update your favorites on ${failed.filter((k, i) => failed.indexOf(k) === i).sort().join(" and ")}. Try again.`;
   return null;

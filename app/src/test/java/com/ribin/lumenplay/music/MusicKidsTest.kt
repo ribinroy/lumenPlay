@@ -183,7 +183,7 @@ class MusicKidsTest {
         assertFalse("not by itself", out.held)
         onMain { music.player.resume() }
         assertTrue(out.playing)
-        assertEquals("hold", theme.last())
+        until("hold") { theme.last() == "hold" } // (told by a collector, right after the song starts)
     }
 
     @Test fun stopCanBeUndone() = runBlocking {
