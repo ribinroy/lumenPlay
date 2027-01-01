@@ -60,6 +60,7 @@ import { introWanted, launchIntro } from "./launchIntro";
 import { installThemeMusic } from "./themeMusic";
 import { installLiveTv } from "./live/store";
 import { syncNavLive, syncNavMusic } from "./ui/chrome";
+import { waitForPick } from "./profileScope";
 import { installMusic } from "./music/store";
 import { installMusicBar } from "./music/bar";
 import { installMediaSession, musicKey } from "./music/keys";
@@ -118,6 +119,7 @@ const params = new URLSearchParams(location.search);
 if (app.demo) demoKids(params);
 // several people: who is it? (Settings → Home screen → On launch). Before anything asks the servers: it is theirs then
 const ask = startProfiles(app, getStr(app.store.settings(), P.PROFILE_ON_LAUNCH) === "remember") && !(app.demo && params.has("screen"));
+if (ask) waitForPick(); // (before music starts: the last queue isn't for whoever holds the remote)
 // Live TV: asks the servers whether they offer it; the nav tab follows
 installLiveTv(app, syncNavLive);
 // Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)

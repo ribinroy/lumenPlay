@@ -12,7 +12,7 @@ import type { MediaItem } from "../src/model";
 import { change, forgetHearts, hearted, readStarts, saw } from "../src/music/heartBook";
 import { installMusic, music, musicBlocked } from "../src/music/store";
 import { Profiles, useProfileServers } from "../src/profileManager";
-import { activeProfile, OWNER, setActiveProfile, setProfileCount } from "../src/profileScope";
+import { activeProfile, OWNER, setActiveProfile, setProfileCount, waitForPick } from "../src/profileScope";
 import { PlexSignInGone, profileServers, WrongPin, type ProfileServers } from "../src/profileServers";
 import { PROFILE_COPY } from "../src/profiles";
 import { browseScreen } from "../src/screens/browse";
@@ -175,6 +175,19 @@ describe("after a restart as another person", () => {
     expect(people.toKids()).toBeNull();
     setKidsActive(false);
     expect(musicBlocked()).toBe(false);
+  });
+  it("nor is it asked for: music starts behind the closed gate, and comes with the pick", async () => {
+    expect(readFileSync(join(__dirname, "../src/main.ts"), "utf8")).toMatch(/if \(ask\) waitForPick\(\);[\s\S]*installMusic\(app/);
+    waitForPick();
+    const check = vi.spyOn(music(app), "check"), asked = (): number => lan(/Views|sections|Items/).length;
+    sent = [];
+    installMusic(app, { stopForPlayback: () => undefined, unblock: () => undefined }, () => undefined);
+    await flush();
+    expect([check.mock.calls.length, asked(), music(app).active]).toEqual([1, 0, false]);
+    await people.select(who(OWNER));
+    await flush();
+    expect(check.mock.calls.length).toBe(2);
+    expect(asked()).toBeGreaterThan(0);
   });
   it("Live TV: channels being read for the last person aren't the next one's", async () => {
     const live = installLiveTv(app, () => undefined);
