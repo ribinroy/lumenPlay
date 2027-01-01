@@ -2,7 +2,7 @@ package com.ribin.lumenplay.ui.player
 
 import com.ribin.lumenplay.LumenPlayApp
 import androidx.compose.runtime.mutableIntStateOf
-import android.text.format.DateFormat
+import com.ribin.lumenplay.ui.components.rememberDayClock
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.focusable
@@ -30,7 +30,6 @@ import com.ribin.lumenplay.data.demo.DemoCatalog
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.isSelectKey
 import com.ribin.lumenplay.ui.theme.Motion
-import java.util.Date
 import androidx.compose.runtime.mutableLongStateOf
 import com.ribin.lumenplay.ui.together.TogetherRules
 import com.ribin.lumenplay.ui.together.rememberTogether
@@ -76,16 +75,16 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit, together: Bo
     LaunchedEffect(shelfAt != null) { shelfA.animateTo(if (shelfAt != null) 1f else 0f, Motion.springRow()) }
     val shelfDrawn by remember { derivedStateOf { shelfA.value > 0.001f } }
     val ctx = LocalContext.current
-    val timeFmt = remember { DateFormat.getTimeFormat(ctx) }
+    val dayClock = rememberDayClock()
     fun at(): Long { tick; return if (group.active) port.positionMs() else m?.resumePositionMs ?: 0L }
     val dur = m?.durationMs ?: 0L
-    val frame = remember(m?.key, playing, group, groupRows.size) {
+    val frame = remember(dayClock, m?.key, playing, group, groupRows.size) {
         OsdFrame(
             kind = m?.server?.kind,
             title = m?.let { PlayerText.title(it) } ?: "Demo",
             subtitle = m?.let { PlayerText.subtitle(it) },
-            clock = { timeFmt.format(Date()) },
-            endsAt = { timeFmt.format(Date(System.currentTimeMillis() + (dur - at()).coerceAtLeast(0L))) },
+            clock = { dayClock.time(System.currentTimeMillis()) },
+            endsAt = { dayClock.time(System.currentTimeMillis() + (dur - at()).coerceAtLeast(0L)) },
             positionMs = { at() }, bufferedMs = { (at() + dur / 25).coerceAtMost(dur) }, durationMs = { dur },
             scrubMs = { null }, previewMs = { null },
             chapters = emptyList(), playing = playing,

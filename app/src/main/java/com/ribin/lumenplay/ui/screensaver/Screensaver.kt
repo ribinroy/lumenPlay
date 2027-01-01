@@ -1,6 +1,5 @@
 package com.ribin.lumenplay.ui.screensaver
 
-import android.text.format.DateFormat
 import coil3.toBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
@@ -63,7 +62,7 @@ import com.ribin.lumenplay.core.library.ScreensaverPlaylist
 import com.ribin.lumenplay.core.library.ScreensaverSlide
 import com.ribin.lumenplay.core.library.ScreensaverSlides
 import com.ribin.lumenplay.core.library.ScreensaverTiming
-import com.ribin.lumenplay.core.prefs.ClockFormat
+import com.ribin.lumenplay.ui.components.rememberDayClock
 import com.ribin.lumenplay.core.weather.Sky
 import com.ribin.lumenplay.data.WeatherSource
 import com.ribin.lumenplay.data.demo.DemoMode
@@ -89,7 +88,6 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
-import java.text.SimpleDateFormat
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -99,8 +97,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.Date
-import java.util.Locale
 
 /**
  * Idle tracking for the ambient screensaver. MainActivity feeds every key / scroll through
@@ -364,14 +360,8 @@ private fun BoxScope.ScreensaverClock() {
     val display = LocalAppSettings.current.display
     if (!display.showClock) return
     var now by remember { mutableStateOf("") }
-    LaunchedEffect(display.clock) {
-        val fmt = when (display.clock) {
-            ClockFormat.SYSTEM -> DateFormat.getTimeFormat(ctx)
-            ClockFormat.H12 -> SimpleDateFormat("h:mm a", Locale.getDefault())
-            ClockFormat.H24 -> SimpleDateFormat("HH:mm", Locale.getDefault())
-        }
-        while (true) { now = fmt.format(Date()); delay(1000) }
-    }
+    val clock = rememberDayClock()
+    LaunchedEffect(clock) { while (true) { now = clock.time(System.currentTimeMillis()); delay(1000) } }
     // current weather under the time (refreshed while the screensaver is up; hidden if unknown)
     val graph = (ctx.applicationContext as LumenPlayApp).graph
     var weather by remember { mutableStateOf<WeatherSource.Reading?>(null) }

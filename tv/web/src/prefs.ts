@@ -8,6 +8,7 @@
 import type { ServerKind } from "./model";
 import type { Settings } from "./store";
 import { BROWSER_BUILD } from "./buildTarget";
+import { AUTOMATIC, CITIES, knownZone, placeName, wallDate, ZONE_TEXT } from "./timeZone";
 import { WEATHER_LOCATION } from "./weather";
 import { subtitleByPick, subtitlePick, type LanguagePick } from "./showLanguage";
 import { initialSubtitleTrack, pickAudioTrack, restoreSubtitle, type SavedChoice, type SubtitleChoice, type SubtitleMode } from "./trackPicker";
@@ -18,7 +19,9 @@ export type Pref =
   | { kind: "bool"; key: string; def: boolean }
   | { kind: "choice"; key: string; def: string; values: Choice[] }
   | { kind: "int"; key: string; def: number; choices: number[]; format: (n: number) => string }
-  | { kind: "langs"; key: string };
+  | { kind: "langs"; key: string }
+  /** A time zone: "auto" or a zone id; [values] = the main cities (timeZone.ts). */
+  | { kind: "zone"; key: string; def: string; values: Choice[] };
 
 const bool = (key: string, def: boolean): Pref => ({ kind: "bool", key, def });
 const choice = (key: string, def: string, values: Array<[string, string]>): Pref =>
@@ -134,6 +137,7 @@ export const P = {
   THEME_MUSIC: bool("display.theme_music", true),
   SHOW_CLOCK: bool("display.show_clock", true),
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
+  TIME_ZONE: { kind: "zone", key: "display.time_zone", def: AUTOMATIC, values: CITIES.map((c) => ({ id: c.id, label: c.name })) } as Pref,
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
   UPDATE_NOTICE: bool("display.update_notice", true),
 
@@ -185,6 +189,7 @@ export function get(s: Settings, p: Pref): Value {
   switch (p.kind) {
     case "bool": return typeof raw === "boolean" ? raw : p.def;
     case "choice": return validChoice(p, raw);
+    case "zone": return typeof raw === "string" && knownZone(raw) ? raw : p.def;
     case "int": {
       if (typeof raw !== "number" || !isFinite(raw)) return p.def;
       if (p.choices.indexOf(raw) >= 0) return raw;
@@ -226,6 +231,7 @@ export function labelOf(s: Settings, p: Pref): string {
     case "bool": return v ? "On" : "Off";
     case "int": return p.format(v as number);
     case "choice": return (p.values.filter((c) => c.id === v)[0] ?? p.values[0]).label;
+    case "zone": return v === AUTOMATIC ? ZONE_TEXT.automatic : placeName(v as string) ?? String(v);
     case "langs": { const l = v as string[]; return l.length ? l.map(langName).join(", ") : "TV language"; }
   }
 }
@@ -318,6 +324,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page."),
     st(P.SHOW_CLOCK, "Clock"),
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
+    st(P.TIME_ZONE, "Time zone", "LumenPlay uses this device's clock. If it is hours off, pick your time zone."),
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
     { type: "action", id: ACTION_WEATHER_LOCATION, title: WEATHER_LOCATION.title, summary: WEATHER_LOCATION.summary },
     st(P.UPDATE_NOTICE, "Tell me about updates", "A small card under the menu when a new version is out. Off: look in About."),
@@ -557,14 +564,14 @@ export function cueLayerCss(s: Settings): string {
   return `${css}.player .sub-cues .cue{${(/font-size:[^;]+/.exec(css) ?? [""])[0]}}`;
 }
 
-/** Time of day per Settings → Display → Clock format. */
-export function formatTime(d: Date, fmt: string): string {
-  if (fmt === "24") return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  if (fmt === "12") { const h = d.getHours() % 12 || 12; return `${h}:${pad(d.getMinutes())} ${d.getHours() < 12 ? "AM" : "PM"}`; }
-  // "Follow system": the system's 12 / 24-hour preference, but the hours from Date itself.
+/** Time of day per Settings → Display → Clock format and Time zone ([zone]: another one than the picked). */
+export function formatTime(d: Date, fmt: string, zone?: string): string {
+  // "Follow system": the system's 12 / 24-hour preference, but the hours from timeZone.ts.
   // toLocaleTimeString formats in Intl's time zone, which some TVs report as "Etc/Unknown"
-  // (LG webOS 6) and then render in UTC — an hour off — while getHours() is right.
-  return formatTime(d, systemUses12h() ? "12" : "24");
+  // (LG webOS 6) and then render in UTC — an hour off — while Date's own are right.
+  if (fmt !== "12" && fmt !== "24") return formatTime(d, systemUses12h() ? "12" : "24", zone);
+  const w = wallDate(d.getTime(), zone), hour = w.getUTCHours(), min = pad(w.getUTCMinutes());
+  return fmt === "24" ? `${pad(hour)}:${min}` : `${hour % 12 || 12}:${min} ${hour < 12 ? "AM" : "PM"}`;
 }
 
 let sys12: boolean | null = null;

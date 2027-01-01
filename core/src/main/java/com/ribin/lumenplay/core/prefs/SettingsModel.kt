@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.prefs
 
+import com.ribin.lumenplay.core.time.TimeZones
+
 /**
  * Typed user preferences (Settings). Pure Kotlin — no Android, no UI — so a later web /
  * Multiplatform client can reuse it. Every option enum carries a stable storage [Choice.id]
@@ -305,6 +307,8 @@ data class DisplaySettings(
     val themeMusic: Boolean = true,
     val showClock: Boolean = true,
     val clock: ClockFormat = ClockFormat.SYSTEM,
+    /** Whose time of day the app shows: [TimeZones.AUTOMATIC] = the device's, else a zone id. */
+    val timeZone: String = TimeZones.AUTOMATIC,
     /**
      * Lightweight mode for low-cost devices: OFF (default) = the full LumenTV look and motion.
      * ON = drop the expensive visuals (drifting ambient glow, background animation, glow /

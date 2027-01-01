@@ -1,5 +1,6 @@
 /** Guide times, texts and channel logos as Live TV's screens show them (Android ui/live/LiveParts.kt). */
 import { clockAt } from "../prefs";
+import { daysAhead, wallDate } from "../timeZone";
 import { h } from "../ui/dom";
 import { channelLabel, type LiveChannel, type LiveProgram } from "./guide";
 
@@ -8,13 +9,13 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export function rangeText(p: LiveProgram): string { return `${clockAt(p.startMs)} – ${clockAt(p.endMs)}`; }
 
-/** "Today", "Tomorrow", "Thu 1 Jan". (Date's own fields: some TVs' Intl has no time zone.) */
+/** "Today", "Tomorrow", "Thu 1 Jan". */
 export function dayText(ms: number, nowMs: number): string {
-  const d = new Date(ms), n = new Date(nowMs);
-  const is = (o: Date) => d.getFullYear() === o.getFullYear() && d.getMonth() === o.getMonth() && d.getDate() === o.getDate();
-  if (is(n)) return "Today";
-  if (is(new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 12))) return "Tomorrow";
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const ahead = daysAhead(ms, nowMs);
+  if (ahead === 0) return "Today";
+  if (ahead === 1) return "Tomorrow";
+  const d = wallDate(ms);
+  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
 /** "20:15 – 21:00 · 45 min · Episode name". */
