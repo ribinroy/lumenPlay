@@ -32,7 +32,7 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
   const count = h("div", { class: "mu-count" });
   const body = h("div", { class: "mu-body" });
   const s = makeShell(app, "mu-tab", true, {
-    enter(fresh) { chipOf("favorites").classList.toggle("off", !heartSources(app).length); if (fresh) { show(view); if (stayOnNav) { const n = s.el.querySelector('.nav-pill[data-tab="music"]') as HTMLElement; s.focus.set(n); } else s.focus.set(chipOf(view)); } else if (view === "favorites" && stale) show(view, true); },
+    enter(fresh) { if (fresh) { show(view); if (stayOnNav) { const n = s.el.querySelector('.nav-pill[data-tab="music"]') as HTMLElement; s.focus.set(n); } else s.focus.set(chipOf(view)); } else if (view === "favorites" && stale) show(view, true); },
     destroy: () => { unlisten(); offHearts(); },
     start: () => chipOf(view),
   });
@@ -47,7 +47,9 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
   const offHearts = onHearts(() => { if (!s.el.isConnected) stale = true; });
 
   function show(v: MusicView, back = false): void {
-    if (v === "favorites" && !heartSources(app).length) v = "start";
+    const hearts = heartSources(app).length > 0;
+    chipOf("favorites").classList.toggle("off", !hearts);
+    if (v === "favorites" && !hearts && m.active) v = "start"; // (not active: the servers have yet to answer a link opened at start)
     const mine = ++gen;
     stale = false;
     view = v;
@@ -124,6 +126,7 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     return inTurns(parts).sort(byTitle);
   }
   async function favorites(ready: () => boolean): Promise<void> {
+    if (!m.active) return;
     failed = false;
     const [t, al, ar] = await Promise.all([hearted<Track>("track"), hearted<Album>("album"), hearted<Artist>("artist")]);
     if (!ready()) return;
