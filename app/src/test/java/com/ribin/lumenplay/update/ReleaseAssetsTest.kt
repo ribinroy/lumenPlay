@@ -88,12 +88,25 @@ class ReleaseAssetsTest {
 
     @Test fun theMusicAppsReleaseIsItsOwnAndNeverTheLatest() {
         val job = job("music-app")
-        assertTrue(job, "tag_name: ${ReleaseLine.MUSIC.tag}\${{" in job)
+        assertTrue(job, "echo \"tag=${ReleaseLine.MUSIC.tag}\${VERSION_NAME}\"" in job)
+        assertTrue(job, "echo \"apk=${ReleaseLine.MUSIC.file}-\${VERSION_NAME}.apk\"" in job)
         assertTrue(job, "make_latest: false" in job)
-        val files = job.substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { asset(it.trim().replace(Regex("""\$\{\{.*?\}\}"""), "0.7.0")) }
-        assertEquals("lumenmusic-0.7.0.apk", ReleaseLine.MUSIC.pick(files)?.name)
+        assertEquals(listOf("\${{ steps.names.outputs.apk }}"), job.substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { it.trim() })
+        assertEquals("lumenmusic-0.7.0.apk", ReleaseLine.MUSIC.pick(listOf(asset("lumenmusic-0.7.0.apk")))?.name)
         // were it the latest after all: its "version" isn't above anything, so nothing is offered
         assertFalse(isNewerVersion("lumenmusic-v0.7.0", "0.6.2"))
         assertFalse(isNewerVersion("lumenmusic-v99.0.0", "0.3.0"))
+    }
+
+    /** A release is named by the pushed tag, or by music-app's output: nothing in the workflow spells LumenMusic's out again. */
+    @Test fun everyReleaseIsNamedInOnePlace() {
+        val lines = workflow.lines().filterNot { it.trimStart().startsWith("#") }
+        val published = lines.filter { "tag_name:" in it }.map { it.substringAfter("tag_name:").trim() }
+        assertEquals(listOf("\${{ github.ref_name }}", "\${{ steps.names.outputs.tag }}"), published)
+        val asked = Regex("""gh release \w+ (\S+)""").findAll(lines.joinToString("\n")).map { it.groupValues[1].trim('"') }.toList()
+        assertEquals(listOf("\$GITHUB_REF_NAME", "\$GITHUB_REF_NAME", "\$MUSIC_TAG"), asked)
+        assertTrue("tag: \${{ steps.names.outputs.tag }}" in job("music-app"))
+        assertTrue("MUSIC_TAG: \${{ needs.music-app.outputs.tag }}" in job("provenance"))
+        assertEquals("the tag is spelled once", 1, lines.count { ReleaseLine.MUSIC.tag in it })
     }
 }

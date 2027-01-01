@@ -180,10 +180,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.names.outputs.tag }} # the one place its release's tag comes from
     env:
       VERSION_NAME: ${{ needs.release.outputs.version_name }}
       VERSION_CODE: ${{ needs.release.outputs.version_code }}
     steps:
+      - name: Its own release and file
+        id: names
+        run: |
+          echo "tag=lumenmusic-v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk=lumenmusic-${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -229,22 +237,24 @@ jobs:
           ./gradlew -PMUSIC_APP=true :app:assembleRelease --no-daemon
 
       - name: It is the music app, without demo data
+        env:
+          NAMED: ${{ steps.names.outputs.apk }}
         run: |
           apk=app/build/music/outputs/apk/release/app-release.apk
           scripts/check-music-apk.sh "$apk"
           node scripts/check-demo.mjs out "$apk"
-          cp "$apk" "lumenmusic-${VERSION_NAME}.apk"
+          cp "$apk" "$NAMED"
 
       - name: Publish its own GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
-          tag_name: lumenmusic-v${{ needs.release.outputs.version_name }}
+          tag_name: ${{ steps.names.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: LumenMusic ${{ needs.release.outputs.version_name }}
           body: The music player of LumenPlay as an app of its own, for Android phones.
           make_latest: false
           files: |
-            lumenmusic-${{ needs.release.outputs.version_name }}.apk
+            ${{ steps.names.outputs.apk }}
           fail_on_unmatched_files: true
 
       - name: Remove decoded keystore (backstop)
@@ -367,13 +377,19 @@ jobs:
       - name: Download the release's APKs and .ipk
         env:
           GH_TOKEN: ${{ github.token }}
-          MUSIC: ${{ needs.music-app.result }}
+          MUSIC_RESULT: ${{ needs.music-app.result }}
+          MUSIC_TAG: ${{ needs.music-app.outputs.tag }}
         run: |
           mkdir release-assets
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release-assets \
             --pattern '*.apk' --pattern '*.ipk'
-          if [ "$MUSIC" = success ]; then
-            gh release download "music-${GITHUB_REF_NAME}" --repo "$GITHUB_REPOSITORY" --dir release-assets --pattern '*.apk'
+          # LumenMusic's APK too; trouble with it must not cost the files above their attestation
+          if [ "$MUSIC_RESULT" != success ]; then
+            echo "::warning::LumenMusic was not released (${MUSIC_RESULT}): no attestation for it"
+          elif gh release download "$MUSIC_TAG" --repo "$GITHUB_REPOSITORY" --dir music-assets --pattern '*.apk'; then
+            mv music-assets/*.apk release-assets/
+          else
+            echo "::warning::LumenMusic's APK could not be downloaded from ${MUSIC_TAG}: no attestation for it"
           fi
           ls -l release-assets
 
