@@ -45,4 +45,15 @@ class BackOrderTest {
         bar.leave()
         assertEquals(listOf("place on the page"), got)
     }
+
+    @Test fun `a card that appears takes the focus from the mini player too, and gives it back there`() {
+        bar.take { got += "place on the page" }
+        assertEquals(true, bar.keeps(card))
+        card.offer("0.6.2", clear = true, sinceKeyMs = 5000, now = 100_000) { { got += "mini player" } }
+        assertEquals(listOf(true, false), listOf(card.held, bar.keeps(card)))
+        card.leave()
+        assertEquals(true, bar.keeps(card))
+        bar.leave()
+        assertEquals(listOf("mini player", "place on the page"), got)
+    }
 }
