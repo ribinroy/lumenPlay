@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
     // ComponentActivity override is what carries the library-group restriction)
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (phone) { Idle.noteInput(); return super.dispatchKeyEvent(event) }
+        if (phone) { Idle.noteInput(); return musicKey(event) || super.dispatchKeyEvent(event) }
         // any key wakes the screensaver and is swallowed (never also an action)
         if (Idle.onKey(event)) return true
         if (event.keyCode in VOICE_KEYS && VoiceSearch.keyEnabled) {

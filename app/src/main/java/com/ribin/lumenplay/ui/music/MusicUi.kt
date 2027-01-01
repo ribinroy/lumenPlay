@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.music
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -205,7 +206,8 @@ fun rememberMusicUi(music: Music, phone: Boolean, nav: NavHostController): Music
     return remember(music, nav, phone) { MusicUi(music, phone, nav, scope) }
 }
 
-/** Recompose with the hearts, and with the copies found on the other server. */
+/** Recompose the caller with the hearts, and with the copies found on the other server (no scope of its own: that one would recompose alone). */
+@NonRestartableComposable
 @Composable
 internal fun MusicUi.watchHearts() {
     music.book.hearted.collectAsState().value
