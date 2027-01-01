@@ -83,8 +83,9 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
     /** End the music and empty the queue; "Undo" is offered for a few seconds. Now playing closes with it. */
     fun stop() {
         music.stop()
-        if (nav.currentBackStackEntry?.destination?.route == Routes.MUSIC_PLAYING) nav.popBackStack()
+        closePlaying()
     }
+    internal fun closePlaying() { if (nav.currentBackStackEntry?.destination?.route == Routes.MUSIC_PLAYING) nav.popBackStack() }
     internal fun undoStop() = music.undoStop()
 
     // ---- playing ----
