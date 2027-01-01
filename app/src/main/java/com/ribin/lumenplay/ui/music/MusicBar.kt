@@ -25,7 +25,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,8 +62,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.NowSong
+import com.ribin.lumenplay.core.music.PhoneSwipes
 import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.SelectKeyState
@@ -107,7 +109,7 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     val stopped by ui.music.stopped.collectAsState()
     // the Music page's row says it all while it is on screen
     val rowHere = barOk && ui.bar.row?.let { NowRow.shows(!ui.phone, it.forYou, now != null) && it.near } == true
-    val on = NowRow.mini(now != null, barOk, rowHere)
+    val on = NowRow.mini(now != null, barOk || ui.bar.hand != null, rowHere)
     SideEffect { ui.bar.shown = on; ui.bar.rowHere = rowHere; ui.bar.undo = stopped != null && barOk && !on }
     // another page came: the focus is its own
     LaunchedEffect(page) {
@@ -287,7 +289,7 @@ private fun BarSong(ui: MusicUi, song: NowSong, state: PlayState, art: Dp, radiu
 
 private val PhoneBarKeys = KeyLook(46.dp, 24.dp, 46.dp, 28.dp, 46.dp, 31.dp, plainMain = true)
 
-/** A slim bar over the tab bar: a tap opens Now playing, pulled down it stops. */
+/** A slim bar over the tab bar: a tap opens Now playing, and so does pulling it up; pulled down it stops. */
 @Composable
 private fun BoxScope.PhoneBar(ui: MusicUi, song: NowSong, there: Float, bottom: Dp, away: Float) {
     val state by ui.player.state.collectAsState()
@@ -295,23 +297,34 @@ private fun BoxScope.PhoneBar(ui: MusicUi, song: NowSong, there: Float, bottom: 
     val at = rememberProgress(ui)
     val pull = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val light = LocalLightweight.current
+    var top by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(song.entry.id, ui.bar.shown) { if (ui.bar.shown) pull.snapTo(0f) }
     val shape = RoundedCornerShape(15.dp)
     Row(
         Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = bottom + 6.dp).fillMaxWidth()
-            .graphicsLayer { translationY = pull.value + (1f - there + away) * (72.dp + bottom).toPx(); alpha = (there * 2f).coerceAtMost(1f) * (1f - away) }
-            .pointerInput(Unit) {
-                val speed = VelocityTracker()
-                detectVerticalDragGestures(
-                    onDragStart = { speed.resetTracking() },
-                    onDragEnd = {
-                        val fast = speed.calculateVelocity().y
-                        if (pull.value > 40.dp.toPx() || pull.value > 16.dp.toPx() && fast > 400.dp.toPx()) ui.stop()
+            .onPlaced { top = it.positionInRoot().y }
+            .pointerInput(light) {
+                var hand: Hand? = null
+                var up = false
+                fun at(dy: Float) = PhoneSwipes.follow(dy, top / density)
+                detectFinger(
+                    // (a swipe on a button is none of the button's, sideways it is nobody's)
+                    alone = true,
+                    begin = { way, _, dy -> up = dy < 0; if (way == PhoneSwipes.Axis.Y && up && !light && ui.bar.shown) hand = ui.pullUp(at(dy)); way == PhoneSwipes.Axis.Y },
+                    move = { _, dy -> val h = hand; if (h != null) h.at = at(dy) else if (!up) scope.launch { pull.snapTo((dy * density).coerceAtLeast(0f)) } },
+                    end = { l ->
+                        val h = hand
+                        hand = null
+                        val open = up && !l.off && PhoneSwipes.opens(l.dy, l.vy)
+                        if (h != null) ui.letGo(h, open)
+                        else if (up) { if (open && light) ui.openPlaying() }
+                        else if (!l.off && (l.dy > 40f || l.dy > 16f && l.vy > 0.4f)) ui.stop()
                         else scope.launch { pull.animateTo(0f, Motion.springPress()) }
                     },
-                    onDragCancel = { scope.launch { pull.animateTo(0f) } },
-                ) { c, dy -> c.consume(); speed.addPosition(c.uptimeMillis, c.position.copy(y = c.position.y + pull.value)); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } }
+                )
             }
+            .graphicsLayer { translationY = pull.value + (1f - there + away) * (72.dp + bottom).toPx(); alpha = (there * 2f).coerceAtMost(1f) * (1f - away) * ui.bar.veil }
             .height(58.dp).clip(shape).background(Color(0xF50D111A))
             .background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.34f), 0.38f to tint.copy(alpha = 0.1f), 0.6f to tint.copy(alpha = 0f)))
             .border(1.dp, Color(0x1AFFFFFF), shape)
