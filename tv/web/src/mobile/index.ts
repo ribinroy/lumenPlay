@@ -22,6 +22,7 @@ import { holdOk } from "../ui/hold";
 import { LongPress, moved } from "./gestures";
 import { revealInScrollers } from "./kit";
 import { ALL_MODE_CLASSES, modeClasses } from "./mode";
+import { scrollsPage, syncBand } from "./topBand";
 import "../styles/mobile/base.css";
 import "../styles/mobile/home.css";
 import "../styles/mobile/browse.css"; // Movies / Shows
@@ -104,7 +105,8 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
     const overlay = !!top && !!top.el.querySelector(LAYERS);
     // tab screens (Movies / Shows / Search) carry the tab bar: Home is one tap away there
     const tab = !!top && !!top.el.querySelector(".topnav");
-    const can = !!top && (overlay || (app.depth > 1 && !tab));
+    // (Now playing under a finger isn't there yet)
+    const can = !!top && (overlay || (app.depth > 1 && !tab && !top.el.classList.contains("np-hand")));
     html.classList.toggle("m-can-back", active && can);
     // desktop (mouse): the same button in the logo's place; in the player only with its controls
     const player = !!top && top.el.classList.contains("player");
@@ -115,11 +117,16 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
   const queueSync = () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; syncBack(); });
+    requestAnimationFrame(() => { queued = false; syncBack(); if (active && app.top) syncBand(app.top.el, true); });
   };
   // screens swap and sheets open by DOM changes: re-check then (batched per frame)
   // (+ class changes: the desktop player shows the button only with its controls, "osd-on")
   if (typeof MutationObserver !== "undefined") new MutationObserver(queueSync).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+
+  // the header's band: only while the page passes under it (scroll events don't bubble: caught on the way down)
+  document.addEventListener("scroll", (e) => {
+    if (active && scrollsPage(e.target)) syncBand((e.target as Element).closest(".screen"));
+  }, { capture: true, passive: true });
 
   // a tap / click outside a sheet, menu or picker (on its scrim) closes it, as Back would —
   // phones and the desktop / TV-browser layout alike

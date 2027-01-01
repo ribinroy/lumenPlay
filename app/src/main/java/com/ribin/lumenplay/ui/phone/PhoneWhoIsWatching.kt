@@ -126,13 +126,14 @@ fun PhoneWhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
     CompositionLocalProvider(LocalArtwork provides resolver) {
         val page = rememberBackdrop()
         val amb = rememberBackdrop()
+        val scroll = rememberScrollState()
         // opaque to touch: nothing under the picker (Home) takes a tap
         Box(Modifier.fillMaxSize().background(LumenColors.Bg).clickable(remember { MutableInteractionSource() }, null) { }) {
             CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
                 Box(Modifier.fillMaxSize().backdropSource(page)) {
                     PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        Modifier.fillMaxSize().verticalScroll(scroll)
                             .windowInsetsPadding(WindowInsets.statusBars)
                             .padding(horizontal = dims.gutter)
                             .padding(top = TOP_BAR_H + if (dims.landscape && !dims.tablet) 8.dp else 72.dp, bottom = 32.dp),
@@ -153,7 +154,7 @@ fun PhoneWhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
                         }
                     }
                 }
-                TopBar(emptyList())
+                TopBar(emptyList(), scroll::value)
                 val s = step
                 PhoneSheet(s is PStep.KidsPin, KidsCopy.NAME, onDismiss = { step = PStep.Pick }) {
                     if (s is PStep.KidsPin) KidsPinTouch(manager.graph, choose = false, onCancel = { step = PStep.Pick }) { leaveKids = true; pick(s.profile) }

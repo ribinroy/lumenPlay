@@ -18,11 +18,12 @@ html.m .mu-bar-title { font-size: 15px; line-height: 20px; }
 html.m .mu-bar-artist { font-size: 13px; line-height: 17px; }
 html.m .mu-bar [data-do="prev"], html.m .mu-bar [data-do="stop"] { display: flex; }
 html.m-phone .mu-bar [data-do="prev"] { display: none; }
-html.m .mu-bar { touch-action: none; } /* pulled down: stop */
+html.m .mu-bar { touch-action: none; } /* pulled down: stop; up: Now playing */
 html.m .mu-stopped { position: fixed; left: 50%; right: auto; transform: translate(-50%, 24px); bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 12px); padding: 5px 5px 5px 20px; border-radius: 24px; font-size: 14.5px; white-space: nowrap; }
 html.m .mu-stopped.on, html.m.lite .mu-stopped { transform: translate(-50%, 0); }
 html.m .mu-undo { margin-left: 14px; padding: 0 18px; height: 40px; line-height: 40px; border-radius: 20px; }
 html.m .np-sheet { border-radius: 24px 24px 0 0; overflow: hidden; }
+html.m .np-hand { transform: translateY(calc((1 - var(--up, 0)) * 100%)); transition: none; } /* under the finger that pulls it up */
 html.m .mu-bar-keys { height: 58px; margin: 0; }
 html.m .mu-bar-keys > * + * { margin-left: 0; }
 html.m .mu-bar .mu-btn, html.m .mu-bar .mu-btn.main { width: 46px; height: 46px; margin: 0; font-size: 28px; }
@@ -147,8 +148,14 @@ html.m .mu-slide { height: 30px; margin: 0; }
 html.m .mu-rule { top: 13px; height: 4px; }
 html.m .mu-knob { top: 8px; width: 14px; height: 14px; margin-left: -7px; transform: none; }
 html.m .np-body { position: fixed; left: 0; right: 0; top: var(--m-top); bottom: 0; padding: 0 26px calc(var(--m-safe-b) + 14px); }
-html.m .np-left { padding: 0; justify-content: space-evenly; }
-html.m .np-art { width: 82vw; height: 82vw; max-width: 46vh; max-height: 46vh; border-radius: 20px; }
+html.m .np-left { position: relative; padding: 0; justify-content: space-evenly; }
+/* the cover takes what the names and the two lines of controls leave; --sx: where a finger has it (src/music/deck.ts) */
+html.m .np-art { --np-side: min(82vw, 46vh, calc(100vh - var(--m-top) - var(--m-safe-b) - 300px)); width: var(--np-side); height: var(--np-side); border-radius: 20px; transform: translateX(var(--sx, 0)) scale(.94); touch-action: none; }
+@supports (height: 1dvh) { html.m .np-art { --np-side: min(82vw, 46dvh, calc(100dvh - var(--m-top) - var(--m-safe-b) - 300px)); } }
+html.m.mu-playing .np-art { transform: translateX(var(--sx, 0)); }
+html.m .np-near { position: absolute; visibility: hidden; }
+html.m .np-moving { touch-action: none; } /* also between two covers */
+html.m .np-moving .np-art { visibility: visible; transition: none; will-change: transform; box-shadow: none; }
 html.m .np-under { width: 100%; max-width: 480px; margin: 0; }
 html.m .np-names { text-align: left; }
 html.m .np-names > .mu-clip:not(.mu-ghost) { margin: -3px -8px; }
@@ -158,15 +165,19 @@ html.m .np-artist { font-size: 16px; line-height: 23px; min-height: 23px; }
 html.m .np-under.solo > * + * { transform: translateY(-23px); }
 html.m:not(.m-kbd) .np-title.focused { background: none; color: #fff; }
 html.m:not(.m-kbd) .np-artist.focused { background: none; color: var(--muted); }
-html.m .np .mu-seek { position: relative; display: block; height: 50px; margin-top: 14px; }
+html.m .np .mu-seek { position: relative; display: block; height: 50px; margin-top: 2px; }
 html.m .np .mu-time { position: absolute; left: 0; bottom: 0; width: auto; font-size: 12.5px; }
 html.m .np .mu-time.end { left: auto; right: 0; }
-html.m .np .np-left .mu-controls { margin: 8px -8px 0; }
-html.m .np .np-left .mu-controls > .mu-btn { width: 42px; height: 46px; font-size: 27px; }
-html.m .np .np-left .mu-controls > .mu-btn.main { width: 70px; height: 70px; font-size: 41px; }
-html.m .np .np-left .np-love .mu-i { font-size: 24px; }
-html.m .np .np-left .mu-controls > .np-q { display: flex; }
-html.m .np .np-stop { display: none; } /* the bar's, and "Clear" */
+html.m .np .mu-slide::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 48px; } /* room for a finger, over the times too */
+html.m .np-above { display: flex; align-items: center; margin: 10px -11px 0; }
+html.m .np .np-above > .mu-btn { width: 48px; height: 48px; font-size: 27px; }
+html.m .np .np-above > .np-love .mu-i { font-size: 25px; }
+html.m .np .np-above > .np-love.off { display: none; }
+html.m .np-above > [data-do="shuffle"] { margin-left: auto; }
+html.m .np .np-left .mu-controls { margin: 6px 0 0; justify-content: center; }
+html.m .np .np-left .mu-controls > .mu-btn { width: 60px; height: 60px; font-size: 37px; }
+html.m .np .np-left .mu-controls > .mu-btn.main { width: 76px; height: 76px; margin: 0 26px; font-size: 45px; }
+html.m .np .np-stop { display: none; } /* the bar's, and "Clear" over the queue */
 html.m .np-names { position: relative; padding-right: 54px; }
 /* the queue: a sheet over the page */
 html.m .np-queue { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; top: calc(var(--m-safe-t) + 44px); width: auto; max-width: 640px; margin: 0 auto; border-radius: 24px 24px 0 0; background: #141925; visibility: hidden; transform: translateY(102%); transition: transform .34s var(--spring-row-e), visibility 0s linear .34s; }
@@ -184,7 +195,7 @@ html.m .np-words.plain .np-text { padding: 30px 6px 90px; }
 html.m .np-words.plain .np-line { padding: 2px 10px; font-size: 18px; line-height: 27px; }
 html.m:not(.m-kbd) .np-line.focused, html.m:not(.m-kbd) .np-words.focused { background: none; box-shadow: none; }
 html.m:not(.m-kbd) .np-line.focused:not(.on) { color: rgba(255, 255, 255, .5); }
-html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; position: absolute; right: -8px; top: 4px; width: 46px; height: 46px; font-size: 27px; }
+html.m .np .np-left .mu-btn.np-w:not(.off) { display: flex; position: absolute; right: -11px; top: 4px; width: 48px; height: 48px; font-size: 27px; }
 html.m .np-count { margin-left: 10px; font-size: 13px; }
 html.m .np-clear { height: 36px; line-height: 36px; padding: 0 12px; font-size: 14px; }
 html.m .np .np-shut { display: flex; width: 44px; height: 44px; font-size: 25px; }
@@ -217,4 +228,11 @@ html.m .s-col { width: calc(100vw - 2 * var(--m-gutter) - 22px) !important; max-
 html.m .s-col .mu-song { height: 56px !important; }
 html.m .s-col > .mu-song + .mu-song { margin-top: 2px; }
 html.m-landscape .np-left { flex-direction: row; justify-content: center; }
-html.m-landscape .np-art { width: 62vh; height: 62vh; max-width: 40vw; max-height: 40vw; margin-right: 34px; }
+html.m-landscape .np-art { --np-side: min(62vh, 40vw); margin-right: 34px; }
+@media (max-height: 400px) {
+  html.m-landscape .np-above { margin-top: 0; }
+  html.m-landscape .np .mu-seek { margin-top: 0; }
+  html.m-landscape .np .np-left .mu-controls { margin-top: 0; }
+  html.m-landscape .np .np-left .mu-controls > .mu-btn { width: 52px; height: 52px; font-size: 33px; }
+  html.m-landscape .np .np-left .mu-controls > .mu-btn.main { width: 62px; height: 62px; font-size: 38px; }
+}

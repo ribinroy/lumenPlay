@@ -12,6 +12,7 @@ import * as Q from "../src/music/queue";
 import { read, write, writePlace, type Owner } from "../src/music/saved";
 import { beforeLetter, beforeTitle, Mix, SongPages } from "../src/music/songs";
 import { LETTERS, startOf } from "../src/libraryFilters";
+import { atEdge, axis, coverTo, follow, neighbour, opens, pulled, Speed } from "../src/music/swipes";
 import { pairOf } from "../src/music/twins";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -94,6 +95,25 @@ describe("music-contrast", () => {
   for (const k of load("music-contrast").cases) it(k.cover, () => {
     expect([tame(k.cover, GLOW), tame(k.cover, BAR)]).toEqual([k.glow, k.bar]);
     expect(Math.min(contrast(FAINT, behind(k.glow, GLOW)), contrast(FAINT, behind(k.bar, BAR)))).toBeGreaterThan(4.5);
+  });
+});
+
+describe("phone-swipes", () => {
+  const c = load("phone-swipes"), there = (k: J): [boolean, boolean] => [k.there === "both" || k.there === "next", k.there === "both" || k.there === "previous"];
+  for (const k of c.axis) it(`axis: ${k.name}`, () => expect(axis(k.move[0], k.move[1])).toBe(k.expect));
+  for (const k of c.edge) it(`edge: ${k.name}`, () => expect(atEdge(k.at[0], k.at[1])).toBe(k.expect));
+  for (const k of c.neighbour) it(`neighbour: ${k.name}`, () => {
+    const q = { ...Q.load(Q.EMPTY, k.songs.split("").map((x: string) => song(x)), Math.max(0, k.at), false), repeat: k.repeat as Q.Repeat };
+    expect([q.at, neighbour(q, 1), neighbour(q, -1)]).toEqual([k.at, k.next, k.previous]);
+  });
+  for (const k of c.cover) it(`cover: ${k.name}`, () => expect(coverTo(k.dx, k.speed, k.width, ...there(k))).toBe(k.expect));
+  for (const k of c.pull) it(`pull: ${k.name}`, () => expect(pulled(k.offset, k.width, ...there(k))).toBeCloseTo(k.expect));
+  for (const k of c.bar) it(`bar: ${k.name}`, () => expect(opens(k.dy, k.speed)).toBe(k.expect));
+  for (const k of c.follow) it(`follow: ${k.name}`, () => expect(follow(k.dy, k.travel)).toBeCloseTo(k.expect));
+  it("a finger that rested before it was lifted has no speed", () => {
+    const s = new Speed();
+    s.add(0, 0); s.add(-40, 50);
+    expect([s.get(50), s.get(400)]).toEqual([-0.8, 0]);
   });
 });
 

@@ -7,13 +7,14 @@ import { isMobile } from "../mobile/kit";
 import { kidsBlockedScreen } from "../screens/kids";
 import { h } from "../ui/dom";
 import { controls, musicBar, seekLine, tip } from "./bar";
-import { arrival } from "./arrive";
+import { arrival, type Hand } from "./arrive";
+import { coverDeck } from "./deck";
 import type { MenuRow } from "./acts";
 import type { Lyrics } from "./lyrics";
 import { heart } from "./hearts";
 import { byline, clock, type MusicRef } from "./model";
 import { albumPage, artistPage } from "./open";
-import { cover, equaliser, glyph, setCover, toggleIcon } from "./parts";
+import { cover, equaliser, glyph, toggleIcon } from "./parts";
 import { afterCurrent, type QueueEntry } from "./queue";
 import { reorder } from "./reorder";
 import { makeShell, Windowed } from "./shell";
@@ -25,11 +26,12 @@ type Side = "queue" | "lyrics";
 /** What was last chosen to stand beside the cover. */
 const SIDE_KEY = "lumenplay.music.side.v1";
 
-export function nowPlayingScreen(app: App): Screen {
+/** [hand]: a finger pulls it up from the bar (phones). */
+export function nowPlayingScreen(app: App, hand?: Hand): Screen {
   if (musicBlocked()) return kidsBlockedScreen(app);
   const p = music(app).player;
   const bar = musicBar(app);
-  const mobile = (): boolean => BROWSER_BUILD && isMobile();
+  const mobile = (): boolean => BROWSER_OR_TEST && isMobile();
   const art = cover("np-art", p.track ? p.track.art : undefined, 960);
   const title = h("div", { class: "np-title", "data-row": "np-t" }), artist = h("div", { class: "np-artist", "data-row": "np-a" });
   const c = controls(app, "np-c"), seek = seekLine(app, "np-s");
@@ -48,15 +50,30 @@ export function nowPlayingScreen(app: App): Screen {
   const scrim = h("div", { class: "np-scrim" });
   const under = h("div", { class: "np-under" }, h("div", { class: "np-names" }, clipped(title), openWords, clipped(artist)), seek.el, c.el);
   const left = h("div", { class: "np-left" }, art, under);
+  const deck = coverDeck(p, left, art, mobile);
   // one row, play in its middle: the heart at one end (its place stays when there is none), the volume at the other
-  // (on TVs only mute), where phones have the queue. Stop stands apart, to the right of it.
+  // (on TVs only mute). Stop stands apart, to the right of it.
   c.el.insertBefore(love, c.el.firstChild);
   if (mute) c.el.appendChild(mute.btn);
   if (vol) c.el.appendChild(vol.el);
   c.el.appendChild(end);
   c.el.appendChild(openQueue);
+  // phones: two lines. Over the seek line the heart and the queue, shuffle and repeat; under it only previous, play, next
+  const above = BROWSER_OR_TEST ? h("div", { class: "np-above" }) : null;
+  const shuffle = c.el.querySelector('[data-do="shuffle"]') as HTMLElement, repeat = c.el.querySelector('[data-do="repeat"]') as HTMLElement;
+  const lines = (two: boolean): void => {
+    if (!above || two === !!above.parentNode) return;
+    if (two) { for (const b of [love, openQueue, shuffle, repeat]) above.appendChild(b); under.insertBefore(above, seek.el); } else {
+      under.removeChild(above);
+      c.el.insertBefore(shuffle, c.el.firstChild);
+      c.el.insertBefore(love, shuffle);
+      c.el.insertBefore(repeat, c.el.querySelector('[data-do="next"]')!.nextSibling);
+      c.el.appendChild(openQueue);
+    }
+    for (const b of [love, openQueue, shuffle, repeat]) b.setAttribute("data-row", two ? "np-u" : "np-c");
+  };
   /** What isn't to be seen here is no stop for the arrows either. */
-  const fit = (): void => { const m = mobile(); end.toggleAttribute("data-disabled", m); openQueue.toggleAttribute("data-disabled", !m); if (vol) vol.btn.toggleAttribute("data-disabled", m); };
+  const fit = (): void => { const m = mobile(); lines(m); if (mute) mute.btn.toggleAttribute("data-disabled", m); end.toggleAttribute("data-disabled", m); openQueue.toggleAttribute("data-disabled", !m); if (vol) vol.btn.toggleAttribute("data-disabled", m); };
 
   const s = makeShell(app, "np", false, {
     enter(first) {
@@ -67,7 +84,7 @@ export function nowPlayingScreen(app: App): Screen {
       } else { named = -1; sync(); rows(); look(); }
       toCurrent();
     },
-    destroy: () => { unlisten(); text.stop(); if (vol) vol.close(); },
+    destroy: () => { unlisten(); deck.destroy(); if (BROWSER_OR_TEST) window.removeEventListener("resize", fit); text.stop(); if (vol) vol.close(); },
     start: () => c.play,
   });
   // the queue or the lyrics, whichever is chosen; the other isn't in the page
@@ -179,7 +196,7 @@ export function nowPlayingScreen(app: App): Screen {
     named = e ? e.id : -1;
     s.el.classList.toggle("none", !t);
     if (t) {
-      setCover(art, t.art, 960, false, false, way);
+      deck.show(t, way);
       rollText(title, t.title, way);
       const by = p.state === "failed" ? "This song can't be played" : byline(t);
       rollText(artist, by, way);
@@ -188,7 +205,7 @@ export function nowPlayingScreen(app: App): Screen {
       artist.toggleAttribute("data-disabled", !by);
       if (!by && s.focus.element === artist) s.focus.set(title);
       s.glow(t.art);
-    }
+    } else deck.show(null, 0);
     c.sync(); seek.sync(); if (vol) vol.sync(); if (mute) mute.sync();
   }
   /** Phones: the queue or the lyrics slide over the page. */
@@ -208,6 +225,7 @@ export function nowPlayingScreen(app: App): Screen {
     if (e === "seek" || e === "state") text.sync();
     if (e === "state") list.each((i, el) => { if (p.queue.entries[i]) stand(el, p.queue.entries[i]); });
     if (e === "queue") {
+      deck.queue();
       const f = s.focus.element, was = f ? list.indexOf(f) : -1;
       rows();
       // the focus stays on its song, wherever that went; a removed one hands it to the next
@@ -274,8 +292,9 @@ export function nowPlayingScreen(app: App): Screen {
     // the bar's small picture is there at once, until the large one is
     const small = bar.el.querySelector(".mu-bar-art .mu-art.in");
     if (small && bar.shown) { const seed = small.cloneNode(true) as HTMLElement; seed.className = "mu-art np-seed in"; seed.removeAttribute("style"); art.insertBefore(seed, art.firstChild); }
-    s.screen.over = arrival({ el: s.el, art, spot: bar.spot, lend: (away) => bar.lend(s, away), phone: mobile }, bar.shown);
+    s.screen.over = arrival({ el: s.el, get art() { return deck.cur; }, spot: bar.spot, lend: (away) => bar.lend(s, away), phone: mobile }, bar.shown, hand);
   }
+  if (BROWSER_OR_TEST) window.addEventListener("resize", fit); // (a window may grow out of the phone's layout)
   if (BROWSER_OR_TEST) s.screen.route = "music/playing";
   return s.screen;
 }

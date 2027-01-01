@@ -3,7 +3,15 @@ package com.ribin.lumenplay.ui.music
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.TextStyle
 import com.ribin.lumenplay.ui.components.isSelectKey
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.view.KeyEvent
@@ -17,6 +25,7 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,6 +115,8 @@ private class SideChoice(ctx: Context) {
 /** How Now playing comes and goes: out of the bar, as a sheet (phones), up a little, or faded in (Lightweight; between pages). */
 private enum class Arrive { FLY, SHEET, RISE, FADE }
 
+/** Longer than a finger stays on the bar. */
+private const val HOLD_MS = 600_000
 private val FlyEase = CubicBezierEasing(0.3f, 0.85f, 0.25f, 1f)
 private val RiseEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 private val SheetIn = CubicBezierEasing(0.2f, 0.85f, 0.25f, 1f)
@@ -153,6 +164,11 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     val fade = part(if (light) 160 else 260, LinearEasing, if (how == Arrive.FADE) 160 else 200)
     val fly = part(400, FlyEase, 340)
     val sheet = part(420, SheetIn, 340, SheetOut)
+    // a finger pulls it up from the bar: under it until it is let go and has come to stand
+    val hand = remember { ui.bar.hand }
+    LaunchedEffect(hand) { if (hand != null) { snapshotFlow { hand.let && hand.at >= 1f && sheet.value >= 1f }.first { it }; hand.held = false } }
+    // (and as long as that takes, its arrival isn't over: the page below is kept)
+    transition.animateFloat({ if (hand?.held == true) tween(HOLD_MS) else snap() }, label = "npHold") { if (it != EnterExitState.Visible) 0f else if (hand?.held == true) 1f else 2f }
     val name = part(340, RiseEase, 300, wait = 70)
     val line = part(340, RiseEase, 300, wait = 100)
     val keys = part(340, RiseEase, 300, wait = 130)
@@ -175,7 +191,10 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             when (how) {
-                Arrive.SHEET -> translationY = (1f - sheet.value) * size.height
+                Arrive.SHEET -> {
+                    val up = if (hand?.held != true) sheet.value else if (leaving) minOf(hand.at, sheet.value) else hand.at
+                    translationY = (1f - up) * size.height
+                }
                 Arrive.RISE -> { alpha = fade.value; translationY = (1f - line.value) * 11.dp.toPx() }
                 Arrive.FADE -> alpha = fade.value
                 Arrive.FLY -> Unit
@@ -196,7 +215,7 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
         } else {
             fun rise(t: State<Float>) = Modifier.graphicsLayer { if (how == Arrive.FLY) { alpha = t.value; translationY = (1f - t.value) * 13.dp.toPx() } }
             val art: @Composable (Dp) -> Unit = { size -> FlyingCover(ui, now, size, spot, fly) }
-            if (ui.phone) PhoneNow(ui, now, page, queue, words, side, { choose(it) }, art, onBack)
+            if (ui.phone) PhoneNow(ui, now, page, queue, words, side, { choose(it) }, onBack)
             else TvNow(ui, now, page, queue, words, side, { choose(it) }, art, rise(name), rise(line), rise(keys), Modifier.graphicsLayer { if (how == Arrive.FLY) { alpha = line.value; translationX = (1f - line.value) * 35.dp.toPx() } })
         }
         if (ui.phone) Box(Modifier.fillMaxWidth()) {
@@ -209,13 +228,13 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     }
 }
 
-/** The cover; a little smaller while paused. [t]: how far it has come from the bar's ([spot]). */
+/** The TV's cover; a little smaller while paused. [t]: how far it has come from the bar's ([spot]). */
 @Composable
 private fun FlyingCover(ui: MusicUi, now: NowSong, size: Dp, spot: Rect?, t: State<Float>) {
     val state by ui.player.state.collectAsState()
     val calm by animateFloatAsState(if (state.on) 1f else 0.94f, tween(if (LocalLightweight.current) 0 else 500, easing = Motion.EaseOut), label = "npArt")
     var mine by remember { mutableStateOf<Rect?>(null) }
-    val shape = RoundedCornerShape(if (ui.phone) 20.dp else 13.dp)
+    val shape = RoundedCornerShape(13.dp)
     Box(
         Modifier.onPlaced { c ->
             // (the root may be scaled: the TV's canvas)
@@ -234,7 +253,7 @@ private fun FlyingCover(ui: MusicUi, now: NowSong, size: Dp, spot: Rect?, t: Sta
             val z = s + (spot.width / to.width - s) * f
             scaleX = z; scaleY = z
         },
-    ) { SongCover(now.track.pic, size, now.way, shape, seed = if (ui.phone) 44.dp else 40.dp) }
+    ) { SongCover(now.track.pic, size, now.way, shape, seed = 40.dp) }
 }
 
 // ---- on a TV ----
@@ -391,12 +410,13 @@ internal fun SideTabs(ui: MusicUi, page: PageFocus, words: Words, side: Side, ch
 
 // ---- on a phone ----
 
-private val PhoneKeys = KeyLook(42.dp, 27.dp, 42.dp, 27.dp, 70.dp, 41.dp, rest = 0.8f)
+private val PhoneKeys = KeyLook(48.dp, 27.dp, 60.dp, 37.dp, 76.dp, 45.dp, rest = 0.8f)
+private val PhoneKeysLow = KeyLook(48.dp, 27.dp, 52.dp, 33.dp, 62.dp, 38.dp, rest = 0.8f)
 
 @Composable
 private fun BoxScope.PhoneNow(
     ui: MusicUi, now: NowSong, page: PageFocus, queue: QueueState, words: Words, side: Side, choose: (Side) -> Unit,
-    art: @Composable (Dp) -> Unit, onBack: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val state by ui.player.state.collectAsState()
     var open by rememberSaveable { mutableStateOf(false) }
@@ -416,6 +436,8 @@ private fun BoxScope.PhoneNow(
     ) {
         val w = maxWidth
         val h = maxHeight
+        val low = w > h && h < 300.dp
+        val keys = if (low) PhoneKeysLow else PhoneKeys
         val names: @Composable (Modifier) -> Unit = { m ->
             val failed = state == PlayState.FAILED
             val by = if (failed) "This song can't be played" else MusicText.by(now.track)
@@ -430,21 +452,42 @@ private fun BoxScope.PhoneNow(
                             Modifier.fillMaxWidth().musicSpot(ui, page, "artist") { now.track.artistRef?.let { ui.open(MusicType.ARTIST, it) } }, delayMs = 50,
                         )
                     }
-                    MuteKey(ui, page, 46.dp, 25.dp, Modifier.offset(x = 8.dp))
-                    if (words.lyrics != null) RoundKey(ui, page, "open-words", "Lyrics", 46.dp, Modifier.offset(x = 8.dp), rest = 0.8f, onClick = { choose(Side.LYRICS); open = true }) { MIcon(MGlyph.WORDS, it, 27.dp) }
+                    MuteKey(ui, page, 48.dp, 25.dp, Modifier.offset(x = 11.dp))
+                    if (words.lyrics != null) RoundKey(ui, page, "open-words", "Lyrics", 48.dp, Modifier.offset(x = 11.dp), rest = 0.8f, onClick = { choose(Side.LYRICS); open = true }) { MIcon(MGlyph.WORDS, it, 27.dp) }
                 }
-                SeekLine(ui, page, up.padding(top = 14.dp), stacked = true, timeSp = 12.5f)
-                Row(up.padding(top = 8.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    HeartKey(ui, page, now.track, 42.dp, 24.dp, rest = 0.8f)
-                    TransportKeys(ui, page, PhoneKeys)
-                    RoundKey(ui, page, "open-queue", "Queue", 42.dp, rest = 0.8f, onClick = { choose(Side.QUEUE); open = true }) { MIcon(MGlyph.QUEUE, it, 27.dp) }
+                // over the line what belongs to the song and the queue; under it only previous, play, next
+                Row(up.padding(top = if (low) 0.dp else 10.dp).fillMaxWidth().layout { m, c ->
+                    // (the icons, not their round ground, stand on the line's ends)
+                    val out = 11.dp.roundToPx()
+                    val r = m.measure(c.copy(minWidth = c.maxWidth + 2 * out, maxWidth = c.maxWidth + 2 * out))
+                    layout(c.maxWidth, r.height) { r.place(-out, 0) }
+                }, verticalAlignment = Alignment.CenterVertically) {
+                    ui.watchHearts()
+                    if (ui.canHeart(now.track.refs)) HeartKey(ui, page, now.track, keys.side, 25.dp, rest = 0.8f)
+                    RoundKey(ui, page, "open-queue", "Queue", keys.side, rest = 0.8f, onClick = { choose(Side.QUEUE); open = true }) { MIcon(MGlyph.QUEUE, it, 27.dp) }
+                    Spacer(Modifier.weight(1f))
+                    ShuffleKey(ui, page, keys.side, keys.sideIcon, keys.rest)
+                    RepeatKey(ui, page, keys.side, keys.sideIcon, keys.rest)
                 }
+                SeekLine(ui, page, up.padding(top = if (low) 0.dp else 2.dp), stacked = true, timeSp = 12.5f)
+                Row(up.padding(top = if (low) 0.dp else 6.dp).fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) { TransportKeys(ui, page, keys, mainGap = 26.dp, sides = false) }
             }
         }
         if (w > h) Row(Modifier.fillMaxSize().padding(horizontal = 26.dp), Arrangement.spacedBy(34.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            art(minOf(h * 0.9f, w * 0.4f)); names(Modifier.weight(1f, fill = false))
-        } else Column(Modifier.fillMaxSize().padding(horizontal = 26.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
-            art(minOf(w - 52.dp, h * 0.52f)); names(Modifier)
+            val size = minOf(h * 0.9f, w * 0.4f)
+            SwipeCover(ui, size, size, framed = true)
+            // (the largest text sizes would push the controls out of a window this low)
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides if (low) Density(d.density, minOf(d.fontScale, 1.15f)) else d) { names(Modifier.weight(1f, fill = false)) }
+        } else SubcomposeLayout(Modifier.fillMaxSize()) { c ->
+            // the cover takes what the names and the controls leave, whatever the text size
+            val edge = 26.dp.roundToPx()
+            val loose = Constraints(maxWidth = c.maxWidth - 2 * edge)
+            val n = subcompose("names") { names(Modifier) }.first().measure(loose)
+            val size = minOf(w - 52.dp, h * 0.52f, (c.maxHeight - n.height).toDp() - 24.dp).coerceAtLeast(96.dp)
+            val a = subcompose("cover") { SwipeCover(ui, size, w, framed = false) }.first().measure(loose)
+            val gap = ((c.maxHeight - n.height - a.height) / 3).coerceAtLeast(0)
+            layout(c.maxWidth, c.maxHeight) { a.place((c.maxWidth - a.width) / 2, gap); n.place((c.maxWidth - n.width) / 2, a.height + 2 * gap) }
         }
     }
 

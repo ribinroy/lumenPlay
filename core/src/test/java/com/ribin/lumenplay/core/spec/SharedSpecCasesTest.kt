@@ -929,6 +929,8 @@ class SharedSpecCasesTest {
             check(fail, "texts/${k.s("name")}: picker", k["detail"], JsonPrimitive(TimeZones.detail(k.s("pick")!!, k.s("device")!!, k.l("offsetMin")!!.toInt(), k.s("time")!!)))
         }
         c.list("known").forEach { k -> check(fail, "known/${k.s("zone")}", k["expect"], JsonPrimitive(TimeZones.known(k.s("zone")!!))) }
+        check(fail, "places", c.getValue("places"), JsonArray(TimeZones.CITIES.map { buildJsonObject { put("zone", it.id); put("place", it.place) } }))
+        c.list("labels").forEach { k -> check(fail, "labels/${k.s("zone")}", k["expect"], TimeZones.placeLabel(k.s("zone")!!)?.let(::JsonPrimitive) ?: JsonNull) }
         c.list("search").forEach { k ->
             check(fail, "search/${k.s("query")}", k["expect"], JsonArray(TimeZones.search(k.s("query")!!, k.a("all").map { it.jsonPrimitive.content }).map(::JsonPrimitive)))
         }
@@ -1461,7 +1463,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "music-folders", "music-songs", "mini-player", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching", "player-quality", "extras", "library-filters", "profiles", "time-zone")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers", "requests", "subtitle-timing", "kids", "live-guide", "live-tuner", "watch-together", "music-merge", "music-queue", "music-lyrics", "music-saved", "music-contrast", "music-failures", "music-folders", "music-songs", "mini-player", "phone-swipes", "screensaver", "playable-files", "seek-glide", "update-notice", "show-language", "still-watching", "player-quality", "extras", "library-filters", "profiles", "time-zone")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

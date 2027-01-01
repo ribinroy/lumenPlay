@@ -1,0 +1,62 @@
+{
+  "topic": "phone-swipes",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/PhoneSwipes.kt",
+  "about": "Music by finger on phones, in dp / CSS px and px per ms; right and down are positive. axis: what a finger that moved by [dx, dy] is doing: 'x', 'y', or null = nothing yet. edge: a touch at [x, of a window this wide] is the system's back gesture's. neighbour: the queue (as in music-queue: songs, the playing one's place, repeat off / all / one) and the place a swipe of the cover leads to, to the left (next) and to the right (previous), null = springs back. cover: a cover [width] wide let go after the finger went [dx] with [speed]; there = 'both', 'next', 'previous' or 'none', the neighbours there are; expect 1 = next, -1 = previous, 0 = springs back. pull: where the cover is drawn for an offset. bar: the now-playing bar let go after the finger went [dy] with [speed]: whether Now playing opens. follow: how far up (0..1) Now playing is for a finger that went [dy], [travel] = from the bar to the top.",
+  "axis": [
+    {"name": "a tap's little shake", "move": [6, -5], "expect": null},
+    {"name": "sideways", "move": [-11, 4], "expect": "x"},
+    {"name": "up", "move": [3, -12], "expect": "y"},
+    {"name": "down, a little sideways", "move": [9, 15], "expect": "y"},
+    {"name": "mostly sideways", "move": [30, -22], "expect": "x"},
+    {"name": "exactly between counts as sideways", "move": [20, 20], "expect": "x"}
+  ],
+  "edge": [
+    {"name": "left edge", "at": [10, 360], "expect": true},
+    {"name": "right edge", "at": [345, 360], "expect": true},
+    {"name": "on the cover", "at": [33, 360], "expect": false}
+  ],
+  "neighbour": [
+    {"name": "in the middle", "songs": "abcd", "at": 1, "repeat": "off", "next": 2, "previous": 0},
+    {"name": "the first song", "songs": "abcd", "at": 0, "repeat": "off", "next": 1, "previous": null},
+    {"name": "the last song", "songs": "abcd", "at": 3, "repeat": "off", "next": null, "previous": 2},
+    {"name": "repeat all goes round, first", "songs": "abcd", "at": 0, "repeat": "all", "next": 1, "previous": 3},
+    {"name": "repeat all goes round, last", "songs": "abcd", "at": 3, "repeat": "all", "next": 0, "previous": 2},
+    {"name": "repeat one moves on, as Next does", "songs": "abcd", "at": 1, "repeat": "one", "next": 2, "previous": 0},
+    {"name": "two songs on repeat: the other one, both ways", "songs": "ab", "at": 0, "repeat": "all", "next": 1, "previous": 1},
+    {"name": "a song alone", "songs": "a", "at": 0, "repeat": "off", "next": null, "previous": null},
+    {"name": "a song alone on repeat has no other", "songs": "a", "at": 0, "repeat": "all", "next": null, "previous": null},
+    {"name": "nothing queued", "songs": "", "at": -1, "repeat": "all", "next": null, "previous": null}
+  ],
+  "cover": [
+    {"name": "far to the left", "dx": -120, "speed": 0, "width": 300, "there": "both", "expect": 1},
+    {"name": "far to the right", "dx": 120, "speed": 0, "width": 300, "there": "both", "expect": -1},
+    {"name": "not far enough", "dx": -90, "speed": -0.1, "width": 300, "there": "both", "expect": 0},
+    {"name": "a short quick flick", "dx": -40, "speed": -0.9, "width": 300, "there": "both", "expect": 1},
+    {"name": "a quick flick to the right", "dx": 40, "speed": 0.9, "width": 300, "there": "both", "expect": -1},
+    {"name": "quick but hardly moved", "dx": -14, "speed": -0.9, "width": 300, "there": "both", "expect": 0},
+    {"name": "far, but thrown back at the end", "dx": -160, "speed": 0.7, "width": 300, "there": "both", "expect": 0},
+    {"name": "far, drifting back a little", "dx": -160, "speed": 0.1, "width": 300, "there": "both", "expect": 1},
+    {"name": "left at the last song", "dx": -200, "speed": -1, "width": 300, "there": "previous", "expect": 0},
+    {"name": "right at the first song", "dx": 200, "speed": 1, "width": 300, "there": "next", "expect": 0},
+    {"name": "right at the last song", "dx": 200, "speed": 1, "width": 300, "there": "previous", "expect": -1}
+  ],
+  "pull": [
+    {"name": "under the finger", "offset": -150, "width": 300, "there": "both", "expect": -150},
+    {"name": "gives a little at the end", "offset": -80, "width": 300, "there": "previous", "expect": -20},
+    {"name": "and no more than that", "offset": 300, "width": 300, "there": "next", "expect": 36}
+  ],
+  "bar": [
+    {"name": "up far enough", "dy": -120, "speed": 0, "expect": true},
+    {"name": "up a little", "dy": -80, "speed": -0.1, "expect": false},
+    {"name": "a short quick flick up", "dy": -36, "speed": -0.8, "expect": true},
+    {"name": "quick but hardly moved", "dy": -15, "speed": -0.8, "expect": false},
+    {"name": "far up, but thrown down again", "dy": -300, "speed": 0.8, "expect": false},
+    {"name": "down is not up", "dy": 200, "speed": 1, "expect": false}
+  ],
+  "follow": [
+    {"name": "not moved", "dy": 0, "travel": 600, "expect": 0},
+    {"name": "half way", "dy": -300, "travel": 600, "expect": 0.5},
+    {"name": "never past the top", "dy": -700, "travel": 600, "expect": 1},
+    {"name": "never below its start", "dy": 50, "travel": 600, "expect": 0}
+  ]
+}
