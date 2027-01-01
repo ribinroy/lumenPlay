@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.requests
 
+import com.ribin.lumenplay.ui.music.barRoom
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -108,7 +109,8 @@ fun RequestTitleScreen(vm: RequestTitleViewModel, onOpenOwned: (MergedTitle) -> 
         HeaderTabs(downTo = primary)
         val density = LocalDensity.current
         val rowsSpec = LocalBringIntoViewSpec.current
-        val spec = remember(density) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = 24.dp.toPx()) } }
+        val foot = 24.dp + barRoom()
+        val spec = remember(density, foot) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = foot.toPx()) } }
         if (item == null) {
             Txt(if (ui.loading) "Loading…" else ui.error ?: "Couldn't load this title", LumenType.Meta, Modifier.align(Alignment.Center))
         } else CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
@@ -116,7 +118,7 @@ fun RequestTitleScreen(vm: RequestTitleViewModel, onOpenOwned: (MergedTitle) -> 
                 Modifier.fillMaxSize()
                     .graphicsLayer { alpha = 0.4f + 0.6f * enter.value; translationY = (1f - enter.value) * 16.dp.toPx() }
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 66.dp, bottom = 24.dp),
+                    .padding(top = 66.dp, bottom = foot),
             ) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) {
                     Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {

@@ -181,7 +181,7 @@ private val MusicUi.edge @Composable get() = if (phone) rememberDims().gutter el
 @Composable
 private fun Heading(ui: MusicUi, text: String, first: Boolean = false) = Txt(
     text, mStyle(ui.phone, 29f, 19f, FontWeight.ExtraBold, LumenColors.Text, 38f, 26f, -0.3f),
-    Modifier.padding(start = ui.edge, end = ui.edge, top = if (first) 0.dp else if (ui.phone) 28.dp else 23.dp, bottom = if (ui.phone) 12.dp else 10.dp),
+    Modifier.padding(start = ui.edge, end = ui.edge, top = if (first) 0.dp else if (ui.phone) 28.dp else 18.dp, bottom = if (ui.phone) 12.dp else 7.dp),
 )
 
 @Composable

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.music
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.TextUnit
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
@@ -190,8 +191,8 @@ internal fun MusicTile(ui: MusicUi, m: MusicItem, size: Dp, page: PageFocus, key
             }
             if (m !is Playlist && ui.hearted(m.refs)) {
                 // a round picture's edge at 45°: 14.64 % in from both sides
-                val badge = if (phone) 18.dp else 13.dp
-                val at = if (round) size * 0.1464f - badge / 2 else if (phone) 7.dp else 5.dp
+                val badge = if (phone) 17.dp else 13.dp
+                val at = if (round) size * 0.1464f - badge / 2 else if (phone) 8.dp else 6.dp
                 FavoriteBadge(Modifier.align(Alignment.TopEnd).offset(x = -at, y = at), badge)
             }
             if (!phone || !round) PlaySpot(ui, on, focused, round, Modifier.align(Alignment.BottomEnd)) { ui.toggle(m) }
@@ -227,9 +228,11 @@ internal fun QuickTile(ui: MusicUi, m: MusicItem, page: PageFocus, key: String, 
     val scale by animateFloatAsState(if (focused) 1.015f else 1f, Motion.springFocus(), label = "quickS")
     val h = if (phone) 56.dp else 54.dp
     val shape = RoundedCornerShape(if (phone) 11.dp else 9.dp)
+    ui.watchHearts()
+    val heart = m !is Playlist && ui.hearted(m.refs)
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
     Row(
-        modifier.semantics(mergeDescendants = true) { role = Role.Button }
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Button }
             .musicSpot(ui, page, key, onMenu = { ui.menuOf(m, page::request) }, onPlay = { ui.toggle(m) }, onFocus = { focused = it }) { ui.open(m) }
             .height(h).clip(shape).background(Color.White.copy(alpha = 0.06f + 0.07f * lit))
             .border(if (focused) 2.dp else 1.dp, lerp(Color(0x0DFFFFFF), LumenColors.Rim, lit), shape),
@@ -241,7 +244,9 @@ internal fun QuickTile(ui: MusicUi, m: MusicItem, page: PageFocus, key: String, 
             if (phone) Txt(m.title, name, maxLines = 2)
             else { Txt(m.title, name); Txt(MusicText.subtitle(m), mStyle(false, 19f, 13f, FontWeight.Medium, if (focused) LumenColors.Text2 else LumenColors.Muted, 25f)) }
         }
-        if (!phone) Box(Modifier.padding(end = 13.dp)) { PlaySpot(ui, on, focused, false, Modifier, size = 27.dp, inset = 0.dp) {} }
+        if (!phone) Box(Modifier.padding(end = if (heart) 25.dp else 13.dp)) { PlaySpot(ui, on, focused, false, Modifier, size = 27.dp, inset = 0.dp) {} }
+    }
+    if (heart) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(if (phone) 4.dp else 6.dp), if (phone) 15.dp else 13.dp)
     }
 }
 
@@ -296,6 +301,7 @@ internal fun SongRow(
         }
         if (album && !phone) Txt(t.album, mStyle(false, 21f, 13f, FontWeight.Medium, soft), Modifier.weight(1f).padding(start = 15.dp))
         if (ui.hearted(t.refs)) Canvas(Modifier.padding(start = if (phone) 7.dp else 8.dp).size(if (phone) 17.dp else 13.dp)) { drawHeart(true, LumenColors.Favorite) }
+        else if (album && !phone) Spacer(Modifier.width(21.dp)) // (the album column stays one)
         Txt(if (t.durationMs > 0) MusicText.clock(t.durationMs) else "", mStyle(phone, 21f, 13f, FontWeight.Medium, soft).copy(textAlign = TextAlign.End, fontFeatureSettings = "tnum"), Modifier.width(if (phone) 46.dp else 45.dp))
         if (phone) Box(Modifier.press(0.9f, onClick = menu).size(38.dp, 44.dp).semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) { MIcon(MGlyph.MORE, LumenColors.Text2.copy(alpha = 0.6f), 20.dp) }
     }

@@ -1,7 +1,7 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.ui.music.barRoom
 import androidx.compose.ui.unit.Dp
-import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.ui.kids.KidsPinPanel
 import android.app.ActivityManager
 import android.content.Context
@@ -65,7 +65,7 @@ import kotlinx.coroutines.withContext
 
 /** Room under a section's last setting, more while music's bar lies there. */
 @Composable
-internal fun settingsFoot(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 124.dp else 56.dp
+internal fun settingsFoot(): Dp = 56.dp + barRoom()
 
 /** What a section asks the screen to show on top. */
 sealed interface SheetRequest {

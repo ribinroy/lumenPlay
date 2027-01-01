@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.music
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -190,6 +192,10 @@ class BarState {
     /** Its cover is away with Now playing. */
     internal var lent by mutableStateOf(false)
 }
+
+/** Room a TV page keeps free at its foot while the bar lies there. */
+@Composable
+internal fun barRoom(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 75.dp else 0.dp
 
 val LocalMusicUi = staticCompositionLocalOf<MusicUi?> { null }
 

@@ -92,7 +92,7 @@ class Music(
     private val _stopped = MutableStateFlow<Stopped?>(null)
     /** What Stop just ended: can come back for a few seconds. */
     val stopped: StateFlow<Stopped?> = _stopped.asStateFlow()
-    class Stopped(val queue: PlayQueue, val positionMs: Long, val playing: Boolean)
+    class Stopped(val queue: PlayQueue, val positionMs: Long)
 
     init {
         scope.launch { allowed.collect { if (!it) offer(emptyList()) } }
@@ -183,11 +183,11 @@ class Music(
     /** What the remote's play key does instead of pausing the player: set by the cover or song that has the focus. */
     var playKey: (() -> Unit)? = null
 
-    /** Stop: the queue goes and is forgotten, unless [undoStop] brings it back while it can. */
+    /** Stop: the queue goes and is forgotten, unless [undoStop] brings it back, paused, while it can. */
     fun stop() {
         val q = player.queue.value
         if (q.isEmpty) return
-        val s = Stopped(q, player.positionMs, player.on)
+        val s = Stopped(q, player.positionMs)
         player.stop()
         _stopped.value = s
     }
@@ -196,7 +196,6 @@ class Music(
         val s = _stopped.value ?: return
         _stopped.value = null
         player.restore(s.queue, s.positionMs)
-        if (s.playing) player.resume()
     }
 
     fun stoppedSeen() { _stopped.value = null }
