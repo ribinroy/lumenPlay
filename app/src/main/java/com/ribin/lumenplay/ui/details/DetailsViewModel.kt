@@ -152,8 +152,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     private val similarRepo = SimilarRepository()
     /** Where the row's seasons come from (the opened copy's server) and the item they belong to. */
     private var episodesFrom: Pair<LibrarySource, MediaItem>? = null
-    /** Seasons already loaded (by season id): switching back to one is instant. */
-    private val seasonCache = HashMap<String, List<MediaItem>>()
+    /** Seasons already loaded: switching back to one is instant. */
+    private val seasonCache = SeasonGroups()
     private var seasonJob: Job? = null
     /** Missing episodes by season number (every server's, so a version switch keeps them). */
     private val missingCache = HashMap<Int, List<MissingEpisode>>()
@@ -205,7 +205,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
                         similar = WatchedEdit.applyAll(c, s.similar),
                     )
                 }
-                synchronized(seasonCache) { seasonCache.replaceAll { _, eps -> eps.map { WatchedEdit.apply(c, it) } } }
+                seasonCache.edit { WatchedEdit.apply(c, it) }
             }
         }
     }
@@ -239,13 +239,14 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             ?.let { c -> e.copy(resumePositionMs = c.resumePositionMs, played = c.played, lastPlayedAtMs = c.lastPlayedAtMs) } ?: e
         if (files.isNotEmpty()) { episodes = episodes.map(::newest); playEpisodes = playEpisodes.map(::newest) }
         // where each episode is watched: this server, and the same episode on the others
-        val elsewhere = s.episodesElsewhere.filter { WatchedAnywhere.watched(it, b) }.groupBy({ it.episodeNumber }, { it.server.kind })
+        val seen = s.episodesElsewhere.filter { WatchedAnywhere.watched(it, b) }
+        val elsewhere = episodes.associate { e -> e.key to seen.filter { PlayableFiles.sameNumber(it, e) }.map { it.server.kind } }.filterValues { it.isNotEmpty() }
         val epWatchedOn = episodes.associate { e ->
-            e.key to (listOfNotNull(e.server.kind.takeIf { WatchedAnywhere.watched(e, b) }) + elsewhere[e.episodeNumber].orEmpty())
+            e.key to (listOfNotNull(e.server.kind.takeIf { WatchedAnywhere.watched(e, b) }) + elsewhere[e.key].orEmpty())
                 .distinct().sortedBy { it.name }
         }.filterValues { it.isNotEmpty() }
         if (anywhere && elsewhere.isNotEmpty()) episodes = episodes.map { e ->
-            if (elsewhere.containsKey(e.episodeNumber) && !(e.played && e.resumePositionMs == 0L)) e.copy(played = true, resumePositionMs = 0L) else e
+            if (elsewhere.containsKey(e.key) && !(e.played && e.resumePositionMs == 0L)) e.copy(played = true, resumePositionMs = 0L) else e
         }
         return s.copy(versions = versions, episodes = episodes, playEpisodes = playEpisodes, episodeFiles = files, watchedOn = watchedOn, episodeWatchedOn = epWatchedOn)
     }
@@ -313,6 +314,9 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
 
     private suspend fun loadEpisodes(src: LibrarySource, item: MediaItem) {
         episodesFrom = src to item
+        filesJob?.cancel() // (another server's, after a switch: its show copies are none of this one's)
+        filesJob = null
+        otherShows = emptyList()
         // the show's seasons (one GET): tabs when there is more than one
         val showId = when (item.type) {
             MediaType.SERIES -> item.id
@@ -329,8 +333,6 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         }
         if (seasonId == null) return
         val eps = seasonEpisodes(src, item, seasonId) ?: emptyList()
-        filesJob?.cancel()
-        filesJob = null
         _state.update {
             it.copy(episodes = eps, seasonLabel = label, seasons = tabs, seasonIndex = start, playSeasonIndex = start, playEpisodes = eps, missing = emptyList())
         }
@@ -391,14 +393,11 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     /** A season's episodes (cached; GET once), in order, without deleted ones; null = the server failed. */
     private suspend fun seasonEpisodes(src: LibrarySource, item: MediaItem, seasonId: String): List<MediaItem>? {
         if (seasonId in missingSeasonIds) return emptyList()
-        val eps = synchronized(seasonCache) { seasonCache[seasonId] } ?: src.children(seasonId).getOrNull()
-            ?.filter { it.type == MediaType.EPISODE }
-            ?.sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-            ?.map { asShown(it, item) }
-            ?.let { grouped(listOf(it), item) }
-            ?.also { synchronized(seasonCache) { seasonCache[seasonId] = it } }
-            ?: return null
-        return eps.filterNot { e -> DeleteEdit.gone(graph.mediaDeletes.gone.value, e) }
+        if (seasonCache.raw(src.server, seasonId) == null) {
+            val eps = src.children(seasonId).getOrNull() ?: return null
+            seasonCache.put(src.server, seasonId, eps.filter { it.type == MediaType.EPISODE }.sortedBy { it.episodeNumber ?: Int.MAX_VALUE }.map { asShown(it, item) }, page = item)
+        }
+        return seasonCache.cards(src.server, seasonId, graph.mediaDeletes.gone.value)
     }
 
     /**
@@ -411,7 +410,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val (src, item) = episodesFrom ?: return
         val tab = s.seasons[index]
         seasonJob?.cancel()
-        val cached = synchronized(seasonCache) { seasonCache[tab.id] }?.filterNot { e -> DeleteEdit.gone(graph.mediaDeletes.gone.value, e) }
+        val cached = seasonCache.cards(src.server, tab.id, graph.mediaDeletes.gone.value)
         _state.update {
             it.copy(
                 seasonIndex = index, seasonLabel = tab.label,
@@ -476,23 +475,6 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
 
     /** The show's other copies on its server (the same show in another library), and their seasons' ids by number. */
     private var otherShows: List<MediaItem> = emptyList()
-    /** Per season number, every library entry of its episodes, grouped ([PlayableFiles.pair]). */
-    private val groupCache = HashMap<Int, List<List<MediaItem>>>()
-    /** Each season's own episodes as its server lists them (two files may be two episodes there). */
-    private val rawEpisodes = HashMap<Int, List<MediaItem>>()
-
-    /** One card per episode: the groups' first entries, each knowing how many files its episode has. */
-    private fun grouped(lists: List<List<MediaItem>>, item: MediaItem): List<MediaItem> {
-        val groups = PlayableFiles.pair(lists).map { g -> g.sortedBy { it.key != item.key } } // (an episode's page: its own entry stands for it)
-        groups.firstOrNull()?.firstOrNull()?.seasonNumber?.let { n ->
-            synchronized(seasonCache) {
-                groupCache[n] = groups
-                if (lists.size == 1) rawEpisodes[n] = lists[0]
-            }
-        }
-        return groups.map { g -> PlayableFiles.shown(g).copy(fileCount = if (g.size == 1) g[0].fileCount else g.sumOf { PlayableFiles.count(it) }) }
-    }
-
     /**
      * After the page's own episodes are up (so nothing waits for it): the seasons only the show's
      * other copies have, then the shown season's files.
@@ -522,18 +504,15 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
      */
     private suspend fun addFiles(src: LibrarySource, item: MediaItem, tab: SeasonTabs.Tab?) {
         val number = tab?.number ?: item.seasonNumber ?: return
-        val raw = synchronized(seasonCache) { rawEpisodes[number] }.orEmpty()
+        val seasonId = SeasonGroups.seasonOf(item, tab?.id) ?: return
+        val raw = seasonCache.raw(src.server, seasonId).orEmpty()
         val others = graph.episodeFiles.shows.season(src, otherShows, number).map { l -> l.map { asShown(it, item) } }
-        val eps = if (others.all { it.isEmpty() }) null else grouped(listOf(raw.filter { it.seriesId !in otherShows.map(MediaItem::id) }) + others, item)
-        val groups = synchronized(seasonCache) {
-            if (eps != null && tab != null) seasonCache[tab.id] = eps
-            groupCache[number]
-        } ?: return
-        val gone = graph.mediaDeletes.gone.value
-        val files = graph.episodeFiles.shows.files(src, groups.map { g -> g.filterNot { DeleteEdit.gone(gone, it) } }.filter { it.isNotEmpty() })
+        val paired = others.any { it.isNotEmpty() }
+        if (paired) seasonCache.put(src.server, seasonId, raw.filter { it.seriesId !in otherShows.map(MediaItem::id) }, others, item)
+        val files = graph.episodeFiles.shows.files(src, seasonCache.groups(src.server, seasonId, graph.mediaDeletes.gone.value) ?: return)
         _state.update { s ->
             val all = s.episodeFiles + files
-            val shownEps = eps?.filterNot { DeleteEdit.gone(gone, it) }
+            val shownEps = if (paired) seasonCache.cards(src.server, seasonId, graph.mediaDeletes.gone.value) else null
             s.copy(
                 episodeFiles = all, episodePicks = picks(all),
                 episodes = if (shownEps != null && (tab == null || s.seasonId == tab.id)) shownEps else s.episodes,
