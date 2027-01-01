@@ -6,14 +6,14 @@
 import { BROWSER_BUILD } from "../buildTarget";
 import { applyFieldHints, fieldHints } from "../mobile/settingsNav";
 import { formatTime } from "../prefs";
-import { allZones, AUTOMATIC, cityZones, deviceZone, MIN_CHARS, placeName, searchZones, ZONE_TEXT as T, zoneDetail, zoneOffset } from "../timeZone";
+import { allZones, AUTOMATIC, cityZones, deviceZone, MIN_CHARS, placeLabel, searchZones, ZONE_TEXT as T, zoneDetail, zoneOffset } from "../timeZone";
 import { h } from "./dom";
 import { glassRow, optionSheet, sideSheet, textField, wireFields, type Sheet, type SheetOption } from "./sheet";
 
 export function timeZoneSheet(host: HTMLElement, title: string, subtitle: string | null, picked: string, clock: string, onPick: (id: string) => void, onClose?: () => void): Sheet {
   const now = Date.now();
   const option = (id: string): SheetOption => ({
-    id, label: id === AUTOMATIC ? T.automatic : placeName(id) ?? id,
+    id, label: id === AUTOMATIC ? T.automatic : placeLabel(id) ?? id,
     sub: zoneDetail(id, deviceZone(), zoneOffset(now, id), formatTime(new Date(now), clock, id)),
   });
   const main = [AUTOMATIC, picked].concat(cityZones(now)).filter((id, i, a) => a.indexOf(id) === i);
