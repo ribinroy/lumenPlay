@@ -117,6 +117,8 @@ data class PlaybackSettings(
     val buffer: BufferSize = BufferSize.NORMAL,
     val autoPlayNext: Boolean = true,
     val autoPlayCountdownSec: Int = 10,
+    /** "Still watching?" after this many episodes that started by themselves, untouched (0 = never). */
+    val stillWatchingAfter: Int = 3,
     val skipIntro: SkipMode = SkipMode.BUTTON,
     val skipCredits: SkipMode = SkipMode.BUTTON,
     val skipRecap: SkipMode = SkipMode.BUTTON,

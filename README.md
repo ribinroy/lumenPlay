@@ -65,6 +65,7 @@ web app does and its known gaps.
 - Direct play / direct stream / transcode, HDR, audio passthrough, audio & subtitle track picker, subtitle styling.
 - **Seek previews** (Plex / Emby BIF, Jellyfin trickplay), skip intro / credits / recap, Up Next countdown with the next episode **pre-buffered**.
 - Playback speed from 0.75× to 2× with the pitch kept; it stays for the next episode of the show.
+- **“Still watching?”**: after 3 episodes in a row that nobody touched, the player pauses and asks (Settings → Playback: off / 2 / 3 / 4).
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
 - **Subtitle timing**: shift a subtitle that doesn't line up, earlier or later in 0.1 s steps (Player →
   Subtitles → Timing); remembered per title and per subtitle track.

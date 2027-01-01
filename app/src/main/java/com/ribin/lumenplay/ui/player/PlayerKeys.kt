@@ -88,6 +88,10 @@ internal class KeyHandler(
             return code in NavInput.NAV_KEYS
         }
         if (e.action != KeyEvent.ACTION_DOWN) return false
+        if (ui.phase == PlayerPhase.STILL_WATCHING) when (code) { // Play / Next go on
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_NEXT -> { vm.keepWatching(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> return true
+        }
         when (code) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { toggle(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (!playWhenReady) toggle(); return true }
@@ -99,7 +103,7 @@ internal class KeyHandler(
         }
         if (code !in NavInput.NAV_KEYS) return false
         when (ui.phase) {
-            PlayerPhase.ASK_RESUME -> {
+            PlayerPhase.ASK_RESUME, PlayerPhase.STILL_WATCHING -> {
                 if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
                     val n = if (code == KeyEvent.KEYCODE_DPAD_UP) 0 else 1
                     if (n != osd.promptRow) { osd.promptRow = n; chime() }
@@ -335,6 +339,7 @@ internal class KeyHandler(
     private fun select() {
         when (ui.phase) {
             PlayerPhase.ASK_RESUME -> { vm.answerResume(osd.promptRow == 0); return }
+            PlayerPhase.STILL_WATCHING -> { if (osd.promptRow == 0) vm.keepWatching() else exit(); return }
             PlayerPhase.ERROR, PlayerPhase.ENDED -> { exit(); return }
             PlayerPhase.LOADING -> return
             PlayerPhase.PLAYING -> Unit
@@ -423,7 +428,7 @@ internal class KeyHandler(
 
     fun back() {
         when {
-            ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
+            ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.STILL_WATCHING || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
             osd.languageRow != null -> { osd.languageRow = null; osd.searchRow = LANGUAGE_CONTROL }
             osd.searchRow != null -> closeSearch()
             osd.timingRow != null -> closeTiming()
