@@ -4,7 +4,7 @@
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
 import { CITIES, cityZones, daysAhead, knownZone, offsetText, searchZones, wallDate, zoneDetail, zoneOffset, zoneValue } from "../src/timeZone";
-import { checkDue, noticeShows } from "../src/updateNotice";
+import { checkDue, noticeShows, okCounts, takesFocus } from "../src/updateNotice";
 import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
 import { searchLanguages } from "../src/searchLanguages";
@@ -647,6 +647,8 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("update-notice");
     for (const k of c.checkDue) it(`checkDue: ${k.name}`, () => expect(checkDue(k.on, k.kids, k.lastCheckMs, k.nowMs)).toBe(k.expect));
     for (const k of c.shows) it(`shows: ${k.name}`, () => expect(noticeShows(k.on, k.kids, k.place, k.version, { version: k.laterVersion, at: k.laterAtMs }, k.nowMs)).toBe(k.expect));
+    for (const k of c.takesFocus) it(`takesFocus: ${k.name}`, () => expect(takesFocus(k.version, k.taken, k.clear, k.sinceKeyMs)).toBe(k.expect));
+    for (const k of c.okCounts) it(`okCounts: ${k.name}`, () => expect(okCounts(k.sinceFocusMs, k.repeat)).toBe(k.expect));
   });
 
   describe("playback-speed", () => {

@@ -21,4 +21,16 @@ object UpdateNotice {
     fun shows(on: Boolean, kids: Boolean, place: String?, version: String?, laterVersion: String?, laterAtMs: Long, nowMs: Long): Boolean =
         on && !kids && version != null && place in PLACES &&
             !(version == laterVersion && nowMs - laterAtMs in 0 until LATER_MS)
+
+    /** No key for this long before the card takes the focus: it never pulls it away from under a thumb. */
+    const val KEYS_REST_MS = 1000L
+    /** An OK this soon after that was meant for the page. */
+    const val EARLY_OK_MS = 700L
+
+    /** [version]: what the card offers now, null = no card; [taken]: the version it had the focus for already. [clear]: nothing else is over the page. */
+    fun takesFocus(version: String?, taken: String?, clear: Boolean, sinceKeyMs: Long): Boolean =
+        version != null && version != taken && clear && sinceKeyMs >= KEYS_REST_MS
+
+    /** An OK on the card that took the focus by itself [sinceFocusMs] ago; [repeat]: the key is held. */
+    fun okCounts(sinceFocusMs: Long, repeat: Boolean): Boolean = !repeat && sinceFocusMs >= EARLY_OK_MS
 }

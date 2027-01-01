@@ -1,7 +1,7 @@
 {
   "topic": "update-notice",
-  "reference": "core/src/main/java/com/ribin/lumenplay/core/update/UpdateNotice.kt (checkDue, shows)",
-  "about": "The card that says a new version is out. It is asked for at a start at most once an hour, never in Kids or with 'Tell me about updates' off. It shows on the tabs' pages only, and 'Later' keeps that one version quiet for 3 days; another version is shown at once. A clock set back never silences it.",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/update/UpdateNotice.kt (checkDue, shows, takesFocus, okCounts)",
+  "about": "The card that says a new version is out. It is asked for at a start at most once an hour, never in Kids or with 'Tell me about updates' off. It shows on the tabs' pages only, and 'Later' keeps that one version quiet for 3 days; another version is shown at once. A clock set back never silences it. With a remote or keys it takes the focus once per appearance ('Later' ends one), only while nothing else is over the page and no key was pressed for a second; an OK right after that, or one held since before, does nothing.",
   "checkDue": [
     {"name": "never asked", "on": true, "kids": false, "lastCheckMs": 0, "nowMs": 1800000000000, "expect": true},
     {"name": "just asked", "on": true, "kids": false, "lastCheckMs": 1800000000000, "nowMs": 1800000000000, "expect": false},
@@ -25,5 +25,20 @@
     {"name": "Later, 3 days ago", "on": true, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1800259200000, "expect": true},
     {"name": "Later to an older version", "on": true, "kids": false, "place": "home", "version": "0.6.2", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1800000001000, "expect": true},
     {"name": "Later, then the clock was set back", "on": true, "kids": false, "place": "home", "version": "0.6.1", "laterVersion": "0.6.1", "laterAtMs": 1800000000000, "nowMs": 1799990000000, "expect": true}
+  ],
+  "takesFocus": [
+    {"name": "it appears, no key for a second", "version": "0.6.1", "taken": null, "clear": true, "sinceKeyMs": 1000, "expect": true},
+    {"name": "a key just now", "version": "0.6.1", "taken": null, "clear": true, "sinceKeyMs": 0, "expect": false},
+    {"name": "a key not quite a second ago", "version": "0.6.1", "taken": null, "clear": true, "sinceKeyMs": 999, "expect": false},
+    {"name": "it had it already: Home again, the card still there", "version": "0.6.1", "taken": "0.6.1", "clear": true, "sinceKeyMs": 60000, "expect": false},
+    {"name": "a newer version than the one that had it", "version": "0.6.2", "taken": "0.6.1", "clear": true, "sinceKeyMs": 60000, "expect": true},
+    {"name": "a menu is open", "version": "0.6.1", "taken": null, "clear": false, "sinceKeyMs": 60000, "expect": false},
+    {"name": "no card", "version": null, "taken": null, "clear": true, "sinceKeyMs": 60000, "expect": false}
+  ],
+  "okCounts": [
+    {"name": "at once", "sinceFocusMs": 0, "repeat": false, "expect": false},
+    {"name": "a moment too early", "sinceFocusMs": 699, "repeat": false, "expect": false},
+    {"name": "then", "sinceFocusMs": 700, "repeat": false, "expect": true},
+    {"name": "held since before", "sinceFocusMs": 5000, "repeat": true, "expect": false}
   ]
 }
