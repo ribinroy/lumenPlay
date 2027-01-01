@@ -51,7 +51,8 @@ import { holdOk } from "../ui/hold";
 import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { dominantColor } from "./ambientColor";
-import { card, cardArt, cardScale, hydrateArt, isNew, LAND_H, PORT_H } from "./cards";
+import { card, cardArt, cardScale, hydrateArt, isNew, LAND_H, placeInOrder, PORT_H, redrawCard } from "./cards";
+import { favoriteBadge } from "../ui/favoriteUi";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
 import { detailsContent } from "./heroDetails";
@@ -272,9 +273,7 @@ export function homeScreen(app: App): Screen {
         v.el.classList.toggle("below", k > r);
       });
     }
-    let left = 0;
-    for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
-    const x = Math.max(0, Math.min(left, rowContent(view) - stageW()));
+    const x = Math.max(0, Math.min(leftOf(view.widths, i), rowContent(view) - stageW()));
     view.index = i;
     if (x !== view.scrollX) {
       view.scrollX = x;
@@ -301,8 +300,7 @@ export function homeScreen(app: App): Screen {
     }
     view.index = i;
     if (web) return;
-    let left = 0;
-    for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
+    const left = leftOf(view.widths, i);
     const content = rowContent(view);
     let x = view.scrollX;
     if (b.left < box.left + EDGE / 2) x = left;
@@ -312,6 +310,13 @@ export function homeScreen(app: App): Screen {
       view.scrollX = x;
       view.track.style.transform = `translate3d(${-x}px, 0, 0)`;
     }
+  }
+
+  /** Where card [i] starts in its carousel. */
+  function leftOf(widths: number[], i: number): number {
+    let left = 0;
+    for (let k = 0; k < i; k++) left += widths[k] + GAP;
+    return left;
   }
 
   /** A row's carousel width: its cards, the gaps, the edges each side. */
@@ -453,8 +458,9 @@ export function homeScreen(app: App): Screen {
 
   /**
    * [rows] changed while Home is up (a row landed, a skeleton filled, an empty row left): only
-   * the rows that changed are rebuilt; the others keep their element, cards and scroll position
-   * and just move to their new place. Focus stays on the same card / row.
+   * the rows that changed are touched, card by card ([updateRow]); the others stay exactly where
+   * they are in the page (putting an element back in, even at the same place, replays its
+   * animations and blinks its artwork). Focus stays on the same card / row.
    */
   function patch(): void {
     if (!views.length || lookKey() !== shownLook) { const ref = focusRef(); render(); restack(null); refocus(ref); return; }
@@ -471,7 +477,13 @@ export function homeScreen(app: App): Screen {
       return v.row === row || sameHome([v.row], [row]);
     };
     const kept: RowView[] = [];
-    for (const row of rows) if (keep(old[row.id], row)) { kept.push(old[row.id]); delete old[row.id]; }
+    for (const row of rows) {
+      const v = old[row.id];
+      if (!keep(v, row) && !(v && canUpdate(v, row))) continue;
+      if (v.row !== row) { if (sameHome([v.row], [row])) adoptItems(v, row); else updateRow(v, row); }
+      kept.push(v);
+      delete old[row.id];
+    }
     // the rows going: their cards may come back in a rebuilt row (same content: kept as they are)
     reuse = {};
     Object.keys(old).forEach((id) => {
@@ -488,14 +500,81 @@ export function homeScreen(app: App): Screen {
     for (const row of rows) {
       const v = kept.filter((x) => x.row.id === row.id)[0];
       if (!v) { addRow(row); continue; }
-      v.top = nextTop;
-      v.el.style.top = `${ANCHOR + nextTop}px`;
+      if (v.top !== nextTop) { v.top = nextTop; v.el.style.top = `${ANCHOR + nextTop}px`; }
       views.push(v);
-      rowsInner.appendChild(v.el); // (document order = row order)
       nextTop += rowPitch(v.cardH);
     }
+    placeInOrder(rowsInner, views.map((v) => v.el)); // (document order = row order)
     restack(activeId);
     refocus(ref);
+  }
+
+  /** [v] can show [row] by changing its cards only: both real rows, with cards of the same shape. */
+  function canUpdate(v: RowView, row: Row): boolean {
+    return !holders.has(v.cards[0]) && pendingIds.indexOf(row.id) < 0 && row.items.length > 0 && rowLandscape(v.row) === rowLandscape(row);
+  }
+
+  /** The same cards, fresh data behind them (what a press opens / plays). */
+  function adoptItems(v: RowView, row: Row): void {
+    v.row = row;
+    row.items.forEach((it, i) => items.set(v.cards[i], { item: it, view: v, i }));
+  }
+
+  /**
+   * [row]'s new content in the row on screen: a title that stays keeps its card (only what changed
+   * on it is redrawn, its artwork isn't loaded again), titles gone leave, new ones come in at their
+   * place. The carousel stays on the card it was on.
+   */
+  function updateRow(v: RowView, row: Row): void {
+    const land = rowLandscape(row);
+    const cardW = Math.round(v.cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+    const at = v.row.items[v.index] ? v.row.items[v.index].key : "";
+    const before = leftOf(v.widths, v.index);
+    const sig = (it: MediaItem) => cardSig(row.id, it, land, cardW, v.shownH);
+    const old: Record<string, { c: HTMLElement; item: MediaItem; w: number }> = {};
+    v.cards.forEach((c, i) => { const hit = items.get(c); if (hit) old[hit.item.key] = { c, item: hit.item, w: v.widths[i] }; items.delete(c); });
+    const cards: HTMLElement[] = [];
+    const widths: number[] = [];
+    row.items.forEach((it, i) => {
+      const o = old[it.key];
+      delete old[it.key];
+      let c: HTMLElement;
+      const sameArt = !!o && cardArt(o.item, land) === cardArt(it, land) && spoilerArt(o.item, land) === spoilerArt(it, land);
+      if (o && sameArt) {
+        c = o.c;
+        if (sig(o.item) !== sig(it)) redrawCard(c, card(it, row.id, land, cardW, v.shownH, -1, true));
+        favoriteBadge(c, it);
+      } else {
+        c = card(it, row.id, land, cardW, v.shownH, -1, !v.hydrated);
+        c.setAttribute("data-adopt", "1");
+        if (o && o.c.parentNode) o.c.parentNode.removeChild(o.c);
+      }
+      items.set(c, { item: it, view: v, i });
+      cards.push(c);
+      widths.push(o && sameArt ? o.w : cardW);
+    });
+    Object.keys(old).forEach((k) => { const c = old[k].c; if (c.parentNode) c.parentNode.removeChild(c); });
+    placeInOrder(v.track, cards);
+    const b = v.el.querySelector(".row-head b");
+    if (b && b.textContent !== row.title) b.textContent = row.title;
+    if (v.row.subtitle !== row.subtitle) {
+      const head = v.el.querySelector(".row-head") as HTMLElement;
+      const sub = head.querySelector("span");
+      if (sub) head.removeChild(sub);
+      if (row.subtitle) head.appendChild(h("span", { text: row.subtitle }));
+    }
+    v.row = row; v.cards = cards; v.widths = widths;
+    const moved = row.items.map((it) => it.key).indexOf(at);
+    v.index = moved >= 0 ? moved : Math.min(v.index, cards.length - 1);
+    if (BROWSER_BUILD && isMobile()) return; // (scrolls natively)
+    // titles came in or left before it: the carousel jumps along, so that it stays where it is on screen
+    const x = Math.max(0, Math.min(v.scrollX + leftOf(widths, v.index) - before, rowContent(v) - stageW()));
+    if (x === v.scrollX) return;
+    v.scrollX = x;
+    v.track.style.transition = "none";
+    v.track.style.transform = `translate3d(${-x}px, 0, 0)`;
+    void v.track.offsetWidth;
+    v.track.style.transition = "";
   }
 
   /** After a redraw: the active row (by [activeId], else its old place) at the anchor, the others above / below it. */
@@ -564,6 +643,8 @@ export function homeScreen(app: App): Screen {
       view.widths.push(cardW);
       track.appendChild(c);
     });
+    // the entrance plays once: a card moved within the page later must not play it again
+    track.addEventListener("animationend", (e) => { const t = e.target as HTMLElement; if (t.classList.contains("pc-enter")) { t.classList.remove("pc-enter"); t.style.animationDelay = ""; } });
     // a card took its art's real shape: the row's scroll maths follow its new width
     track.addEventListener("pc-aspect", (e) => { const k = view.cards.indexOf(e.target as HTMLElement); if (k >= 0) view.widths[k] = Number((e as CustomEvent).detail) || view.widths[k]; });
     views.push(view);
