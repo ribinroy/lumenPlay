@@ -79,15 +79,16 @@ class ReleaseAssetsTest {
 
     /** So LumenPlay's release, the latest one, has LumenPlay's files only: whatever reads it finds the right APK. */
     @Test fun lumenPlaysReleaseHasNoOtherApk() {
-        val files = job("release").substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { it.trim() }
-        assertEquals(listOf("lumenplay-\${{ steps.version.outputs.version_name }}.apk", "lumenplay.apk"), files)
-        val real = files.map { asset(it.replace(Regex("""\$\{\{.*?\}\}"""), "0.7.0")) } + ipk
+        val files = job("publish").substringAfter("files: |\n").lines().takeWhile { it.startsWith("            ") }.map { it.trim() }
+        assertEquals(listOf("lumenplay-\${{ needs.version.outputs.version_name }}.apk", "lumenplay.apk", "lumenplay-\${{ needs.version.outputs.version_name }}-lg-webos.ipk"), files)
+        val real = files.map { asset(it.replace(Regex("""\$\{\{.*?\}\}"""), "0.7.0")) }
         for (all in orders(real)) assertEquals("lumenplay-0.7.0.apk", pickUpTo062(all)?.name)
-        assertFalse("no job adds another to it", Regex("""gh release upload "?\${'$'}GITHUB_REF_NAME"?.*\.apk""").containsMatchIn(workflow))
+        assertFalse("no job adds another to it", "gh release upload" in workflow)
+        assertFalse("nor does LumenMusic's APK get there", "lumenmusic" in job("publish") || "music" in job("publish").substringAfter("needs: ").substringBefore("\n"))
     }
 
     @Test fun theMusicAppsReleaseIsItsOwnAndNeverTheLatest() {
-        val job = job("music-app")
+        val job = job("publish-music")
         assertTrue(job, "echo \"tag=${ReleaseLine.MUSIC.tag}\${VERSION_NAME}\"" in job)
         assertTrue(job, "echo \"apk=${ReleaseLine.MUSIC.file}-\${VERSION_NAME}.apk\"" in job)
         assertTrue(job, "make_latest: false" in job)
@@ -98,15 +99,15 @@ class ReleaseAssetsTest {
         assertFalse(isNewerVersion("lumenmusic-v99.0.0", "0.3.0"))
     }
 
-    /** A release is named by the pushed tag, or by music-app's output: nothing in the workflow spells LumenMusic's out again. */
+    /** A release is named by the pushed tag, or by publish-music's output: nothing in the workflow spells LumenMusic's out again. */
     @Test fun everyReleaseIsNamedInOnePlace() {
         val lines = workflow.lines().filterNot { it.trimStart().startsWith("#") }
         val published = lines.filter { "tag_name:" in it }.map { it.substringAfter("tag_name:").trim() }
         assertEquals(listOf("\${{ github.ref_name }}", "\${{ steps.names.outputs.tag }}"), published)
         val asked = Regex("""gh release \w+ (\S+)""").findAll(lines.joinToString("\n")).map { it.groupValues[1].trim('"') }.toList()
-        assertEquals(listOf("\$GITHUB_REF_NAME", "\$GITHUB_REF_NAME", "\$MUSIC_TAG"), asked)
-        assertTrue("tag: \${{ steps.names.outputs.tag }}" in job("music-app"))
-        assertTrue("MUSIC_TAG: \${{ needs.music-app.outputs.tag }}" in job("provenance"))
+        assertEquals(listOf("\$GITHUB_REF_NAME", "\$MUSIC_TAG"), asked)
+        assertTrue("tag: \${{ steps.names.outputs.tag }}" in job("publish-music"))
+        assertTrue("MUSIC_TAG: \${{ needs.publish-music.outputs.tag }}" in job("provenance"))
         assertEquals("the tag is spelled once", 1, lines.count { ReleaseLine.MUSIC.tag in it })
     }
 }
