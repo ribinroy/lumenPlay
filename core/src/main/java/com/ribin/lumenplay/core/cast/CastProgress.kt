@@ -86,17 +86,19 @@ class CastProgress(
     fun end() {
         if (done) return
         done = true
-        if (!started) return
+        if (!started) return reporter.close()
         reporter.stop(state(lastPositionMs, durationMs, true, false))
+        reporter.close()
         remember(lastPositionMs, durationMs, false)
     }
 
     private fun finish() {
         if (done) return
         done = true
-        if (!started) return
+        if (!started) return reporter.close()
         val end = durationMs ?: lastPositionMs
         reporter.stop(state(end, durationMs, true, false))
+        reporter.close()
         remember(end, durationMs, true)
     }
 
