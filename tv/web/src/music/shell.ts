@@ -62,6 +62,9 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
     let y = 0;
     for (let n: HTMLElement | null = f; n && n !== scroller; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
     const above = scroller.clientHeight * 0.2, below = scroller.clientHeight * 0.3;
+    // above the first song or cover (the page's buttons, its chips): all the way up, nothing higher can be chosen
+    const first = scroller.querySelector(".mu-song, .mu-tile");
+    if (first && f.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING && !f.contains(first)) y = Math.min(y, above);
     if (y - above < scroller.scrollTop) go(scroller, { top: Math.max(0, y - above) });
     else if (y + f.offsetHeight + below > scroller.scrollTop + scroller.clientHeight) go(scroller, { top: y + f.offsetHeight + below - scroller.clientHeight });
   }
