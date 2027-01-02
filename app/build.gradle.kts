@@ -142,8 +142,9 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 
-    // CI runs :app:lintDebug. The baseline records the errors that predate it, so CI fails only
-    // on new ones; fix an old one and drop it from lint-baseline.xml (`./gradlew :app:updateLintBaseline`).
+    // CI runs lintDebug here and in every part of the app. The baselines record the errors that predate it,
+    // so CI fails only on new ones; fix an old one and drop it from its module's lint-baseline.xml
+    // (`./gradlew :<module>:updateLintBaseline`).
     lint {
         baseline = file("lint-baseline.xml")
     }

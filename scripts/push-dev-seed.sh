@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pushes the Plex test server from the untracked dev.properties (PLEX_URL, PLEX_TOKEN) to a
-# device running a DEBUG build of LumenPlay. The debug-only DevSeed (app/src/debug) reads the
+# device running a DEBUG build of LumenPlay. The debug-only DevSeed (data/src/debug) reads the
 # file on the next launch, deletes it, and configures that server if no Plex server is set up
 # yet. Nothing is compiled into the APK; release builds ignore the file.
 #

@@ -4,7 +4,7 @@ Code and releases live in one **public** repo, `ribinroy/lumenPlay`: CI publishe
 signed APK as a GitHub Release of this repo. The in-app updater (Settings → About → Check for
 updates) reads `https://api.github.com/repos/ribinroy/lumenPlay/releases/latest`
 unauthenticated — no token ever lives on the device. The address it asks is one constant:
-`UPDATE_FEED` in [`app/build.gradle.kts`](app/build.gradle.kts).
+`UPDATE_FEED` in [`data/build.gradle.kts`](data/build.gradle.kts).
 
 ## TL;DR
 
@@ -20,7 +20,7 @@ side by side, then publishes. It derives the version from the tag (`vMAJOR.MINOR
 not on `main`.
 
 **Gates.** Nothing at all is published unless all of these passed: the same unit tests + lint as CI
-(`:core` + `:player` + `:app`, `:app:lintDebug`), the web app's tests, LumenPlay's R8-minified release APK signed with the
+(every module's `testDebugUnitTest`; `lintDebug` of `:app` and its parts), the web app's tests, LumenPlay's R8-minified release APK signed with the
 release key, and the LG webOS package (`tv/scripts/ipk.mjs`: our own packager, Node's standard library only).
 
 **LumenPlay's release** (`publish`) is then this repo's GitHub Release, with all its files at once:
@@ -96,7 +96,7 @@ What that means:
   `-PDEV_LOGS=true` builds and only through the `.DevLaunch` alias, which needs the DUMP
   permission (adb shell has it, other apps don't):
   `adb shell am start -n com.ribin.lumenplay/.DevLaunch --ez demo true`.
-  `demo` itself is in debug builds only (`app/src/debug`): a release APK has no demo title, art or
+  `demo` itself is in debug builds only (`src/debug` of `:data`, `:video`, `:phone`): a release APK has no demo title, art or
   word, and release.yml stops before publishing if `scripts/check-demo.mjs` finds one.
 - CI's debug builds (PRs, the `main` artifact) never have the keystore and use the debug key.
 - Without the keystore, debug builds use the debug key and can't replace a release install.
@@ -129,7 +129,7 @@ scripts/refresh-verification.sh <pr-number|branch> --commit --push
 ```
 
 It checks out the branch, runs `./gradlew --refresh-dependencies --write-verification-metadata
-sha256 help :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+sha256 help testDebugUnitTest :app:lintDebug (and that of every part of :app) :app:assembleDebug
 :app:assembleRelease` (the tasks CI and the release run; existing entries stay), adds the linux /
 windows aapt2 jars for a new AGP version (Gradle only fetches the one for the OS it runs on;
 sha1 cross-checked with Google Maven), then downloads every **new** entry's artifact straight from

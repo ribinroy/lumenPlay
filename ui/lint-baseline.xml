@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                                                                                  ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                    ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                                                                 ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    val screenW = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/components/Skeleton.kt"
+            line="113"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="fun PhoneStatusPill(text: String, color: Color = LumenColors.On, modifier: Modifier = Modifier) {"
+        errorLine2="                                                                 ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneKit.kt"
+            line="325"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="fun Badge(text: String, color: Color, lock: Boolean = false, modifier: Modifier = Modifier) {"
+        errorLine2="                                                             ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/SettingsKit.kt"
+            line="244"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="fun MarkTile(kind: ServerKind, size: Dp = 30.dp, modifier: Modifier = Modifier) {"
+        errorLine2="                                                 ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/SettingsKit.kt"
+            line="285"
+            column="50"/>
+    </issue>
+
+</issues>

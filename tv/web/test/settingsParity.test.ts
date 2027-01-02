@@ -136,7 +136,7 @@ describe("settings parity with Android (spec/settings.json)", () => {
   });
 
   // the Docker image builds tv/web alone (no app/): this parity check runs in CI's web job
-  const SECTIONS_KT = join(process.cwd(), "..", "..", "app", "src", "main", "java", "com", "ribin", "lumenplay", "ui", "settings", "SettingsSections.kt");
+  const SECTIONS_KT = join(process.cwd(), "..", "..", "settings", "src", "main", "java", "com", "ribin", "lumenplay", "ui", "settings", "SettingsSections.kt");
   it.skipIf(!existsSync(SECTIONS_KT))("About: the same info rows in the same order, Open-source licences included", () => {
     // Android's aboutRows() (SettingsSections.kt): Triple("<id>", "<title>", …), shared by TV + phone
     const src = readFileSync(SECTIONS_KT, "utf8");

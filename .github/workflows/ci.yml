@@ -3,9 +3,9 @@ name: CI
 # Checks every pull request into main (and every push to main). "Android tests" and "Web tests" are
 # required status checks on main: a PR can only be merged once they pass.
 #   * android — "Android tests": passes when its parts did, which run side by side (no secrets needed):
-#       android-unit  — :core + :player + :app unit tests, a debug build, and that the release
+#       android-unit  — every module's unit tests, a debug build, and that the release
 #                       sources compile
-#       android-lint  — Android lint (new errors only: app/lint-baseline.xml)
+#       android-lint  — Android lint of :app and its parts (new errors only: <module>/lint-baseline.xml)
 #       android-music — LumenMusic, the same code with -PMUSIC_APP=true: its release build (R8) and
 #                       the tests about the two apps
 #   * web     — the TV / browser web app (tv/web): unit tests, type check, and both builds
@@ -138,11 +138,11 @@ jobs:
                 .github/workflows/ci.yml | spec/* | scripts/check-demo.* | \
                 ui/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
                 ui/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt | \
-                app/src/main/java/com/ribin/lumenplay/ui/settings/SettingsSections.kt | \
+                settings/src/main/java/com/ribin/lumenplay/ui/settings/SettingsSections.kt | \
                 app/src/main/assets/licenses/*)
                   android=true; web=true; why="both" ;;
-                app/* | core/* | player/* | gradle/* | *.gradle.kts | gradle.properties | \
-                gradlew | gradlew.bat | version.properties)
+                app/* | core/* | player/* | data/* | ui/* | music/* | titles/* | settings/* | video/* | phone/* | \
+                gradle/* | *.gradle.kts | gradle.properties | gradlew | gradlew.bat | version.properties)
                   android=true; why="android" ;;
                 tv/* | design/* | README.md)
                   web=true; why="web" ;;
@@ -183,8 +183,8 @@ jobs:
         with:
           job: unit
 
-      # Release sources: the demo mode lives in app/src/debug; app/src/release holds its empty
-      # counterparts. CI makes no release APK of LumenPlay (release.yml does, and looks inside it), so
+      # Release sources: the demo mode lives in src/debug of :data, :video and :phone; src/release there
+      # holds its empty counterparts (:app's release compile needs theirs, so it compiles them all). CI makes no release APK of LumenPlay (release.yml does, and looks inside it), so
       # they must at least compile.
       # Without lintVitalDebug, which assembleDebug brings along (this debug build is not debuggable): the
       # lint job checks the same code for the same and more.
@@ -192,11 +192,11 @@ jobs:
       # files, the run is a full one, or the cache would lack what only the full run downloads.
       - name: Unit tests + debug build + release sources compile without the demo
         if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'
-        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug -x :app:lintVitalDebug :app:compileReleaseKotlin --no-daemon --configuration-cache
+        run: ./gradlew testDebugUnitTest :app:assembleDebug -x :app:lintVitalDebug :app:compileReleaseKotlin --no-daemon --configuration-cache
 
       - name: Caches + debug build only (main, already passed)
         if: needs.changes.outputs.passed == 'true' && steps.setup.outputs.libraries == 'true'
-        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug -x :app:lintVitalDebug :core:compileReleaseKotlin :player:compileReleaseKotlin --no-daemon --configuration-cache
+        run: ./gradlew testDebugUnitTest :app:assembleDebug -x :app:lintVitalDebug :phone:compileReleaseKotlin --no-daemon --configuration-cache
 
       # this also proves that the check can read a dex
       - name: The debug APK has the demo
@@ -230,13 +230,15 @@ jobs:
         with:
           job: lint
 
+      # By name: :core and :player are only looked through for :app (see the root build.gradle.kts).
+      # A new module goes here and below.
       - name: Lint
         if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'
-        run: ./gradlew :app:lintDebug --no-daemon --configuration-cache
+        run: ./gradlew :data:lintDebug :ui:lintDebug :music:lintDebug :titles:lintDebug :settings:lintDebug :video:lintDebug :phone:lintDebug :app:lintDebug --no-daemon --configuration-cache
 
       - name: Caches only (main, already passed)
         if: needs.changes.outputs.passed == 'true' && steps.setup.outputs.libraries == 'true'
-        run: ./gradlew :core:lintAnalyzeDebug :player:lintAnalyzeDebug --no-daemon --configuration-cache
+        run: ./gradlew :core:lintAnalyzeDebug :player:lintAnalyzeDebug :data:lintAnalyzeDebug :ui:lintAnalyzeDebug :music:lintAnalyzeDebug :titles:lintAnalyzeDebug :settings:lintAnalyzeDebug :video:lintAnalyzeDebug :phone:lintAnalyzeDebug --no-daemon --configuration-cache
 
   # LumenMusic is this same code: what its build adds is which half of it is left in. So: the
   # release build, the finished APK (it must not reach what was left out, the Cast SDK), and the tests
@@ -262,11 +264,11 @@ jobs:
       - name: Release build + the tests that depend on the switch
         if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'
         # the tests against the release classes too, so that the app is compiled once
-        run: ./gradlew -PMUSIC_APP=true :app:assembleRelease :app:testReleaseUnitTest --tests '*EditionTest' --tests '*ReleaseAssetsTest' --tests '*MusicKidsTest' --no-daemon --configuration-cache
+        run: ./gradlew -PMUSIC_APP=true :app:assembleRelease :app:testReleaseUnitTest --tests '*EditionTest' :data:testReleaseUnitTest --tests '*ReleaseAssetsTest' :music:testReleaseUnitTest --tests '*MusicKidsTest' --no-daemon --configuration-cache
 
       - name: Caches only (main, already passed)
         if: needs.changes.outputs.passed == 'true' && steps.setup.outputs.libraries == 'true'
-        run: ./gradlew -PMUSIC_APP=true :core:lintVitalAnalyzeRelease :player:lintVitalAnalyzeRelease :app:processReleaseResources --no-daemon --configuration-cache
+        run: ./gradlew -PMUSIC_APP=true :core:lintVitalAnalyzeRelease :player:lintVitalAnalyzeRelease :data:lintVitalAnalyzeRelease :ui:lintVitalAnalyzeRelease :music:lintVitalAnalyzeRelease :titles:lintVitalAnalyzeRelease :settings:lintVitalAnalyzeRelease :video:lintVitalAnalyzeRelease :phone:lintVitalAnalyzeRelease :app:processReleaseResources --no-daemon --configuration-cache
 
       - name: It is the music app, without demo data
         if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'

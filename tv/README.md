@@ -57,7 +57,7 @@ them, and `?demo` in the address does nothing. To preview a build with it, set `
 - `scripts/check-demo.mjs out|in <file or folder>` looks inside finished packages (.apk, .ipk, .wgt, a
   folder) for words of the demo: CI, the release, the Docker build and `package.mjs` run it. New demo
   data: add one of its words to `MARKERS` there.
-- Android: the demo is in `app/src/debug`, its empty counterparts in `app/src/release`.
+- Android: the demo is in `src/debug` of `data`, `video` and `phone`, its empty counterparts in their `src/release`.
 
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
