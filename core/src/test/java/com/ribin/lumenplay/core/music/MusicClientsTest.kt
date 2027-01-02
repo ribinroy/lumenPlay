@@ -60,7 +60,8 @@ class MusicClientsTest {
         answers = listOf(
             "/Views" to """{"Items":[{"CollectionType":"music"}]}""",
             "IncludeItemTypes=Playlist" to """{"Items":[{"Id":"1","Name":"Songs","MediaType":"Audio"},{"Id":"2","Name":"Films","MediaType":"Video"}],"TotalRecordCount":2}""",
-            "ParentId=alb" to """{"Items":[{"Id":"t","Type":"Audio","Name":"One","Artists":["X","Y"],"RunTimeTicks":300000000,"IndexNumber":1,"AlbumId":"alb","AlbumPrimaryImageTag":"tag","UserData":{"IsFavorite":true}}],"TotalRecordCount":1}""",
+            "ParentId=alb" to """{"Items":[{"Id":"t","Type":"Audio","Name":"One","Artists":["X","Y"],"RunTimeTicks":300000000,"IndexNumber":1,"Album":"Alb","AlbumId":"alb","AlbumPrimaryImageTag":"tag","UserData":{"IsFavorite":true}}],"TotalRecordCount":1}""",
+            "Ids=alb" to """{"Items":[{"Id":"alb","Name":"Alb"}]}""",
         )
         assertTrue(s.available())
         assertEquals(listOf("Songs"), s.playlists(0, 50).items.map { it.title })
@@ -168,6 +169,31 @@ class MusicClientsTest {
         assertFalse(UrlSafety.hasCredentials(mp3.url))
         assertNull("no favorites on Plex", (s as MusicSource).hearts)
         assertEquals("SECRET", asked.last().getHeader("X-Plex-Token"))
+    }
+
+    /** A folder of loose songs is one album to Jellyfin: its cover is only for the songs that name it. */
+    @Test fun jellyfinGivesASongOnlyItsOwnAlbumsCover() = runBlocking {
+        val s = jellyfin()
+        fun song(id: String, more: String) = """{"Id":"$id","Type":"Audio","Name":"$id","AlbumId":"alb","AlbumPrimaryImageTag":"tag"$more}"""
+        val songs = listOf(song("on", ""","Album":"Harbour Lights""""), song("other", ""","Album":"Night Ferry""""), song("none", ""), song("own", ""","Album":"Night Ferry","ImageTags":{"Primary":"mine"}"""))
+        val list = "ParentId=alb" to """{"Items":[${songs.joinToString(",")}],"TotalRecordCount":4}"""
+        suspend fun pics() = s.albumTracks(MusicRef(s.server, "alb")).map { t -> t.pic?.art?.let { it.path to it.tag } }
+        val own = "/Items/own/Images/Primary" to "mine"
+        answers = listOf(list)
+        assertEquals(listOf(null, null, null, own), pics()) // the album's name isn't known: no guess, and the songs are there
+        answers = listOf(list, "Ids=alb" to """{"Items":[{"Id":"alb","Name":"Harbour Lights"}]}""")
+        assertEquals(listOf("/Items/alb/Images/Primary" to "tag", null, null, own), pics())
+        asked.clear()
+        pics()
+        assertEquals(1, asked.size) // the name is asked once
+    }
+
+    @Test fun plexGivesASongOnlyItsOwnAlbumsCover() = runBlocking {
+        val s = plex()
+        fun song(id: String, album: String, more: String) = """{"ratingKey":"$id","type":"track","title":"$id","parentTitle":"$album","grandparentThumb":"/artist"$more}"""
+        val songs = listOf(song("on", "Harbour Lights", ""","parentThumb":"/album","thumb":"/album""""), song("bare", "Harbour Lights", ""","thumb":"/artist""""), song("loose", "[Unknown Album]", ""","parentThumb":"/pile","thumb":"/pile""""), song("own", "[Unknown Album]", ""","parentThumb":"/pile","thumb":"/mine""""))
+        answers = listOf("library/metadata/alb/children" to """{"MediaContainer":{"totalSize":4,"Metadata":[${songs.joinToString(",")}]}}""")
+        assertEquals(listOf("/album", null, null, "/mine"), s.albumTracks(MusicRef(s.server, "alb")).map { it.pic?.art?.path })
     }
 
     @Test fun everySongIsReadPageByPageAsTheServerSorts() = runBlocking {

@@ -5,6 +5,7 @@ import { fromJellyfin, type Lyrics } from "./lyrics";
 import type { MediaItem, ServerKind } from "../model";
 import { fileName, type Folder, type FolderPart } from "./folders";
 import { readStarts, saw } from "./heartBook";
+import { onAlbum } from "./merge";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
 import type { SongOrder } from "./queue";
 import type { TitleSort } from "./songs";
@@ -37,13 +38,28 @@ export class JellyfinMusic implements MusicSource {
   }
   private ref(id: unknown): MusicRef { return { kind: this.kind, serverId: this.serverId, id: str(id) }; }
 
-  /** The item's own picture, else its album's. */
   private pic(o: O): string | undefined {
     const tag = str(((o.ImageTags || {}) as O).Primary);
-    const id = tag ? str(o.Id) : str(o.AlbumPrimaryImageTag) ? str(o.AlbumId) : "";
-    if (!id) return undefined;
-    const t = tag || str(o.AlbumPrimaryImageTag);
-    return `${id}|${t}`;
+    return tag && o.Id ? `${str(o.Id)}|${tag}` : undefined;
+  }
+  /** Albums' names by id, as far as songs without a picture of their own needed them ([nameAlbums]). */
+  private albumNames: Record<string, string> = {};
+  /** The song's own picture, else its album's. The server makes an album of any folder with songs, and gives each of them its cover: only for those that name it. */
+  private cover(o: O): string | undefined {
+    const id = str(o.AlbumId), tag = str(o.AlbumPrimaryImageTag);
+    return this.pic(o) || (id && tag && onAlbum(str(o.Album), this.albumNames[id] || "") ? `${id}|${tag}` : undefined);
+  }
+  /** What the albums of [o]'s songs are called, asked once an album; without an answer they have no cover. */
+  private async nameAlbums(o: O): Promise<O> {
+    const ids: string[] = [];
+    for (const x of list(o.Items)) {
+      const id = str(x.AlbumId);
+      if (id && !this.pic(x) && x.AlbumPrimaryImageTag && str(x.Album).trim() && this.albumNames[id] === undefined && ids.indexOf(id) < 0) ids.push(id);
+    }
+    for (let i = 0; i < ids.length; i += 100) {
+      try { for (const a of list((await this.items({ Ids: ids.slice(i, i + 100).join(",") })).Items)) this.albumNames[str(a.Id)] = str(a.Name); } catch { /* asked again with the next list */ }
+    }
+    return o;
   }
   private art(o: O): string | undefined { return this.picture(this.pic(o) || ""); }
   picture(path: string): string | undefined {
@@ -65,7 +81,7 @@ export class JellyfinMusic implements MusicSource {
   }
   private track(o: O): Track {
     const by = list(o.ArtistItems)[0] || list(o.AlbumArtists)[0];
-    const pic = this.pic(o);
+    const pic = this.cover(o);
     const names = Array.isArray(o.Artists) ? (o.Artists as string[]).filter((n) => str(n).trim()) : [];
     return {
       type: "track", refs: [this.ref(o.Id)], title: str(o.Name), artist: names.join(", ") || str(o.AlbumArtist).trim() || str((list(o.AlbumArtists)[0] || {}).Name), album: str(o.Album),
@@ -93,7 +109,7 @@ export class JellyfinMusic implements MusicSource {
   readonly folders = {
     roots: async (): Promise<Folder[]> => (await this.libs()).map((v) => { this.paths[str(v.Id)] = ""; return { ref: this.ref(v.Id), title: str(v.Name) }; }),
     list: async (ref: MusicRef, start: number, size: number): Promise<FolderPart> => {
-      const o = await this.items({ ParentId: ref.id, Recursive: false, Fields: "Path", SortBy: "IsFolder,SortName", SortOrder: "Ascending", StartIndex: start, Limit: size });
+      const o = await this.items({ ParentId: ref.id, Recursive: false, Fields: "Path", SortBy: "IsFolder,SortName", SortOrder: "Ascending", StartIndex: start, Limit: size }).then((x) => this.nameAlbums(x));
       const part: FolderPart = { folders: [], songs: [], next: this.page(o, start, (x) => x).next, total: num(o.TotalRecordCount) };
       for (const x of list(o.Items)) {
         const path = str(x.Path), type = str(x.Type);
@@ -121,7 +137,7 @@ export class JellyfinMusic implements MusicSource {
     songs: async (_: MusicRef, order: SongOrder | "random", start: number, size: number): Promise<{ items: Track[]; total: number }> => {
       const name = this.kind === "emby" ? "SortName" : "Name", place = `ParentIndexNumber,IndexNumber,${name}`;
       const by = { title: `${name},Album,SortName`, artist: `Artist,Album,${place}`, album: `Album,AlbumArtist,${place}`, added: `DateCreated,Album,${place}`, random: "Random" }[order];
-      const o = await this.items({ IncludeItemTypes: "Audio", SortBy: by, SortOrder: order === "added" ? "Descending,Ascending" : "Ascending", StartIndex: start, Limit: size });
+      const o = await this.items({ IncludeItemTypes: "Audio", SortBy: by, SortOrder: order === "added" ? "Descending,Ascending" : "Ascending", StartIndex: start, Limit: size }).then((x) => this.nameAlbums(x));
       const items = list(o.Items).map((x) => this.track(x));
       return { items, total: num(o.TotalRecordCount) ?? start + items.length };
     },
@@ -171,6 +187,7 @@ export class JellyfinMusic implements MusicSource {
       const o: O = type === "playlist"
         ? await this.get(`Playlists/${encodeURIComponent(ref.id)}/Items`, { UserId: this.api.cfg.userId, EnableImageTypes: "Primary", StartIndex: start, Limit: 300 })
         : await this.items({ ParentId: ref.id, IncludeItemTypes: "Audio", SortBy: "ParentIndexNumber,IndexNumber,SortName", StartIndex: start, Limit: 300 });
+      await this.nameAlbums(o);
       const p: MusicPage<Track> = this.page(o, start, (x) => this.track(x), (x) => str(x.Type) === "Audio");
       out.push(...p.items);
       start = p.next;
@@ -182,7 +199,7 @@ export class JellyfinMusic implements MusicSource {
     return list(o.Items).map((x) => this.album(x));
   }
   async artistTracks(ref: MusicRef, limit: number): Promise<Track[]> {
-    const o = await this.items({ ArtistIds: ref.id, IncludeItemTypes: "Audio", SortBy: "PlayCount,SortName", SortOrder: "Descending,Ascending", Limit: limit });
+    const o = await this.items({ ArtistIds: ref.id, IncludeItemTypes: "Audio", SortBy: "PlayCount,SortName", SortOrder: "Descending,Ascending", Limit: limit }).then((x) => this.nameAlbums(x));
     return list(o.Items).map((x) => this.track(x));
   }
 
@@ -192,7 +209,7 @@ export class JellyfinMusic implements MusicSource {
     // the albums' answer says whether the server is there; any other may be missing
     const [albums, artists, songs, lists] = await Promise.all([
       find("MusicAlbum"), this.get("Artists", { searchTerm: text, UserId: this.api.cfg.userId, EnableImageTypes: "Primary", Limit: limit }).catch(none),
-      find("Audio").catch(none), find("Playlist").catch(none),
+      find("Audio").then((x) => this.nameAlbums(x)).catch(none), find("Playlist").catch(none),
     ]);
     return {
       albums: list(albums.Items).map((x) => this.album(x)), artists: list(artists.Items).map((x) => this.artist(x)), songs: list(songs.Items).map((x) => this.track(x)),
@@ -204,6 +221,7 @@ export class JellyfinMusic implements MusicSource {
     // Artists, not AlbumArtists: a guest on one song can be a favorite too
     if (type === "artist") return this.page<Artist>(await this.get("Artists", { IsFavorite: true, UserId: this.api.cfg.userId, EnableImageTypes: "Primary", ...range }), start, (x) => this.artist(x));
     const o = await this.items({ IsFavorite: true, IncludeItemTypes: type === "album" ? "MusicAlbum" : "Audio", Fields: "ChildCount", ...range });
+    if (type === "track") await this.nameAlbums(o);
     return this.page<Album | Track>(o, start, (x) => (type === "album" ? this.album(x) : this.track(x)));
   }
   async hearts(ids: string[]): Promise<void> { for (let i = 0; i < ids.length; i += 100) await this.items({ Ids: ids.slice(i, i + 100).join(",") }); }

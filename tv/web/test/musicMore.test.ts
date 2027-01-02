@@ -274,8 +274,8 @@ describe("the servers' calls", () => {
 
   it("Jellyfin: favorites and search", async () => {
     const s = new JellyfinMusic(new JellyfinApi({ kind: "jellyfin", baseUrl: "http://nas:8096", token: "SECRET", userId: "u", serverId: "j", serverName: "J", userName: "A" }, id), id);
-    answer([["FavoriteItems/t", {}], ["IncludeItemTypes=MusicAlbum", { Items: [{ Id: "al", Name: "Al", ImageTags: { Primary: "tag" } }] }], ["IncludeItemTypes=Playlist", { Items: [{ Id: "p", Name: "Films", MediaType: "Video" }] }],
-      ["IncludeItemTypes=Audio", { Items: [{ Id: "t", Name: "One", AlbumId: "al", AlbumPrimaryImageTag: "tag", UserData: { IsFavorite: true } }], TotalRecordCount: 1 }]]);
+    answer([["FavoriteItems/t", {}], ["Ids=al", { Items: [{ Id: "al", Name: "Al" }] }], ["IncludeItemTypes=MusicAlbum", { Items: [{ Id: "al", Name: "Al", ImageTags: { Primary: "tag" } }] }], ["IncludeItemTypes=Playlist", { Items: [{ Id: "p", Name: "Films", MediaType: "Video" }] }],
+      ["IncludeItemTypes=Audio", { Items: [{ Id: "t", Name: "One", Album: "Al", AlbumId: "al", AlbumPrimaryImageTag: "tag", UserData: { IsFavorite: true } }], TotalRecordCount: 1 }]]);
     const hits = await s.search("o", 5); // the artists' call fails: the rest still comes
     expect([hits.albums.length, hits.artists.length, hits.songs.length, hits.playlists.length]).toEqual([1, 0, 1, 0]);
     expect(hearted(hits.songs[0].refs[0])).toBe(true);
@@ -292,6 +292,26 @@ describe("the servers' calls", () => {
     const { songs, playlists } = await s.search("x", 5);
     expect([songs.length, hearted(songs[0].refs[0]), playlists.length]).toEqual([1, false, 0]);
     expect(calls.join()).not.toMatch(/SECRET|\/:\/rate|PUT /);
+  });
+  it("Jellyfin: a song has its album's cover only if it names that album; the name is asked once", async () => {
+    const s = new JellyfinMusic(new JellyfinApi({ kind: "jellyfin", baseUrl: "http://nas:8096", token: "SECRET", userId: "u", serverId: "j", serverName: "J", userName: "A" }, id), id);
+    const song = (Id: string, more: object): object => ({ Id, Type: "Audio", Name: Id, AlbumId: "alb", AlbumPrimaryImageTag: "tag", ...more });
+    const songs: [string, unknown] = ["ParentId=alb", { Items: [song("on", { Album: "Harbour Lights" }), song("other", { Album: "Night Ferry" }), song("none", {}), song("own", { Album: "Night Ferry", ImageTags: { Primary: "mine" } })], TotalRecordCount: 4 }];
+    const pics = async (): Promise<unknown[]> => (await s.tracks("album", { kind: "jellyfin", serverId: "j", id: "alb" })).map((t) => t.pic && t.pic.path);
+    answer([songs]);
+    expect(await pics()).toEqual([undefined, undefined, undefined, "own|mine"]); // the album's name isn't known: no guess
+    answer([songs, ["Ids=alb", { Items: [{ Id: "alb", Name: "Harbour Lights" }] }]]);
+    expect(await pics()).toEqual(["alb|tag", undefined, undefined, "own|mine"]);
+    calls = [];
+    await pics();
+    expect(calls.length).toBe(1);
+  });
+  it("Plex: a song has its album's cover or its own, never the artist's or that of the unknown album", async () => {
+    const s = new PlexMusic(new PlexApi({ kind: "plex", baseUrl: "http://nas:32400", token: "SECRET", machineId: "p", serverName: "P", userName: "A" }, id), id);
+    const song = (ratingKey: string, parentTitle: string, more: object): object => ({ ratingKey, type: "track", title: ratingKey, parentTitle, grandparentThumb: "/artist", ...more });
+    answer([["/library/metadata/alb/children", { MediaContainer: { totalSize: 4, Metadata: [song("on", "Harbour Lights", { parentThumb: "/album", thumb: "/album" }), song("bare", "Harbour Lights", { thumb: "/artist" }),
+      song("loose", "[Unknown Album]", { parentThumb: "/pile", thumb: "/pile" }), song("own", "[Unknown Album]", { parentThumb: "/pile", thumb: "/mine" })] } }]]);
+    expect((await s.tracks("album", { kind: "plex", serverId: "p", id: "alb" })).map((t) => t.pic && t.pic.path)).toEqual(["/album", undefined, undefined, "/mine"]);
   });
   it("one song on both servers is one result", () => {
     expect(mergeSongs([], [track("a"), track("a", "jellyfin"), track("a"), { ...track("a", "jellyfin"), durationMs: 200_000 }]).map((t) => t.refs.length)).toEqual([2, 1, 1]);
