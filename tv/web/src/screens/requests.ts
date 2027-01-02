@@ -12,7 +12,7 @@ import { errorOf } from "../requests/client";
 import { requestsHub } from "../requests/hub";
 import { quotaLine, requestSub, stateLabel, type MyRequest } from "../requests/rules";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs } from "../ui/chrome";
-import { clear, h } from "../ui/dom";
+import { backArt, clear, h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { scrolledBy } from "../ui/pointer";
 import { optionSheet, type Sheet } from "../ui/sheet";
@@ -73,8 +73,7 @@ export function requestsScreen(app: App): Screen {
     let target: HTMLElement | null = null;
     items.forEach((r, i) => {
       const poster = h("div", { class: "req-poster" });
-      const src = artUrl(r.item.poster, 68, 102);
-      if (src) poster.style.backgroundImage = `url("${src}")`;
+      backArt(poster, artUrl(r.item.poster, 68, 102));
       const row = h("div", { class: "glass-row req-row", "data-row": `rq${i}` }, poster,
         h("div", { class: "row-text" }, h("b", { text: r.item.title }), h("span", { text: requestSub(r) })),
         h("div", { class: "req-pill" }, h("i", { class: `req-dot ${stateTone(r.state)}` }), h("span", { text: stateLabel(r.state) ?? "Removed" })));

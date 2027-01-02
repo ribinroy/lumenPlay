@@ -230,7 +230,7 @@ fun PhoneRequests(vm: RequestsViewModel, onOpen: (MediaItem) -> Unit) {
                                 .glass(14.dp, base = LumenColors.Glass).padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            PhoneArt(r.item, r.item.poster, 46.dp, 69.dp, Modifier.size(46.dp, 69.dp).clip(RoundedCornerShape(8.dp)))
+                            PhoneArt(r.item, r.item.poster, 46.dp, 69.dp, Modifier.size(46.dp, 69.dp).clip(RoundedCornerShape(8.dp)), placeholder = true)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Txt(r.item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 2)
                                 Txt(requestSub(r), PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 2.dp), maxLines = 2)

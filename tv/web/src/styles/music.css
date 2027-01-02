@@ -514,9 +514,9 @@ html.lite .np-text, html.lite .np-line { transition: none; }
 .np-row > .pp { position: absolute; left: 55px; top: 23px; font-size: 30px; color: #fff; opacity: 0; }
 .np-row.focused > .pp { opacity: 1; }
 .np-row.focused > .mu-eq { opacity: 0; }
-.np-row.focused .mu-song-art .mu-art.in { opacity: .28; }
+.np-row.focused .mu-song-art .mu-art.in, .np-row.focused .mu-none { opacity: .28; }
 .np-shut, .np-scrim { display: none; }
-.np-row.now .mu-song-art .mu-art.in { opacity: .28; }
+.np-row.now .mu-song-art .mu-art.in, .np-row.now .mu-none { opacity: .28; }
 .np > .mu-empty { display: none; position: absolute; left: 0; right: 0; top: 50%; margin-top: -140px; }
 .np.none .np-body { display: none; }
 .np.none > .mu-empty { display: block; }

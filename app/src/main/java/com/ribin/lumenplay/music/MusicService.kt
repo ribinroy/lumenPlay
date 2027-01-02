@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.music
 
+import com.ribin.lumenplay.ui.music.noCoverBitmap
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -65,7 +66,7 @@ class MusicService : MediaSessionService() {
         scope.launch {
             music.player.now.map { it?.track?.pic }.distinctUntilChanged().collectLatest { pic ->
                 player.cover = null
-                player.cover = pic?.let { jpeg(it) }
+                player.cover = pictureOr(pic, { noCover() }) { jpeg(it) }
             }
         }
         scope.launch { music.player.state.first { it == PlayState.IDLE }; stopSelf() }
@@ -95,8 +96,14 @@ class MusicService : MediaSessionService() {
         val server = graph.serverStore.read().sessions.firstOrNull { it.server.key == pic.serverKey } ?: return null
         val req = ArtworkResolver(mapOf(server.server.key to server)).coil(this, server.server, pic.art, COVER_PX, COVER_PX) ?: return null
         val r = SingletonImageLoader.get(this).execute(req.newBuilder().allowHardware(false).build()) as? SuccessResult ?: return null
-        return withContext(Dispatchers.Default) { ByteArrayOutputStream().also { r.image.toBitmap().compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray() }
+        return withContext(Dispatchers.Default) { jpeg(r.image.toBitmap()) }
     }
+
+    private fun jpeg(b: Bitmap): ByteArray = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+
+    private var blank: ByteArray? = null
+    /** The note the covers show without a picture, drawn when a song first needs it. */
+    private suspend fun noCover(): ByteArray = blank ?: withContext(Dispatchers.Default) { jpeg(noCoverBitmap(COVER_PX)) }.also { blank = it }
 
     companion object {
         private const val COVER_PX = 480
@@ -108,3 +115,6 @@ class MusicService : MediaSessionService() {
         }
     }
 }
+
+/** [pic]'s picture as [load] reads it; [none] without one, or when it can't be read. */
+internal suspend fun <P : Any, R : Any> pictureOr(pic: P?, none: suspend () -> R, load: suspend (P) -> R?): R = pic?.let { load(it) } ?: none()

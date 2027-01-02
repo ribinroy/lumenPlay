@@ -22,8 +22,8 @@ import { episodeCode, progress, type MediaItem } from "../model";
 import { navChime } from "../navSound";
 import type { Action } from "../platform";
 import { cardLook, spoilerArt } from "../prefs";
-import { h, icon, revealArt } from "../ui/dom";
-import { watchedBadge } from "./cards";
+import { h, icon } from "../ui/dom";
+import { cellArt, watchedBadge } from "./cards";
 import { runtime } from "./titleText";
 
 /** Card size (72 × 128 dp), the gap between cards (12 dp). */
@@ -94,6 +94,7 @@ export function episodeCard(e: MediaItem, playing: boolean, w = SHELF_CARD_W, ht
   if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images
   const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, ht * 1.1);
   if (src) c.setAttribute("data-art", src);
+  else cellArt(c, undefined);
   return c;
 }
 
@@ -104,7 +105,7 @@ export function cacheEpisodes(show: string, eps: MediaItem[]): void { cache = { 
 /** [c] (an [episodeCard]) came near: its art loads. */
 export function revealCard(c: HTMLElement): void {
   const src = c.getAttribute("data-art");
-  if (src) { c.removeAttribute("data-art"); revealArt(c.querySelector(".pc-art") as HTMLElement, src); }
+  if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
 }
 
 /** The playing episode as its card shows it: the live position for its progress bar. */

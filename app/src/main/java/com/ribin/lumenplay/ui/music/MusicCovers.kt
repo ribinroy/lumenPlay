@@ -1,5 +1,13 @@
 package com.ribin.lumenplay.ui.music
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
@@ -63,9 +71,22 @@ private fun coverPx(size: Dp): Int = coverPx(with(LocalDensity.current) { size.r
 
 /** No picture (or none that loads): the cards' gradient with a note, a person for artists. */
 @Composable
-private fun BoxScope.NoCover(round: Boolean) = BoxWithConstraints(
-    Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0xFF232C40), Color(0xFF131824)))), contentAlignment = Alignment.Center,
-) { MIcon(if (round) MGlyph.PERSON else MGlyph.NOTE, Color(0x47FFFFFF), maxWidth * 0.4f) }
+private fun BoxScope.NoCover(round: Boolean, modifier: Modifier = Modifier) = BoxWithConstraints(
+    modifier.matchParentSize().background(NoCoverBrush), contentAlignment = Alignment.Center,
+) { MIcon(if (round) MGlyph.PERSON else MGlyph.NOTE, NoCoverInk, maxWidth * 0.4f) }
+
+private val NoCoverBrush = Brush.linearGradient(listOf(Color(0xFF232C40), Color(0xFF131824)))
+private val NoCoverInk = Color(0x47FFFFFF)
+
+/** [NoCover] with its note as a picture of its own, [px] square: what the system shows of a song without one. */
+internal fun noCoverBitmap(px: Int): Bitmap {
+    val image = ImageBitmap(px, px)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(px.toFloat(), px.toFloat())) {
+        drawRect(NoCoverBrush)
+        inset(size.width * 0.3f) { MGlyph.NOTE.draw(this, NoCoverInk) }
+    }
+    return image.asAndroidBitmap()
+}
 
 /** A cover in a list or a grid, shown as the film cards show theirs: a shimmer until it is decoded, then it fades in and settles. */
 @Composable
@@ -81,7 +102,7 @@ internal fun Cover(pic: MusicPic?, size: Dp, shape: Shape, modifier: Modifier = 
     val faint by animateFloatAsState(if (dim) 0.28f else 1f, tween(Motion.T_FAST), label = "coverDim")
     Box(modifier.size(size).clip(shape).background(LumenColors.CardBase)) {
         if (!loaded) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
-        if (failed) NoCover(round)
+        if (failed) NoCover(round, Modifier.graphicsLayer { alpha = faint })
         if (req != null && !failed) AsyncImage(
             req, null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer {

@@ -37,7 +37,8 @@ import { navChime } from "../navSound";
 import type { Action } from "../platform";
 import { formatTime, getStr, P } from "../prefs";
 import { isMobile } from "../mobile/kit";
-import { h, icon, revealArt } from "../ui/dom";
+import { cellArt } from "./cards";
+import { h, icon } from "../ui/dom";
 import { stageH, stageW } from "../ui/stage";
 import { G, roundIcon } from "./playerOsd";
 import { segmentedTrack } from "./playerExtras";
@@ -173,7 +174,7 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
       const cell = h("div", { class: "yt-cell", "data-yc-card": String(i), title: t.name || "Trailer" }, c);
       track.appendChild(cell);
       cells.push(cell);
-      revealArt(art, youTubeThumb(t.id));
+      cellArt(c, youTubeThumb(t.id));
     });
   }
 

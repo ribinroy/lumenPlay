@@ -79,6 +79,9 @@ html.lite .lt-list, html.lite .lg-heads, html.lite .lg-ruler, html.lite .lg-cell
 /* ── Home's "On now" cards: the channel's logo over the programme ── */
 .pc-channel .pc-art { left: 18%; right: 18%; top: 12%; bottom: 37%; border-radius: 0; }
 .pc-channel .art-img { object-fit: contain; border-radius: 0; }
+/* no logo, or one that fails: the gradient over the whole card, the channel's initials where the logo would be */
+.pcard.pc-channel.pc-fallback .pc-art { left: 0; right: 0; top: 0; bottom: 0; border-radius: inherit; }
+.pc-initials { position: absolute; left: 18%; right: 18%; top: 12%; bottom: 37%; display: flex; align-items: center; justify-content: center; color: var(--text2); font-size: 48px; font-weight: 800; }
 
 /* ── the live player: the film player's glass with a channel's bar ── */
 .lp-cover { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; pointer-events: none; }

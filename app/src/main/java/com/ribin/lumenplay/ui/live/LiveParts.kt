@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.live
 
+import com.ribin.lumenplay.ui.components.channelInitials
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -70,7 +71,7 @@ fun ChannelLogo(c: LiveChannel, w: Dp, h: Dp, modifier: Modifier = Modifier, tex
     }
     var shown by remember(request) { mutableStateOf(false) }
     Box(modifier.size(w, h), contentAlignment = Alignment.Center) {
-        if (!shown) Txt(c.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase(), text)
+        if (!shown) Txt(channelInitials(c.name), text)
         if (request != null) AsyncImage(request, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(), onSuccess = { shown = true })
     }
 }
