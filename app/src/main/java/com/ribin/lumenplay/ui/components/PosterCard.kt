@@ -309,7 +309,7 @@ private fun CardContent(
         val settledNow = !revealing || failed
         SideEffect { onSettled(settledNow) }
         if (revealing && !failed) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
-        if (failed) FallbackArt(item)
+        if (failed) NoArt(item, LogoInset)
         if (request != null && loadArt) {
             AsyncImage(
                 model = request,
@@ -397,9 +397,22 @@ private fun NewTag(modifier: Modifier, text: String = "NEW") {
     }
 }
 
-/** No art (or it failed): a calm gradient so the card still reads as a card. */
+/** No art (or it failed): a calm gradient so the card still reads as a card; a channel's initials where its logo would be ([logo]). */
 @Composable
-private fun FallbackArt(item: MediaItem) {
+internal fun NoArt(item: MediaItem, logo: Modifier = Modifier) {
     val c = CardColors.get(item.key) ?: LumenColors.CardPlaceholder
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.45f), LumenColors.CardBase))))
+    Box(Modifier.fillMaxSize().background(noArt(c))) {
+        if (item.type == MediaType.CHANNEL) Box(Modifier.fillMaxSize().then(logo), contentAlignment = Alignment.Center) {
+            Txt(channelInitials(item.seriesTitle ?: item.title), LumenType.style(24.sp, FontWeight.ExtraBold, LumenColors.Text2))
+        }
+    }
 }
+
+private fun noArt(c: Color) = Brush.linearGradient(listOf(c, c.copy(alpha = 0.45f), LumenColors.CardBase))
+
+/** The same gradient for a small picture beside its title: it lies under the picture, which covers it (web `--g-no-art`). */
+internal val NoArtBrush = noArt(LumenColors.CardPlaceholder)
+
+/** "HO" for "Harbour One", and for its label "5  Harbour One" (web channelInitials). */
+internal fun channelInitials(label: String): String =
+    label.substringAfterLast("  ").split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase()
