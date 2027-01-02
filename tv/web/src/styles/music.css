@@ -372,10 +372,10 @@ html .np-far .mu-cover.mu-swap { animation: none; } /* it is flying to the bar *
 .mu-cover > .mu-pic-in { animation: mu-pic-in .7s linear both; }
 .mu-cover > .mu-pic-out { animation: mu-pic-out .7s linear both; }
 @keyframes mu-swap {
-  0% { transform: translateX(var(--sx, 0)) scale(var(--from, 1)); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
-  28% { transform: translateX(var(--sx, 0)) scale(calc(var(--rest, 1) * .92)); }
-  70% { transform: translateX(var(--sx, 0)) scale(calc(var(--rest, 1) * .92)); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
-  100% { transform: translateX(var(--sx, 0)) scale(var(--rest, 1)); }
+  0% { transform: scale(var(--from, 1)); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+  28% { transform: scale(calc(var(--rest, 1) * .92)); }
+  70% { transform: scale(calc(var(--rest, 1) * .92)); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+  100% { transform: scale(var(--rest, 1)); }
 }
 @keyframes mu-pic-in {
   0%, 20% { opacity: 1; transform: translateY(calc(var(--roll) * 103%)); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }

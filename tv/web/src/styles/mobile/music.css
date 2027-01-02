@@ -149,10 +149,10 @@ html.m .mu-rule { top: 13px; height: 4px; }
 html.m .mu-knob { top: 8px; width: 14px; height: 14px; margin-left: -7px; transform: none; }
 html.m .np-body { position: fixed; left: 0; right: 0; top: var(--m-top); bottom: 0; padding: 0 26px calc(var(--m-safe-b) + 14px); }
 html.m .np-left { position: relative; padding: 0; justify-content: space-evenly; }
-/* the cover takes what the names and the two lines of controls leave; --sx: where a finger has it (src/music/deck.ts) */
-html.m .np-art { --np-side: min(82vw, 46vh, calc(100vh - var(--m-top) - var(--m-safe-b) - 300px)); width: var(--np-side); height: var(--np-side); border-radius: 20px; transform: translateX(var(--sx, 0)) scale(.94); touch-action: none; }
+/* the cover takes what the names and the two lines of controls leave; --sx, --sy, --sr, --ss: where a finger has it (src/music/deck.ts) */
+html.m .np-art { --np-side: min(82vw, 46vh, calc(100vh - var(--m-top) - var(--m-safe-b) - 300px)); width: var(--np-side); height: var(--np-side); border-radius: 20px; transform: translate(var(--sx, 0), var(--sy, 0)) rotate(var(--sr, 0deg)) scale(calc(.94 * var(--ss, 1))); touch-action: none; }
 @supports (height: 1dvh) { html.m .np-art { --np-side: min(82vw, 46dvh, calc(100dvh - var(--m-top) - var(--m-safe-b) - 300px)); } }
-html.m.mu-playing .np-art { transform: translateX(var(--sx, 0)); }
+html.m.mu-playing .np-art { transform: translate(var(--sx, 0), var(--sy, 0)) rotate(var(--sr, 0deg)) scale(var(--ss, 1)); }
 html.m .np-near { position: absolute; visibility: hidden; }
 html.m .np-moving { touch-action: none; } /* also between two covers */
 html.m .np-moving .np-art { visibility: visible; transition: none; will-change: transform; box-shadow: none; }

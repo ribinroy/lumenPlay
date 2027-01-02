@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -128,13 +127,13 @@ internal class CoverDeck(private val p: MusicPlayer) {
     }
 }
 
-private const val SETTLE_MS = 300
+private const val SETTLE_MS = 380
 private val GAP = 24.dp
 
 /**
- * Now playing's cover on a phone: a finger moves it sideways with its neighbours beside it, to another song or
- * back. [room]: as wide as the covers may be seen; [framed]: the names stand beside it, so the row is only
- * seen through the cover's own frame. Web port: tv/web/src/music/deck.ts.
+ * Now playing's cover on a phone: a finger turns it away like a record's edge ([PhoneSwipes.disc]), smaller and
+ * fading, and the neighbour comes round into its place; or back. [room]: as wide as the covers may be seen;
+ * [framed]: the names stand beside it, so the way is shorter. Web port: tv/web/src/music/deck.ts.
  */
 @Composable
 internal fun SwipeCover(ui: MusicUi, size: Dp, room: Dp, framed: Boolean, modifier: Modifier = Modifier) {
@@ -152,6 +151,7 @@ internal fun SwipeCover(ui: MusicUi, size: Dp, room: Dp, framed: Boolean, modifi
     val calm by animateFloatAsState(if (state.on) 1f else 0.94f, tween(if (light) 0 else 500, easing = Motion.EaseOut), label = "npArt")
     val shape = RoundedCornerShape(20.dp)
     val step = with(density) { (if (framed) size else size + maxOf(GAP, (room - size) / 2)).toPx() }
+    val reach = if (framed) step * 0.6f else step
     var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(
         modifier.size(size).onPlaced { place = it }.pointerInput(size, step, light) {
@@ -183,15 +183,17 @@ internal fun SwipeCover(ui: MusicUi, size: Dp, room: Dp, framed: Boolean, modifi
                     if (!light) { settling?.cancel(); settle() }
                 },
             )
-        }.then(if (framed) Modifier.clip(shape) else Modifier),
+        },
     ) {
         for (slot in -1..1) key(deck.turn + slot) {
             val pic = when (slot) { 0 -> now.track.pic; 1 -> deck.next?.track?.pic; else -> deck.prev?.track?.pic }
             if (slot == 0 || (near || deck.moving) && (if (slot > 0) deck.next else deck.prev) != null) Box(
                 Modifier.graphicsLayer {
-                    translationX = deck.x + slot * step
-                    scaleX = calm; scaleY = calm
-                    alpha = if (slot == 0 || deck.moving) 1f else 0f
+                    val lie = PhoneSwipes.disc(deck.x / step + slot)
+                    translationX = lie.x * reach; translationY = lie.y * reach
+                    rotationZ = lie.turn
+                    scaleX = calm * lie.scale; scaleY = scaleX
+                    alpha = lie.alpha
                 },
             ) { SongCover(pic, size, if (slot == 0) now.way else 0, shape, seed = if (slot == 0) 44.dp else null) }
         }

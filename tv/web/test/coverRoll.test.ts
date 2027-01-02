@@ -1,6 +1,7 @@
 /** Another song's cover: slides in once it is there; the same one stays still; quick skips end on the last. */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cover, setCover } from "../src/music/parts";
+import { disc } from "../src/music/swipes";
 
 let images: FakeImage[] = [];
 class FakeImage { constructor() { const el = document.createElement("img"); Object.defineProperty(el, "src", { value: "", writable: true }); images.push(el as never); return el as never; } onload!: () => void; }
@@ -50,4 +51,9 @@ it("lightweight: a fade only", () => {
   setCover(b, url("l"), 120, false, false, 1);
   load(1);
   expect(pics(b)).toEqual(["k", "l"]);
+});
+it("a phone's swipe turns the cover away, small and gone at its neighbour's place", () => {
+  const r = (at: number): number[] => { const d = disc(at); return [d.x, d.y, d.turn, d.scale, d.alpha].map((n) => Math.round(n * 100) / 100 + 0); };
+  expect([r(0), r(1), r(-1), r(-3)]).toEqual([[0, 0, 0, 1, 1], [1, 0.38, 42, 0.6, 0], [-1, 0.38, -42, 0.6, 0], [-1, 0.38, -42, 0.6, 0]]);
+  expect(disc(0.5).alpha).toBeCloseTo(0.5, 2);
 });
