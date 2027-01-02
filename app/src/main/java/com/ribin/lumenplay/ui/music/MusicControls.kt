@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.music
 
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.player.rememberBarGlide
 import com.ribin.lumenplay.ui.player.BarTarget
 import androidx.compose.runtime.State
@@ -190,6 +191,7 @@ internal fun rememberProgress(ui: MusicUi, held: () -> Long = { -1L }): Progress
             progress.ms = ms
             if (!state.on) break
             delay(250)
+            AppShown.await()
         }
     }
     return progress
