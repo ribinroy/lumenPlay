@@ -51,6 +51,31 @@ export function artSrc(art: string | undefined, px: number): string | undefined 
   return url;
 }
 
+/** Pictures that failed to load when last asked for, and who wants to know (the system's media controls: keys.ts). */
+const lost: Record<string, boolean> = {};
+const lostHeard: Array<(art: string) => void> = [];
+export const artLost = (art: string | undefined): boolean => !!art && !!lost[art];
+export function onArtLost(f: (art: string) => void): void { lostHeard.push(f); }
+
+let blank: string | undefined;
+/** The note on its gradient as a picture of its own (`.pc-fallback` with `.mu-none`), for where no page is: drawn once, when first needed. */
+export function noCoverSrc(): string {
+  if (blank !== undefined) return blank;
+  const s = 480, cv = document.createElement("canvas"), c = cv.getContext("2d");
+  if (!c) return (blank = "");
+  cv.width = cv.height = s;
+  const g = c.createLinearGradient(0, 0, s, s);
+  g.addColorStop(0, "#26324a"); g.addColorStop(0.5, "#1d2433"); g.addColorStop(1, "#151a24");
+  c.fillStyle = g;
+  c.fillRect(0, 0, s, s);
+  c.translate(s * 0.3, s * 0.3);
+  c.scale(s * 0.4 / 24, s * 0.4 / 24);
+  c.strokeStyle = "rgba(255, 255, 255, .28)";
+  c.lineWidth = 1.7; c.lineCap = c.lineJoin = "round";
+  for (const d of ["M9.5 17.5V5.8l9-2v11.7", "M4.5 17.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", "M13.5 15.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"]) c.stroke(new Path2D(d));
+  return (blank = cv.toDataURL("image/png"));
+}
+
 /** Covers made but not asked for yet: they come near the view first ([loadNear]). */
 const later = new WeakMap<Element, () => void>();
 
@@ -83,6 +108,7 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
     if (!src) { none(); return; }
     revealArt(pic, src, (img) => {
       if (pic.parentNode !== box) return; // another one was asked for meanwhile
+      if (!img === !lost[art]) { lost[art] = !img; lostHeard.forEach((f) => f(art)); }
       if (!img) { none(); return; }
       box.classList.remove("pc-loading");
       pic.setAttribute("data-on", ""); // it counts from here, not from its "in" two frames on: the old ones are leaving
