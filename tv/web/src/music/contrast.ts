@@ -40,6 +40,17 @@ export function tame(hex: string, g: Ground): string {
   return hexOf(rgbOf(hex).map((v) => v * lo) as Rgb);
 }
 
+/** From here on a card's colour is a loud one (of 255 between its strongest and its weakest part); that much of the rest stays. */
+const LOUD = 72, KEPT = 0.2;
+/** A loud [c] calmer: nearer to the grey that is as light, so text on it reads as well as before. Others stay as they are. */
+function calm(c: Rgb): Rgb {
+  const spread = Math.max(...c) - Math.min(...c);
+  if (spread <= LOUD) return c;
+  const y = luminance(c), grey = 255 * (y <= 0.0031308 ? 12.92 * y : 1.055 * Math.pow(y, 1 / 2.4) - 0.055);
+  const k = (LOUD + (spread - LOUD) * KEPT) / spread;
+  return c.map((v) => Math.max(0, Math.min(255, grey + (v - grey) * k))) as Rgb;
+}
+
 /** Cells a side: 120, 240 and 480 px pictures divide evenly, so each size of a cover gives the same. */
 const CELLS = 40;
 /** How far apart two colours count as one (of 255 a part). */
@@ -49,7 +60,7 @@ const COLORED = 4;
 /**
  * The colour for a whole card of the cover [px] (RGBA, [w] x [h]; its middle square): the one that is still a colour
  * once it is dark enough for text, and much of the cover, above all of where the cover melts into the card. (Gold only
- * darkens to brown: the teal beside it is it.) No boxes of colours: the same picture from another decoder gives the same.
+ * darkens to brown: the teal beside it is it.) A loud one is calmed: it fills the card. No boxes of colours: the same picture from another decoder gives the same.
  */
 export function coverTone(px: ArrayLike<number>, w: number, h: number): string {
   const side = Math.min(w, h), dx = (w - side) >> 1, dy = (h - side) >> 1, cut = (i: number): number => Math.floor(i * side / CELLS);
@@ -80,5 +91,5 @@ export function coverTone(px: ArrayLike<number>, w: number, h: number): string {
     if (score > most + 1e-6) { most = score; best = dark; }
   }
   const c = rgbOf(best || tame(main, CARD)), top = Math.max(...c);
-  return top < 16 ? "#242830" : top < 64 ? hexOf(c.map((v) => v * 64 / top) as Rgb) : hexOf(c);
+  return top < 16 ? "#242830" : top < 64 ? hexOf(c.map((v) => v * 64 / top) as Rgb) : hexOf(calm(c));
 }

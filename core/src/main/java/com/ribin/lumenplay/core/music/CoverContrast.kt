@@ -58,6 +58,21 @@ object CoverContrast {
         return scaled(rgb, lo)
     }
 
+    /** From here on a card's colour is a loud one (of 255 between its strongest and its weakest part); that much of the rest stays. */
+    private const val LOUD = 72.0
+    private const val KEPT = 0.2
+
+    /** A loud [color] calmer: nearer to the grey that is as light, so text on it reads as well as before. Others stay as they are. */
+    private fun calm(color: Int): Int {
+        val p = parts(color)
+        val spread = p.max() - p.min()
+        if (spread <= LOUD) return color
+        val y = luminance(p)
+        val grey = 255 * (if (y <= 0.0031308) 12.92 * y else 1.055 * y.pow(1 / 2.4) - 0.055)
+        val k = (LOUD + (spread - LOUD) * KEPT) / spread
+        return p.fold(0) { acc, v -> (acc shl 8) or (grey + (v - grey) * k).roundToInt().coerceIn(0, 255) }
+    }
+
     /** Cells a side: 120, 240 and 480 px pictures divide evenly. */
     private const val CELLS = 40
     /** How far apart two colours count as one (of 255 a part). */
@@ -68,7 +83,7 @@ object CoverContrast {
     /**
      * The colour for a whole card of the cover [px] (0xRRGGBB, [w] x [h]; its middle square): the one that is still a
      * colour once it is dark enough for text, and much of the cover, above all of where the cover melts into the card.
-     * (Gold only darkens to brown: the teal beside it is it.) No boxes of colours: the same picture from another
+     * (Gold only darkens to brown: the teal beside it is it.) A loud one is calmed: it fills the card. No boxes of colours: the same picture from another
      * decoder gives the same.
      */
     fun card(px: IntArray, w: Int, h: Int): Int {
@@ -115,6 +130,6 @@ object CoverContrast {
         }
         val tone = best ?: tame(main, CARD)
         val top = parts(tone).max()
-        return if (top < 16) 0x242830 else if (top < 64) scaled(tone, 64 / top) else tone
+        return if (top < 16) 0x242830 else if (top < 64) scaled(tone, 64 / top) else calm(tone)
     }
 }
