@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.player.PlayerPhase
 import android.app.Activity
 import android.content.ContextWrapper
 import android.os.SystemClock
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.components.rememberDayClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -140,6 +141,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
                     if (abs(pos - t) < 1_500L || SystemClock.uptimeMillis() - osd.settleSince > 8_000L) osd.settleMs = null
                 }
                 delay(if (osd.visible) 250 else 1000)
+                AppShown.await()
             }
         } finally {
             p.removeListener(l)
@@ -151,7 +153,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
 
     // ── clock ─────────────────────────────────────────────────────────────────────────
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { val t = System.currentTimeMillis(); now.longValue = t; delay(1000L - t % 1000L) } }
+    LaunchedEffect(Unit) { while (true) { val t = System.currentTimeMillis(); now.longValue = t; delay(1000L - t % 1000L); AppShown.await() } }
     val dayClock = rememberDayClock()
 
     // ── OSD auto-hide: 4 s idle while playing (paused, panels and scrubs keep it up) ─────

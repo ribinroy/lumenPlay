@@ -15,6 +15,8 @@ object AppShown {
     private val shown = MutableStateFlow(true)
     private var activities = 0
 
+    val now: Boolean get() = shown.value
+
     fun started() {
         activities++
         shown.value = true

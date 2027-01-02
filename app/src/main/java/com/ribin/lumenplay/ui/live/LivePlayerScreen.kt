@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.player.BarTarget
 import com.ribin.lumenplay.ui.player.rememberBarGlide
 import androidx.compose.foundation.background
@@ -161,10 +162,11 @@ internal fun rememberLivePulse(vm: LivePlayerViewModel, ui: LivePlayerUi, fast: 
         while (true) {
             pulse.refresh()
             delay(if (fast) 250L else 1000L)
+            AppShown.await()
         }
     }
     // the guide runs on while watching
-    LaunchedEffect(ui.row) { while (true) { vm.live.needAround(ui.row, System.currentTimeMillis()); delay(60_000L) } }
+    LaunchedEffect(ui.row) { while (true) { vm.live.needAround(ui.row, System.currentTimeMillis()); delay(60_000L); AppShown.await() } }
     return pulse
 }
 
