@@ -7,9 +7,13 @@ const MAX_LINES = 1000;
 const list = (v: unknown): O[] => (Array.isArray(v) ? (v as O[]).filter((x) => !!x && typeof x === "object") : v && typeof v === "object" ? [v as O] : []);
 const num = (v: unknown): number | null => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN; return isFinite(n) ? n : null; };
 
-/** Null when no line has a word in it. Blank lines: one in a row, none at the ends. */
+/** What lyrics sites put between the lines: a web address, or one of their set phrases. */
+const ADDRESS = /https?:\/\/|\bwww\.|[a-z0-9-]{2,}\.(?:com|net|org|info|biz|ru|de|io|tv)(?![a-z0-9])/i;
+const ADVERT = /rentanadviser|megalobiz|opensubtitles|musixmatch|advertise your (?:product|brand)|not for commercial use|^\W*(?:synced|synchroni[sz]ed|subtitles?|subtitled|lyrics (?:provided|powered|licensed)) (?:& corrected )?by\b/i;
+
+/** Null when no line has a word in it. Blank lines: one in a row, none at the ends; an advert is one. */
 function made(timed: boolean, raw: LyricLine[]): Lyrics | null {
-  const lines = raw.map((l) => ({ at: Math.max(0, Math.round(l.at)), text: l.text.trim() }));
+  const lines = raw.map((l) => ({ at: Math.max(0, Math.round(l.at)), text: ADDRESS.test(l.text) || ADVERT.test(l.text) ? "" : l.text.trim() }));
   if (timed) lines.sort((a, b) => a.at - b.at);
   const out = lines.filter((l, i) => l.text || (i > 0 && lines[i - 1].text)).slice(0, MAX_LINES);
   while (out.length && !out[out.length - 1].text) out.pop();

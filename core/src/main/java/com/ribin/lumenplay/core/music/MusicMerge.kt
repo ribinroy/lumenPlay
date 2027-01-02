@@ -25,6 +25,21 @@ object MusicMerge {
     fun plainName(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFC).lowercase()
         .replace(SINGLE, "'").replace(DOUBLE, "\"").replace(DASH, "-").replace(SPACE, " ").trim()
 
+    private val BRACKETS = Regex(" *[(\\[][^()\\[\\]]*[)\\]]")
+
+    /**
+     * Is a song that names [album] on the album its server filed it under ([filed])? Only then is that album's
+     * cover the song's. No name, or the server's "[Unknown Album]", is no album. One of the two may say more in
+     * brackets ("Arrival" / "Arrival (Deluxe)").
+     */
+    fun onAlbum(album: String, filed: String): Boolean {
+        val a = plainName(album)
+        val b = plainName(filed)
+        if (a.isEmpty() || b.isEmpty() || a == UNKNOWN_ALBUM) return false
+        return a == b || a == b.replace(BRACKETS, "").trim() || b == a.replace(BRACKETS, "").trim()
+    }
+    private const val UNKNOWN_ALBUM = "[unknown album]"
+
     /** What a list is sorted by: the name without a leading article, as the servers sort. */
     fun sortName(s: String): String = plainName(s).replace(LEADING, "").replace(ARTICLE, "")
 

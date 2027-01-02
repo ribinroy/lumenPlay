@@ -12,6 +12,17 @@ export function plainName(s: string): string {
   return n.toLowerCase().replace(/[\u2018\u2019\u02bc`]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015]/g, "-").replace(/\s+/g, " ").trim();
 }
 
+const bare = (name: string): string => name.replace(/ *[([][^()[\]]*[)\]]/g, "").trim();
+/**
+ * Is a song that names [album] on the album its server filed it under ([filed])? Only then is that album's
+ * cover the song's. No name, or the server's "[Unknown Album]", is no album. One of the two may say more in
+ * brackets ("Arrival" / "Arrival (Deluxe)").
+ */
+export function onAlbum(album: string, filed: string): boolean {
+  const a = plainName(album), b = plainName(filed);
+  return !!a && !!b && a !== "[unknown album]" && (a === b || a === bare(b) || b === bare(a));
+}
+
 /** The same album / artist on two servers? */
 export function sameMusic(a: MusicItem, b: MusicItem): boolean {
   if (a.type !== b.type || a.type === "playlist") return false;

@@ -43,6 +43,14 @@ describe("Jellyfin", () => {
     expect([l.folders.map((f) => f.ref.id), l.songs.map((t) => t.title)]).toEqual([["alb//CD1"], ["C"]]);
     expect((await readFolder(s, l.folders[0].ref)).songs.map((t) => t.title)).toEqual(["B", "A"]);
     expect(urls.filter((u) => u.indexOf("/Items/alb") >= 0).length).toBe(1);
+    const lists = (): number => urls.filter((u) => u.indexOf("ParentId=alb") >= 0).length;
+    expect(lists()).toBe(1); // the subfolder came out of the album's list
+    await readFolder(s, at("alb"));
+    expect(lists()).toBe(2); // the album itself is always asked for
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 11 * 60_000);
+    expect((await readFolder(s, l.folders[0].ref)).songs.length).toBe(2);
+    expect(lists()).toBe(3); // an old list isn't trusted
   });
   it("large folders come in pages", async () => {
     const page = (from: number) => ({ Items: Array.from({ length: Math.min(500, 1100 - from) }, (_, i) => ({ Id: `${from + i}`, Type: "Audio", Name: "x", Path: `/m/${from + i}.mp3` })), TotalRecordCount: 1100 });

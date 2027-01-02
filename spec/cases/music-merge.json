@@ -1,7 +1,7 @@
 {
   "topic": "music-merge",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/music/MusicMerge.kt",
-  "about": "Two servers' music as one list. same: one album / artist on two servers? (an album: name and artist agree and neither year nor song count, where both say one, speaks against it; an artist: the name). songs: what a list of songs becomes, as 'title:copies'. pair: which of the other server's songs (by place in the list, null = none or not sure) is the same one. sortName: what A-Z lists go by. list: both servers' A-Z lists read page by page; expect = the names shown after each read, then how many copies each has. A ref is 'kind:id', all on server 's'.",
+  "about": "Two servers' music as one list. same: one album / artist on two servers? (an album: name and artist agree and neither year nor song count, where both say one, speaks against it; an artist: the name). songs: what a list of songs becomes, as 'title:copies'. pair: which of the other server's songs (by place in the list, null = none or not sure) is the same one. onAlbum: [the album a song names, the album its server filed it under, is it on it?]: only then that album's cover is the song's. sortName: what A-Z lists go by. list: both servers' A-Z lists read page by page; expect = the names shown after each read, then how many copies each has. A ref is 'kind:id', all on server 's'.",
   "same": [
     {"name": "quotes, case and spacing don't matter", "a": {"ref": "plex:1", "title": "Don’t  Look", "artist": "Night Ferry", "year": 2020, "tracks": 9}, "b": {"ref": "jellyfin:1", "title": "don't look", "artist": "night ferry", "year": 2020}, "expect": true},
     {"name": "another year", "a": {"ref": "plex:1", "title": "Blue", "artist": "N", "year": 2020}, "b": {"ref": "jellyfin:1", "title": "Blue", "artist": "N", "year": 2021}, "expect": false},
@@ -27,6 +27,21 @@
     {"name": "no number on one side doesn't matter", "song": ["a", 100000, 1, null], "other": [["a", 100000, 1, 3]], "expect": 0},
     {"name": "two that fit: not sure", "song": ["a", 100000, 1, null], "other": [["a", 100000, 1, 3], ["a", 100000, 1, 4]], "expect": null},
     {"name": "no length: not sure", "song": ["a", 0, 1, 2], "other": [["a", 0, 1, 2]], "expect": null}
+  ],
+  "onAlbum": [
+    ["Harbour Lights", "Harbour Lights", true],
+    ["harbour  lights", "Harbour Lights", true],
+    ["Harbour Lights", "Harbour Lights (Deluxe Edition)", true],
+    ["Harbour Lights [Remastered]", "Harbour Lights", true],
+    ["Harbour Lights (Vol. 1)", "Harbour Lights (Vol. 2)", false],
+    ["Night Ferry", "Harbour Lights", false],
+    ["Harbour", "Harbour Lights", false],
+    ["", "Harbour Lights", false],
+    ["", "", false],
+    ["Harbour Lights", "", false],
+    ["[Unknown Album]", "[Unknown Album]", false],
+    ["(What's the Tide)", "(What's the Tide)", true],
+    ["(What's the Tide)", "", false]
   ],
   "sortName": [["The Ferry", "ferry"], ["A Day", "day"], ["An Hour", "hour"], ["Anna", "anna"], ["“The” One", "the\" one"], ["...Later", "later"], ["Theo", "theo"]],
   "list": [

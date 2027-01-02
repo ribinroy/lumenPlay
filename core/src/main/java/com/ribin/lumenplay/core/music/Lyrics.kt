@@ -41,11 +41,16 @@ object LyricsParser {
     private val SPACE = Regex("\\s+")
     private val ROW = Regex("\r\n|\r|\n")
 
+    /** What lyrics sites put between the lines: a web address, or one of their set phrases. */
+    private val ADDRESS = Regex("https?://|\\bwww\\.|[a-z0-9-]{2,}\\.(?:com|net|org|info|biz|ru|de|io|tv)(?![a-z0-9])", RegexOption.IGNORE_CASE)
+    private val ADVERT = Regex("rentanadviser|megalobiz|opensubtitles|musixmatch|advertise your (?:product|brand)|not for commercial use|^\\W*(?:synced|synchroni[sz]ed|subtitles?|subtitled|lyrics (?:provided|powered|licensed)) (?:& corrected )?by\\b", RegexOption.IGNORE_CASE)
+    private fun isAd(text: String) = ADDRESS.containsMatchIn(text) || ADVERT.containsMatchIn(text)
+
     private class Raw(val at: Double, val text: String)
 
-    /** Null when no line has a word in it. Blank lines: one in a row, none at the ends. */
+    /** Null when no line has a word in it. Blank lines: one in a row, none at the ends; an advert is one. */
     private fun made(timed: Boolean, raw: List<Raw>): Lyrics? {
-        var lines = raw.map { LyricLine(it.at.roundToLong().coerceAtLeast(0), it.text.trim()) }
+        var lines = raw.map { LyricLine(it.at.roundToLong().coerceAtLeast(0), if (isAd(it.text)) "" else it.text.trim()) }
         if (timed) lines = lines.sortedBy { it.at }
         val out = lines.filterIndexed { i, l -> l.text.isNotEmpty() || (i > 0 && lines[i - 1].text.isNotEmpty()) }.take(MAX_LINES)
             .dropLastWhile { it.text.isEmpty() }

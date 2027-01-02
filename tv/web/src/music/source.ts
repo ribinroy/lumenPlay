@@ -3,7 +3,7 @@
  * only ever talk to this; jellyfin.ts, plex.ts and demo.ts implement it.
  */
 import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./model";
-import type { Folder, FolderPart } from "./folders";
+import type { Folder, FolderPart, Listing } from "./folders";
 import type { Lyrics } from "./lyrics";
 import type { ServerKind } from "../model";
 import type { SongOrder } from "./queue";
@@ -55,6 +55,8 @@ export interface MusicSource {
     list(ref: MusicRef, start: number, size: number): Promise<FolderPart>;
     /** Only where [list] may name the songs of subfolders too: [ref]'s own path; undefined = it has none. */
     where?(ref: MusicRef): Promise<string | undefined>;
+    /** There too: what was listed last, for the subfolders in it (folders.ts). */
+    readonly listings?: Listing[];
   };
   /** Every song, as the server sorts it. The server's order is the list's: nothing is merged or left out, so places stay true. */
   readonly library?: {

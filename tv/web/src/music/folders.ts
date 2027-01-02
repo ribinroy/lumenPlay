@@ -67,10 +67,21 @@ export function arrange(ref: MusicRef, base: string | undefined, folders: Folder
   return { folders: sorted(out, (f) => f.title), songs: (named ? sorted(own, (s) => fileName(s.path as string)) : own).map((s) => s.track) };
 }
 
-/** Everything in [ref], read page by page; [read] hears how far it is. Throws when the server doesn't answer. */
+/** A folder whose subfolders only show in its songs' paths, as listed: those open without asking again. */
+export interface Listing { id: string; base: string; folders: Folder[]; songs: FolderPart["songs"]; cut: boolean; at: number }
+const KEPT = 2, KEPT_MS = 10 * 60_000;
+
+/**
+ * Everything in [ref], read page by page; [read] hears how far it is. Throws when the server doesn't answer.
+ * A folder the server lists is always asked for; a subfolder it doesn't comes out of that one's last listing.
+ */
 export async function readFolder(source: MusicSource, ref: MusicRef, read: (n: number, total: number) => void = () => undefined): Promise<Level> {
   const from = source.folders, id = { ...ref, id: ref.id.split(SUB)[0] };
   if (!from) throw new Error("no folders");
+  const kept = from.listings, sub = ref.id.indexOf(SUB) >= 0;
+  if (kept) for (let i = kept.length - 1; i >= 0; i--) if (Date.now() - kept[i].at >= KEPT_MS) kept.splice(i, 1);
+  const last = kept && sub ? kept.filter((l) => l.id === id.id)[0] : undefined;
+  if (last) return { ...arrange(ref, last.base, last.folders, last.songs), cut: last.cut };
   const folders: Folder[] = [], songs: FolderPart["songs"] = [];
   let next: number | null = 0;
   try {
@@ -81,7 +92,12 @@ export async function readFolder(source: MusicSource, ref: MusicRef, read: (n: n
       next = p.next !== null && p.next > at ? p.next : null;
       if (next !== null) read(next, p.total || 0);
     }
-    return { ...arrange(ref, songs.length && from.where ? await from.where(id) : undefined, folders, songs), cut: next !== null };
+    const base = songs.length && from.where ? await from.where(id) : undefined, cut = next !== null, level = { ...arrange(ref, base, folders, songs), cut };
+    if (kept) {
+      for (let i = kept.length - 1; i >= 0; i--) if (kept[i].id === id.id) kept.splice(i, 1);
+      if (base && (sub || level.folders.some((f) => f.ref.id.indexOf(SUB) >= 0))) { kept.unshift({ id: id.id, base, folders, songs, cut, at: Date.now() }); kept.length = Math.min(kept.length, KEPT); }
+    }
+    return level;
   } catch (e) {
     // Jellyfin answers 401 for a library this user may not see, as for a sign-in it doesn't know: this asks which
     if (e instanceof HttpError && e.status === 401) await source.available();

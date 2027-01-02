@@ -108,6 +108,7 @@ class MusicSpecCasesTest {
         assertEquals(k.name, k.i("expect"), MusicMerge.pairOf(t(k.a("song")), other)?.let { hit -> other.indexOfFirst { it === hit } })
     }
 
+    @Test fun onAlbum() = merge.a("onAlbum").map { it.jsonArray }.forEach { assertEquals(it.toString(), it[2].jsonPrimitive.boolean, MusicMerge.onAlbum(it[0].s()!!, it[1].s()!!)) }
     @Test fun sortName() = merge.a("sortName").map { it.jsonArray }.forEach { assertEquals(it[1].s(), MusicMerge.sortName(it[0].s()!!)) }
 
     @Test fun list() = each(merge, "list") { k ->
