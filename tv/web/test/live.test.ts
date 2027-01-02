@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveTvApi, TUNE_FAILED, type LiveStream } from "../src/live/api";
 import * as g from "../src/live/guide";
 import { GuideStore, MAX_WINDOWS } from "../src/live/guideStore";
+import { oneLine } from "../src/live/text";
 import { LiveTuner } from "../src/live/tuner";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -247,5 +248,15 @@ describe("LiveTvApi (core LiveTvClientTest)", () => {
     expect([list.length, item.type, item.title, item.seriesTitle, item.positionMs]).toEqual([1, "channel", "News", "1  One", 3_600_000]);
     answer("GET /Users/u1", { Policy: { EnableLiveTvAccess: false } });
     expect(await api().onNow()).toEqual([]);
+  });
+});
+
+describe("a programme's description", () => {
+  it("on one line, in no time whatever the guide holds", () => {
+    expect(oneLine("One  two \n\n  three\r\nfour")).toBe("One  two three four");
+    const blanks = new Array(100_000).join(" ");
+    const t0 = Date.now();
+    expect(oneLine(`${blanks}x`)).toBe(`${blanks}x`);
+    expect(Date.now() - t0).toBeLessThan(1000);
   });
 });

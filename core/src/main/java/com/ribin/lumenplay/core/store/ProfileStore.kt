@@ -72,6 +72,8 @@ class ProfileStore(private val store: KeyValueStore, private val secretBox: Secr
         store.edit { it[secretKey(profileId)] = enc }
     }
 
+    /** Every profile's own sign-ins gone ("Forgot PIN?" signs out everyone). */
+    suspend fun clearSecrets() { store.edit { p -> secretKeys(p).forEach { p.remove(it) } } }
 
     private fun secretKey(id: String): KvKey<String> = stringKey(ProfileScope.key(SECRET, id))
 

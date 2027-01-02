@@ -12,6 +12,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -36,6 +37,8 @@ class WatchTogetherTest {
         val said = ArrayList<String>()
         lateinit var events: SocketEvents
         var onList: () -> Unit = {}
+        var times = 0
+        var onTime: suspend () -> Unit = {}
         val scope = CoroutineScope(StandardTestDispatcher(test.testScheduler) + SupervisorJob())
         val clock = { test.testScheduler.currentTime.toDouble() + 1_000_000 }
         fun joined(state: GroupState = GroupState.Playing) =
@@ -45,7 +48,7 @@ class WatchTogetherTest {
             override val userName = "mia"
             override suspend fun access() = access
             override suspend fun groups(): List<GroupInfo> { calls += "list"; onList(); return listOf(GroupInfo("g", "n", GroupState.Playing, listOf("jo"), 0.0)) }
-            override suspend fun time() = clock() to clock()
+            override suspend fun time(): Pair<Double, Double> { times++; onTime(); return clock() to clock() }
             override suspend fun create(name: String) { calls += "create $name"; joined(GroupState.Idle) }
             override suspend fun join(groupId: String) {
                 calls += "join $groupId"
@@ -181,6 +184,20 @@ class WatchTogetherTest {
         go(10)
         assertFalse(r.hub.active)
         assertEquals(emptyList<String>(), r.took())
+    }
+
+    @Test fun leavingWhileTheClocksAreComparedStopsAsking() = rig { r ->
+        r.onTime = { delay(500) }
+        r.hub.join(open)
+        go(100) // the socket is up, the server's time is on its way
+        r.hub.leave()
+        go(1_000)
+        assertFalse(r.hub.active)
+        assertEquals(listOf("connect", "leave", "close"), r.took())
+        assertEquals(emptyList<String>(), r.said)
+        val asked = r.times
+        go(600_000)
+        assertEquals(asked, r.times)
     }
 
     @Test fun whoMayNotJoinIsOfferedNothing() = rig(access = GroupAccess(false, false)) { r ->

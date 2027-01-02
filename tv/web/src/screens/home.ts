@@ -57,7 +57,7 @@ import { card, cardArt, cardScale, hydrateArt, isNew, LAND_H, placeInOrder, PORT
 import { favoriteBadge } from "../ui/favoriteUi";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
-import { detailsContent } from "./heroDetails";
+import { detailsContent, swapDetails } from "./heroDetails";
 import { TitleBackdrop } from "../ui/titleBackdrop";
 import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
@@ -370,19 +370,7 @@ export function homeScreen(app: App): Screen {
     if (key === shownKey && details.firstChild) return;
     shownKey = key;
     const [dx, dy] = travel[0] !== 0 ? [travel[0], 0] : [0, travel[1]];
-    const old = details.lastElementChild as HTMLElement | null;
-    if (old) {
-      old.style.transform = `translate3d(${-dx * 24}px, ${-dy * 24}px, 0)`;
-      old.classList.add("out");
-      setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
-    }
-    const node = item ? detailsContent(item) : emptyDetails(loadingRow);
-    node.style.transform = `translate3d(${dx * 24}px, ${dy * 24}px, 0)`;
-    node.classList.add("pre");
-    details.appendChild(node);
-    void node.offsetWidth;
-    node.classList.remove("pre");
-    node.style.transform = "";
+    swapDetails(details, dx, dy, () => (item ? detailsContent(item) : emptyDetails(loadingRow)));
   }
 
   function emptyDetails(loadingRow = false): HTMLElement {

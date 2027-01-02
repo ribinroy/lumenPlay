@@ -8,7 +8,7 @@ import { JellyfinApi, type Identity } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
 import { REQUEST_SERVER, type MediaItem } from "./model";
 import { isInProgress } from "./policies";
-import { asTitle, collectionNameKey, mergeTitles, nameKey, normalizeTitle, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
+import { asTitle, collectionNameKey, idKeys, mergeTitles, nameKey, normalizeTitle, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
 import type { ServerConfig } from "./store";
 
 export interface Row { id: string; title: string; subtitle?: string; items: MediaItem[]; style?: "landscape" | "portrait" }
@@ -156,10 +156,17 @@ export function mergeCollections(perServer: MediaItem[][], limit = ROW_LIMIT): M
   const all = ([] as MediaItem[]).concat(...perServer).filter((c) => (seen.has(c.key) ? false : (seen.add(c.key), true)));
   const sorted = all.map((v, i) => ({ v, i })).sort((a, b) => (sortOf(a.v) < sortOf(b.v) ? -1 : sortOf(a.v) > sortOf(b.v) ? 1 : a.i - b.i)).map((x) => x.v);
   const groups: MediaItem[][] = [];
+  /** The groups of each name, in order (a name is normalised once per collection). */
+  const byName = new Map<string, MediaItem[][]>();
   for (const c of sorted) {
     const n = collectionNameKey(c.title);
-    const g = n ? groups.filter((gr) => collectionNameKey(gr[0].title) === n && !gr.some((x) => sameServer(x, c)))[0] : undefined;
-    if (g) g.push(c); else groups.push([c]);
+    let named = byName.get(n);
+    if (!named) byName.set(n, named = []);
+    const g = n ? named.filter((gr) => !gr.some((x) => sameServer(x, c)))[0] : undefined;
+    if (g) { g.push(c); continue; }
+    const fresh = [c];
+    groups.push(fresh);
+    named.push(fresh);
   }
   return groups.map(asTitle).slice(0, limit);
 }
@@ -205,7 +212,15 @@ export function watchedAnywhere(rows: Row[]): Row[] {
   const watched: MediaItem[] = [];
   for (const r of rows) for (const t of r.items) for (const v of t.versions ?? [t]) if (v.played) watched.push(v);
   if (!watched.length) return rows;
-  const isWatched = (t: MediaItem) => (t.versions ?? [t]).some((v) => v.played || watched.some((w) => w.key === v.key || sameTitle(w, v)));
+  // sameTitle needs a shared provider id or the same title + year: only those are compared
+  const keys = new Set<string>();
+  const byMark = new Map<string, MediaItem[]>();
+  const marks = (v: MediaItem): string[] => { const ty = titleYearKey(v); return ty === null ? idKeys(v) : idKeys(v).concat(ty); };
+  for (const w of watched) {
+    keys.add(w.key);
+    for (const m of marks(w)) { const l = byMark.get(m); if (l) l.push(w); else byMark.set(m, [w]); }
+  }
+  const isWatched = (t: MediaItem) => (t.versions ?? [t]).some((v) => v.played || keys.has(v.key) || marks(v).some((m) => (byMark.get(m) ?? []).some((w) => sameTitle(w, v))));
   let changed = false;
   const out = rows.map((r) => {
     const tracking = r.id === "continue_watching" || r.id === "up_next";

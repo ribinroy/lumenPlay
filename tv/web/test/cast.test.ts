@@ -7,9 +7,10 @@ import { describe, expect, it } from "vitest";
 import { JellyfinApi } from "../src/api/jellyfin";
 import { PlexApi } from "../src/api/plex";
 import type { MediaServerApi } from "../src/api/server";
-import { CAST_SENDER_URL, castSenderSupported, loadCastSender } from "../src/cast";
+import { CAST_SENDER_URL, castSenderSupported, loadCastSender, setCastStateForDemo } from "../src/cast";
 import { castDecision, castInputOf, castMedia, CastReporter, ownServer } from "../src/castPlan";
 import type { MediaItem } from "../src/model";
+import { installCastMini } from "../src/ui/castUi";
 
 const id = { product: "LumenPlay", version: "0", deviceName: "t", deviceId: "d" };
 const TOKEN = "SECRET-TOKEN";
@@ -153,5 +154,19 @@ describe("Cast: progress from a fake receiver", () => {
     c.r.onStatus({ state: "playing", positionMs: 1000 });
     c.r.end();
     expect(c.log).toEqual([]);
+  });
+});
+
+describe("Cast: the \"Casting to …\" bar", () => {
+  it("shows the device's name as text, whatever is in it", () => {
+    const host = document.createElement("div");
+    const stop = installCastMini(host);
+    setCastStateForDemo({ connectedTo: "Den <b>TV</b> & co", now: { title: "Dune", positionMs: 0, durationMs: 1000, playing: true, buffering: false } });
+    const label = host.querySelector(".cm-label")!;
+    expect(label.querySelector("span")!.textContent).toBe("CASTING TO DEN <B>TV</B> & CO");
+    expect(label.querySelectorAll("svg.cm-mark")).toHaveLength(1);
+    expect(label.querySelector("b")).toBeNull();
+    setCastStateForDemo({ connectedTo: null, now: null });
+    stop();
   });
 });

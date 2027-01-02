@@ -6,6 +6,7 @@
  * the lookup Mark as watched uses), shown at once and rolled back per server that refuses.
  * In demo mode only the in-memory book changes.
  */
+import { subscribe } from "./listeners";
 import { JellyfinApi } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
 import type { App } from "./app";
@@ -35,8 +36,7 @@ export function favoritesBook(): FavoritesBook { return book; }
 
 /** Run [fn] whenever the book changes; returns the unsubscribe. */
 export function onFavorites(fn: () => void): () => void {
-  listeners.push(fn);
-  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  return subscribe(listeners, fn);
 }
 
 /**

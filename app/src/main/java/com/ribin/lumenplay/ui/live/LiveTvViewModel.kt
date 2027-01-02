@@ -15,6 +15,7 @@ import com.ribin.lumenplay.core.livetv.GuideMove
 import com.ribin.lumenplay.core.livetv.LiveGuide
 import com.ribin.lumenplay.core.livetv.LiveProgram
 import com.ribin.lumenplay.data.LiveTv
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.components.HeaderUser
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +59,7 @@ class LiveTvViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 delay(15_000L)
+                AppShown.await()
                 nowMs = System.currentTimeMillis()
                 // the hours behind us leave the guide
                 if (focus.anchorMs < minMs) focus = focus.copy(anchorMs = nowMs)

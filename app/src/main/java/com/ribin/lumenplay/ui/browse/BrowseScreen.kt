@@ -1,11 +1,11 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.ui.home.Deferred
 import com.ribin.lumenplay.ui.music.LocalMusicUi
 import androidx.compose.ui.platform.LocalContext
 import com.ribin.lumenplay.ui.components.LogoPrefetch
 import com.ribin.lumenplay.ui.components.versionChoices
 import com.ribin.lumenplay.ui.components.LocalArtwork
-import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,23 +73,20 @@ import com.ribin.lumenplay.core.library.LibraryFilters
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.data.TitleIndex
-import com.ribin.lumenplay.ui.components.AmbientGlow
+import com.ribin.lumenplay.ui.components.ThrottledGlow
 import com.ribin.lumenplay.ui.components.CardColors
-import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.CardMenuRules
-import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.TitleCardMenu
 import com.ribin.lumenplay.ui.components.Notice
-import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.NavTab
@@ -193,7 +191,9 @@ fun BrowseScreen(
 
     // ---- focus memory -------------------------------------------------------------------
     var focusedIndex by remember(gen) { mutableIntStateOf(vm.focusedIndex.coerceAtLeast(0)) }
-    val activeRow = focusedIndex / g.cols
+    // (focusedIndex itself is read in effects, callbacks and this only: a move along a row doesn't
+    // recompose the screen, one to another row does)
+    val activeRow by remember(gen, g.cols) { derivedStateOf { focusedIndex / g.cols } }
     val requesters = remember(gen) { HashMap<Int, FocusRequester>() }
     // restore-with-zoom only for the first composition after coming back from Details
     val restoreKey = remember { if (vm.hasFocused) titles.getOrNull(vm.focusedIndex)?.key else null }
@@ -213,11 +213,13 @@ fun BrowseScreen(
     var focusInGrid by remember { mutableStateOf(false) }
     var chipsHaveFocus by remember { mutableStateOf(false) }
     var headerHasFocus by remember { mutableStateOf(false) }
-    LaunchedEffect(focusedTitle?.key, gridHasFocus) {
-        val target = if (gridHasFocus) focusedTitle else null
-        if (shownTitle != null && target != null && focusGap < 150L) delay(90L)
-        shownTravel = if (target == null) Travel.LEAVE_UP else pendingTravel
-        shownTitle = target
+    Deferred {
+        LaunchedEffect(focusedTitle?.key, gridHasFocus) {
+            val target = if (gridHasFocus) focusedTitle else null
+            if (shownTitle != null && target != null && focusGap < 150L) delay(90L)
+            shownTravel = if (target == null) Travel.LEAVE_UP else pendingTravel
+            shownTitle = target
+        }
     }
     // keep the shown title's data fresh when a page merges another version into it
     LaunchedEffect(titles) {
@@ -225,14 +227,6 @@ fun BrowseScreen(
         titles.getOrNull(focusedIndex)?.takeIf { it.key == k }?.let { shownTitle = it; focusedTitle = it }
     }
     var ambientWanted by remember { mutableStateOf(titles.getOrNull(focusedIndex)?.let { CardColors.get(it.key) } ?: LumenColors.DefaultAmbient) }
-    var ambient by remember { mutableStateOf(ambientWanted) }
-    var ambientAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(ambientWanted) {
-        val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
-        if (wait > 0) delay(wait)
-        ambient = ambientWanted
-        ambientAt = SystemClock.uptimeMillis()
-    }
 
     // ---- vertical motion: one Animatable read in graphicsLayer (no relayout) -----------
     val pitchPx = with(density) { g.pitch.toPx() }
@@ -341,6 +335,13 @@ fun BrowseScreen(
     val onCellClick = remember { { t: MergedTitle -> TitleIndex.put(t); openNow(t) } }
     val onCellLongPress = remember { { t: MergedTitle -> menuFor = t } }
 
+    // (Home's: the top nav skips when the grid moves to another row)
+    val navSelectImpl by rememberUpdatedState { tab: NavTab -> if (tab == ui.kind.tab) focusChips() else onOpenTab(tab) }
+    val navDownImpl by rememberUpdatedState { focusChips() }
+    val onNavSelect = remember { { tab: NavTab -> navSelectImpl(tab) } }
+    val onNavDown = remember { { navDownImpl() } }
+    val onNavFocused = remember { { if (NavInput.isUserMove()) navAutoFocused = false } }
+
     BackHandler(enabled = menuFor != null) { menuFor = null }
     val overlayOpen = menuOpen || sheet != null
     LaunchedEffect(overlayOpen) { if (overlayOpen) focusInGrid = false }
@@ -352,7 +353,7 @@ fun BrowseScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        AmbientGlow(ambient, Modifier.fillMaxSize())
+        ThrottledGlow({ ambientWanted }, Modifier.fillMaxSize())
         // Home's backdrop (TitleBackdrop.kt): the focused poster's fanart, top right behind the
         // details block, sliding with the move; it leaves with the details (chips / nav focused)
         TitleBackdrop(
@@ -366,18 +367,20 @@ fun BrowseScreen(
             TopNav(
                 active = ui.kind.tab,
                 firstFocus = navFocus,
-                onSelect = { tab -> if (tab == ui.kind.tab) focusChips() else onOpenTab(tab) },
-                onDown = { focusChips() },
-                onFocused = { if (NavInput.isUserMove()) navAutoFocused = false },
+                onSelect = onNavSelect,
+                onDown = onNavDown,
+                onFocused = onNavFocused,
             )
         }
 
-        DetailsBlock(
-            title = shownTitle,
-            travel = shownTravel,
-            modifier = Modifier.padding(start = Grid.EdgeX, top = 68.dp).width(600.dp),
-            placeholder = { Summary(ui) },
-        )
+        Deferred {
+            DetailsBlock(
+                title = shownTitle,
+                travel = shownTravel,
+                modifier = Modifier.padding(start = Grid.EdgeX, top = 68.dp).width(600.dp),
+                placeholder = { Summary(ui) },
+            )
+        }
 
         // ---- chips: library filter · sort · genre · filter · from a letter -----------------
         var chipsEnd by remember { mutableIntStateOf(0) }
@@ -514,7 +517,7 @@ fun BrowseScreen(
                 // key (its index), emitted by one forEach with no conditional skips. A `continue`
                 // between keyed groups made Compose dispose and rebuild EVERY row whenever the
                 // window's first row changed — including the focused card, so focus fell to the nav.
-                val window = (0 until rows).filter { r -> composedNow(r, activeRow, composeAhead, above = 2, below = 3) }
+                val window = (maxOf(0, activeRow - 2)..minOf(rows - 1, activeRow + 3)).filter { r -> composedNow(r, activeRow, composeAhead, above = 2, below = 3) }
                 key(gen, g.cols) {
                     window.forEach { r ->
                         key(r) {
@@ -544,23 +547,15 @@ fun BrowseScreen(
 
         val choices = versionChoices()
         menuFor?.let { t ->
-            val item = t.primary
-            val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))) { id ->
-                menuFor = null
-                when (id) {
-                    MenuId.RESUME -> onPlay(item, item.resumePositionMs)
-                    MenuId.PLAY, MenuId.START -> onPlay(choices.cardCopy(t), 0L)
-                    MenuId.VERSION -> Unit // (Details' episode cards only)
-                    MenuId.DETAILS, MenuId.OPEN -> { TitleIndex.put(t); onOpenDetails(t) }
-                    MenuId.WATCHED, MenuId.UNWATCHED ->
-                        vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
-                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
-                    MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
-                }
-            }
-            CardMenu(t, options, onDismiss = { menuFor = null })
+            TitleCardMenu(
+                t, MenuPlace.GRID, canWrite = Routes.serverKey(t.primary.server) in ui.writable, fix, del, favs,
+                onPlay = onPlay,
+                playCopy = { choices.cardCopy(t) },
+                onOpen = { TitleIndex.put(t); onOpenDetails(t) },
+                onWatched = { item, on -> vm.setWatched(item, on) { notice = CardMenuRules.WRITE_FAILED } },
+                onNotice = { notice = it },
+                onDismiss = { menuFor = null },
+            )
         }
         FixMatchSheets(fix)
         DeleteSheets(del)
@@ -658,7 +653,7 @@ private fun GridRow(
                     height = g.cellH,
                     initiallyFocused = restoreKey != null && restoreKey == t.key,
                     enterDelayMs = if (enterOnce) (minOf(c + r, 6) * 30) else -1,
-                    subLabel = subLabel(t.primary, sort),
+                    subLabel = gridSubLabel(t.primary, sort, ::ago),
                     loadArt = loadArt,
                     onFocused = { onFocus(index, t) },
                     onColor = { col -> onColor(t.key, col) },
@@ -717,20 +712,6 @@ private fun Summary(ui: BrowseUiState) {
         }
         Txt(hint, LumenType.Meta, Modifier.padding(top = 8.dp))
     }
-}
-
-/** Card second line, chosen to explain the current sort. */
-private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
-    BrowseSort.RATING -> Format.score(item) ?: baseSub(item)
-    BrowseSort.LAST_PLAYED -> item.lastPlayedAtMs?.let { "Played " + ago(System.currentTimeMillis() - it) } ?: baseSub(item)
-    else -> baseSub(item)
-}
-
-private fun baseSub(item: MediaItem): String? = when {
-    item.type == MediaType.SERIES && (item.unwatchedCount ?: 0) > 0 -> "${item.unwatchedCount} unwatched"
-    item.year != null -> item.year.toString()
-    item.type == MediaType.SERIES -> "Series"
-    else -> "Movie"
 }
 
 private fun ago(ms: Long): String {

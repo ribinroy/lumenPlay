@@ -19,15 +19,14 @@ import { onAServer } from "./library";
 import { libraryChanged } from "./libraryEvents";
 import { matchLead, matchTargets, planMatch, runMatchPlan, type ServerResult } from "./matchPlan";
 import { KIND_LABEL, type MediaItem } from "./model";
-import { signInKey, type ServerConfig } from "./store";
+import { servicesPerServer } from "./serverServices";
+import { configKey, type ServerConfig } from "./store";
 import { family, idsMatch, mergeTitles, sameTitle, serverOf } from "./titleIdentity";
-
-const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
 
 /** Per server ("<kind>:<serverId>"): may this user change matches (this session's answers). */
 const editableServers: Record<string, boolean> = {};
 const asked: Record<string, Promise<void>> = {};
-let services: { sig: string; list: MatchService[] } | null = null;
+const services = servicesPerServer<MatchService>((c, id) => (c.kind === "plex" ? new PlexMatchService(c, id) : new JellyfinMatchService(c, id)));
 /** Counts [resetMatchCaps]: an older answer no longer counts. */
 let round = 0;
 
@@ -35,13 +34,7 @@ let round = 0;
 export function matchServices(app: App): MatchService[] {
   if (kidsActive()) return []; // not in Kids
   if (app.demo) return DEMO_MATCH_SERVICES;
-  const hidden = app.store.settings().hidden ?? [];
-  const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
-  const sig = cfgs.map(signInKey).join(",");
-  if (!services || services.sig !== sig) {
-    services = { sig, list: cfgs.map((c): MatchService => (c.kind === "plex" ? new PlexMatchService(c, app.identity) : new JellyfinMatchService(c, app.identity))) };
-  }
-  return services.list;
+  return services.of(app);
 }
 
 function serviceFor(app: App, server: string): MatchService | null {
@@ -63,7 +56,7 @@ export function resetMatchCaps(): void {
   round++;
   for (const k of Object.keys(editableServers)) delete editableServers[k];
   for (const k of Object.keys(asked)) delete asked[k];
-  services = null;
+  services.forget();
 }
 
 /** May this user change matches on [server] (not answered yet: no — the actions appear once it has). */
@@ -169,7 +162,7 @@ export async function copiesOf(app: App, item: MediaItem): Promise<MediaItem[]> 
 /** [copies] read fresh from their servers, plus what the servers without one have under the same provider ids. */
 async function copiesEverywhere(app: App, copies: MediaItem[]): Promise<{ fresh: MediaItem[]; found: MediaItem[] }> {
   const apis = app.apis();
-  const apiOf = (c: MediaItem) => apis.filter((a) => cfgServer(a.cfg as ServerConfig) === serverOf(c))[0];
+  const apiOf = (c: MediaItem) => apis.filter((a) => configKey(a.cfg as ServerConfig) === serverOf(c))[0];
   const fresh = (await Promise.all(copies.map((c): Promise<MediaItem | null> => {
     const api = apiOf(c);
     return api ? api.item(c.id).then((x): MediaItem | null => (x ? { ...x, positionMs: x.positionMs ?? c.positionMs } : null), () => null) : Promise.resolve(null);
@@ -178,7 +171,7 @@ async function copiesEverywhere(app: App, copies: MediaItem[]): Promise<{ fresh:
   fresh.forEach((x) => { for (const k of Object.keys(x.providerIds)) if (!ids[k]) ids[k] = x.providerIds[k]; });
   const have = fresh.map(serverOf);
   const found = Object.keys(ids).length === 0 ? [] : ([] as MediaItem[]).concat(...await Promise.all(apis.map((a) => {
-    if (have.indexOf(cfgServer(a.cfg as ServerConfig)) >= 0) return Promise.resolve([] as MediaItem[]);
+    if (have.indexOf(configKey(a.cfg as ServerConfig)) >= 0) return Promise.resolve([] as MediaItem[]);
     const q = a instanceof JellyfinApi ? a.byAnyProviderIds([ids], 20)
       : a instanceof PlexApi ? a.byGuids(Object.keys(ids).map((k) => `${k}://${ids[k]}`)) : Promise.resolve([] as MediaItem[]);
     return q.catch(() => [] as MediaItem[]);
