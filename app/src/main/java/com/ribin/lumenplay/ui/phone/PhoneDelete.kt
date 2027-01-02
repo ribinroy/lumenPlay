@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.core.delete.DeleteCopy
 import com.ribin.lumenplay.core.delete.DeletePlanner
-import com.ribin.lumenplay.core.delete.DeleteResult
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.delete.CheckBox
@@ -35,11 +33,11 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 @Composable
 fun PhoneDelete(state: DeleteState) {
     val step = state.step
-    val resolving = latestOf(step as? Step.Resolving)
-    val pick = latestOf(step as? Step.Pick)
-    val confirm = latestOf(step as? Step.Confirm)
-    val working = latestOf(step as? Step.Working)
-    val done = latestOf(step as? Step.Done)
+    val resolving = latest(step as? Step.Resolving)
+    val pick = latest(step as? Step.Pick)
+    val confirm = latest(step as? Step.Confirm)
+    val working = latest(step as? Step.Working)
+    val done = latest(step as? Step.Done)
 
     PhoneSheet(step is Step.Resolving, DeleteCopyText.HEADING, state::close) {
         resolving?.let { Busy(DeleteCopyText.FINDING) }
@@ -86,7 +84,7 @@ fun PhoneDelete(state: DeleteState) {
     PhoneSheet(step is Step.Done, done?.let { DeleteCopyText.doneTitle(it.outcome) }.orEmpty(), state::close) {
         done?.let { d ->
             Txt(d.outcome.summary, PT.Body.copy(color = LumenColors.Text2), Modifier.padding(bottom = 12.dp))
-            d.outcome.results.forEach { ResultLine(it) }
+            d.outcome.results.forEach { PhoneResultLine(it.server.kind, it.ok, if (it.ok) DeleteCopyText.OK_LINE else it.error.orEmpty()) }
             PillBtn("Done", Modifier.fillMaxWidth().padding(top = 18.dp), primary = true, onClick = state::close)
         }
     }
@@ -119,28 +117,4 @@ private fun CopyRow(c: DeleteCopy, ticked: Boolean, onClick: () -> Unit) {
             else Txt(c.item.server.name, PT.Small, Modifier.padding(top = 2.dp), maxLines = 1)
         }
     }
-}
-
-@Composable
-private fun ResultLine(r: DeleteResult) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.Top) {
-        MarkTile(r.server.kind, size = 32.dp)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(r.server.kind.label(), PT.Button.copy(color = LumenColors.Text))
-                if (r.ok) GlyphIcon(Glyph.CHECK, LumenColors.On, Modifier.padding(start = 8.dp), size = 16.dp)
-                else GlyphIcon(Glyph.CLOSE, LumenColors.Danger, Modifier.padding(start = 8.dp), size = 14.dp)
-            }
-            Txt(if (r.ok) DeleteCopyText.OK_LINE else r.error.orEmpty(), PT.Small.copy(color = if (r.ok) LumenColors.Muted2 else LumenColors.Danger), maxLines = 2)
-        }
-    }
-}
-
-/** [v], or the last non-null value it had (a closing sheet keeps its content). */
-@Composable
-private fun <T : Any> latestOf(v: T?): T? {
-    val last = remember { arrayOfNulls<Any>(1) }
-    if (v != null) last[0] = v
-    @Suppress("UNCHECKED_CAST")
-    return last[0] as T?
 }
