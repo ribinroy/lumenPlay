@@ -5,7 +5,7 @@
  * script without hls.js or browser-only code.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "acorn";
@@ -47,6 +47,13 @@ describe("builds", () => {
     expect(html).toContain('href="./favicon.svg"');
     expect(html).toContain('src="./app.js"');
     expect(b.files).toContain("favicon.svg");
+    // it can be installed: the manifest, and a service worker that knows this build's files (browser/sw.js)
+    expect(html).toContain('<link rel="manifest" href="./manifest.json">');
+    for (const i of JSON.parse(b.read("manifest.json")).icons) expect(b.files).toContain(i.src.slice(2));
+    const kept: string[] = JSON.parse(/^const FILES = (.*);$/m.exec(b.read("sw.js"))![1]);
+    for (const f of kept.slice(1)) expect(existsSync(join(b.out, f)), f).toBe(true);
+    for (const f of [...js.filter((n) => n !== "sw.js"), "style.css", "fonts/manrope_bold.ttf"]) expect(kept).toContain(f);
+    expect(b.read("sw.js")).not.toContain("__LP_");
     expect(b.read("app.js")).toContain("pushState"); // URLs + browser Back (src/router.ts)
     expect(b.read("style.css")).toContain(".eg-grid"); // the player's episode grid (playerEpisodeGrid.ts)
     // Details' YouTube trailer view (screens/youtubeTrailer.ts, styles/youtube-trailer.css)
@@ -72,6 +79,8 @@ describe("builds", () => {
     expect(b.read("index.html")).not.toContain("Content-Security-Policy"); // file:// packages: the app is alone on its origin
     expect(b.read("style.css")).not.toContain("blocked-note");
     expect(b.files).not.toContain("favicon.svg");
+    for (const f of ["manifest.json", "sw.js"]) expect(b.files).not.toContain(f);
+    expect(b.read("app.js")).not.toContain("serviceWorker");
     expect(b.read("app.js")).not.toContain("pushState"); // the remote's Back alone drives the screens
     expect(b.read("app.js")).not.toContain("popstate");
     // the remote-driven episode carousel stays: no browser episode grid, its code or its CSS

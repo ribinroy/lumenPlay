@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { mirrorFocused } from "./src/ui/hoverCss";
@@ -141,6 +142,7 @@ function browserPage(): Plugin {
         '  <link rel="icon" type="image/svg+xml" href="./favicon.svg">\n' +
         '  <link rel="icon" type="image/png" sizes="512x512" href="./icon.png">\n' +
         '  <link rel="apple-touch-icon" href="./icon.png">\n' +
+        '  <link rel="manifest" href="./manifest.json">\n' +
         // site settings of a self-hosted copy (src/siteConfig.ts): tv/docker rewrites this file at
         // start-up; the default one limits nothing. A plain script: it runs before the app module.
         '  <script src="./config.js"></script>');
@@ -149,6 +151,40 @@ function browserPage(): Plugin {
       this.emitFile({ type: "asset", fileName: "favicon.svg", source: icon("./browser/favicon.svg") });
       this.emitFile({ type: "asset", fileName: "icon.png", source: icon("../samsung-tizen/icon.png") });
       this.emitFile({ type: "asset", fileName: "config.js", source: "window.LUMENPLAY_CONFIG = {};\n" });
+    },
+  };
+}
+
+/**
+ * Browser build: what makes the site an app that can be installed and opens without a connection: the manifest and
+ * the service worker (browser/sw.js) with the list of this build's files. Its version is their content, so a build
+ * with nothing new leaves the installed copies alone.
+ */
+function installable(): Plugin {
+  const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+  return {
+    name: "lumenplay-installable",
+    enforce: "post",
+    generateBundle: {
+      order: "post",
+      handler(_, bundle) {
+        const manifest = readFileSync(at("./browser/manifest.json"), "utf8");
+        this.emitFile({ type: "asset", fileName: "manifest.json", source: manifest });
+        const hash = createHash("sha256").update(manifest);
+        const files = new Set(["./", "manifest.json"]);
+        for (const name of Object.keys(bundle).sort()) {
+          const c = bundle[name];
+          hash.update(name).update(c.type === "chunk" ? c.code : c.source);
+          if (name !== "index.html" && !name.endsWith(".map")) files.add(name);
+        }
+        for (const f of readdirSync(at("./public/fonts")).filter((n) => n.endsWith(".ttf")).sort()) { files.add(`fonts/${f}`); hash.update(readFileSync(at(`./public/fonts/${f}`))); }
+        const sw = readFileSync(at("./browser/sw.js"), "utf8");
+        hash.update(sw);
+        this.emitFile({
+          type: "asset", fileName: "sw.js",
+          source: sw.replace('"__LP_SW_VERSION__"', JSON.stringify(hash.digest("hex").slice(0, 16))).replace('["__LP_SW_FILES__"]', JSON.stringify([...files])),
+        });
+      },
     },
   };
 }
@@ -200,7 +236,7 @@ export default defineConfig(({ command, isPreview }) => {
   const demo = DEMO_ENV || (command === "serve" && !isPreview);
   return {
     base: "./", // relative paths: file:// inside the TV package, any sub-path on GitHub Pages
-    plugins: (BROWSER ? [browserPage(), hoverLooksFocused(), versionFile()] : [classicScript(), browserOnlyStubs(), versionFile()]).concat(demo ? [] : [demoOut()]),
+    plugins: (BROWSER ? [browserPage(), hoverLooksFocused(), installable(), versionFile()] : [classicScript(), browserOnlyStubs(), versionFile()]).concat(demo ? [] : [demoOut()]),
     define: {
       __LP_BROWSER__: JSON.stringify(BROWSER),
       __LP_VERSION__: JSON.stringify(VERSION),
