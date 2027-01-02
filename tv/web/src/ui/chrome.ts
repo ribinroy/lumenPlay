@@ -206,6 +206,8 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
   return { el, pills };
 }
 
+/** The face drawn on each header's Kids pill: this runs on every card the focus passes. */
+const navFace = new WeakMap<Element, string>();
 /** "Who's watching?" in the navs under [root]: with several people or once Kids is set up; in colour while Kids is watching. */
 export function syncNavKids(root: Element): void {
   const p = root.querySelector('.nav-pill[data-tab="profiles"]') as HTMLElement | null;
@@ -215,7 +217,8 @@ export function syncNavKids(root: Element): void {
   if (p.parentElement) p.parentElement.classList.toggle("with-kids", shown);
   // Kids' face only where the choice is about Kids
   const glyph = p.querySelector(".nav-icon");
-  if (glyph) glyph.innerHTML = severalProfiles() && !kidsActive() ? PEOPLE_ICON : KIDS_ICON;
+  const face = severalProfiles() && !kidsActive() ? PEOPLE_ICON : KIDS_ICON;
+  if (glyph && navFace.get(glyph) !== face) { navFace.set(glyph, face); glyph.innerHTML = face; }
   p.classList.toggle("kids-on", kidsActive());
   p.setAttribute("aria-label", kidsActive() ? `Who's watching? ${KIDS_COPY.NAME}` : "Who's watching?");
   navRoom(p.parentElement);
