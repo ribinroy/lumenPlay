@@ -263,7 +263,8 @@ describe("the cover's way to Now playing and back", () => {
   });
   it("moves by transform, clip and opacity alone", () => {
     const css = readFileSync(join(__dirname, "../src/styles/music.css"), "utf8"), of = css.split("\n").filter((l) => l.includes(".np-card"));
-    expect(of.join("\n")).toMatch(/np-far \.np-art \{[^}]*clip-path: inset\(var\(--ft\) var\(--fl\) round var\(--fr\)\)/);
+    expect(of.join("\n")).toMatch(/np-far \.np-art > \* \{[^}]*clip-path: inset\(var\(--ft\) var\(--fl\) round var\(--fr\)\)/);
+    expect(of.join("\n")).toMatch(/np-card \.np-art > \* \{[^}]*clip-path: inset\(0 0 round/); // (from its own edge: the sides arrive with top and bottom)
     for (const l of of) for (const t of Array.from(l.matchAll(/transition: ([^;]+);/g))) expect(t[1].replace(/\([^)]*\)/g, "").split(",").map((x) => x.trim().split(" ")[0]).every((x) => ["transform", "clip-path", "opacity"].includes(x))).toBe(true);
   });
 });
