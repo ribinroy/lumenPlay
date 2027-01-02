@@ -362,7 +362,11 @@ object CastHub {
             val servers = runSuspendCatching { g.serverStore.read() }.getOrNull() ?: return@launch
             val s = servers.sessions.firstOrNull { it.server.key == meta.serverKey } ?: return@launch
             val sync = g.settings.read().servers.reportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true
-            if (progress === p) progress = progressFor(meta, g.playback().reporter(s, sync), null)
+            if (progress === p) {
+                val reports = progressFor(meta, g.playback().reporter(s, sync), null)
+                p.end() // (it had nowhere to report to)
+                progress = reports
+            }
         }
     }
 

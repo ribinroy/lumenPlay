@@ -1,10 +1,9 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.ui.components.NoArtBrush
 import com.ribin.lumenplay.ui.components.LocalServerMarks
-import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntOffset
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.library.label
@@ -54,8 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.ui.theme.LumenTokens
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.Chapter
@@ -65,6 +62,7 @@ import com.ribin.lumenplay.core.playback.scrubberSegments
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.PlayPause
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
@@ -307,11 +305,13 @@ private fun Scrubber(f: OsdFrame, barMs: () -> Double, focused: Boolean, layer: 
 private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
     val preview = f.previewMs()
     val visible = scrubFocused && preview != null
-    val a by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
+    val aState = animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
+    val a by aState
+    val showing = aState.showing()
     // while fading out keep pointing where the preview was (not back at the playhead)
     val lastPos = remember { longArrayOf(f.positionMs()) }
     preview?.let { lastPos[0] = it }
-    val pos = preview ?: if (a > 0.001f) lastPos[0] else f.positionMs()
+    val pos = preview ?: if (showing) lastPos[0] else f.positionMs()
     fun xFor(p: Double, dur: Long) = (TRACK_X + TRACK_W * (p / dur.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
     // on the knob, applied in the layout phase (offset lambda), so neither a glide nor a held key
     // recomposes it; fading out it stays where it was
@@ -319,19 +319,7 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
     val lastX = remember { floatArrayOf(0f) }
     val x = { if (frame.previewMs() != null || lastX[0] == 0f) lastX[0] = xFor(barMs(), frame.durationMs()); lastX[0] }
     val key = thumbnails?.keyFor(pos)
-    // ask for the exact frame at most every 120 ms while gliding (always the latest position):
-    // a request per drawn frame meant a range read + JPEG decode per frame on the stick
-    LaunchedEffect(thumbnails, visible) {
-        if (!visible || thumbnails == null) return@LaunchedEffect
-        var lastAt = 0L
-        snapshotFlow { frame.previewMs() }.collectLatest { p ->
-            if (p == null) return@collectLatest
-            val wait = 120L - (SystemClock.uptimeMillis() - lastAt)
-            if (wait > 0) delay(wait)
-            lastAt = SystemClock.uptimeMillis()
-            thumbnails.request(p)
-        }
-    }
+    LaunchedEffect(thumbnails, visible) { if (visible) thumbnails?.follow { frame.previewMs() } }
     val version = thumbnails?.loaded?.collectAsState()?.value ?: 0
     // last picture shown (plain holder: written during composition, never observed)
     val last = remember(thumbnails) { arrayOfNulls<ImageBitmap>(1) }
@@ -343,7 +331,7 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
             Log.i("LumenThumbs", "preview visible=$visible pos=${pos}ms key=$key picture=${if (bmp == null) "none" else if (exact) "exact" else "nearest"}")
         }
     }
-    if (a <= 0.001f) return
+    if (!showing) return
     val chapter = chapterLabel(f.chapters, pos)
     Column(
         Modifier.offset { IntOffset(x().dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
@@ -353,7 +341,8 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
         if (thumbnails != null) {
             val shape = RoundedCornerShape(8.dp)
             Box(Modifier.size(150.dp, 84.dp).clip(shape).background(LumenColors.CardBase).border(1.5.dp, LumenColors.Rim, shape)) {
-                bmp?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                if (bmp == null) Box(Modifier.matchParentSize().background(NoArtBrush))
+                else Image(bmp, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             }
         }
         Txt(clockTime(pos), LumenType.style(13.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowSoft).copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
@@ -361,10 +350,13 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
     }
 }
 
+/** "Chapter 7": says nothing the number doesn't. */
+private val PLAIN_CHAPTER = Regex("(?i)chapter\\s*\\d+")
+
 private fun chapterLabel(chapters: List<Chapter>, pos: Long): String? {
     if (chapters.size < 2) return null
     val i = chapters.indexOfLast { it.startMs <= pos }.takeIf { it >= 0 } ?: return null
-    val name = chapters[i].title?.trim()?.takeIf { it.isNotEmpty() && !it.matches(Regex("(?i)chapter\\s*\\d+")) }
+    val name = chapters[i].title?.trim()?.takeIf { it.isNotEmpty() && !it.matches(PLAIN_CHAPTER) }
     return listOfNotNull("Chapter ${i + 1}", name).joinToString(" · ")
 }
 

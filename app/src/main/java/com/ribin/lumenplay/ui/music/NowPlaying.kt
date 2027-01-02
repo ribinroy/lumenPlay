@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.ui.home.Deferred
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.MusicType
@@ -208,7 +209,7 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     val words = rememberWords(ui, now)
     val side = if (wish == Side.LYRICS && (words.lyrics != null || words.waiting)) Side.LYRICS else Side.QUEUE
     fun choose(s: Side) { choice.side = s; wish = s }
-    val glow by animateColorAsState(coverColor(now?.track?.pic, CoverContrast.GLOW), tween(600), label = "npGlow")
+    val glow = animateColorAsState(coverColor(now?.track?.pic, CoverContrast.GLOW), tween(600), label = "npGlow")
     val scope = rememberCoroutineScope()
     val queue = remember { QueueState(ui, scope) }
 
@@ -228,8 +229,8 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
             if (u < 1f) { clip = true; shape = ((1f - u) * 4f).coerceAtMost(1f).let { RoundedCornerShape(topStart = 18.dp * it, topEnd = 18.dp * it) } }
         }
         Box(veil.fillMaxSize().background(LumenColors.Bg))
-        if (ui.phone) PhoneAmbient(glow, veil) else {
-            AmbientGlow(glow, veil.fillMaxSize())
+        if (ui.phone) Deferred { PhoneAmbient(glow.value, veil) } else {
+            Deferred { AmbientGlow(glow.value, veil.fillMaxSize()) }
             Box(veil.fillMaxSize()) { HeaderLogo(); HeaderTabs(downTo = page.requester) }
         }
         if (now == null) {

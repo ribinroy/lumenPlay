@@ -17,7 +17,7 @@ import { matchLeadFor, matchTargetsFor, resolveMatchTargets, runMatchFor, search
 import { matchSummary, serverNames, type ServerResult } from "../matchPlan";
 import { applyFieldHints, fieldHints } from "../mobile/settingsNav";
 import { KIND_LABEL, type MediaItem } from "../model";
-import { h, serverGlyph } from "./dom";
+import { backArt, h, serverGlyph } from "./dom";
 import { pillButton, sideSheet, textField, wireFields, type Sheet } from "./sheet";
 
 const TITLES: Record<MatchAction, string> = { identify: "Identify", refresh: "Refresh metadata", unmatch: "Unmatch" };
@@ -157,12 +157,7 @@ export function matchSheet(app: App, host: HTMLElement, title: MediaItem, action
 /** A candidate: poster, name, year · source · id, overview (2 lines; 4 on the confirm card). */
 function candidateCard(c: MatchCandidate, row: string, focusable: boolean): HTMLElement {
   const poster = h("div", { class: "idf-poster" });
-  const src = artUrl(c.poster, 120, 180);
-  if (src) {
-    const img = new Image();
-    img.onload = () => { poster.style.backgroundImage = `url("${src}")`; };
-    img.src = src;
-  }
+  backArt(poster, artUrl(c.poster, 120, 180));
   const id = c.ids.imdb ?? (c.ids.tmdb ? `TMDb ${c.ids.tmdb}` : c.ids.tvdb ? `TVDb ${c.ids.tvdb}` : null);
   const sub = [c.year ? String(c.year) : null, c.source, id].filter(Boolean).join("  ·  ");
   const el = h("div", { class: `idf-cand${focusable ? "" : " pick"}` }, poster,

@@ -55,7 +55,9 @@ export function installCastMini(host: HTMLElement, backSec = 10, fwdSec = 30): (
     const n = s.now;
     el.classList.toggle("on", !!n && !!s.connectedTo);
     if (n) {
-      label.innerHTML = svg(castIcon(true), "cm-mark") + `<span>CASTING TO ${(s.connectedTo || "").toUpperCase()}</span>`;
+      label.innerHTML = svg(castIcon(true), "cm-mark");
+      // as text: the device says its own name, and any device on the network can offer itself
+      label.appendChild(h("span", { text: `CASTING TO ${(s.connectedTo || "").toUpperCase()}` }));
       title.textContent = n.title;
       sub.textContent = n.sub || "";
       sub.style.display = n.sub ? "" : "none";

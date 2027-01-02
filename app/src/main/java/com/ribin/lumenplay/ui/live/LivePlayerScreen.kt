@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.player.BarTarget
 import com.ribin.lumenplay.ui.player.rememberBarGlide
 import androidx.compose.foundation.background
@@ -66,6 +67,7 @@ import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.ui.components.isSelectKey
 import com.ribin.lumenplay.ui.player.Chip
 import com.ribin.lumenplay.ui.player.KeepScreenOn
@@ -161,10 +163,11 @@ internal fun rememberLivePulse(vm: LivePlayerViewModel, ui: LivePlayerUi, fast: 
         while (true) {
             pulse.refresh()
             delay(if (fast) 250L else 1000L)
+            AppShown.await()
         }
     }
     // the guide runs on while watching
-    LaunchedEffect(ui.row) { while (true) { vm.live.needAround(ui.row, System.currentTimeMillis()); delay(60_000L) } }
+    LaunchedEffect(ui.row) { while (true) { vm.live.needAround(ui.row, System.currentTimeMillis()); delay(60_000L); AppShown.await() } }
     return pulse
 }
 
@@ -406,12 +409,13 @@ internal fun liveLabel(pulse: LivePulse): String = if (pulse.live) "Live" else "
 
 @Composable
 private fun BoxScope.Sheet(which: LiveSheet?, rows: List<Choice>, row: Int, pressed: Boolean) {
-    val p by animateFloatAsState(if (which != null) 1f else 0f, tween(if (which != null) 200 else 160), label = "liveSheet")
+    val pState = animateFloatAsState(if (which != null) 1f else 0f, tween(if (which != null) 200 else 160), label = "liveSheet")
+    val p by pState
     // what it showed, while it fades out
     val kept = remember { arrayOf<Pair<LiveSheet, List<Choice>>?>(null) }
     if (which != null) kept[0] = which to rows
     val (title, list) = kept[0] ?: return
-    if (p <= 0.001f) return
+    if (!pState.showing()) return
     val state = rememberLazyListState()
     LaunchedEffect(row) { state.animateScrollToItem((row - 3).coerceAtLeast(0)) }
     Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))

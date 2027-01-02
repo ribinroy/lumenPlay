@@ -14,7 +14,8 @@ FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d943
 # same layout as the repo: the build reads ../samsung-tizen/icon.png (favicon / touch icon)
 WORKDIR /src/tv/web
 COPY tv/web/package.json tv/web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# no install scripts of packages (none is needed), as in the release workflow
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tv/web/ ./
 COPY tv/samsung-tizen/icon.png ../samsung-tizen/icon.png
 # the LG .ipk packager, for its test (test/ipk.test.ts)

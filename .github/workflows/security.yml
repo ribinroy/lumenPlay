@@ -1,0 +1,88 @@
+name: Security
+
+# Two scans whose results are in the repo's Security tab. Neither is a required check, and neither runs on
+# pull requests: they cost a merge no time.
+#   * gradle-dependencies — tells GitHub which Gradle dependencies the build really uses, the indirect ones
+#                           and the build tools' own included. GitHub reads npm's lock file by itself, but
+#                           nothing of Gradle's: without this Dependabot has no alerts for the Android side.
+#   * codeql              — CodeQL over the web app, the scripts and the workflows. (Not Kotlin: that needs a
+#                           full build under CodeQL's tracer, and lags behind new Kotlin versions.)
+#
+# Every action is pinned to a full commit SHA, as in ci.yml.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**/*.gradle.kts"
+      - "gradle/**"
+      - "gradle.properties"
+      - "tv/**"
+      - "scripts/**"
+      - ".github/**"
+  schedule:
+    - cron: "23 4 * * 1" # Mondays: new rules, and a graph that never goes stale
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gradle-dependencies:
+    name: Gradle dependencies for Dependabot
+    if: github.ref == 'refs/heads/main' # the graph of any other branch would raise no alerts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the dependency submission API asks for it
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Resolves the dependencies (checked against gradle/verification-metadata.xml, like every build);
+      # compiles and runs nothing of the app.
+      - name: Submit the dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true # ci.yml's caches are its own
+          dependency-graph: generate-and-submit
+          add-job-summary: on-failure
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # the results
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyse
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

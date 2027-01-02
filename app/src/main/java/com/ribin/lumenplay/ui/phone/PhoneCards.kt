@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.NoArt
 import com.ribin.lumenplay.ui.components.CardCorner
 import coil3.request.allowHardware
 import coil3.BitmapImage
@@ -34,7 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -68,10 +69,11 @@ import com.ribin.lumenplay.ui.theme.TextShadowCard
 
 /**
  * Server art through the TV's ArtworkResolver (token in a header, host-pinned), revealed like
- * `.pc-art.in`: fades in from 1.08× over 450 ms. [onBitmap] gets a software copy (ambient tint).
+ * `.pc-art.in`: fades in from 1.08× over 450 ms. [placeholder]: none, or one that fails, ends in the TV card's
+ * gradient (a page's backdrop has the page's own colour there instead). [onBitmap] gets a software copy (ambient tint).
  */
 @Composable
-fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = Modifier, onBitmap: ((Bitmap) -> Unit)? = null) {
+fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = Modifier, placeholder: Boolean = false, onBitmap: ((Bitmap) -> Unit)? = null) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val d = LocalDensity.current
@@ -80,18 +82,23 @@ fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = 
             ?.let { r -> if (onBitmap != null) r.newBuilder().allowHardware(false).build() else r }
     }
     var loaded by remember(req) { mutableStateOf(false) }
+    var failed by remember(req) { mutableStateOf(req == null) }
+    val channel = item.type == MediaType.CHANNEL
+    val logo = if (channel) Modifier.padding(start = w * 0.18f, end = w * 0.18f, top = h * 0.12f, bottom = h * 0.37f) else Modifier
     val k by animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "reveal")
     Box(modifier.background(LumenColors.CardBase)) {
+        if (placeholder && failed) NoArt(item, logo)
         if (req != null) AsyncImage(
             model = req,
             contentDescription = null,
             // a channel's logo stays whole, above the text (the TV card's place for it)
-            contentScale = if (item.type == MediaType.CHANNEL) ContentScale.Fit else ContentScale.Crop,
+            contentScale = if (channel) ContentScale.Fit else ContentScale.Crop,
             onSuccess = { s ->
                 loaded = true
                 if (onBitmap != null) (s.result.image as? BitmapImage)?.bitmap?.let(onBitmap)
             },
-            modifier = Modifier.fillMaxSize().then(if (item.type == MediaType.CHANNEL) Modifier.padding(start = w * 0.18f, end = w * 0.18f, top = h * 0.12f, bottom = h * 0.37f) else Modifier).graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
+            onError = { failed = true },
+            modifier = Modifier.fillMaxSize().then(logo).graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
         )
     }
 }
@@ -137,8 +144,8 @@ fun PhoneCard(
         val spoiler = display.blurUnwatchedThumbs && style == CardStyle.LANDSCAPE &&
             item.type == MediaType.EPISODE && !item.played && item.resumePositionMs <= 0L
         Box(Modifier.fillMaxSize().clip(shape)) {
-            if (spoiler) PhoneArt(item, cardArt(item, style), 16.dp, 9.dp, Modifier.fillMaxSize())
-            else PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
+            if (spoiler) PhoneArt(item, cardArt(item, style), 16.dp, 9.dp, Modifier.fillMaxSize(), placeholder = true)
+            else PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize(), placeholder = true)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd)))
             // top line: NEW (or the row's tag) or the watched badge; the source marks, then ♡ in the right corner (the TV card's)
             CardCorner(item.key, LocalFavorites.current.isFavorite(t), heartSize = 17.dp * scale, modifier = Modifier.padding(8.dp * scale), scale = 1.3f * scale, lead = {
@@ -210,13 +217,10 @@ fun MarqueeText(text: String, style: TextStyle, marquee: Boolean, modifier: Modi
                 .fillMaxWidth()
                 // soft edges: the text fades in / out over 10 dp at both ends (its own layer)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
+                .drawWithCache {
                     val f = fade.toPx() / size.width
-                    drawRect(
-                        Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),
-                        blendMode = BlendMode.DstIn,
-                    )
+                    val edges = Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent)
+                    onDrawWithContent { drawContent(); drawRect(edges, blendMode = BlendMode.DstIn) }
                 }
                 .basicMarquee(
                     iterations = Int.MAX_VALUE,

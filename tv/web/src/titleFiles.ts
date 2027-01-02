@@ -8,25 +8,24 @@ import { JellyfinApi } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
 import type { MediaServerApi } from "./api/server";
 import type { App } from "./app";
-import { serverKey, type MediaItem } from "./model";
+import type { MediaItem } from "./model";
 import { chooseFile, copiesOfEntries, expandFiles, fileChoice, nextFiles, pairEpisodes, pickFile, preferredEntry, sameNumber, seriesChoice, seriesChoiceKey, startedEntry, withinCap } from "./playableFiles";
 import { onServersChanged } from "./libraryEvents";
 import { versionTitleKey } from "./policies";
 import { conversionCaps, isLanUrl, preferredSource } from "./prefs";
 import { isOffline } from "./serverOffline";
-import type { ServerConfig } from "./store";
+import { configKey, type ServerConfig } from "./store";
 import { sameEpisodes, sameShows, sameOnServer, sameTitle, serverOf } from "./titleIdentity";
 import { rememberedVersion, rememberVersion } from "./versionChoices";
 
 type Api = PlexApi | JellyfinApi;
-const cfgServer = (c: ServerConfig): string => serverKey(c.kind, c.kind === "plex" ? c.machineId : c.serverId);
 const real = (a: unknown): a is Api => !!a && typeof (a as Api).episodes === "function";
 
 /** [e]'s server, when signed in. */
 export function apiOf(app: App, e: MediaItem): Api | undefined {
   if (app.demo) return undefined;
   const list = app.apis() as unknown as Api[];
-  return list.filter((a) => a.cfg && cfgServer(a.cfg as ServerConfig) === serverOf(e))[0] ?? list.filter((a) => a.kind === e.kind)[0];
+  return list.filter((a) => a.cfg && configKey(a.cfg as ServerConfig) === serverOf(e))[0] ?? list.filter((a) => a.kind === e.kind)[0];
 }
 
 /** The library entry behind [e], no file chosen. */
@@ -107,7 +106,7 @@ export async function findCopies(app: App, title: MediaItem, only?: Api): Promis
 /** Per show key, its other copies on its server (asked once per visit). */
 const otherShowsOf: Record<string, Promise<MediaItem[]>> = {};
 export function otherShows(app: App, api: Api, seriesId: string): Promise<MediaItem[]> {
-  const key = `${cfgServer(api.cfg as ServerConfig)}:${seriesId}`;
+  const key = `${configKey(api.cfg as ServerConfig)}:${seriesId}`;
   if (!otherShowsOf[key]) {
     otherShowsOf[key] = api.item(seriesId).then((s) => (s && s.type === "show" ? findCopies(app, s, api) : [])).then((l) => l.filter((s) => s.id !== seriesId));
     otherShowsOf[key].catch(() => { delete otherShowsOf[key]; });
@@ -133,7 +132,7 @@ export async function episodeElsewhere(app: App, ep: MediaItem, known: MediaItem
   const show = await own.item(ep.seriesId).catch(() => null);
   if (!show || show.type !== "show") return [];
   const have = known.map(serverOf);
-  const apis = (app.apis() as unknown as Api[]).filter((a) => have.indexOf(cfgServer(a.cfg as ServerConfig)) < 0);
+  const apis = (app.apis() as unknown as Api[]).filter((a) => have.indexOf(configKey(a.cfg as ServerConfig)) < 0);
   const found = await Promise.all(apis.map(async (a) => {
     const copies = sameShows(await findCopies(app, show, a), show);
     const eps = await Promise.all(copies.map((s) => a.episodes(s).catch(() => [] as MediaItem[])));

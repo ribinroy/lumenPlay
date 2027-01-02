@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.util.CoreLog
+import com.ribin.lumenplay.core.util.sortedByOnce
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -19,9 +20,9 @@ object SearchResultsBuilder {
 
     fun group(query: String, perServer: List<SearchHits>, failed: List<Server> = emptyList(), limit: Int = GROUP_LIMIT): SearchGroups {
         fun pick(type: MediaType): List<MergedTitle> {
-            val ranked = perServer.map { hits -> hits.items.filter { it.type == type }.sortedBy { rankOf(it, query) } }
+            val ranked = perServer.map { hits -> hits.items.filter { it.type == type }.sortedByOnce { rankOf(it, query) } }
             // round-robin keeps both servers visible; the stable sort keeps rank first
-            val mixed = HomeRowsBuilder.interleave(ranked).sortedBy { rankOf(it, query) }
+            val mixed = HomeRowsBuilder.interleave(ranked).sortedByOnce { rankOf(it, query) }
             return HomeRowsBuilder.merge(mixed).take(limit)
         }
         return SearchGroups(
@@ -43,7 +44,7 @@ object SearchResultsBuilder {
 
     /** People by normalised name: the same person on two servers / sections shows once. */
     fun people(query: String, perServer: List<List<PersonRef>>): List<PersonResult> {
-        val ordered = HomeRowsBuilder.interleave(perServer).sortedBy { SearchText.rank(it.name, query) }
+        val ordered = HomeRowsBuilder.interleave(perServer).sortedByOnce { SearchText.rank(it.name, query) }
         val groups = LinkedHashMap<String, MutableList<PersonRef>>()
         ordered.forEach { p ->
             val k = SearchText.normalize(p.name)

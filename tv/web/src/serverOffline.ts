@@ -9,6 +9,7 @@
  * Settings → Servers still lists it. Keyed by server ([serverKey], "kind:id", Android Server.key);
  * one server per kind on the web, so the listings filter by kind ([offlineKinds]).
  */
+import { subscribe } from "./listeners";
 import { HttpError, NetworkError } from "./http";
 import { REQUEST_SERVER, serverKind, type MediaItem, type ServerKind } from "./model";
 import { serversChanged } from "./libraryEvents";
@@ -104,8 +105,7 @@ export function resetOffline(): void { offline = []; signedOut = []; kinds = [];
 
 /** Told on every change; [back] = a server came back. Returns the unsubscribe. */
 export function onOfflineChange(fn: (now: readonly ServerKind[], back: boolean) => void): () => void {
-  listeners.push(fn);
-  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  return subscribe(listeners, fn);
 }
 
 // ── pure filters (unit-tested; Android ServerHealth.onlineTitle / onlineVersions) ─────────────

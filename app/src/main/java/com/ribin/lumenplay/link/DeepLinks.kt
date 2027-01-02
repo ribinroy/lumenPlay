@@ -58,7 +58,8 @@ object DeepLinks {
  * Who sent a lumenplay:// link. Android 11 hands an activity the launching package
  * ([Activity.getReferrer]) checked against the caller's UID; the only way to fake it is the
  * EXTRA_REFERRER / EXTRA_REFERRER_NAME extras, so a link carrying either is never trusted.
- * [Activity.getCallingPackage] (set for startActivityForResult) is used first when present.
+ * [Activity.getCallingPackage] (set for startActivityForResult) is used first when present, but only
+ * for the intent that started the activity: it stays the same when another app sends a later one.
  * Trusted = exactly LumenTV signed with the certificate pinned for the server link ([LinkTrust]).
  */
 object LinkCaller {
@@ -70,11 +71,12 @@ object LinkCaller {
         else -> null
     }
 
-    fun isLumenTv(activity: Activity, intent: Intent?): Boolean = runCatching {
+    /** [newIntent]: [intent] came to the running activity (onNewIntent). */
+    fun isLumenTv(activity: Activity, intent: Intent?, newIntent: Boolean = false): Boolean = runCatching {
         // (getReferrer reads the extras of activity.intent: check that one as well as [intent])
         val extra = listOfNotNull(intent, activity.intent).any { it.hasExtra(Intent.EXTRA_REFERRER) || it.hasExtra(Intent.EXTRA_REFERRER_NAME) }
         val ref = activity.referrer
-        val pkg = callerPackage(activity.callingPackage, ref?.scheme, ref?.host, extra) ?: return false
+        val pkg = callerPackage(activity.callingPackage.takeUnless { newIntent }, ref?.scheme, ref?.host, extra) ?: return false
         if (pkg != LinkContract.LUMENTV_PACKAGE) return false
         val certs = ServerLinkProvider.signerDigests(activity.packageManager, pkg)
         LinkTrust.isTrusted(listOf(pkg), certs, LinkContract.LUMENTV_PACKAGE, LinkContract.LUMENTV_CERT_SHA256)

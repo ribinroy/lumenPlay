@@ -37,6 +37,7 @@ import com.ribin.lumenplay.core.playback.SubtitleTiming
 import com.ribin.lumenplay.core.playback.TimingHold
 import com.ribin.lumenplay.core.player.PlayerUi
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -79,8 +80,9 @@ internal const val TIMING_LIFT = (28f + 136f + 14f) / 540f
 
 @Composable
 fun BoxScope.SubtitleTimingPanel(open: Boolean, offsetMs: Int, row: Int, pressed: Boolean) {
-    val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "timing")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "timing")
+    val p by pState
+    if (!pState.showing()) return
     Column(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).width(300.dp)
             .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }

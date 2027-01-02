@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.requests
 
+import com.ribin.lumenplay.ui.components.NoArtBrush
 import com.ribin.lumenplay.ui.music.barRoom
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -115,7 +116,7 @@ private fun Poster(item: MediaItem) {
     val resolver = LocalArtwork.current
     val (w, h) = with(LocalDensity.current) { 34.dp.roundToPx() to 51.dp.roundToPx() }
     val req = remember(item.key) { resolver.coil(ctx, item.server, item.poster, w, h) }
-    Box(Modifier.size(34.dp, 51.dp).clip(RoundedCornerShape(6.dp)).background(LumenColors.CardBase)) {
+    Box(Modifier.size(34.dp, 51.dp).clip(RoundedCornerShape(6.dp)).background(LumenColors.CardBase).background(NoArtBrush)) {
         if (req != null) AsyncImage(req, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }

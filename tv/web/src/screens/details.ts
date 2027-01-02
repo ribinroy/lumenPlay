@@ -28,7 +28,7 @@ import { chipsOf, episodeCode, KIND_LABEL, progress, type MediaItem, type Person
 import { offlineKinds, onlineItem } from "../serverOffline";
 import type { Action } from "../platform";
 import { headerLogo, headerStatus, headerTabs } from "../ui/chrome";
-import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { clear, h, serverGlyph } from "../ui/dom";
 import { titleOrLogo } from "../ui/titleLogo";
 import { hideLineEndDots, keepFitted } from "../ui/metaFit";
 import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
@@ -40,7 +40,7 @@ import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
-import { card, watchedBadge, watchedKinds } from "./cards";
+import { card, cellArt, watchedBadge, watchedKinds } from "./cards";
 import { runtime } from "./titleText";
 import { cardLook, showMissingEpisodes, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
@@ -630,7 +630,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
       if (cardLook().watchedBadges) { const b = watchedBadge(e); if (b) c.appendChild(b); }
       if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
-      if (src) revealArt(art, src);
+      cellArt(c, src);
       // an episode tile is an implicit "play": Settings → Resume decides (may ask; Android POS_AUTO)
       handlers.set(c, () => play(toPlay(e), isInProgress(e) ? START_AUTO : 0));
       epOf.set(c, e);
@@ -660,7 +660,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
       art, h("div", { class: "pc-scrim" }),
       h("div", { class: "pc-text" }, h("b", { text: missingTitle(e) }), h("span", { text: `${missingCode(e)} · ${missingStatus(e)}` })));
     const src = artUrl(e.art, w * 1.1, hh * 1.1);
-    if (src) revealArt(art, src);
+    cellArt(c, src);
     handlers.set(c, () => { openMissing(c, e); });
     missOf.set(c, e);
     return c;
@@ -792,7 +792,7 @@ export function detailsScreen(app: App, asked: MediaItem, cardScale = 1): Screen
       const c = h("div", { class: "pcard", "data-row": "extras", "data-role": `extra:${e.item.key}`, style: `width:${w}px;height:${hh}px` },
         art, h("div", { class: "pc-scrim" }), h("div", { class: "pc-text" }, h("b", { text: extraTitle(e) }), h("span", { text: extraLine(e) })));
       const src = artUrl(e.item.thumb, w * 1.1, hh * 1.1);
-      if (src) revealArt(art, src);
+      cellArt(c, src);
       handlers.set(c, () => play(e.item, 0));
       track.appendChild(c);
     });
