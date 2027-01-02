@@ -1,28 +1,32 @@
 /**
- * TVs: what plays, at the top of the Music page (For you): the cover with the names and how far it is (OK opens Now
- * playing), previous / play / next under it, and beside it the line of the lyrics being sung. While it is on screen
- * it stands in for the mini player (bar.ts asks [NowRow.stand]). When it is there and what it says: nowRowRule.ts.
+ * TVs: what plays, at the top of the Music page (For you): one card, and one button: OK opens Now playing. In the
+ * cover's own colour, the cover melting into it; large on it the line of the lyrics being sung, the coming one
+ * small under it (songs without: their title), below the names and how far it is. While it is on screen it stands
+ * in for the mini player (bar.ts asks [NowRow.stand]). When it is there and what it says: nowRowRule.ts.
  * Work is only done when something changes: a line of the lyrics, a second of the song.
  */
 import type { App } from "../app";
 import { h } from "../ui/dom";
-import { showPlaying } from "../ui/playPause";
+import { cardTone } from "../screens/ambientColor";
 import { calm, type Spot } from "./arrive";
 import { musicBar, songLine } from "./bar";
+import { rgbOf } from "./contrast";
 import { lineAt, untilNext, type Lyrics } from "./lyrics";
 import { byline, clock } from "./model";
-import { cover, setCover, setGlyph, toggleIcon, type Glyph } from "./parts";
+import { artSrc, cover, glyph, setCover } from "./parts";
 import { nextAt } from "./queue";
-import { rowAsks, rowLine, rowOnScreen, rowShows, rowWords, staysStill } from "./nowRowRule";
+import { rowAsks, rowLarge, rowLines, rowMoves, rowOnScreen, rowShows, rowWords, staysStill, type Large } from "./nowRowRule";
 import { clipped, rollText } from "./roll";
 import type { Shell } from "./shell";
 import { music } from "./store";
-import { coverTint } from "./tint";
 import { nowPlayingScreen } from "./nowPlaying";
 import { lyricsOf } from "./words";
 
-const ART = 240;
-const LINE_MS = 400; // music.css mu-say-out
+const ART = 480;
+const LINE_MS = 500; // music.css .mu-say, and a little
+const WAIT_MS = 700;
+/** From this height a line is two. */
+const TWO = 96;
 
 export interface NowRow {
   el: HTMLElement;
@@ -32,8 +36,8 @@ export interface NowRow {
   readonly here: boolean;
   /** It has the focus. */
   readonly held: boolean;
-  /** Give it the focus: its first stop, or play. */
-  take(play?: boolean): void;
+  /** Give it the focus. */
+  take(): void;
   /** Its cover, for Now playing that comes out of it (arrive.ts). */
   spot(): Spot | null;
   lend(away: boolean): void;
@@ -45,56 +49,93 @@ export interface NowRow {
 export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => boolean, chip: () => HTMLElement): NowRow {
   const p = music(app).player, box = s.scroller;
   const art = cover("mu-now-art", undefined, ART);
-  const title = h("div", { class: "mu-now-title" }), by = h("div", { class: "mu-now-by" });
+  const names = (cls: string) => { const title = h("div", { class: "mu-now-title" }), by = h("div", { class: "mu-now-by" }); return { title, by, el: h("div", { class: cls }, clipped(title), clipped(by)) }; };
+  // (the names stand large while there are no words to follow, else small at the foot: they only fade from one to the other)
+  const big = names("mu-now-names large"), small = names("mu-now-names");
   const done = h("i"), at = h("span"), all = h("span"), where = h("span", { class: "mu-now-where" });
   const line = songLine(app, (v) => { done.style.transform = `scaleX(${v.toFixed(4)})`; });
-  const text = h("div", { class: "mu-now-text" }, clipped(title), clipped(by), h("div", { class: "mu-now-run" }, h("div", { class: "mu-now-thin" }, done), h("div", { class: "mu-now-time" }, at, " / ", all)));
+  const run = h("div", { class: "mu-now-run" }, h("div", { class: "mu-now-thin" }, done), h("div", { class: "mu-now-time" }, at, glyph("pause", "mu-now-paused"), all));
   const says = h("div", { class: "mu-now-says", "aria-hidden": "true" });
-  const info = s.act(h("div", { class: "mu-now-info", "data-row": "now", "data-do": "open", role: "button" }, art, text, says), { ok: () => app.push(nowPlayingScreen(app)), play: () => p.toggle() });
-  const btn = (name: string, g: Glyph, label: string, ok: () => void, cls = ""): HTMLElement => {
-    const b = h("div", { class: `mu-btn ${cls}`.trim(), "data-row": "now-k", "data-into": "1", "data-do": name, role: "button", "aria-label": label });
-    if (name === "toggle") b.appendChild(toggleIcon(p.on)); else setGlyph(b, g);
-    return s.act(b, { ok, play: () => p.toggle() });
-  };
-  const play = btn("toggle", "play", "Play", () => p.toggle(), "main");
-  const card = h("div", { class: "mu-now-card" }, info, h("div", { class: "mu-now-keys" }, btn("prev", "prev", "Previous", () => p.prev()), play, btn("next", "next", "Next", () => p.next())));
+  const card = s.act(h("div", { class: "mu-now-card words", "data-row": "now", "data-do": "open", role: "button" }, art, big.el, says, small.el, run), { ok: () => app.push(nowPlayingScreen(app)), play: () => p.toggle() });
   const head = h("div", { class: "mu-now-head" }, h("h2", { class: "mu-h2", text: "Now playing" }), where);
   // (empty while there is no song: what isn't in the page is no stop either)
   const el = h("div", { class: "mu-now off" });
-  const tint = coverTint(card);
   let there = false, here = false, stale = false, away = false, named = -1;
-  // (into the buttons it is always play first)
-  s.focus.remember("now-k", 1);
 
-  // ── the line being sung ──
-  let words: Lyrics | null = null, asked = -1, on = -1, said: HTMLElement | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function say(t: string, glide: boolean): void {
-    const was = said;
-    said = t ? h("div", { class: `mu-say${glide ? " in" : ""}` }, h("span", { text: t })) : null;
-    if (said) says.appendChild(said);
-    if (!was) return;
-    const gone = (): void => { if (was.parentNode) was.parentNode.removeChild(was); };
-    if (!glide) { gone(); return; }
-    was.className = "mu-say out";
-    setTimeout(gone, LINE_MS);
+  // ── the cover's colour ──
+  let toned = "-", shade: HTMLElement | null = null;
+  function tone(pic: string | undefined): void {
+    if (toned === (pic || "")) return;
+    const key = toned = pic || "";
+    void cardTone(artSrc(pic, ART)).then((hex) => {
+      if (toned !== key) return;
+      // the new one is under the old one, which fades
+      const was = shade;
+      shade = h("i", { class: "mu-now-shade", style: `--tone:${rgbOf(hex).join(", ")}` });
+      card.insertBefore(shade, was || art.nextSibling);
+      card.style.backgroundColor = hex;
+      if (!was) return;
+      was.classList.add("off");
+      setTimeout(() => { if (was.parentNode) was.parentNode.removeChild(was); }, 700);
+    });
   }
-  function follow(glide: boolean): void {
+
+  // ── the words ──
+  let words: Lyrics | null = null, asked = -1, on = -2, large: Large = "words", known: boolean | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined, late: ReturnType<typeof setTimeout> | undefined;
+  /** The lines that stand and move together; another song's, or another place's, fade in over them. */
+  let group: HTMLElement | null = null, now: HTMLElement | null = null, next: HTMLElement | null = null;
+  const made = (text: string, cls: string): HTMLElement => { const el = h("div", { class: `mu-say ${cls}` }, h("span", { text })); (group as HTMLElement).appendChild(el); return el; };
+  const drop = (el: HTMLElement, ms: number): void => { setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, ms); };
+  /** What comes small under a line of two: nothing, there is no room. It waits there unseen. */
+  const under = (): string => (now && now.offsetHeight > TWO ? "wait" : "next");
+  function fade([a, b]: [string, string]): void {
+    if (group) { group.classList.add("off"); drop(group, 300); }
+    group = now = next = null;
+    if (!a) return;
+    says.appendChild(group = h("div", { class: "mu-says" }));
+    now = made(a, "now");
+    if (b) next = made(b, under());
+  }
+  function grow([, b]: [string, string]): void {
+    if (!now || !next) return;
+    now.className = "mu-say out";
+    drop(now, LINE_MS);
+    now = next;
+    now.className = "mu-say now";
+    next = null;
+    if (!b) return;
+    next = made(b, "soon");
+    const cls = under(); // (it also is where it comes from, by now)
+    next.className = `mu-say ${cls}`;
+  }
+  /** [jumped]: by a seek. */
+  function follow(jumped: boolean): void {
     if (timer) clearTimeout(timer);
     timer = undefined;
     if (!here || !el.isConnected) return;
-    const ms = p.positionMs, i = words ? lineAt(words, ms) : -1;
-    if (i !== on) { on = i; say(rowLine(words, ms), glide); }
-    const wait = words && p.state === "playing" ? untilNext(words, ms) : null;
-    if (wait !== null) timer = setTimeout(() => follow(true), wait + 15);
+    const ms = p.positionMs, i = words && words.timed ? lineAt(words, ms) : -2;
+    const how = i < -1 || on < -1 ? (i === on ? "still" : "fade") : rowMoves({ was: on, now: i, jumped });
+    on = i;
+    if (how === "grow" && !calm()) grow(rowLines(words, ms)); else if (how !== "still") fade(rowLines(words, ms));
+    const wait = i > -2 && words && p.state === "playing" ? untilNext(words, ms) : null;
+    if (wait !== null) timer = setTimeout(() => follow(false), wait + 15);
+  }
+  function settle(waited: boolean): void {
+    const to = rowLarge({ timed: known, was: large, waited });
+    if (to === large) return;
+    large = to;
+    card.classList.toggle("words", to === "words");
   }
   function look(): void {
     const e = p.queue.entries[p.queue.at];
     if (!e) return;
-    if (asked !== e.id && asked !== -1) { words = null; asked = -1; on = -1; say("", here); }
+    if (asked !== e.id && asked !== -1) { words = known = null; asked = -1; follow(true); }
     if (!rowAsks({ row: here, asked: asked === e.id })) return;
     asked = e.id;
-    const got = (l: Lyrics | null): void => { if (asked !== e.id) return; words = l; follow(true); };
+    if (late) clearTimeout(late);
+    late = setTimeout(() => { if (asked === e.id) settle(true); }, WAIT_MS);
+    const got = (l: Lyrics | null): void => { if (asked !== e.id) return; words = l; known = !!l && l.timed; settle(false); follow(true); };
     void lyricsOf(app, e.track).then(got, () => got(null));
   }
 
@@ -112,18 +153,14 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
     const t = e.track, way = roll && named !== e.id ? p.way : 0, next = nextAt(q, false);
     named = e.id;
     stale = false;
-    const under = p.state === "failed" ? "This song can't be played" : [byline(t), t.album.trim()].filter((x) => x).join(" · ");
+    const sub = p.state === "failed" ? "This song can't be played" : [byline(t), t.album.trim()].filter((x) => x).join(" · ");
     setCover(art, t.art, ART, false, false, way);
-    rollText(title, t.title, way);
-    rollText(by, under, way);
-    text.classList.toggle("solo", !under);
+    for (const n of [big, small]) { rollText(n.title, t.title, way); rollText(n.by, sub, way); n.el.classList.toggle("solo", !sub); }
     el.classList.toggle("failed", p.state === "failed");
+    el.classList.toggle("paused", p.state === "paused");
     where.textContent = rowWords({ at: q.at, count: q.entries.length, next: next === null || next === q.at ? "" : q.entries[next].track.title });
-    info.setAttribute("aria-label", `Now playing: ${[t.title, under].filter((x) => x).join(", ")}`);
-    showPlaying(play.firstChild as HTMLElement, p.on);
-    play.setAttribute("aria-label", p.on ? "Pause" : "Play");
-    play.classList.toggle("busy", p.state === "loading");
-    tint(t.art);
+    card.setAttribute("aria-label", `Now playing: ${[t.title, sub, p.state === "paused" ? "paused" : ""].filter((x) => x).join(", ")}`);
+    tone(t.art);
     time();
   }
 
@@ -155,16 +192,16 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
       away = false;
       here = seen();
       if (there) look();
-      follow(false);
+      follow(true);
       return here;
     },
     get here() { return here && el.isConnected; },
     get held() { const f = s.focus.element; return there && !!f && el.contains(f); },
-    take(key = false) { s.focus.set(key ? play : info); },
+    take() { s.focus.set(card); },
     spot() { const r = art.getBoundingClientRect(); return me.here && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width } : null; },
     lend(away) { el.classList.toggle("lent", away); },
     picture: () => art.querySelector(".mu-art.in"),
-    destroy() { if (timer) clearTimeout(timer); off(); box.removeEventListener("scroll", scrolled); },
+    destroy() { if (timer) clearTimeout(timer); if (late) clearTimeout(late); off(); box.removeEventListener("scroll", scrolled); },
   };
   const off = p.listen((e) => {
     if (e === "volume") return;
@@ -174,7 +211,7 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
     if (e === "seek") { follow(true); return; }
     sync(here);
     look();
-    follow(true);
+    follow(false);
   });
   return me;
 }

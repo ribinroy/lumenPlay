@@ -1,7 +1,7 @@
 {
   "topic": "now-row",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/music/NowRow.kt",
-  "about": "TVs: the 'Now playing' row at the top of the Music page (For you). shows: is the row there at all (tv = not a phone or a desktop browser; forYou = that view is open; song = there is a current song, playing or paused). onScreen: does it count as seen, so that the mini player hides: top and height of the row and the page's scroll position and height, all in one unit; at least half of the row has to be in view. mini: is the mini player there (room = the page has room for it: no video, not Now playing itself). still: the row comes or goes; must the page scroll along, so that what is looked at stays where it is (below = the focus is below the row; scrolled = the page is scrolled down; seen = the page was on screen when the song came or went, not under another page). words: what is said beside the heading (at counts from 0; count null = a queue without an end; next = the next song's name, '' = none). asks: are the song's lyrics asked for now (row = it is on screen; asked = they were, for this song). line: the one line of the lyrics (an .lrc or plain text; null = the song has none) shown at each moment; '' = the space stays empty. Where Back goes: mini-player.json.",
+  "about": "TVs: the 'Now playing' row at the top of the Music page (For you). shows: is the row there at all (tv = not a phone or a desktop browser; forYou = that view is open; song = there is a current song, playing or paused). onScreen: does it count as seen, so that the mini player hides: top and height of the row and the page's scroll position and height, all in one unit; at least half of the row has to be in view. mini: is the mini player there (room = the page has room for it: no video, not Now playing itself). still: the row comes or goes; must the page scroll along, so that what is looked at stays where it is (below = the focus is below the row; scrolled = the page is scrolled down; seen = the page was on screen when the song came or went, not under another page). words: what is said beside the heading (at counts from 0; count null = a queue without an end; next = the next song's name, '' = none). asks: are the song's lyrics asked for now (row = it is on screen; asked = they were, for this song). lines: what stands large and what small under it at each moment of the lyrics (an .lrc or plain text; null = the song has none): the line being sung and the one after it; '' = nothing. moves: how the lines change, from one (was) to another (now), counted from 0, -1 = before the first; jumped = by a seek: grow = the small line moves up and becomes the large one; fade = without movement. large: what has the large place: the words, or the title when there are none to follow (timed: null = not known yet; was = what has it now; waited = the song has been loading them for a moment, 700 ms). Where Back goes: mini-player.json.",
   "shows": [
     {"name": "playing or paused", "tv": true, "forYou": true, "song": true, "expect": true},
     {"name": "no queue, or after Stop", "tv": true, "forYou": true, "song": false, "expect": false},
@@ -40,10 +40,29 @@
     {"name": "once per song", "row": true, "asked": true, "expect": false},
     {"name": "scrolled away: not before it is back", "row": false, "asked": false, "expect": false}
   ],
-  "line": [
-    {"name": "the line being sung, a pause between two, and the last one to the end", "text": "[00:01]a\n[00:03]\n[00:05]b", "at": [0, 999, 1000, 2999, 3000, 5000, 900000], "expect": ["", "", "a", "a", "♪", "b", "b"]},
-    {"name": "a seek back", "text": "[00:01]a\n[00:05]b", "at": [6000, 1500, 0], "expect": ["b", "a", ""]},
-    {"name": "lyrics without times", "text": "a\nb", "at": [0, 5000], "expect": ["", ""]},
-    {"name": "no lyrics", "text": null, "at": [0, 5000], "expect": ["", ""]}
+  "lines": [
+    {"name": "the line being sung and the one after it; before the first and in a gap a note, the coming line under it", "text": "[00:02]a\n[00:03]\n[00:05]b", "at": [0, 1999, 2000, 3000, 5000, 900000], "expect": [["♪", "a"], ["♪", "a"], ["a", "♪"], ["♪", "b"], ["b", ""], ["b", ""]]},
+    {"name": "the first line from the start", "text": "[00:00]a\n[00:05]b", "at": [0], "expect": [["a", "b"]]},
+    {"name": "a seek back", "text": "[00:01]a\n[00:05]b", "at": [6000, 1500, 0], "expect": [["b", ""], ["a", "b"], ["♪", "a"]]},
+    {"name": "the same words twice are two lines", "text": "[00:01]la\n[00:05]la", "at": [1000, 5000], "expect": [["la", "la"], ["la", ""]]},
+    {"name": "lyrics without times", "text": "a\nb", "at": [0, 5000], "expect": [["", ""], ["", ""]]},
+    {"name": "no lyrics", "text": null, "at": [0, 5000], "expect": [["", ""], ["", ""]]}
+  ],
+  "moves": [
+    {"name": "the next line's time has come: it grows into its place", "was": 3, "now": 4, "jumped": false, "expect": "grow"},
+    {"name": "the first line, out of the note before it", "was": -1, "now": 0, "jumped": false, "expect": "grow"},
+    {"name": "nothing changed", "was": 3, "now": 3, "jumped": false, "expect": "still"},
+    {"name": "a seek within the line", "was": 3, "now": 3, "jumped": true, "expect": "still"},
+    {"name": "a seek, if only to the next line", "was": 3, "now": 4, "jumped": true, "expect": "fade"},
+    {"name": "a seek back", "was": 9, "now": 2, "jumped": true, "expect": "fade"},
+    {"name": "the app slept over some lines: no run through them", "was": 3, "now": 6, "jumped": false, "expect": "fade"}
+  ],
+  "large": [
+    {"name": "timed lyrics", "timed": true, "was": "title", "waited": false, "expect": "words"},
+    {"name": "no lyrics, or without times", "timed": false, "was": "words", "waited": false, "expect": "title"},
+    {"name": "still loading, lyrics before: nothing changes places for a moment", "timed": null, "was": "words", "waited": false, "expect": "words"},
+    {"name": "still loading after that moment", "timed": null, "was": "words", "waited": true, "expect": "title"},
+    {"name": "still loading, a title before: it stays one", "timed": null, "was": "title", "waited": false, "expect": "title"},
+    {"name": "late lyrics", "timed": true, "was": "title", "waited": true, "expect": "words"}
   ]
 }

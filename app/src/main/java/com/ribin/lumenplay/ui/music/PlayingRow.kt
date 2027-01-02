@@ -2,21 +2,25 @@ package com.ribin.lumenplay.ui.music
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -24,14 +28,18 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -43,6 +51,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -54,8 +65,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.Lyrics
 import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.NowRow
@@ -66,7 +77,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
-import com.ribin.lumenplay.ui.theme.Motion
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -81,13 +92,14 @@ internal class RowState(private val page: PageFocus, private val list: LazyListS
     /** It has the focus. */
     var held by mutableStateOf(false)
     val chip = FocusRequester()
-    val play = FocusRequester()
-    val info = FocusRequester()
+    val card = FocusRequester()
     /** "Jump back in"'s first cover. */
     val under = FocusRequester()
     var art: LayoutCoordinates? = null
     /** The song's words, asked for once it is on screen. */
     var words by mutableStateOf<Lyrics?>(null)
+    /** What has the large place: the words, or the song's title. */
+    var large by mutableStateOf(NowRow.Large.WORDS)
 
     /** Enough of its place is in view; before it is laid out: whether its place is. */
     val near by derivedStateOf {
@@ -96,8 +108,8 @@ internal class RowState(private val page: PageFocus, private val list: LazyListS
         if (me == null) list.firstVisibleItemIndex == 0 else NowRow.onScreen(me.offset, me.size, l.viewportStartOffset, l.viewportEndOffset - l.viewportStartOffset)
     }
 
-    /** The focus goes to [key]: its first stop, or play. */
-    fun take(key: String = "now-open") { page.last = key; scope.launch { page.requester.requestWhenAttached(20) } }
+    /** It gets the focus. */
+    fun take() { page.last = "now-open"; scope.launch { page.requester.requestWhenAttached(20) } }
 
     /** Where its cover lies, in the root. */
     fun cover(): Rect? = art?.takeIf { near && it.isAttached && it.size.width > 0 }?.let { c -> Rect(c.positionInRoot(), c.localToRoot(Offset(c.size.width.toFloat(), c.size.height.toFloat()))) }
@@ -128,13 +140,23 @@ internal fun StaysStill(list: LazyListState, row: Boolean, below: Boolean) {
 internal fun AskWords(ui: MusicUi, row: RowState, now: NowSong) = LaunchedEffect(now.entry.id) {
     row.words = null
     snapshotFlow { row.near }.first { NowRow.asks(it, asked = false) }
-    row.words = runSuspendCatching { ui.music.lyricsOf(now.track) }.getOrNull()
+    val late = launch { delay(WAIT_MS); row.large = NowRow.large(null, row.large, waited = true) }
+    val got = runSuspendCatching { ui.music.lyricsOf(now.track) }.getOrNull()?.takeIf { it.timed }
+    late.cancel()
+    row.words = got
+    row.large = NowRow.large(got != null, row.large, waited = false)
 }
 
+private const val WAIT_MS = 700L
+private val ART = 235.dp
+private val HIGH = 144.dp
+private val FAINT = Color(0xB8FFFFFF)
+
 /**
- * TVs: what plays, at the top of the Music page: the cover with the names and how far it is (OK opens Now playing),
- * previous / play / next under it, and beside it the line of the lyrics being sung. While it is on screen it
- * stands in for the mini player. Web port: tv/web/src/music/nowRow.ts.
+ * TVs: what plays, at the top of the Music page: one card, and one button: OK opens Now playing. In the cover's own
+ * colour, the cover melting into it; large on it the line of the lyrics being sung, the coming one small under it
+ * (songs without: their title), below the names and how far it is. While it is on screen it stands in for the
+ * mini player. Web port: tv/web/src/music/nowRow.ts.
  */
 @Composable
 internal fun PlayingRow(ui: MusicUi, page: PageFocus, row: RowState, now: NowSong, hasUnder: Boolean, modifier: Modifier = Modifier) {
@@ -143,97 +165,157 @@ internal fun PlayingRow(ui: MusicUi, page: PageFocus, row: RowState, now: NowSon
     val state by p.state.collectAsState()
     val q by p.queue.collectAsState()
     val failed = state == PlayState.FAILED
+    val paused = state == PlayState.PAUSED
     val by = if (failed) "This song can't be played" else listOf(MusicText.by(t), t.album.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
-    val tint by animateColorAsState(coverColor(t.pic, CoverContrast.BAR), tween(550), label = "rowTint")
+    val tone = animateColorAsState(cardColor(t.pic), tween(550), label = "rowTone")
     val next = q.nextAt(false)?.takeIf { it != q.at }?.let { q.entries[it].track.title }.orEmpty()
+    // (the names stand large while there are no words to follow, else small at the foot: they only fade from one to the other)
+    val worded = animateFloatAsState(if (row.large == NowRow.Large.WORDS) 1f else 0f, tween(300, easing = LinearEasing), label = "rowWords")
+    val wide by remember { derivedStateOf { worded.value < 0.5f } }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(13.dp)
+    val byColor = if (failed) Color(0xFFFFB3AD) else FAINT
     Column(modifier.padding(start = ui.edge, end = ui.edge, bottom = 18.dp).onFocusChanged { row.held = it.hasFocus }) {
         Row(Modifier.padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt("Now playing", mStyle(false, 29f, 19f, FontWeight.ExtraBold, LumenColors.Text, 38f, spacing = -0.3f), Modifier.padding(end = 20.dp))
             Txt(NowRow.words(q.at, q.entries.size, next), mStyle(false, 21f, 13f, FontWeight.SemiBold, LumenColors.Muted, spacing = 0.4f).copy(textAlign = TextAlign.End), Modifier.weight(1f))
         }
         Box(
-            Modifier.fillMaxWidth().height(104.dp).background(Color(0x990D111A), shape)
-                .background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.34f), 0.5f to tint.copy(alpha = 0.16f), 1f to tint.copy(alpha = 0.08f)), shape)
-                .border(1.dp, Color(0x12FFFFFF), shape),
+            Modifier.fillMaxWidth().height(HIGH)
+                .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Now playing: " + listOf(t.title, by, if (paused) "paused" else "").filter { it.isNotEmpty() }.joinToString(", ") }
+                .focusProperties { up = row.chip; if (hasUnder) down = row.under; left = FocusRequester.Cancel; right = FocusRequester.Cancel }.focusRequester(row.card)
+                .musicSpot(ui, page, "now-open", onPlay = p::toggle, onFocus = { focused = it }) { ui.openPlaying() }
+                .clip(shape).drawBehind { drawRect(tone.value) },
         ) {
-            Box(
-                Modifier.fillMaxSize().semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Now playing: " + listOf(t.title, by).filter { it.isNotEmpty() }.joinToString(", ") }
-                    .focusProperties { up = row.chip; down = row.play; left = FocusRequester.Cancel; right = FocusRequester.Cancel }.focusRequester(row.info)
-                    .musicSpot(ui, page, "now-open", onPlay = p::toggle, onFocus = { focused = it }) { ui.openPlaying() }
-                    .then(if (focused) Modifier.border(2.dp, LumenColors.Rim, shape) else Modifier),
-            ) {
+            Box(Modifier.size(ART, HIGH).clipToBounds()) {
                 SongCover(
-                    t.pic, 104.dp, now.way, RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp),
-                    Modifier.onGloballyPositioned { row.art = it }.graphicsLayer { alpha = if (ui.bar.lent) 0f else 1f }, there = ui.bar.lent,
+                    t.pic, ART, now.way, RectangleShape,
+                    Modifier.wrapContentHeight(unbounded = true).onGloballyPositioned { row.art = it }.graphicsLayer { alpha = if (ui.bar.lent) 0f else 1f }, there = ui.bar.lent,
                 )
-                Column(Modifier.padding(start = 122.dp, top = 8.dp).width(291.dp).height(56.dp), Arrangement.Center) {
-                    RollText(t.title, now.way, mStyle(false, 32f, 16f, FontWeight.ExtraBold, LumenColors.Text, 42f, spacing = -0.5f))
-                    if (by.isNotEmpty()) RollText(by, now.way, mStyle(false, 22f, 13f, FontWeight.Medium, if (failed) LumenColors.Danger else LumenColors.Muted, 30f), delayMs = 50)
-                    RunLine(ui)
-                }
-                row.words?.takeIf { it.timed }.let { SungLine(ui, it, Modifier.align(Alignment.CenterEnd).padding(end = 43.dp).width(372.dp).fillMaxHeight()) }
             }
-            val to = Modifier.focusProperties { up = row.info; if (hasUnder) down = row.under }
-            Row(Modifier.align(Alignment.BottomStart).padding(start = 117.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundKey(ui, page, "now-prev", "Previous", 27.dp, to.focusProperties { left = FocusRequester.Cancel }, onClick = { p.prev() }) { MIcon(MGlyph.PREV, it, 17.dp) }
-                RoundKey(ui, page, "now-play", if (state.on) "Pause" else "Play", 30.dp, Modifier.padding(horizontal = 7.dp).then(to).focusRequester(row.play), main = true, onClick = { p.toggle() }) { c ->
-                    Busy(state == PlayState.LOADING) { MToggle(state.on, c, 17.dp) }
-                }
-                RoundKey(ui, page, "now-next", "Next", 27.dp, to.focusProperties { right = FocusRequester.Cancel }, onClick = { p.next() }) { MIcon(MGlyph.NEXT, it, 17.dp) }
+            // the colour over the cover, not a mask in it: drawn once, and again only when the colour changes
+            Box(Modifier.size(ART, HIGH).graphicsLayer { }.drawBehind { drawRect(melt(tone.value)) })
+            Column(Modifier.padding(start = TEXT, top = 15.dp).width(574.dp).height(64.dp).graphicsLayer { alpha = 1f - worded.value }, Arrangement.Center) {
+                RollText(t.title, now.way, mStyle(false, 54f, 27f, FontWeight.ExtraBold, Color.White, 72f, spacing = -1f))
+                if (by.isNotEmpty()) RollText(by, now.way, mStyle(false, 27f, 14f, FontWeight.Medium, byColor, 42f), delayMs = 50)
             }
+            Column(Modifier.padding(start = TEXT, top = 93.dp).width(200.dp).height(38.dp).graphicsLayer { alpha = worded.value }, Arrangement.Center) {
+                RollText(t.title, now.way, mStyle(false, 28f, 14f, FontWeight.ExtraBold, Color.White, 40f, spacing = -0.3f))
+                if (by.isNotEmpty()) RollText(by, now.way, mStyle(false, 21f, 11f, FontWeight.Medium, byColor, 32f), delayMs = 50)
+            }
+            RunLine(ui, paused, Modifier.padding(start = if (wide) TEXT else 490.dp, end = 30.dp, top = 106.dp).graphicsLayer { alpha = abs(2 * worded.value - 1) })
+            SungLines(ui, row.words, Modifier.padding(start = TEXT, top = 11.dp).width(574.dp))
+            if (focused) Box(Modifier.matchParentSize().border(2.dp, LumenColors.Rim, shape))
         }
     }
 }
 
-/** How far the song is: the line is only drawn anew, the time is said once a second. */
+private val TEXT = 260.dp
+
+/** From the cover at the left into [c]. */
+private fun melt(c: Color) = Brush.horizontalGradient(
+    0.494f to c.copy(alpha = 0f), 0.587f to c.copy(alpha = 0.1f), 0.685f to c.copy(alpha = 0.34f), 0.8f to c.copy(alpha = 0.68f), 0.906f to c.copy(alpha = 0.92f), 0.996f to c,
+)
+
+/** How far the song is: the line is only drawn anew, the time is said once a second. [paused]: a quiet sign beside it. */
 @Composable
-private fun RunLine(ui: MusicUi) {
+private fun RunLine(ui: MusicUi, paused: Boolean, modifier: Modifier) {
     val at = rememberProgress(ui)
-    val time by remember(at) { derivedStateOf { ui.player.durationMs.let { d -> "${MusicText.clock(at.ms.coerceAtMost(maxOf(d, 0L)))} / ${MusicText.clock(d)}" } } }
-    Row(Modifier.padding(top = 5.dp).height(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f).height(2.dp).graphicsLayer { }.drawBehind {
+    val time by remember(at) { derivedStateOf { MusicText.clock(at.ms.coerceAtMost(maxOf(ui.player.durationMs, 0L))) } }
+    val all by remember(at) { derivedStateOf { at.ms; MusicText.clock(ui.player.durationMs) } }
+    val style = mStyle(false, 19f, 12f, FontWeight.SemiBold, FAINT, 26f).copy(fontFeatureSettings = "tnum")
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().height(3.dp).graphicsLayer { }.drawBehind {
             val r = CornerRadius(size.height / 2)
-            drawRoundRect(Color(0x38FFFFFF), cornerRadius = r)
+            drawRoundRect(Color(0x3DFFFFFF), cornerRadius = r)
             val x = size.width * at.share
             if (x > 0f) drawRoundRect(Color.White, size = Size(maxOf(x, size.height), size.height), cornerRadius = r)
         })
-        Txt(time, mStyle(false, 18f, 12f, FontWeight.SemiBold, LumenColors.Muted, 24f).copy(fontFeatureSettings = "tnum"), Modifier.padding(start = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(time, style)
+            if (paused) MIcon(MGlyph.PAUSE, Color.White, 11.dp, Modifier.padding(start = 5.dp))
+            Spacer(Modifier.weight(1f))
+            Txt(all, style)
+        }
     }
 }
 
-/** One line of the lyrics: the old one leaves upwards, the new one comes from below. Nothing happens in between. */
+/**
+ * A line of the lyrics on its way: 0 = it comes, 1 = small under the one being sung, 2 = that one, 3 = gone upwards.
+ * It is laid out large and only scaled, so it breaks the same small and large.
+ */
+@Stable
+private class Say(val text: String, at: Float, var above: Say?) {
+    val at = Animatable(at)
+    /** It takes two lines: no room for a coming one under it. */
+    var tall by mutableStateOf(false)
+}
+
+/** The lines that stand and move together; another song's, or another place's, fade in over them. */
+@Stable
+private class Says(now: String, next: String) {
+    val lines = mutableStateListOf<Say>()
+    val alpha = Animatable(0f)
+    init { lines += Say(now, 2f, null); if (next.isNotEmpty()) lines += Say(next, 1f, lines[0]) }
+}
+
+/** The line being sung, and small under it the coming one, which moves up and grows when its time comes. Nothing happens in between. */
 @Composable
-private fun SungLine(ui: MusicUi, l: Lyrics?, modifier: Modifier) {
+private fun SungLines(ui: MusicUi, l: Lyrics?, modifier: Modifier) {
     val p = ui.player
-    val light = LocalLightweight.current
+    val calm = LocalLightweight.current
     val state by p.state.collectAsState()
     val seeks by p.seeks.collectAsState()
-    var on by remember(l) { mutableIntStateOf(l?.lineAt(p.positionMs) ?: -1) }
+    val scope = rememberCoroutineScope()
+    val groups = remember { mutableStateListOf<Says>() }
+    val at = remember { object { var l: Lyrics? = null; var on = NONE; var seeks = 0 } }
+    fun fade(now: String, next: String) {
+        groups.toList().forEach { g -> scope.launch { g.alpha.animateTo(0f, tween(220, easing = LinearEasing)); groups -= g } }
+        if (now.isNotEmpty()) Says(now, next).let { g -> groups += g; scope.launch { g.alpha.animateTo(1f, tween(280, easing = LinearEasing)) } }
+    }
+    fun grow(next: String) {
+        val g = groups.lastOrNull() ?: return
+        fun Say.goes(to: Float) = scope.launch { this@goes.at.animateTo(to, tween(430, easing = GROW)); if (to == 3f) { g.lines -= this@goes; above = null } }
+        val now = g.lines.getOrNull(g.lines.lastIndex - 1) ?: return
+        val coming = g.lines.last()
+        now.goes(3f)
+        coming.goes(2f)
+        if (next.isNotEmpty()) Say(next, 0f, coming).let { g.lines += it; it.goes(1f) }
+    }
     LaunchedEffect(l, state, seeks) {
-        if (l != null) while (true) {
-            on = l.lineAt(p.positionMs)
-            val next = if (state == PlayState.PLAYING) l.untilNext(p.positionMs) else null
-            delay((next ?: awaitCancellation()) + 15)
+        while (true) {
+            val i = l?.lineAt(p.positionMs) ?: NONE
+            val how = if (l !== at.l) NowRow.Move.FADE else NowRow.moves(at.on, i, jumped = seeks != at.seeks)
+            at.l = l; at.on = i; at.seeks = seeks
+            val (now, next) = NowRow.lines(l, p.positionMs)
+            if (how == NowRow.Move.GROW && !calm) grow(next) else if (how != NowRow.Move.STILL) fade(now, next)
+            val wait = if (state == PlayState.PLAYING) l?.untilNext(p.positionMs) else null
+            delay((wait ?: awaitCancellation()) + 15)
         }
     }
-    val text = remember(l, on) { NowRow.line(l, p.positionMs) }
-    var shown by remember { mutableStateOf(text) }
-    var ghost by remember { mutableStateOf("") }
-    val t = remember { Animatable(1f) }
-    val first = remember { booleanArrayOf(true) }
-    LaunchedEffect(l, on) {
-        if (first[0] || shown.isEmpty() && text.isEmpty()) { first[0] = false; return@LaunchedEffect }
-        t.snapTo(0f)
-        ghost = shown
-        shown = text
-        t.animateTo(1f, tween(if (light) 200 else 360, easing = Motion.EaseOut))
-        ghost = ""
-    }
-    val style = mStyle(false, 38f, 20f, FontWeight.Bold, Color(0xEBFFFFFF), 52f, spacing = -0.4f)
-    Box(modifier.clearAndSetSemantics { }, Alignment.CenterStart) {
-        if (ghost.isNotEmpty()) Txt(ghost, style, Modifier.graphicsLayer { alpha = 1f - t.value; if (!light) translationY = -22.dp.toPx() * t.value }, maxLines = 2)
-        if (shown.isNotEmpty()) Txt(shown, style, Modifier.graphicsLayer { alpha = t.value; if (!light) translationY = 22.dp.toPx() * (1f - t.value) }, maxLines = 2)
+    val style = mStyle(false, 54f, 27f, FontWeight.ExtraBold, Color.White, 64f, spacing = -1f)
+    Box(modifier.clearAndSetSemantics { }) {
+        groups.forEach { g ->
+            key(g) {
+                g.lines.forEach { s ->
+                    key(s) {
+                        BasicText(s.text, Modifier.graphicsLayer {
+                            val v = s.at.value
+                            val rest = if (s.above?.tall == true) 0f else 0.6f
+                            val big = (v - 1f).coerceIn(0f, 1f)
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            compositingStrategy = CompositingStrategy.ModulateAlpha // (the text stays text: sharp at every size)
+                            translationY = (if (v < 1f) 56f - 20f * v else if (v < 2f) 36f * (1f - big) else -29f * (v - 2f)).dp.toPx()
+                            (SMALL + (1f - SMALL) * big).let { scaleX = it; scaleY = it }
+                            alpha = g.alpha.value * (if (v < 1f) rest * v else if (v < 2f) rest + (1f - rest) * big else (1f - 1.8f * (v - 2f)).coerceAtLeast(0f))
+                        }, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { s.tall = it.lineCount > 1 })
+                    }
+                }
+            }
+        }
     }
 }
+
+private const val NONE = -2
+private const val SMALL = 0.5556f
+private val GROW = CubicBezierEasing(0.3f, 0.1f, 0.2f, 1f)

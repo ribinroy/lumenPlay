@@ -129,8 +129,8 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     }
     LaunchedEffect(on, stopped) {
         if (on || stopped != null) return@LaunchedEffect
-        // (Undo, and the music is back in the row: its play has the focus)
-        if (rowHere && ui.bar.held) { ui.bar.drop(); ui.bar.row?.take("now-play") } else ui.bar.leave()
+        // (Undo, and the music is back in the row: it has the focus)
+        if (rowHere && ui.bar.held) { ui.bar.drop(); ui.bar.row?.take() } else ui.bar.leave()
     }
     LaunchedEffect(Unit) { ui.player.skipped.collect { ui.say("Skipped “$it”: it can't be played") } }
     LaunchedEffect(Unit) { ui.player.unreachable.collect { ui.say("Can't reach the server. Play tries again.") } }

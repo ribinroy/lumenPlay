@@ -25,6 +25,27 @@ object NowRow {
     /** The song's lyrics are asked for: once, and only for who sees the row. */
     fun asks(row: Boolean, asked: Boolean): Boolean = row && !asked
 
-    /** The one line of the lyrics at [ms]; "" = none, and nothing is said about it. */
-    fun line(l: Lyrics?, ms: Long): String = l?.lines?.getOrNull(l.lineAt(ms))?.let { it.text.ifEmpty { "♪" } }.orEmpty()
+    /** At [ms]: the line being sung, large, and the coming one, small under it. A note where nothing is sung; "" = nothing. */
+    fun lines(l: Lyrics?, ms: Long): Pair<String, String> = l?.takeIf { it.timed }?.lineAt(ms).let { lines(l, it ?: return "" to "") }
+
+    /** The same for the [i]-th line; -1: before the first. */
+    fun lines(l: Lyrics?, i: Int): Pair<String, String> {
+        fun at(n: Int) = if (l == null || n >= l.lines.size) "" else l.lines.getOrNull(n)?.text.orEmpty().ifEmpty { "♪" }
+        return at(i) to at(i + 1)
+    }
+
+    /** [GROW]: the small line moves up and becomes the large one; [FADE]: without movement. */
+    enum class Move { STILL, GROW, FADE }
+
+    /** From one line to another; [jumped]: by a seek. */
+    fun moves(was: Int, now: Int, jumped: Boolean): Move = if (now == was) Move.STILL else if (now == was + 1 && !jumped) Move.GROW else Move.FADE
+
+    enum class Large { WORDS, TITLE }
+
+    /** What has the large place. [timed] null: not known yet, and it stays as it [was] until the song has [waited] a moment: quick lyrics never flicker. */
+    fun large(timed: Boolean?, was: Large, waited: Boolean): Large = when (timed) {
+        true -> Large.WORDS
+        false -> Large.TITLE
+        null -> if (waited) Large.TITLE else was
+    }
 }

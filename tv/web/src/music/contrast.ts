@@ -27,6 +27,8 @@ export interface Ground { alpha: number; under: Rgb; haze: number }
 export const GLOW: Ground = { alpha: 0.55, under: [5, 7, 13], haze: 0.05 };
 /** The now-playing bar's left end (music.css .mu-bar-glass at its most see-through), a white cover under it. */
 export const BAR: Ground = { alpha: 0.4, under: [32, 36, 44], haze: 0 };
+/** A card that is the cover's colour all over. */
+export const CARD: Ground = { alpha: 1, under: [0, 0, 0], haze: 0 };
 export const behind = (hex: string, g: Ground): Rgb => over(WHITE, g.haze, over(rgbOf(hex), g.alpha, g.under));
 
 /** [hex], darkened in its own hue as far as FAINT needs it on [g]; as it is when it is dark enough. */
@@ -36,4 +38,24 @@ export function tame(hex: string, g: Ground): string {
   let lo = 0, hi = 1;
   for (let i = 0; i < 12; i++) { const k = (lo + hi) / 2; if (ok(k)) lo = k; else hi = k; }
   return hexOf(rgbOf(hex).map((v) => v * lo) as Rgb);
+}
+
+/** Still a colour, if a quiet one (of 255 between its strongest and its weakest part). */
+const COLORED = 4;
+/**
+ * The colour for a whole card, of a cover's main ones ([hex, how many points]): the one that is still a colour
+ * once it is dark enough for text, and much of the cover. (Gold only darkens to brown: the teal beside it is it.)
+ */
+export function cardColor(colors: ReadonlyArray<readonly [string, number]>): string {
+  const all = colors.reduce((a, c) => a + c[1], 0) || 1;
+  let best = "", most = COLORED, main = "", points = -1;
+  for (const [hex, n] of colors) {
+    if (n > points) { points = n; main = hex; }
+    if (n < all * 0.02) continue;
+    const dark = tame(hex, CARD), c = rgbOf(dark), top = Math.max(...c);
+    const score = (top - Math.min(...c)) * Math.sqrt(n / all) * (0.4 + 0.6 * top / Math.max(1, ...rgbOf(hex)));
+    if (score > most) { most = score; best = dark; }
+  }
+  const c = rgbOf(best || tame(main || "#000000", CARD)), top = Math.max(...c);
+  return top < 16 ? "#242830" : top < 64 ? hexOf(c.map((v) => v * 64 / top) as Rgb) : hexOf(c);
 }

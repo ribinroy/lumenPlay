@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
@@ -188,6 +189,12 @@ class MusicSpecCasesTest {
         assertTrue(CoverContrast.onGround(hex("glow"), CoverContrast.GLOW) > 4.5 && CoverContrast.onGround(hex("bar"), CoverContrast.BAR) > 4.5)
     }
 
+    @Test fun cardColour() = each(load("music-contrast"), "cards") { k ->
+        val got = CoverContrast.card(k.a("colors").map { it.jsonArray }.map { (c, n) -> c.s()!!.drop(1).toInt(16) to n.s()!!.toInt() })
+        assertEquals(k.name, k.s("expect"), "#%06x".format(got))
+        assertTrue(k.name, CoverContrast.onGround(got, CoverContrast.CARD) > 4.5)
+    }
+
     // ---- Back and the mini player ----
     @Test fun miniPlayer() = each(load("mini-player"), "cases") { k ->
         fun b(key: String) = k[key]?.jsonPrimitive?.boolean ?: false
@@ -205,9 +212,11 @@ class MusicSpecCasesTest {
         rule("still") { NowRow.still(it.b("below"), it.b("scrolled"), it.b("seen")) }
         rule("words") { NowRow.words(it.i("at")!!, it.i("count"), it.s("next")!!) }
         rule("asks") { NowRow.asks(it.b("row"), it.b("asked")) }
-        each(all, "line") { k ->
+        rule("moves") { NowRow.moves(it.i("was")!!, it.i("now")!!, it.b("jumped")).name.lowercase() }
+        rule("large") { NowRow.large(it["timed"]?.jsonPrimitive?.booleanOrNull, NowRow.Large.valueOf(it.s("was")!!.uppercase()), it.b("waited")).name.lowercase() }
+        each(all, "lines") { k ->
             val l = k.s("text")?.let(LyricsParser::fromText)
-            assertEquals(k.name, k.a("expect").map { it.s() }, k.a("at").map { NowRow.line(l, it.s()!!.toLong()) })
+            assertEquals(k.name, k.a("expect").map { p -> p.jsonArray.map { it.s() } }, k.a("at").map { NowRow.lines(l, it.s()!!.toLong()).toList() })
         }
     }
 

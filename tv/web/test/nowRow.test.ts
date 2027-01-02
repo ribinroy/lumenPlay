@@ -7,7 +7,7 @@ import { memoryKids, useKids } from "../src/kidsState";
 import { installMusicBar, type MusicBar } from "../src/music/bar";
 import { fromText } from "../src/music/lyrics";
 import type { Track } from "../src/music/model";
-import { rowAsks, rowLine, rowOnScreen, rowShows, rowWords, miniShows, staysStill } from "../src/music/nowRowRule";
+import { rowAsks, rowLarge, rowLines, rowMoves, rowOnScreen, rowShows, rowWords, miniShows, staysStill } from "../src/music/nowRowRule";
 import { installMusic, music } from "../src/music/store";
 import { musicScreen } from "../src/screens/music";
 import { h } from "../src/ui/dom";
@@ -18,7 +18,8 @@ const spec = JSON.parse(readFileSync(join(__dirname, "../../../spec/cases/now-ro
 describe("the shared cases", () => {
   const rules: Record<string, (c: never) => unknown> = {
     shows: rowShows, onScreen: rowOnScreen, mini: miniShows, still: staysStill, words: rowWords, asks: rowAsks,
-    line: (c: { text: string | null; at: number[] }) => { const l = c.text === null ? null : fromText(c.text); return c.at.map((ms) => rowLine(l, ms)); },
+    moves: rowMoves, large: rowLarge,
+    lines: (c: { text: string | null; at: number[] }) => { const l = c.text === null ? null : fromText(c.text); return c.at.map((ms) => rowLines(l, ms)); },
   };
   for (const k of Object.keys(rules)) for (const c of spec[k]) it(`${k}: ${c.name}`, () => expect(rules[k](c as never)).toEqual(c.expect));
 });
@@ -41,7 +42,9 @@ const shown = (): boolean => !row().classList.contains("off");
 const lit = (): string => Array.from(document.querySelectorAll(".focused")).filter((e) => !e.closest(".np-gone")).map((e) => e.getAttribute("data-do") || e.getAttribute("data-view") || e.getAttribute("data-row")!).join(" ");
 const press = (...keys: Parameters<App["dispatch"]>[0][]): string => { for (const k of keys) app.dispatch(k, false); return lit(); };
 const start = (list = LIST, at = 0): void => music(app).player.play(list, at, false);
-const line = (): string => Array.from(page.el.querySelectorAll(".mu-say:not(.out)")).map((e) => e.textContent).join("|");
+/** The lines that stand there, the large one first; "-" before one that waits for room. */
+const lines = (): string => Array.from(page.el.querySelectorAll(".mu-says:not(.off) > .mu-say:not(.out)")).map((e) => (e.classList.contains("wait") ? "-" : "") + e.textContent).join("|");
+const large = (): string => (row().querySelector(".mu-now-card")!.classList.contains("words") ? "words" : "title");
 /** jsdom measures nothing: the row 260 high at 120, the page 960 high. */
 function measured(): void {
   const el = row(), body = page.el.querySelector<HTMLElement>(".mu-body")!;
@@ -85,20 +88,27 @@ describe("the row", () => {
     music(app).player.stop();
     expect([shown(), bar.shown, lit()]).toEqual([false, false, "start"]);
   });
-  it("its stops: cover and names, under them the buttons from play on, then Jump back in; and back up", () => {
+  it("is one stop between the chips and Jump back in", () => {
     start();
-    expect([press("down"), press("right"), press("down"), press("right"), press("right")]).toEqual(["open", "open", "toggle", "next", "next"]);
-    expect(press("left", "left", "left")).toBe("prev");
-    expect(press("down")).toBe("quick~0");
-    expect([press("up"), press("up"), press("up")]).toEqual(["toggle", "open", "start"]);
+    expect([press("down"), press("right"), press("left"), press("down")]).toEqual(["open", "open", "open", "quick~0"]);
+    expect([press("up"), press("up")]).toEqual(["open", "start"]);
+    expect(row().querySelectorAll("[data-row], .mu-btn").length).toBe(1);
   });
-  it("the buttons do what they say, and pausing keeps it", () => {
+  it("the remote's keys work on it; paused it says so", () => {
     start();
-    press("down", "down", "ok");
-    expect([music(app).player.on, shown(), row().querySelector('[data-do="toggle"]')!.getAttribute("aria-label")]).toEqual([false, true, "Play"]);
-    press("right", "ok");
-    expect([music(app).player.track!.title, row().querySelector(".mu-now-title")!.textContent, lit()]).toEqual(["harbour-songs/1", "harbour-songs/1", "next"]);
+    press("down", "playpause");
+    expect([music(app).player.on, shown(), row().classList.contains("paused")]).toEqual([false, true, true]);
+    expect(row().querySelector(".mu-now-card")!.getAttribute("aria-label")).toBe("Now playing: paper-weather/2, A · B, paused");
+    press("playpause");
+    expect(row().classList.contains("paused")).toBe(false);
+    music(app).player.next();
+    expect([music(app).player.track!.title, lit()]).toEqual(["harbour-songs/1", "open"]);
+    for (const n of Array.from(row().querySelectorAll(".mu-now-names"))) expect(n.querySelector(".mu-now-title")!.textContent).toBe("harbour-songs/1");
     expect(row().querySelector(".mu-now-where")!.textContent).toBe("2 of 3 · Next: harbour-songs/2");
+  });
+  it("Now playing opens on play / pause", () => {
+    start();
+    expect(press("down", "ok")).toBe("open toggle"); // (the page's, under it, and its own)
   });
   it("OK opens Now playing; a song changed there is right on the way back, and the focus where it was", () => {
     start();
@@ -110,7 +120,7 @@ describe("the row", () => {
   });
   it("nobody and no album named: no empty line", () => {
     start([song("x", { artist: " ", album: "" }), song("y", { artist: "" })]);
-    const text = row().querySelector(".mu-now-text")!, by = row().querySelector(".mu-now-by")!;
+    const text = row().querySelector(".mu-now-names")!, by = row().querySelector(".mu-now-by")!;
     expect([text.classList.contains("solo"), by.textContent]).toEqual([true, ""]);
     music(app).player.next();
     expect([text.classList.contains("solo"), by.textContent]).toEqual([false, "B"]);
@@ -127,26 +137,26 @@ describe("the mini player and Back", () => {
   });
   it("first Back goes to its first stop, the second is the page's", () => {
     start();
-    press("down", "down", "down");
+    press("down", "down");
     expect([press("back"), app.top === page]).toEqual(["open", true]);
     press("back");
     expect(app.top === home).toBe(true);
   });
-  it("from one of its buttons too the page's own Back is next", () => {
+  it("from it the page's own Back is next", () => {
     start();
-    press("down", "down", "back");
+    press("down", "back");
     expect(app.top === home).toBe(true);
   });
   it("scrolled away, Back goes to the mini player", () => {
     start();
-    press("down", "down", "down");
+    press("down", "down");
     scroll(300);
     press("back");
     expect(bar.el.querySelector(".focused")).not.toBe(null);
   });
   it("an update card with the focus has Back first", async () => {
     start();
-    press("down", "down", "down");
+    press("down", "down");
     const card = installUpdateCard(app, { version: "99.0.0", how: "tv" });
     vi.useFakeTimers({ now: Date.now() + 5000, toFake: ["Date"] });
     try {
@@ -181,43 +191,88 @@ describe("coming and going", () => {
     press("back");
     expect([app.top === page, box().scrollTop, lit(), bar.shown]).toEqual([true, 0, "quick~0", false]);
   });
-  it("Stop with the focus in it: on the chip; Undo brings it back with play", () => {
+  it("Stop with the focus on it: the chip; Undo gives it back to the card", () => {
     start();
-    press("down", "down");
+    press("down");
     bar.stop();
     expect([shown(), lit()]).toEqual([false, "undo"]);
-    expect([press("ok"), shown(), bar.shown]).toEqual(["toggle", true, false]);
-    expect(press("up", "up")).toBe("start");
+    expect([press("ok"), shown(), bar.shown]).toEqual(["open", true, false]);
+    expect(press("up")).toBe("start");
   });
   it("Undo let go: the chip", () => {
     start();
-    press("down", "down");
+    press("down");
     bar.stop();
     expect(press("back")).toBe("start");
   });
 });
 
-describe("the line of the lyrics", () => {
-  const spyOn = (): ReturnType<typeof vi.spyOn> => vi.spyOn(music(app).sources.filter((s) => s.kind === "plex")[0], "lyrics");
-  it("follows the song and a seek; paused it stays; another song's words go", async () => {
+describe("the lyrics", () => {
+  const plex = () => music(app).sources.filter((s) => s.kind === "plex")[0];
+  const spyOn = (): ReturnType<typeof vi.spyOn> => vi.spyOn(plex(), "lyrics");
+  /** Lyrics of our own for song [id], after [ms]. */
+  const sing = (text: string | null, ms = 0): void => { vi.spyOn(plex(), "lyrics").mockImplementation(() => new Promise((r) => setTimeout(() => r(text === null ? null : fromText(text)), ms))); };
+  let n = 0;
+  const fresh = (): Track => song(`own/${++n}`);
+  it("the line and the coming one follow the song and a seek; another song's words go", async () => {
     const asks = spyOn();
     start([song("paper-weather/0"), song("paper-weather/1")]);
     await wait(20);
-    expect([line(), asks.mock.calls.length]).toEqual(["", 1]); // (the first one comes after 4 s)
+    expect([lines().split("|")[0], asks.mock.calls.length, large()]).toEqual(["♪", 1, "words"]); // (the first one comes after 4 s)
     music(app).player.seek(5000);
-    expect(line()).toBe("Somebody folded the dark away");
-    music(app).player.seek(60_000);
-    const there = line();
-    expect(there).not.toBe("");
-    expect(page.el.querySelectorAll(".mu-say.out").length).toBeGreaterThan(0);
+    expect(lines()).toBe("Somebody folded the dark away|And left the corner creased");
+    expect(page.el.querySelectorAll(".mu-say.out").length).toBe(0); // (a seek: no running through them)
     music(app).player.pause();
-    expect(line()).toBe(there);
+    expect(lines()).toBe("Somebody folded the dark away|And left the corner creased");
     music(app).player.next();
-    expect(line()).toBe("");
+    expect(lines()).toBe("");
     await wait(20);
-    expect([line(), asks.mock.calls.length]).toEqual(["", 2]); // (it has none: nothing is said)
+    expect([lines(), asks.mock.calls.length, large()]).toEqual(["", 2, "title"]); // (it has none: its title stands there)
   });
-  it("is no stop, and asked for only while the row is on screen, once, and not again by Now playing", async () => {
+  it("the time comes: the small line is the one that grows, the old one leaves, the next comes in small", async () => {
+    sing("[00:00]one\n[00:10]two\n[00:20]three");
+    start([fresh()]);
+    await wait(30);
+    const two = page.el.querySelector(".mu-say.next")!;
+    clockS = 9.99; music(app).player.pause(); music(app).player.toggle();
+    await wait(60);
+    clockS = 10.01;
+    await wait(60);
+    expect([two.className, two.textContent, lines()]).toEqual(["mu-say now", "two", "two|three"]);
+    expect(page.el.querySelector(".mu-say.out")!.textContent).toBe("one");
+    clockS = 20.01; music(app).player.pause(); music(app).player.toggle();
+    await wait(30);
+    expect(lines()).toBe("three");
+  });
+  it("under a line of two there is no room for the coming one; it waits there", async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.textContent === "a long one" ? 128 : 64; });
+    try {
+      sing("[00:00]a long one\n[00:10]two\n[00:20]three");
+      start([fresh()]);
+      await wait(30);
+      expect(lines()).toBe("a long one|-two");
+    } finally { tall.mockRestore(); }
+  });
+  it("calm: the lines only fade", async () => {
+    document.documentElement.classList.add("lite");
+    sing("[00:00]one\n[00:10]two");
+    start([fresh()]);
+    await wait(30);
+    clockS = 10.01; music(app).player.pause(); music(app).player.toggle();
+    await wait(30);
+    expect([lines(), page.el.querySelectorAll(".mu-say.out").length]).toEqual(["two", 0]);
+  });
+  it("slow lyrics: the title for now, then the words; quick ones change nothing on the way", async () => {
+    sing("[00:00]one", 900);
+    start([fresh(), fresh()]);
+    await wait(600);
+    expect(large()).toBe("words");
+    await wait(200);
+    expect(large()).toBe("title");
+    await wait(200);
+    expect([large(), lines()]).toEqual(["words", "one"]);
+  });
+  it("is asked for only while the row is on screen, once, and not again by Now playing", async () => {
     press("down", "down");
     scroll(600);
     const asks = spyOn();
@@ -230,10 +285,11 @@ describe("the line of the lyrics", () => {
     await wait(20);
     expect(asks.mock.calls.length).toBe(1);
   });
-  it("goes up by transform and opacity, two lines at most; calm: it only fades", () => {
+  it("moves by transform and opacity; every line is laid out large, small it is only scaled", () => {
     const css = readFileSync(join(__dirname, "../src/styles/music.css"), "utf8");
-    expect(css).toMatch(/@keyframes mu-say-in \{ 0% \{ opacity: 0; transform: translateY\(44px\); \}/);
-    expect(css).toContain("-webkit-line-clamp: 2");
-    expect(css).toContain("html.lite .mu-say.in { animation: mu-fade-in");
+    const of = (cls: string): string => new RegExp(`^\\.mu-say${cls}[^{]*\\{([^}]*)\\}`, "m").exec(css)![1];
+    expect(of("\\.next")).toMatch(/transform: translateY\(72px\) scale\(\.5556\)/);
+    expect([of("\\.now"), of("\\.next"), of("\\.soon")].join()).not.toMatch(/font-size|width|height|top/);
+    expect(css).toContain("-webkit-line-clamp: 2; max-height: 128px");
   });
 });

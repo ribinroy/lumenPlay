@@ -16,17 +16,18 @@ import { showPlaying } from "../ui/playPause";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import type { Action } from "../platform";
+import { dominantColor } from "../screens/ambientColor";
 import { h } from "../ui/dom";
 import { Focus, restFocus, revealHighlight } from "../ui/focus";
 import { favNotice } from "../ui/favoriteUi";
+import { BAR, rgbOf, tame } from "./contrast";
 import { byline, clock } from "./model";
-import { glyph, cover, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
+import { glyph, artSrc, cover, setCover, setGlyph, slider, toggleIcon, type Glyph } from "./parts";
 import { music, musicBlocked } from "./store";
 import { nowPlayingScreen } from "./nowPlaying";
 import { miniBack } from "./miniBack";
 import type { NowRow } from "./nowRow";
 import { miniShows } from "./nowRowRule";
-import { coverTint } from "./tint";
 
 const SEEK_MS = 10_000;
 const html = document.documentElement;
@@ -172,8 +173,8 @@ export function installMusicBar(app: App): MusicBar {
   const prev = btn("prev", "prev", "Previous"), play = btn("toggle", "play", "Play", "main"), next = btn("next", "next", "Next"), end = btn("stop", "stop", "Stop", "small");
   [info, prev, play, next, end].forEach(tip);
   const done = h("i"), line = songLine(app, (v) => { done.style.transform = `scaleX(${v.toFixed(4)})`; });
-  const glass = h("div", { class: "mu-bar-glass" }, info, h("i", { class: "mu-bar-thin" }, done), h("div", { class: "mu-bar-keys" }, prev, play, next, end));
-  const tint = coverTint(glass);
+  let tint = h("i", { class: "mu-bar-tint on" });
+  const glass = h("div", { class: "mu-bar-glass" }, tint, info, h("i", { class: "mu-bar-thin" }, done), h("div", { class: "mu-bar-keys" }, prev, play, next, end));
   const el = h("div", { class: "mu-bar" }, glass);
   /** Phones keep their bar (styles/mobile/music.css), with more on it; everything else has the mini player. The one place that says so. */
   const phone = (): boolean => html.classList.contains("m");
@@ -226,7 +227,7 @@ export function installMusicBar(app: App): MusicBar {
       p.restore(queue, ms);
       if (!keyed) return;
       const r = row();
-      if (r && r.here) r.take(true); else hold(onPage(), play);
+      if (r && r.here) r.take(); else hold(onPage(), play);
     });
     // by remote or keys the Undo is at hand; any other key goes on with the page
     if (keyed && document.activeElement?.tagName !== "INPUT" && !(app.top && app.top.el.querySelector(".osheet-layer.in"))) note.hold(onPage());
@@ -323,11 +324,24 @@ export function installMusicBar(app: App): MusicBar {
     rollText(artist, by, way);
     text.classList.toggle("solo", !by); // the name alone stands in the middle
   }
+  let tinted = "";
   function track(): void {
     const t = p.track;
     if (!t) return;
     names();
-    tint(t.art);
+    if (tinted !== (t.art || "")) {
+      const key = tinted = t.art || "";
+      void dominantColor(`music:${key}`, artSrc(t.art, 240)).then((hex) => {
+        if (tinted !== key) return;
+        const was = tint;
+        tint = h("i", { class: "mu-bar-tint", style: `--mu-tint:${rgbOf(tame(hex, BAR)).join(", ")}` });
+        glass.insertBefore(tint, glass.firstChild);
+        void tint.offsetWidth;
+        tint.classList.add("on");
+        was.classList.remove("on");
+        setTimeout(() => { if (was.parentNode) was.parentNode.removeChild(was); }, 700);
+      });
+    }
   }
   const time = (): void => { if (shown) line.sync(); };
   function place(): void {

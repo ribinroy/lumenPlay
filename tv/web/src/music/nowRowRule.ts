@@ -24,8 +24,18 @@ export function rowWords(c: { at: number; count: number | null; next: string }):
 /** The song's lyrics are asked for: once, and only for who sees the row. */
 export const rowAsks = (c: { row: boolean; asked: boolean }): boolean => c.row && !c.asked;
 
-/** The one line of the lyrics at [ms]; "" = none, and nothing is said about it. */
-export function rowLine(l: Lyrics | null, ms: number): string {
-  const i = l ? lineAt(l, ms) : -1;
-  return l && i >= 0 ? l.lines[i].text || "♪" : "";
+/** At [ms]: the line being sung, large, and the coming one, small under it. A note where nothing is sung; "" = nothing. */
+export function rowLines(l: Lyrics | null, ms: number): [string, string] {
+  if (!l || !l.timed) return ["", ""];
+  const i = lineAt(l, ms), at = (n: number): string => (n < l.lines.length ? (n >= 0 && l.lines[n].text) || "♪" : "");
+  return [at(i), at(i + 1)];
 }
+
+/** From one line to another: "grow" = the small one moves up and becomes the large one. [jumped]: by a seek. */
+export const rowMoves = (c: { was: number; now: number; jumped: boolean }): "still" | "grow" | "fade" =>
+  c.now === c.was ? "still" : c.now === c.was + 1 && !c.jumped ? "grow" : "fade";
+
+export type Large = "words" | "title";
+/** What has the large place. [timed] null: not known yet, and it stays as it [was] until the song has [waited] a moment: quick lyrics never flicker. */
+export const rowLarge = (c: { timed: boolean | null; was: Large; waited: boolean }): Large =>
+  c.timed !== null ? (c.timed ? "words" : "title") : c.waited ? "title" : c.was;

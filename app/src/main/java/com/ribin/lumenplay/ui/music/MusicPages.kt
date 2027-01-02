@@ -335,7 +335,7 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
                     item("quick-h", "h") { Heading(ui, "Jump back in", first = true, glides(ui)) }
                     val quick = c.played.take(6)
                     items((quick.size + cols - 1) / cols, { "quick-$it" }, { "quick" }) { r ->
-                        val up = if (playing != null && r == 0) Modifier.focusProperties { up = row.play } else Modifier
+                        val up = if (playing != null && r == 0) Modifier.focusProperties { up = row.card } else Modifier
                         Row(glides(ui).padding(start = ui.edge, end = ui.edge, bottom = 8.dp).then(if (ui.phone) Modifier else Modifier.staysInRow()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (i in r * cols until (r + 1) * cols) if (i < quick.size) QuickTile(ui, quick[i], page, "quick-$i", Modifier.weight(1f).comesIn(i, fresh).then(up).then(if (i == 0) Modifier.focusRequester(row.under) else Modifier)) else Spacer(Modifier.weight(1f))
                         }

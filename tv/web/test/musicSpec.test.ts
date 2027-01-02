@@ -2,7 +2,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { BAR, behind, contrast, FAINT, GLOW, tame } from "../src/music/contrast";
+import { BAR, behind, CARD, cardColor, contrast, FAINT, GLOW, tame } from "../src/music/contrast";
 import { HttpError } from "../src/http";
 import { arrange, collect, compareNames, failWords, fileName, pathParts, rootsOf, type Level } from "../src/music/folders";
 import { fromJellyfin, fromPlex, fromText, lineAt, untilNext, type Lyrics } from "../src/music/lyrics";
@@ -93,6 +93,10 @@ describe("music-contrast", () => {
   for (const k of load("music-contrast").cases) it(k.cover, () => {
     expect([tame(k.cover, GLOW), tame(k.cover, BAR)]).toEqual([k.glow, k.bar]);
     expect(Math.min(contrast(FAINT, behind(k.glow, GLOW)), contrast(FAINT, behind(k.bar, BAR)))).toBeGreaterThan(4.5);
+  });
+  for (const k of load("music-contrast").cards) it(k.name, () => {
+    expect(cardColor(k.colors)).toBe(k.expect);
+    expect(contrast(FAINT, behind(k.expect, CARD))).toBeGreaterThan(4.5);
   });
 });
 
