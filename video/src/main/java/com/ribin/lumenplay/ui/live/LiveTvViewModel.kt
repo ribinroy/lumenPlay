@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.livetv.GuideCell
 import com.ribin.lumenplay.core.livetv.GuideFocus
 import com.ribin.lumenplay.core.livetv.GuideMove
@@ -32,7 +32,7 @@ enum class LiveView(val label: String) { CHANNELS("Channels"), GUIDE("Guide") }
  * load for it. The channels and the guide themselves are the app's ([LiveTv]).
  */
 class LiveTvViewModel(app: Application) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     val live: LiveTv = graph.liveTv
 
     val users: StateFlow<List<HeaderUser>> = graph.serverStore.servers

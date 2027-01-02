@@ -40,7 +40,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.ribin.lumenplay.data.BuildConfig
-import com.ribin.lumenplay.R
+import com.ribin.lumenplay.ui.video.R
 import com.ribin.lumenplay.data.R as DataR
 import com.ribin.lumenplay.core.prefs.SubtitleEdge
 import com.ribin.lumenplay.core.prefs.SubtitlePosition

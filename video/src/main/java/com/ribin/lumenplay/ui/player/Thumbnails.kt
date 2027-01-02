@@ -320,7 +320,7 @@ class Thumbnails private constructor(
  * While scrubbing ([position] not null): asks for the exact frame at most every 120 ms, always the
  * latest position. (A request per drawn frame meant a range read + JPEG decode per frame on the stick.)
  */
-internal suspend fun Thumbnails.follow(position: () -> Long?) {
+suspend fun Thumbnails.follow(position: () -> Long?) {
     var lastAt = 0L
     snapshotFlow { position() }.collectLatest { p ->
         if (p == null) return@collectLatest

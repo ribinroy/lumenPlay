@@ -8,7 +8,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.player.PlayerPhase
 
 /**
@@ -26,7 +26,7 @@ fun PlayerLifecycle(vm: PlayerViewModel, phase: PlayerPhase, onEnded: () -> Unit
     val host = LocalVideoHost.current
     val player = vm.player
     DisposableEffect(Unit) {
-        val music = (ctx.applicationContext as LumenPlayApp).graph.music
+        val music = (ctx.applicationContext as AppHost).graph.music
         music.videoUp()
         onDispose { music.videoDown() }
     }

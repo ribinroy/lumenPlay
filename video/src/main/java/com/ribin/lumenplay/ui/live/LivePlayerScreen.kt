@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.livetv.LiveBar
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SleepTimer
@@ -88,18 +88,18 @@ import com.ribin.lumenplay.ui.theme.TextShadowTitle
 import kotlinx.coroutines.delay
 
 /** Sleep times for a channel: it has no end to wait for. */
-internal val LIVE_SLEEP = listOf(SleepOption.OFF, SleepOption.M30, SleepOption.M60, SleepOption.M90)
+val LIVE_SLEEP = listOf(SleepOption.OFF, SleepOption.M30, SleepOption.M60, SleepOption.M90)
 
 /**
  * The live player's life with its screen (TV and phone): no music, the video layer up, and
  * out of sight the tuner is given back ([LivePlayerViewModel.onStop]). [onHome]: the sleep timer.
  */
 @Composable
-internal fun LiveLifecycle(vm: LivePlayerViewModel, ui: LivePlayerUi, onHome: () -> Unit) {
+fun LiveLifecycle(vm: LivePlayerViewModel, ui: LivePlayerUi, onHome: () -> Unit) {
     val ctx = LocalContext.current
     val host = LocalVideoHost.current
     DisposableEffect(Unit) {
-        val music = (ctx.applicationContext as LumenPlayApp).graph.music
+        val music = (ctx.applicationContext as AppHost).graph.music
         music.videoUp()
         onDispose { music.videoDown() }
     }
@@ -129,7 +129,7 @@ internal fun LiveLifecycle(vm: LivePlayerViewModel, ui: LivePlayerUi, onHome: ()
 
 /** What the controls show of the running stream, read four times a second at most. */
 @Stable
-internal class LivePulse {
+class LivePulse {
     var nowMs by mutableLongStateOf(System.currentTimeMillis())
     var bar by mutableStateOf(LiveBar(0f, 0f, 1f))
     var live by mutableStateOf(true)
@@ -145,7 +145,7 @@ internal class LivePulse {
 }
 
 @Composable
-internal fun rememberLivePulse(vm: LivePlayerViewModel, ui: LivePlayerUi, fast: Boolean): LivePulse {
+fun rememberLivePulse(vm: LivePlayerViewModel, ui: LivePlayerUi, fast: Boolean): LivePulse {
     val pulse = remember { LivePulse() }
     pulse.refresh = {
         val now = System.currentTimeMillis()
@@ -310,7 +310,7 @@ fun LivePlayerScreen(vm: LivePlayerViewModel, onExit: () -> Unit, onHome: () -> 
 
 /** Black until the channel's first picture (demo mode: a dusk instead of a picture). */
 @Composable
-internal fun BoxScope.LiveCover(ui: LivePlayerUi) {
+fun BoxScope.LiveCover(ui: LivePlayerUi) {
     if (DemoMode.active) {
         Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0xFF14233A), Color(0xFF3B2A4E), Color(0xFF9A5A4A)))))
         return
@@ -365,7 +365,7 @@ private fun BoxScope.LiveOsd(vm: LivePlayerViewModel, ui: LivePlayerUi, pulse: L
 
 /** The programme's bar: what the server kept, what was watched of it, and the live edge. */
 @Composable
-internal fun LiveBarView(pulse: LivePulse, modifier: Modifier, /** Where a finger holds the position. */ at: () -> Float? = { null }) {
+fun LiveBarView(pulse: LivePulse, modifier: Modifier, /** Where a finger holds the position. */ at: () -> Float? = { null }) {
     // after a seek it glides, as the film player's
     val glide = rememberBarGlide {
         val b = pulse.bar
@@ -405,7 +405,7 @@ private fun LiveChip(pulse: LivePulse, focused: Boolean, pressed: Boolean) {
     }
 }
 
-internal fun liveLabel(pulse: LivePulse): String = if (pulse.live) "Live" else "Live  −${DateUtils.formatElapsedTime(pulse.behindMs / 1000L)}"
+fun liveLabel(pulse: LivePulse): String = if (pulse.live) "Live" else "Live  −${DateUtils.formatElapsedTime(pulse.behindMs / 1000L)}"
 
 @Composable
 private fun BoxScope.Sheet(which: LiveSheet?, rows: List<Choice>, row: Int, pressed: Boolean) {

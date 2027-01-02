@@ -12,7 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.livetv.LiveBar
 import com.ribin.lumenplay.core.livetv.LiveBuffer
 import com.ribin.lumenplay.core.livetv.LiveChannel
@@ -75,7 +75,7 @@ data class LivePlayerUi(
  * the sleep timer, an error, another channel.
  */
 class LivePlayerViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     val live: LiveTv = graph.liveTv
     private val wantedKey = "${saved.get<String>(Routes.ARG_SERVER)}:${saved.get<String>(Routes.ARG_ID)}"
 

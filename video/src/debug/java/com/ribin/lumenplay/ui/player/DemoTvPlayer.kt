@@ -1,6 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import androidx.compose.runtime.mutableIntStateOf
 import com.ribin.lumenplay.ui.components.rememberDayClock
 import android.view.KeyEvent
@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit, together: Boolean = false) {
-    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    val graph = (LocalContext.current.applicationContext as AppHost).graph
     var item by remember { mutableStateOf<MediaItem?>(DemoCatalog.playable(serverKey, id)?.takeIf { graph.kids.gateNow()?.allows(it) != false }) }
     val m = item
     val scope = rememberCoroutineScope()

@@ -34,7 +34,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
@@ -106,7 +106,7 @@ import com.ribin.lumenplay.core.net.runSuspendCatching
  */
 @OptIn(UnstableApi::class)
 class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     private val serverKey: String = handle[Routes.ARG_SERVER] ?: ""
     private val requestedItemId: String = handle[Routes.ARG_ID] ?: ""
     private val requestedPos: Long = handle.get<Long>(Routes.ARG_POS) ?: 0L

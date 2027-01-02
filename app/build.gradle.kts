@@ -215,6 +215,7 @@ dependencies {
     implementation(project(":music"))
     implementation(project(":titles"))
     implementation(project(":settings"))
+    implementation(project(":video"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

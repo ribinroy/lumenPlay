@@ -210,7 +210,7 @@ private fun Focused(vm: LiveTvViewModel, c: LiveChannel?, clock: LiveClock) {
 }
 
 /** "20:15 – 21:00 · 45 min · Episode name". */
-internal fun meta(p: LiveProgram?, clock: LiveClock, nowMs: Long): String {
+fun meta(p: LiveProgram?, clock: LiveClock, nowMs: Long): String {
     if (p == null) return "No programme information"
     val day = clock.day(p.startMs, nowMs).takeIf { it != "Today" }
     return listOfNotNull(day, clock.range(p), "${((p.endMs - p.startMs) / 60_000L).coerceAtLeast(1)} min", p.episodeTitle).joinToString(" · ")
