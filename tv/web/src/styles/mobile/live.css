@@ -58,6 +58,7 @@ html.m .sheet-body .lt-meta + .lumen-btn { margin-top: 18px; }
 html.m .sheet-body .lumen-btn[data-row="watch"] { height: 48px; padding: 0 22px; border-radius: 14px; font-size: 16px; justify-content: center; background: #fff; color: var(--on-light); box-shadow: none; transform: none; }
 
 html.m .pc-channel .pc-art { left: 18%; right: 18%; top: 12%; bottom: 37%; }
+html.m .pc-initials { font-size: 24px; }
 
 /* ── the live player ── */
 html.m .lp-head { top: calc(var(--m-safe-t) + 8px); width: auto; }
