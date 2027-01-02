@@ -30,6 +30,7 @@ import { installPageFullscreen } from "./pageFullscreen";
 import { BASE_STAGE_W, DESKTOP_EDGE, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } from "./ui/stage"; // browser build only (stubbed out of the TV builds)
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
+import { installPwa } from "./pwa";
 import { castTitle, installCast, setCastStateForDemo } from "./cast";
 import { installCastMini } from "./ui/castUi";
 import { App } from "./app";
@@ -131,7 +132,7 @@ installMusicBar(app);
 installMediaSession(app);
 // "a new version is out", under the header
 installUpdateCard(app, app.demo ? demoUpdate(location.search) : null);
-if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); installPageFullscreen(); }
+if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); installPageFullscreen(); installPwa(); }
 // the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
 // logo would be; capture phase so it runs before the pointer's click = OK handling
 document.addEventListener("click", (e) => {

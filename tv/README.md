@@ -336,6 +336,12 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   screensaver is off. Keyboards still work (the TV focus look returns while one is used).
   Done so far: the foundation, Home, the card menu and the shared sheets / pickers. The other
   screens still show their TV layout inside the mobile frame (next steps).
+- **It can be installed** (a PWA: `browser/manifest.json`, `browser/sw.js`, `src/pwa.ts`): Chrome / Edge offer it in
+  the address bar, Android in the menu ("Install app"), iPhone / iPad under Share → Add to Home Screen. It then has its own
+  window and icon, and opens without a connection (the app itself; titles still come from your servers). Online
+  the network always comes first, so a new version shows at once. Only the app's own files are kept, never an
+  answer of a server. Browsers allow it on https (or localhost) only: a home server on plain http works as before,
+  without it. On an iPhone the installed app has its own storage: sign in once more there.
 - **Real URLs and the browser's Back** (src/router.ts, src/routes.ts): every screen has a hash
   route — Home is the bare page, `#/movies`, `#/shows`, `#/search`, `#/settings/<section>`,
   Details `#/movie|show|episode|season/<plex|jellyfin|emby>/<itemId>`, `#/collection/<kind>/<id>`, `#/request/<movie|tv>/<tmdbId>`, `#/requests`,
