@@ -16,7 +16,7 @@ html.m .mu-bar-muted { margin: 0 6px 0 0; font-size: 17px; }
 html.m .mu-bar-text.solo { transform: translateY(8.5px); }
 html.m .mu-bar-title { font-size: 15px; line-height: 20px; }
 html.m .mu-bar-artist { font-size: 13px; line-height: 17px; }
-html.m .mu-bar [data-do="prev"], html.m .mu-bar [data-do="stop"] { display: flex; }
+html.m .mu-bar [data-do="prev"] { display: flex; }
 html.m-phone .mu-bar [data-do="prev"] { display: none; }
 html.m .mu-bar { touch-action: none; } /* pulled down: stop; up: Now playing */
 html.m .mu-stopped { position: fixed; left: 50%; right: auto; transform: translate(-50%, 24px); bottom: calc(var(--m-safe-b) + var(--m-tabbar) + 12px); padding: 5px 5px 5px 20px; border-radius: 24px; font-size: 14.5px; white-space: nowrap; }

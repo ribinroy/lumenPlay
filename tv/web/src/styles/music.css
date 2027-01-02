@@ -315,7 +315,7 @@ html.m .mu-vol { display: none; } /* phones have their own volume keys */
 
 /* ── the mini player: a small pane of glass over the page's corner, tinted by the cover. Its right and lower edge are
    the header's margins. The glass is nearly solid: the words are read over a white poster too. ── */
-.mu-bar { --mu-tint: 47, 111, 176; position: absolute; z-index: 12; right: var(--s-header-side); bottom: var(--s-header-top); width: 436px; height: 90px; opacity: 0; transform: translateY(150px); visibility: hidden; transition: transform .42s var(--spring-row-e), opacity var(--d-ui) linear, visibility 0s linear .42s; }
+.mu-bar { --mu-tint: 47, 111, 176; position: absolute; z-index: 12; right: var(--s-header-side); bottom: var(--s-header-top); width: 492px; height: 90px; opacity: 0; transform: translateY(150px); visibility: hidden; transition: transform .42s var(--spring-row-e), opacity var(--d-ui) linear, visibility 0s linear .42s; }
 .mu-bar.on { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
 /* the cover's colour, one layer a song: they cross-fade */
 .mu-bar-tint { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(var(--mu-tint), .34) 0, rgba(var(--mu-tint), .16) 50%, rgba(var(--mu-tint), .08) 100%); opacity: 0; transition: opacity .55s linear; pointer-events: none; }
@@ -335,8 +335,8 @@ html.m .mu-vol { display: none; } /* phones have their own volume keys */
 .mu-bar-muted { display: none; flex: none; margin: 0 0 13px 8px; font-size: 24px; color: var(--muted); }
 .mu-bar.muted .mu-bar-muted { display: flex; }
 .mu-bar.failed .mu-bar-artist { color: var(--danger); }
-/* under the names (from 96 px to 160 px before the glass's right end) */
-.mu-bar-thin { position: absolute; left: 96px; right: 160px; bottom: 17px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .22); pointer-events: none; }
+/* under the names (from 96 px to 216 px before the glass's right end) */
+.mu-bar-thin { position: absolute; left: 96px; right: 216px; bottom: 17px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .22); pointer-events: none; }
 .mu-bar-thin i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: 0 50%; }
 .mu-bar-keys { flex: none; display: flex; align-items: center; margin-left: 10px; }
 .mu-bar-keys > * + * { margin-left: 4px; }
@@ -345,7 +345,7 @@ html.m .mu-vol { display: none; } /* phones have their own volume keys */
 .mu-bar .mu-btn.focused, .mu-bar .mu-btn.main.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); box-shadow: none; transform: scale(1.08); }
 .mu-bar .mu-btn.hover:not(.focused), .mu-bar .mu-btn.main.hover:not(.focused) { background: rgba(255, 255, 255, .12); color: #fff; transform: none; }
 .mu-bar .mu-btn:active, .mu-bar .mu-btn.focused.pressed, .mu-bar .mu-btn.main.focused.pressed { transform: scale(.94); }
-.mu-bar [data-do="prev"], .mu-bar [data-do="stop"] { display: none; } /* the phones' bar has them */
+.mu-bar [data-do="prev"] { display: none; } /* the phones' bar has it */
 
 /* a new song's name (src/music/roll.ts): --roll 1 = up from below, -1 = down from above */
 .mu-clip { position: relative; overflow: hidden; padding: 3px 0; margin: -3px 0; }
