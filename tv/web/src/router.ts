@@ -41,7 +41,7 @@ import { nowPlayingScreen } from "./music/nowPlaying";
 import { music } from "./music/store";
 import { settingsScreen } from "./screens/settings";
 import { openTab } from "./screens/tabs";
-import type { MediaItem } from "./model";
+import type { MediaItem, ServerKind } from "./model";
 import { APP_NAME, formatRoute, parseRoute, routeHref, tabTitle, type Route, type TitleRoute } from "./routes";
 
 /** Open overlay layers on a screen (the ".in" ones: a closing layer fades out without it). */
@@ -193,16 +193,14 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
         return;
       }
       case "music-item": {
-        const s = app.demo ? null : app.store.servers().filter((c) => c.kind === r.kind)[0];
-        const serverId = app.demo ? `demo-${r.kind}` : s ? (s.kind === "plex" ? s.machineId : s.serverId) : null;
+        const serverId = serverIdOf(app, r.kind);
         if (!serverId) return;
         await musicReady(app);
         app.push(musicPage(app, r.type, { kind: r.kind, serverId, id: r.id }));
         return;
       }
       case "music-folder": {
-        const s = app.demo ? null : app.store.servers().filter((c) => c.kind === r.kind)[0];
-        const serverId = app.demo ? `demo-${r.kind}` : s ? (s.kind === "plex" ? s.machineId : s.serverId) : null;
+        const serverId = serverIdOf(app, r.kind);
         if (!serverId) return;
         await musicReady(app);
         // those above it too: Back goes up, as when it was opened from there
@@ -221,8 +219,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
       }
       case "person": {
         // the server's person id + the name; the page finds the rest (and the face) itself
-        const s = app.demo ? null : app.store.servers().filter((c) => c.kind === r.kind)[0];
-        const serverId = app.demo ? `demo-${r.kind}` : s ? (s.kind === "plex" ? s.machineId : s.serverId) : null;
+        const serverId = serverIdOf(app, r.kind);
         if (!serverId) return;
         app.push(personScreen(app, { kind: r.kind, serverId, id: r.id, name: r.person, role: r.role ?? "actor" }, cardScale(app)));
         return;
@@ -317,6 +314,13 @@ function musicReady(app: App): Promise<void> {
     const t = setTimeout(() => end(), 5000);
     const end = (): void => { clearTimeout(t); stop(); done(); };
   });
+}
+
+/** The id of the signed-in server of [kind] (a route names only the kind); null = none. */
+function serverIdOf(app: App, kind: ServerKind): string | null {
+  if (app.demo) return `demo-${kind}`;
+  const s = app.store.servers().filter((c) => c.kind === kind)[0];
+  return s ? (s.kind === "plex" ? s.machineId : s.serverId) : null;
 }
 
 /** The route string of a hash ("" for Home and for anything unknown). */
