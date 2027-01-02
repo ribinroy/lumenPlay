@@ -5,7 +5,9 @@
  */
 export interface Cue { startMs: number; endMs: number; text: string }
 
-const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/;
+// Every pattern here takes time in proportion to the text: the files come from subtitle sites, and a
+// few KB of "{" or blank lines must not hold up the player.
+const TIME = /(?:(\d{1,9}):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/;
 
 function ms(t: string): number | null {
   const m = TIME.exec(t);
@@ -55,9 +57,9 @@ export function parseAss(text: string): Cue[] {
     const parts = d[1].split(",");
     if (parts.length < fields.length) continue;
     const body = parts.slice(ti).join(",");
-    if (/\{[^}]*\\p[1-9]/.test(body)) continue; // a vector drawing, not text
+    if (/(?:^|\})[^{}]*\{[^}]*\\p[1-9]/.test(body)) continue; // a vector drawing, not text
     const s = assMs(parts[si]), e = assMs(parts[ei]);
-    const t = body.replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, "\n").replace(/\\h/g, " ").trim();
+    const t = strip(body, /\{[^}]*\}/g, "}").replace(/\\[Nn]/g, "\n").replace(/\\h/g, " ").trim();
     if (s === null || e === null || e <= s || !t) continue;
     out.push({ startMs: s, endMs: e, text: t });
   }
@@ -74,7 +76,7 @@ function assMs(t: string): number | null {
 
 /** Cues of a subtitle file whatever its text format (ASS / SSA by its Dialogue lines, else SRT / WebVTT). */
 export function parseSubtitleText(text: string): Cue[] {
-  return /^\s*dialogue\s*:/im.test(text) && /^\s*\[(events|script info)\]/im.test(text) ? parseAss(text) : parseCues(text);
+  return /^[^\S\r\n\u2028\u2029]*dialogue\s*:/im.test(text) && /^[^\S\r\n\u2028\u2029]*\[(events|script info)\]/im.test(text) ? parseAss(text) : parseCues(text);
 }
 
 /** SRT (or VTT) text → a WebVTT file. Formatting tags `<i> <b> <u>` stay; `{\an8}` and font tags go. */
@@ -83,14 +85,20 @@ export function srtToVtt(text: string): string {
   return "WEBVTT\n\n" + cues.map((c) => `${vttTime(c.startMs)} --> ${vttTime(c.endMs)}\n${cleanCue(c.text)}`).join("\n\n") + "\n";
 }
 
+/** [t] without what [re] matches, looking no further than the last [end], the character a match ends with: past it none can. */
+function strip(t: string, re: RegExp, end: string): string {
+  const n = t.lastIndexOf(end) + 1;
+  return t.slice(0, n).replace(re, "") + t.slice(n);
+}
+
 /** Drop SSA overrides and tags VTT doesn't know (keeps i / b / u). */
 export function cleanCue(t: string): string {
-  return t.replace(/\{\\[^}]*\}/g, "").replace(/<\/?(?!(?:i|b|u)>)[a-z][^>]*>/gi, "").replace(/-->/g, "→");
+  return strip(strip(t, /\{\\[^}]*\}/g, "}"), /<\/?(?!(?:i|b|u)>)[a-z][^>]*>/gi, ">").replace(/-->/g, "→");
 }
 
 /** Plain text of a cue for the app's own renderer (all tags stripped). */
 export function plainCue(t: string): string {
-  return cleanCue(t).replace(/<[^>]+>/g, "");
+  return strip(cleanCue(t), /<[^>]+>/g, ">");
 }
 
 /** The cues showing at [posMs] (binary search on start, then the overlaps). */

@@ -49,3 +49,6 @@ export function channelName(c: LiveChannel, number: boolean): HTMLElement {
 export function progressBar(fraction: number): HTMLElement {
   return h("div", { class: "ch-prog" }, h("i", { style: `transform:scaleX(${fraction.toFixed(4)})` }));
 }
+
+/** [text] with its line breaks (and the blanks around them) as single spaces; quick for a guide's text made of blanks alone too. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, (w) => (w.indexOf("\n") >= 0 ? " " : w));
