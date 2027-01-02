@@ -30,7 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -132,11 +132,11 @@ internal fun LyricsView(ui: MusicUi, page: PageFocus, words: Words) {
         Modifier.fillMaxSize()
             .then(if (!l.timed && !phone) Modifier.musicSpot(ui, page, "words", onPlay = p::toggle, onFocus = { focused = it }) { p.toggle() }.then(if (focused) Modifier.border(1.5.dp, Color(0x80FFFFFF), RoundedCornerShape(9.dp)) else Modifier) else Modifier)
             .then(
-                if (light) Modifier else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-                    drawContent()
+                if (light) Modifier else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
                     val a = (if (phone) 50.dp else 45.dp).toPx() / size.height
                     val b = 1f - (if (phone) 90.dp else 65.dp).toPx() / size.height
-                    drawRect(Brush.verticalGradient(0f to Color.Transparent, a to Color.Black, b to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    val fade = Brush.verticalGradient(0f to Color.Transparent, a to Color.Black, b to Color.Black, 1f to Color.Transparent)
+                    onDrawWithContent { drawContent(); drawRect(fade, blendMode = BlendMode.DstIn) }
                 },
             ),
     ) {

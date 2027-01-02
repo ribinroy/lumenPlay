@@ -50,7 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -173,12 +173,10 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                         state = list,
                         modifier = Modifier.fillMaxSize()
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 18.dp.toPx()),
-                                    size = Size(size.width, 18.dp.toPx()), blendMode = BlendMode.DstIn,
-                                )
+                            .drawWithCache {
+                                val fade = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 18.dp.toPx())
+                                val top = Size(size.width, 18.dp.toPx())
+                                onDrawWithContent { drawContent(); drawRect(fade, size = top, blendMode = BlendMode.DstIn) }
                             },
                         contentPadding = PaddingValues(bottom = 16.dp + LocalTabBarSpace.current),
                     ) {
