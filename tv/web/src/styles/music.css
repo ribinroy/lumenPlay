@@ -173,6 +173,8 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
 .mu-say.wait { opacity: 0; }
 .mu-say.out { transform: translateY(-58px) scale(1); opacity: 0; transition-duration: .43s, .24s; }
 @keyframes mu-fade-in-2 { 0% { opacity: 0; } 100% { opacity: 1; } }
+/* windowed lists and grids: the rows are placed by src/music/shell.ts */
+.mu-window { position: relative; }
 .mu-window > .mu-tile, .mu-window > .mu-song, .mu-window > .mu-disc { position: absolute; }
 
 /* ── an album, a playlist, an artist ── */
