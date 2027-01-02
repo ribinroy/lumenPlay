@@ -26,6 +26,11 @@ while read -r a; do
     case "$one" in com.ribin.lumenmusic.*) ;; *) echo "AUTHORITY of another app: $one"; bad=1 ;; esac
   done
 done < <(sed -nE 's/.*android:authorities\([^)]*\)="([^"]*)".*/\1/p' <<< "$manifest")
+# The Cast SDK and what comes with it are compiled against but left out of the APK (app/build.gradle.kts). R8 takes
+# them as present on the device and says nothing: code that still reaches them would crash there.
+if unzip -p "$apk" 'classes*.dex' | LC_ALL=C grep -aoE 'L(com/google/(android/(gms|datatransport)|firebase)|androidx/mediarouter)/[A-Za-z0-9_/$]+;' | sort -u | grep .; then
+  echo "THE CODE REACHES THESE, WHICH ARE NOT IN THE APK"; bad=1
+fi
 # It calls itself LumenMusic: no text in the code or the resources says LumenPlay, apart from names of things
 # (classes, stores, request headers, the repository's address) and texts of parts that can't be reached here.
 known='Lcom/ribin|ribinroy/lumenPlay|^.?.?lumenplay[-_.a-z0-9]*$|LumenPlayApp|LumenPlay-Updater|Theme.LumenPlay|^.?LUMENPLAY$'
