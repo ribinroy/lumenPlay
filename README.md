@@ -89,6 +89,12 @@ web app does and its known gaps.
   soon as you leave, change channel or put the app in the background.
 - Plex Live TV isn't supported: Plex documents no way to give a tuner back.
 
+**Music** (the music libraries of Plex, Jellyfin and Emby as one)
+- For you, albums, artists, songs, playlists and **folders** as they lie on the server; an album on two servers is shown once.
+- Now playing with the queue, shuffle, repeat and **lyrics**; on a phone, swipe the cover for the next song. A mini player stays on every music page.
+- Hearts are the server's own favorites (Jellyfin / Emby; Plex has none for music).
+- On Android phones also as an app of its own: [LumenMusic](#lumenmusic).
+
 **Everything else**
 - **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
 - **Kids profile**: Settings → Kids adds "Kids" to "Who's watching?". It shows only titles up to the
@@ -101,13 +107,34 @@ web app does and its known gaps.
 
 ## Screenshots
 
-_Captured in the debug-only demo mode: every title, poster, server and user below is made up._
+_Captured in demo mode, in the browser version (skeleton and screensaver: Android TV). Every title, poster, album,
+server and user below is made up._
 
 | | |
 |---|---|
 | ![Merged rows](docs/screenshots/home-merged.jpg) Merged rows — stacked Plex + Jellyfin marks | ![Shows](docs/screenshots/shows.jpg) Shows across both servers, filters and sort |
-| ![Details](docs/screenshots/details.jpg) Details with episodes and cast | ![Settings](docs/screenshots/settings.jpg) Settings — Plex, Jellyfin and Emby, signed-in users |
+| ![Details](docs/screenshots/details.jpg) Details with cast and extras | ![Settings](docs/screenshots/settings.jpg) Settings — Plex, Jellyfin and Emby |
 | ![Skeleton](docs/screenshots/skeleton.jpg) Skeleton loaders on first load | ![Screensaver](docs/screenshots/screensaver.jpg) Screensaver |
+| ![Music](docs/screenshots/music.jpg) Music from every server | ![Now playing](docs/screenshots/music-playing.jpg) Now playing with the queue |
+
+## LumenMusic
+
+**The music player on its own, for Android phones.** The same code as LumenPlay's Music, without the video: install it
+next to LumenPlay or instead of it.
+
+| | | |
+|---|---|---|
+| ![For you](docs/screenshots/phone-music.jpg) For you, with the mini player | ![Albums](docs/screenshots/phone-albums.jpg) Albums from every server | ![Now playing](docs/screenshots/phone-playing.jpg) Now playing |
+
+_The same pages in LumenPlay's browser version on a phone. LumenMusic has its own, shorter tab bar: Music, Favorites, Search, Settings._
+
+- Sign in to Plex, Jellyfin or Emby, or all three: their music becomes one library.
+- Plays on with the screen off; controls in the notification, on the lock screen and on headphones.
+- Tells the server what you play, so play counts and "Jump back in" stay right everywhere (can be turned off).
+- A song on two servers: you choose which one plays it.
+- Its own sign-in, settings and updates. No Kids profile and no age filter.
+
+Get it: [LumenMusic releases](https://github.com/ribinroy/lumenPlay/releases?q=LumenMusic&expanded=true), then see [Install](#install).
 
 ## Status / known gaps
 
