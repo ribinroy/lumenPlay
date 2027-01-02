@@ -272,6 +272,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
         withTimeout(CONNECT_MS) { up.await() }
         r.sync.restart()
         measure(r)
+        if (run !== r) throw NoConnection() // left meanwhile: [end] has been, nobody would stop the clock below
         r.time?.cancel()
         r.time = scope.launch {
             while (isActive) {
