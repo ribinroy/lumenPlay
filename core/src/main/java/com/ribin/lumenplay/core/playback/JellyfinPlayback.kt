@@ -189,7 +189,8 @@ object JellyfinPlaybackParser {
                 count = r.int("ThumbnailCount") ?: return@mapNotNull null,
                 intervalMs = r.long("Interval") ?: 10_000L,
             )
-        }
+        // the seek previews divide by these: sizes no real sheet has mean no previews
+        }.filter { it.width > 0 && it.height > 0 && it.tileWidth > 0 && it.tileHeight > 0 && it.intervalMs > 0 }
         return options.filter { it.width >= 240 }.minByOrNull { it.width } ?: options.maxByOrNull { it.width }
     }
 
