@@ -17,6 +17,10 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    // :app:lintDebug runs these modules' lint analysis, but reports only :app's own findings: what it
+    // would find in the tests here goes nowhere.
+    lint { ignoreTestSources = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -39,6 +43,13 @@ tasks.withType<Test>().configureEach {
     if (name != "liveSmokeTest") filter.excludeTestsMatching("com.ribin.lumenplay.core.live.*")
 }
 
+// Files the tests read that Gradle can't know of (the shared spec cases; PlatformNeutralTest reads the
+// sources). Undeclared, a change of them alone would take the last result from the build cache.
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootProject.file("spec")).withPropertyName("spec").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/main/java").withPropertyName("readSources").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // Opt-in only: ./gradlew :core:liveSmokeTest -PlivePlex=true with LUMENPLAY_PLEX_URL /
 // LUMENPLAY_PLEX_TOKEN set (see PlexLiveSmokeTest). Touches a real Plex server, read-only.
 tasks.register<Test>("liveSmokeTest") {
@@ -54,6 +65,11 @@ tasks.register<Test>("liveSmokeTest") {
     doFirst {
         if (!livePlex) throw GradleException("liveSmokeTest touches a real Plex server: pass -PlivePlex=true to run it")
     }
+}
+
+// There are no instrumented tests: no empty androidTest variant for lint to look through.
+androidComponents {
+    beforeVariants { (it as com.android.build.api.variant.HasAndroidTestBuilder).enableAndroidTest = false }
 }
 
 dependencies {

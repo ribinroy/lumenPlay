@@ -1,5 +1,5 @@
 {
-  "generatedBy": "app/src/test/java/com/ribin/lumenplay/data/demo/DemoSpecExportTest.kt",
+  "generatedBy": "app/src/testDebug/java/com/ribin/lumenplay/data/demo/DemoSpecExportTest.kt",
   "servers": [
     {
       "kind": "plex", "id": "demo-plex", "name": "Home Server",

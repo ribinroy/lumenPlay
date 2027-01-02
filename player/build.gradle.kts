@@ -16,10 +16,19 @@ android {
         minSdk = 28
     }
 
+    // :app:lintDebug runs these modules' lint analysis, but reports only :app's own findings: what it
+    // would find in the tests here goes nowhere.
+    lint { ignoreTestSources = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// There are no instrumented tests: no empty androidTest variant for lint to look through.
+androidComponents {
+    beforeVariants { (it as com.android.build.api.variant.HasAndroidTestBuilder).enableAndroidTest = false }
 }
 
 dependencies {
