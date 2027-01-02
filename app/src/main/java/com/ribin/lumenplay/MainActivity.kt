@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // (the referrer check reads this activity's intent: it must be the new one)
         setIntent(intent)
-        if (!Edition.MUSIC_ONLY) DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
+        if (!Edition.MUSIC_ONLY) DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent, newIntent = true))
         devProfilesDemo(intent)
     }
 

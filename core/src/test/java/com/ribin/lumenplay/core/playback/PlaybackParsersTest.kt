@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.playback
 
 import com.ribin.lumenplay.core.Fixtures
+import com.ribin.lumenplay.core.util.Js
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -92,6 +93,17 @@ class PlaybackParsersTest {
         val tp = s.trickplay as TrickplayInfo.JellyfinTiles
         assertEquals(320, tp.width)
         assertEquals(100, tp.perSheet)
+    }
+
+    @Test fun jellyfinTrickplayWithImpossibleSizesIsNone() {
+        fun sheets(interval: Int = 10000, tile: Int = 10, width: Int = 320) = JellyfinPlaybackParser.trickplay(
+            Js.parseObject("""{"Trickplay":{"ms1":{"320":{"Width":$width,"Height":180,"TileWidth":$tile,"TileHeight":10,"ThumbnailCount":5,"Interval":$interval}}}}"""),
+            "ep1", "ms1",
+        )
+        assertNotNull(sheets())
+        assertNull(sheets(interval = 0))
+        assertNull(sheets(tile = 0))
+        assertNull(sheets(width = -1))
     }
 
     @Test fun jellyfinWithoutSegmentsStillParses() {
