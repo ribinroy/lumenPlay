@@ -105,7 +105,7 @@ private class Layer(val pic: MusicPic?, val req: ImageRequest?, val dir: Int, se
 
 /**
  * The playing song's cover. Another song's waits until it is decoded and then slides over the old one
- * as the names do ([dir]: 1 = from below, -1 = from above, 0 = it fades in over it). [seed]: the size of
+ * ([dir]: 1 = from below, -1 = from above, 0 = it fades in over it). [seed]: the size of
  * a smaller copy that is there already, shown until the large one is. [there]: it was on screen a moment ago
  * (Now playing flies back to the bar): no fading in again.
  */
@@ -114,6 +114,8 @@ internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifie
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val light = LocalLightweight.current
+    // (on phones the picture springs into its place, as the names do)
+    val push = LocalMusicUi.current?.phone != true
     val px = coverPx(size)
     val seedPx = seed?.let { coverPx(it) }
     val layers = remember(px) {
@@ -124,14 +126,18 @@ internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifie
     }
     val dirNow by rememberUpdatedState(dir)
     LaunchedEffect(pic, resolver) { if (layers.last().pic != pic) layers += Layer(pic, resolver.music(ctx, pic, px), if (light) 0 else dirNow) }
-    Box(modifier.size(size).clip(shape).background(LumenColors.CardBase)) {
+    val whole = if (!push) Modifier else Modifier.graphicsLayer {
+        val s = layers.minOfOrNull { if (it.dir != 0 && it.ready) Roll.step(it.t.value) else 1f } ?: 1f
+        scaleX = s; scaleY = s
+    }
+    Box(modifier.size(size).then(whole).clip(shape).background(LumenColors.CardBase)) {
         if (layers.none { it.ready }) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
         layers.forEachIndexed { i, l ->
             key(l) {
                 val over = layers.getOrNull(i + 1)?.takeIf { it.dir != 0 && it.ready }
                 LaunchedEffect(l.ready) {
                     if (!l.ready) return@LaunchedEffect
-                    if (l.dir != 0) { l.reveal.snapTo(1f); l.t.animateTo(1f, tween(Roll.IN_MS, easing = LinearEasing)) }
+                    if (l.dir != 0) { l.reveal.snapTo(1f); l.t.animateTo(1f, tween(if (push) Roll.SWAP_MS else Roll.IN_MS, easing = LinearEasing)) }
                     else l.reveal.animateTo(1f, tween(if (light) Motion.T_FADE else Motion.T_REVEAL, easing = Motion.EaseOut))
                     // everything under it is covered now
                     val at = layers.indexOf(l)
@@ -140,9 +146,9 @@ internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifie
                 Box(
                     Modifier.fillMaxSize().graphicsLayer {
                         val t = l.t.value
-                        val gone = over?.let { Roll.Out.transform((it.t.value * Roll.IN_MS / Roll.OUT_MS).coerceIn(0f, 1f)) * -it.dir } ?: 0f
-                        translationY = this.size.height * (Roll.cover(t) * l.dir + gone)
-                        val s = if (l.dir != 0) Roll.larger(t) else if (light || i > 0) 1f else 1.08f - 0.08f * l.reveal.value
+                        val gone = over?.let { if (push) (Roll.push(it.t.value) - Roll.PUSH) * it.dir else Roll.Out.transform((it.t.value * Roll.IN_MS / Roll.OUT_MS).coerceIn(0f, 1f)) * -it.dir } ?: 0f
+                        translationY = this.size.height * ((if (push) Roll.push(t) else Roll.cover(t)) * l.dir + gone)
+                        val s = if (l.dir != 0) (if (push) 1f else Roll.larger(t)) else if (light || i > 0) 1f else 1.08f - 0.08f * l.reveal.value
                         scaleX = s; scaleY = s
                         alpha = if (l.dir != 0) (if (l.ready) 1f else 0f) else l.reveal.value
                     },

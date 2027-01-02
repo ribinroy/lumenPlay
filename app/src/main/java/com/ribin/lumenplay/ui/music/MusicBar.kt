@@ -41,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +55,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,10 +70,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.NowSong
@@ -304,9 +306,16 @@ private fun BarSong(ui: MusicUi, song: NowSong, state: PlayState, art: Dp, radiu
 
 // ---- the phone's ----
 
+private val BAR_SIDE = 8.dp
+private val BAR_H = 58.dp
+private val BAR_ART = 44.dp
+internal val BAR_ART_RADIUS = 9.dp
+/** Where the cover lies in a phone's bar whose upper edge is at [top], in the root. */
+internal fun Density.barCover(top: Float): Rect = Rect(Offset((BAR_SIDE + 7.dp).toPx(), top + ((BAR_H - BAR_ART) / 2).toPx()), Size(BAR_ART.toPx(), BAR_ART.toPx()))
+
 private val PhoneBarKeys = KeyLook(46.dp, 24.dp, 46.dp, 28.dp, 46.dp, 31.dp, plainMain = true)
 
-/** A slim bar over the tab bar: a tap opens Now playing, and so does pulling it up; pulled down it stops. */
+/** A slim bar over the tab bar, and under it in depth: it comes and goes behind it. A tap opens Now playing, and so does pulling it up; pulled down it stops. */
 @Composable
 private fun BoxScope.PhoneBar(ui: MusicUi, song: NowSong, there: Float, bottom: Dp, away: Float) {
     val state by ui.player.state.collectAsState()
@@ -315,16 +324,15 @@ private fun BoxScope.PhoneBar(ui: MusicUi, song: NowSong, there: Float, bottom: 
     val pull = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val light = LocalLightweight.current
-    var top by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(song.entry.id, ui.bar.shown) { if (ui.bar.shown) pull.snapTo(0f) }
     val shape = RoundedCornerShape(15.dp)
     Row(
-        Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = bottom + 6.dp).fillMaxWidth()
-            .onPlaced { top = it.positionInRoot().y }
+        Modifier.zIndex(-1f).align(Alignment.BottomCenter).padding(start = BAR_SIDE, end = BAR_SIDE, bottom = bottom + 6.dp).fillMaxWidth()
+            .onPlaced { ui.bar.top = it.positionInRoot().y }
             .pointerInput(light) {
                 var hand: Hand? = null
                 var up = false
-                fun at(dy: Float) = PhoneSwipes.follow(dy, top / density)
+                fun at(dy: Float) = PhoneSwipes.follow(dy, ui.bar.top / density)
                 detectFinger(
                     // (a swipe on a button is none of the button's, sideways it is nobody's)
                     alone = true,
@@ -341,8 +349,13 @@ private fun BoxScope.PhoneBar(ui: MusicUi, song: NowSong, there: Float, bottom: 
                     },
                 )
             }
-            .graphicsLayer { translationY = pull.value + (1f - there + away) * (72.dp + bottom).toPx(); alpha = (there * 2f).coerceAtMost(1f) * (1f - away) * ui.bar.veil }
-            .height(58.dp).clip(shape).background(Color(0xF50D111A))
+            .graphicsLayer {
+                // (Now playing's upper edge is this one's while it rises: they go together)
+                val up = ui.bar.rising?.invoke()
+                translationY = pull.value + (away + if (up == null) 1f - there else 0f) * (72.dp + bottom).toPx() - (up ?: 0f) * ui.bar.top
+                alpha = (there * 2f).coerceAtMost(1f) * (1f - away) * ui.bar.veil
+            }
+            .height(BAR_H).clip(shape).background(Color(0xF50D111A))
             .background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.34f), 0.38f to tint.copy(alpha = 0.1f), 0.6f to tint.copy(alpha = 0f)))
             .border(1.dp, Color(0x1AFFFFFF), shape)
             .drawBehind { drawRect(LumenColors.Accent, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width * at.share, 2.dp.toPx())) }
@@ -350,7 +363,7 @@ private fun BoxScope.PhoneBar(ui: MusicUi, song: NowSong, there: Float, bottom: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f).semantics { contentDescription = "Now playing" }.press(0.985f) { ui.openPlaying() }, verticalAlignment = Alignment.CenterVertically) {
-            BarSong(ui, song, state, 44.dp, 9.dp, Modifier.weight(1f).padding(start = 12.dp, end = 10.dp))
+            BarSong(ui, song, state, BAR_ART, BAR_ART_RADIUS, Modifier.weight(1f).padding(start = 12.dp, end = 10.dp))
         }
         TransportKeys(ui, ui.bar.spots, PhoneBarKeys, sides = false, back = false)
         RoundKey(ui, ui.bar.spots, "stop", "Stop", 40.dp, rest = 0.66f, onClick = { ui.stop() }) { MIcon(MGlyph.STOP, it, 24.dp) }

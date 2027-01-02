@@ -58,7 +58,7 @@ const later = new WeakMap<Element, () => void>();
  * [box] shows [art], the way the film cards show theirs (revealArt, `.pc-loading`, `.pc-fallback`):
  * a shimmer while it is on its way, revealed once decoded; none or failed: the gradient, with a note (a
  * person for artists). A picture already there stays until the next one covers it. [wait]: see [loadNear].
- * [dir]: another song's: once decoded it slides over the old one as the names do (roll.ts), 1 = from below, -1 = from above.
+ * [dir]: another song's: once decoded it slides over the old one, 1 = from below, -1 = from above.
  */
 export function setCover(box: HTMLElement, art: string | undefined, px: number, round = false, wait = false, dir = 0): void {
   const key = `${art || "-"}@${px}`;
@@ -86,8 +86,8 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
       if (!img) { none(); return; }
       box.classList.remove("pc-loading");
       pic.setAttribute("data-on", ""); // it counts from here, not from its "in" two frames on: the old ones are leaving
-      if (old.length) setTimeout(gone, dir ? SLIDE_MS : REVEAL_MS);
-      if (dir && last && !calm()) slide(old as HTMLElement[], pic, dir);
+      if (old.length) setTimeout(() => { gone(); if (swaps.get(box) === pic) box.classList.remove("mu-swap"); }, dir ? SLIDE_MS : REVEAL_MS);
+      if (dir && last && !calm()) slide(box, old as HTMLElement[], pic, dir);
     });
   };
   if (!wait) { go(); return; }
@@ -96,9 +96,10 @@ export function setCover(box: HTMLElement, art: string | undefined, px: number, 
 }
 const REVEAL_MS = 500; // --d-reveal and a little
 
-const SLIDE_MS = 660; // music.css mu-pic-in
+const SLIDE_MS = 740; // music.css mu-swap and a little
+const swaps = new WeakMap<HTMLElement, HTMLElement>();
 /** [pic] comes in over [old], which makes way; one still on its way itself stays where it is, under it. */
-function slide(old: HTMLElement[], pic: HTMLElement, dir: number): void {
+function slide(box: HTMLElement, old: HTMLElement[], pic: HTMLElement, dir: number): void {
   const at = old.map((o) => movedBy(o)[2]), still = at.every((y) => Math.abs(y) < 2);
   old.forEach((o, i) => {
     o.classList.remove("mu-pic-in", "mu-pic-out");
@@ -107,6 +108,11 @@ function slide(old: HTMLElement[], pic: HTMLElement, dir: number): void {
   });
   pic.style.setProperty("--roll", String(dir));
   pic.classList.add("mu-pic-in");
+  box.style.setProperty("--from", String(movedBy(box)[0]));
+  box.classList.remove("mu-swap");
+  void box.offsetWidth; // from its start, also when one was running
+  box.classList.add("mu-swap");
+  swaps.set(box, pic);
 }
 
 /** Ask for the waiting covers under [root] that are in or near the window. */

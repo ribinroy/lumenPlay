@@ -50,7 +50,13 @@ class EditionTest {
         assertEquals(Routes.MUSIC, Edition.MUSIC.home)
         for (t in musicAppTabs(true)) assertTrue("$t has its page", listOf(Routes.MUSIC, Routes.FAVORITES, Routes.SEARCH, Routes.SETTINGS).any { musicAppTab(it) == t })
         assertEquals(NavTab.SETTINGS, musicAppTab(SETTINGS_SECTION))
-        for (r in listOf(Routes.MUSIC_PLAYING, Routes.MUSIC_ITEM, Routes.ONBOARDING, null)) assertEquals(null, musicAppTab(r))
+        for (r in listOf(Routes.MUSIC_PLAYING, Routes.ONBOARDING, null)) assertEquals(null, musicAppTab(r))
+        // an album's page keeps the bar, on the tab it was opened from
+        for (r in listOf(Routes.MUSIC_ITEM, Routes.MUSIC_FOLDER)) {
+            assertEquals(NavTab.MUSIC, musicAppTab(r) { it == Routes.MUSIC })
+            assertEquals(NavTab.SEARCH, musicAppTab(r) { it == Routes.MUSIC || it == Routes.SEARCH })
+            assertEquals(NavTab.FAVORITES, musicAppTab(r) { it == Routes.MUSIC || it == Routes.FAVORITES })
+        }
     }
 
     @Test fun musicSettingsHaveNothingAboutVideo() {

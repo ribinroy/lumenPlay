@@ -47,4 +47,22 @@ object PhoneSwipes {
 
     /** How far up Now playing is (0..1); [travel]: from the bar to the top. */
     fun follow(dy: Float, travel: Float): Float = if (travel <= 0f) 1f else (-dy / travel).coerceIn(0f, 1f)
+
+    /** How a cover lies on its way, in parts of the way to the next one's place: [x] aside, [y] down; [turn] in degrees. */
+    class Lie(val x: Float, val y: Float, val turn: Float, val scale: Float, val alpha: Float)
+
+    /**
+     * The covers lie round a large disc that the finger turns, one at its top: [at] = how far this one is from there
+     * (0 = it is the cover, 1 / -1 = a neighbour's place, where it is small and gone).
+     */
+    fun disc(at: Float): Lie {
+        val p = at.coerceIn(-1f, 1f)
+        // (aside it is where the finger is; the disc gives the rest)
+        val r = 1 / kotlin.math.sin(DISC * (Math.PI / 180))
+        val a = kotlin.math.asin(p / r)
+        val off = kotlin.math.abs(p)
+        val t = ((off - 0.1f) / 0.8f).coerceIn(0f, 1f)
+        return Lie(p, (r * (1 - kotlin.math.cos(a))).toFloat(), (a * (180 / Math.PI)).toFloat(), 1f - 0.4f * off, 1f - t * t * (3 - 2 * t))
+    }
+    private const val DISC = 20f
 }

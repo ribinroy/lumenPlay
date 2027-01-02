@@ -17,7 +17,7 @@ import { albumPage, artistPage } from "./open";
 import { cover, equaliser, glyph, toggleIcon } from "./parts";
 import { afterCurrent, type QueueEntry } from "./queue";
 import { reorder } from "./reorder";
-import { makeShell, Windowed } from "./shell";
+import { makeShell, songGap, Windowed } from "./shell";
 import { volumeButton } from "./volume";
 import { lyricsOf, words } from "./words";
 import { music, musicBlocked } from "./store";
@@ -158,7 +158,7 @@ export function nowPlayingScreen(app: App, hand?: Hand): Screen {
     showPlaying(el.querySelector(".pp") as HTMLElement, i === p.queue.at && p.on);
     el.classList.toggle("past", i < p.queue.at);
   };
-  const list = new Windowed(s, "mu-songs", (w) => ({ cols: 1, w, h: mobile() ? 56 : 76, gapX: 0, gapY: mobile() ? 2 : 4 }), entryRow, "queue");
+  const list = new Windowed(s, "mu-songs", (w) => ({ cols: 1, w, h: mobile() ? 56 : 76, gapX: 0, gapY: songGap(mobile()) }), entryRow, "queue");
   list.key = (i) => p.queue.entries[i].id;
   const sort = reorder({
     list, scroller: s.scroller, grip: "[data-grip]", moved: (from, to) => p.move(from, to),

@@ -1,5 +1,5 @@
 /**
- * Phones: Now playing's cover as one of a row. A finger moves it sideways with its neighbours beside it; past the
+ * Phones: Now playing's cover as one of a row. A finger turns it away like a record's edge (disc) as its neighbour comes round; past the
  * rule's distance, or with a flick (swipes.ts), the neighbour becomes the cover and its song plays. The pictures
  * only change their roles, so what came in is what stays: nothing rolls, nothing loads again. Not phones: one cover.
  */
@@ -8,11 +8,11 @@ import { finger } from "./finger";
 import type { Track } from "./model";
 import { cover, setCover } from "./parts";
 import type { MusicPlayer } from "./player";
-import { atEdge, coverTo, neighbour, pulled } from "./swipes";
+import { atEdge, coverTo, disc, neighbour, pulled } from "./swipes";
 
 const PX = 960;
 const GAP = 24;
-const SETTLE_MS = 300;
+const SETTLE_MS = 380;
 /** Songs skipped past load no neighbours. */
 const QUIET_MS = 400;
 
@@ -56,16 +56,20 @@ export function coverDeck(p: MusicPlayer, row: HTMLElement, first: HTMLElement, 
 
   function put(e: HTMLElement | null, at: number): void {
     if (!e) return;
-    e.style.setProperty("--sx", `${Math.round(at * 10) / 10}px`);
-    // on its side the names stand beside the cover: the row is only seen through the cover's own frame
-    e.style.clipPath = framed ? `inset(0 ${Math.max(0, at).toFixed(1)}px 0 ${Math.max(0, -at).toFixed(1)}px round 20px)` : "";
+    // (on its side the names stand beside the cover: a shorter way)
+    const lie = disc(at / step), reach = framed ? step * 0.6 : step;
+    e.style.setProperty("--sx", `${Math.round(lie.x * reach * 10) / 10}px`);
+    e.style.setProperty("--sy", `${(lie.y * reach).toFixed(1)}px`);
+    e.style.setProperty("--sr", `${lie.turn.toFixed(2)}deg`);
+    e.style.setProperty("--ss", lie.scale.toFixed(4));
+    e.style.opacity = lie.alpha.toFixed(3);
   }
   function draw(): void { put(cur, x); put(near[1], x + step); put(near[-1], x - step); }
   function rest(): void {
     if (raf) cancelAnimationFrame(raf);
     raf = 0; x = 0; moving = false;
     row.classList.remove("np-moving");
-    for (const e of [cur, near[1], near[-1]]) if (e) { e.style.removeProperty("--sx"); e.style.clipPath = ""; }
+    for (const e of [cur, near[1], near[-1]]) if (e) { for (const v of ["--sx", "--sy", "--sr", "--ss"]) e.style.removeProperty(v); e.style.opacity = ""; }
   }
   function settle(): void {
     if (raf) cancelAnimationFrame(raf);
@@ -112,6 +116,7 @@ export function coverDeck(p: MusicPlayer, row: HTMLElement, first: HTMLElement, 
       step = framed ? width : width + Math.max(GAP, (window.innerWidth - width) / 2);
       from = x - dx;
       moving = true;
+      cur.classList.remove("mu-swap"); // the finger has it now
       row.classList.add("np-moving");
       return true;
     },

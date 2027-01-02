@@ -1,15 +1,10 @@
 package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.edition
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.draw.drawBehind
 import com.ribin.lumenplay.ui.components.LocalNavTabs
 import com.ribin.lumenplay.ui.components.navIcon
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -17,12 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -55,9 +48,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.lerp
@@ -76,6 +66,7 @@ import com.ribin.lumenplay.ui.components.HeaderTabList
 import com.ribin.lumenplay.ui.components.LocalHeaderTabs
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.NavTab
@@ -114,55 +105,26 @@ val LocalOpenSheets = staticCompositionLocalOf<MutableIntState?> { null }
 val TOP_BAR_H: Dp = 56.dp
 
 /**
- * The bottom tab bar (web phone mode `html.m-phone .topnav`) in the TV look: Home · Movies ·
- * Shows · … · search · settings as the TV nav's icons with its accent dot, on frosted glass with
- * a lit top rim. [backdrop] is what it blurs (the whole screen above it).
+ * The bottom tab bar (web phone mode `html.m-phone .topnav`): the tabs' icons on clear glass without an edge, the
+ * page's colours and covers showing through it blurred; the open tab's icon is white, the others are dimmed.
+ * [backdrop] is what it blurs (the whole screen above it).
  */
 @Composable
 fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifier: Modifier = Modifier) {
     val light = LocalAppSettings.current.display.lightweightMode
     val haptic = LocalHapticFeedback.current
-    // the selection glides between tabs (read in the layer phase only: no recomposition per frame)
     val tabs = LocalNavTabs.current
-    val index = tabs.indexOf(active).coerceAtLeast(0)
-    val pos = remember { Animatable(index.toFloat()) }
-    LaunchedEffect(index) {
-        if (light) pos.snapTo(index.toFloat())
-        else pos.animateTo(index.toFloat(), spring(dampingRatio = 0.72f, stiffness = 520f))
-    }
-    val pillA by animateFloatAsState(if (active != null) 1f else 0f, tween(Motion.T_FADE), label = "pill")
-    Column(
-        modifier.fillMaxWidth()
-            .backdropBlur(RectangleShape, 28.dp, backdrop)
-            .background(Brush.verticalGradient(listOf(Color(0xD90A0D14), Color(0xF205070D))))
-            .border(1.dp, Brush.verticalGradient(0f to LumenColors.Edge, 0.3f to Color.Transparent), RectangleShape),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
-            val unit = maxWidth / tabs.size
-            // the frosted capsule behind the active tab (TV focus pill, on glass): it slides
-            // (drawn from the animated position in the draw phase: no recomposition per frame)
-            val fillTop = Color(0x2EFFFFFF)
-            val fillBottom = LumenColors.Fill
-            val edgeTop = Color(0x47FFFFFF)
-            val edgeBottom = LumenColors.Card
-            Spacer(
-                Modifier.fillMaxSize().drawBehind {
-                    if (pillA <= 0f) return@drawBehind
-                    val u = unit.toPx()
-                    val w = minOf(u - 6.dp.toPx(), 64.dp.toPx())
-                    val x = (pos.value.coerceIn(0f, (tabs.size - 1).toFloat()) + 0.5f) * u - w / 2f
-                    val top = 8.dp.toPx()
-                    val h = size.height - 16.dp.toPx()
-                    val r = CornerRadius(h / 2f)
-                    drawRoundRect(Brush.verticalGradient(listOf(fillTop, fillBottom), top, top + h), Offset(x, top), Size(w, h), r, alpha = pillA)
-                    val e = 1.dp.toPx()
-                    drawRoundRect(
-                        Brush.verticalGradient(listOf(edgeTop, edgeBottom), top, top + h),
-                        Offset(x + e / 2, top + e / 2), Size(w - e, h - e), CornerRadius(h / 2f - e / 2), style = Stroke(e), alpha = pillA,
-                    )
-                },
-            )
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+    // (without a blur, before Android 12, the page would show through sharp: nearly solid there)
+    val tint = if (blurSupported && backdrop != null) Color(0xA605070D) else Color(0xF205070D)
+    Box(modifier.fillMaxWidth()) {
+        // no edge: glass and colour fade out to the top
+        Box(
+            Modifier.matchParentSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent { drawContent(); drawRect(TabFade, blendMode = BlendMode.DstIn) }
+                .backdropBlur(RectangleShape, 24.dp, backdrop).background(tint),
+        )
+        Column {
+            Row(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 tabs.forEach { tab ->
                     TabItem(tab, tab == active, light, Modifier.weight(1f)) {
                         if (tab != active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -170,29 +132,19 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
                     }
                 }
             }
+            Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
         }
-        Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
     }
 }
+
+/** How much of the bar's ground there is, from its top down: full behind the icons. */
+private val TabFade = Brush.verticalGradient(0f to Color.Transparent, 0.18f to Color(0x59000000), 0.42f to Color(0xD9000000), 0.65f to Color.Black)
 
 @Composable
 private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val a by animateFloatAsState(if (active) 1f else 0f, tween(if (light) 0 else 200), label = "tab")
-    // a small bounce when a tab becomes the active one
-    val bounce = remember { Animatable(1f) }
-    LaunchedEffect(active) {
-        if (active && !light) {
-            bounce.snapTo(0.86f)
-            bounce.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 700f))
-        }
-    }
-    val fg = lerp(Color(0x8CEEF1F6), Color.White, a)
-    Box(modifier.fillMaxHeight().press(0.86f, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }, contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(24.dp).semantics { contentDescription = tab.label }) { navIcon(tab, fg) }
-        }
-        // the TV nav's accent dot, under the active tab's capsule
-        Box(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp).size(4.dp).graphicsLayer { alpha = a; scaleX = a; scaleY = a }.background(LumenColors.Accent, CircleShape))
+    Box(modifier.fillMaxHeight().press(0.86f, onClick = onClick).semantics { selected = active }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(25.dp).semantics { contentDescription = tab.label }) { navIcon(tab, lerp(Color(0x80EEF1F6), Color.White, a)) }
     }
 }
 

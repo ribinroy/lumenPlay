@@ -195,7 +195,6 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
     }
     if (!label) iconPill(p, tab);
     if (tab === active) p.setAttribute("aria-current", "page");
-    if (BROWSER_BUILD && tab === active) p.appendChild(h("i", { class: "nav-dot" })); // (the phone's tab bar: styles/mobile/base.css)
     if ((tab === "favorites" && !favorites || tab === "live" && !live || tab === "music" && !music) && tab !== active) offPill(p, true);
     pills.set(p, tab);
     el.appendChild(p);

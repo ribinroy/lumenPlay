@@ -54,6 +54,17 @@ internal object Roll {
     fun name(t: Float) = along(NAME, t)
     fun cover(t: Float) = along(COVER, t)
     fun larger(t: Float) = along(LARGER, t)
+
+    // ---- the TV's cover: it steps back a little, the next picture pushes the old one out, and it comes forward again ----
+    const val SWAP_MS = 700
+    private val Push = CubicBezierEasing(0.5f, 0f, 0.2f, 1f)
+    private val Step = CubicBezierEasing(0.3f, 0f, 0.3f, 1f)
+    /** How far off its place the new picture is, in its own heights; the old one is a height further on. */
+    fun push(t: Float) = PUSH * (1f - Push.transform(((t - 0.2f) / 0.58f).coerceIn(0f, 1f)))
+    /** How large the whole cover is. */
+    fun step(t: Float) = 1f - 0.08f * if (t < 0.7f) Step.transform((t / 0.28f).coerceIn(0f, 1f)) else 1f - Step.transform(((t - 0.7f) / 0.3f).coerceIn(0f, 1f))
+    const val PUSH = 1.03f
+
     fun nameAlpha(t: Float) = (t / 0.22f).coerceIn(0f, 1f)
 }
 

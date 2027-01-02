@@ -129,12 +129,12 @@ describe("the header's icons", () => {
     const el = topNav("home", true, true, true).el;
     expect(Array.from(el.querySelectorAll(".nav-tab")).map((p) => `${p.getAttribute("aria-label")}${p.querySelectorAll("svg").length}`)).toEqual(["Home1", "Movies1", "Shows1", "Live TV1", "Music1", "Favorites1"]);
   });
-  it("icons only: no name and no dot, also with the focus or the mouse on one; the current one is told by its colour", async () => {
+  it("icons only: no name, also with the focus or the mouse on one; the current one is told by its colour", async () => {
     const { el, pills } = topNav("home", true, true, true);
     document.body.innerHTML = ""; // an earlier page may still have its own
     document.body.appendChild(el);
     const at = (t: string) => Array.from(pills.keys()).filter((p) => p.getAttribute("data-tab") === t)[0];
-    const said = () => Array.from(el.querySelectorAll("*")).filter((e) => !e.closest("svg") && !e.children.length && (e.textContent || e.classList.contains("nav-dot"))).length + document.querySelectorAll(".nav-tip.on").length;
+    const said = () => Array.from(el.querySelectorAll("*")).filter((e) => !e.closest("svg") && !e.children.length && e.textContent).length + document.querySelectorAll(".nav-tip.on").length;
     for (const t of ["home", "search"]) { at(t).classList.add("focused"); await tick(330); expect(said()).toBe(0); at(t).classList.remove("focused"); }
     expect(Array.from(el.querySelectorAll('.active, [aria-current="page"]')).map((p) => p.getAttribute("data-tab"))).toEqual(["home"]);
     at("home").classList.add("focused"); at("movies").classList.add("hover");

@@ -209,7 +209,7 @@ private fun LazyItemScope.QueueRow(ui: MusicUi, page: PageFocus, state: QueueSta
         // (the one under the finger follows that, not its place)
         (if (dragged || LocalLightweight.current) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = spring(0.85f, Spring.StiffnessMediumLow, IntOffset(1, 1))))
             .zIndex(if (held) 1f else 0f)
-            .padding(bottom = 2.dp)
+            .padding(bottom = SONG_GAP)
             .graphicsLayer {
                 if (dragged) state.list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == e.id }?.let { translationY = state.top - it.offset }
                 if (held) { shadowElevation = 12.dp.toPx(); this.shape = shape; clip = false }

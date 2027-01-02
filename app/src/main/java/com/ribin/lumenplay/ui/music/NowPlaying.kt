@@ -56,18 +56,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -127,7 +130,7 @@ private const val HOLD_MS = 600_000
 private val FlyEase = CubicBezierEasing(0.3f, 0.85f, 0.25f, 1f)
 private val RiseEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 private val SheetIn = CubicBezierEasing(0.2f, 0.85f, 0.25f, 1f)
-private val SheetOut = CubicBezierEasing(0.4f, 0f, 0.7f, 0.4f)
+private val SheetOut = CubicBezierEasing(0.3f, 0f, 0.15f, 1f)
 
 /** One part's way in, 0..1, and out again. */
 @Composable
@@ -185,6 +188,19 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     val landed by remember(leaving) { derivedStateOf { leaving && fly.value < if (spot?.card == true) 0.01f else 0.15f } }
     DisposableEffect(how, landed) { ui.bar.lent = how == Arrive.FLY && !landed; onDispose { ui.bar.lent = false } }
 
+    // a phone's page grows out of the bar: its upper edge is the bar's, the bar's cover grows into the large one
+    val from = remember(how, leaving) { if (how == Arrive.SHEET && player.track != null && ui.bar.top > 0f) ui.bar.top else null }
+    val up: () -> Float = remember(how, leaving, hand) {
+        { if (how != Arrive.SHEET) 1f else if (hand?.held != true) sheet.value else if (leaving) minOf(hand.at, sheet.value) else hand.at }
+    }
+    DisposableEffect(up, from) {
+        if (from != null) ui.bar.rising = up
+        onDispose { if (ui.bar.rising === up) ui.bar.rising = null }
+    }
+    val stands by remember(up, leaving) { derivedStateOf { how != Arrive.SHEET || !leaving && up() >= 1f } }
+    val topKeys by animateFloatAsState(if (stands) 1f else 0f, tween(if (stands) 220 else 90), label = "npTop")
+    var ground by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
     val page = rememberPageFocus("play")
     val ctx = LocalContext.current
     val choice = remember { SideChoice(ctx) }
@@ -199,17 +215,18 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             when (how) {
-                Arrive.SHEET -> {
-                    val up = if (hand?.held != true) sheet.value else if (leaving) minOf(hand.at, sheet.value) else hand.at
-                    translationY = (1f - up) * size.height
-                }
+                Arrive.SHEET -> translationY = (1f - up()) * (from ?: size.height)
                 Arrive.RISE -> { alpha = fade.value; translationY = (1f - line.value) * 11.dp.toPx() }
                 Arrive.FADE -> alpha = fade.value
                 Arrive.FLY -> Unit
             }
-        },
+        }.onPlaced { ground = it },
     ) {
-        val veil = Modifier.graphicsLayer { alpha = if (how == Arrive.FLY) fade.value else 1f }
+        val veil = Modifier.graphicsLayer {
+            val u = up()
+            alpha = if (how == Arrive.FLY) fade.value else if (from != null) (u * 8f).coerceIn(0f, 1f) else 1f
+            if (u < 1f) { clip = true; shape = ((1f - u) * 4f).coerceAtMost(1f).let { RoundedCornerShape(topStart = 18.dp * it, topEnd = 18.dp * it) } }
+        }
         Box(veil.fillMaxSize().background(LumenColors.Bg))
         if (ui.phone) PhoneAmbient(glow, veil) else {
             AmbientGlow(glow, veil.fillMaxSize())
@@ -223,16 +240,40 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
         } else {
             fun rise(t: State<Float>) = Modifier.graphicsLayer { if (how == Arrive.FLY) { alpha = t.value; translationY = (1f - t.value) * 13.dp.toPx() } }
             val art: @Composable (Dp) -> Unit = { size -> FlyingCover(ui, now, size, spot, fly) }
-            if (ui.phone) PhoneNow(ui, now, page, queue, words, side, { choose(it) }, onBack)
+            if (ui.phone) PhoneNow(
+                ui, now, page, queue, words, side, { choose(it) }, onBack,
+                flight = if (from == null) Modifier else Modifier.outOfBar({ ground }, from, up),
+                rest = if (from == null) Modifier else Modifier.graphicsLayer { alpha = ((up() - 0.4f) / 0.5f).coerceIn(0f, 1f) },
+            )
             else TvNow(ui, now, page, queue, words, side, { choose(it) }, art, rise(name), rise(line), rise(keys), Modifier.graphicsLayer { if (how == Arrive.FLY) { alpha = line.value; translationX = (1f - line.value) * 35.dp.toPx() } })
         }
-        if (ui.phone) Box(Modifier.fillMaxWidth()) {
+        // (once the page stands)
+        if (ui.phone) Box(Modifier.fillMaxWidth().graphicsLayer { alpha = topKeys }) {
             PhoneHeaderTabs()
             CircleBtn(
                 Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + (TOP_BAR_H - 36.dp) / 2).semantics { contentDescription = "Close" },
                 size = 36.dp, onClick = onBack,
             ) { MIcon(MGlyph.DOWN, Color.White, 22.dp) }
         }
+    }
+}
+
+/**
+ * A phone's cover on its way out of the bar ([barTop]: that one's upper edge) and back: [up] = 0 there, 1 here. [ground]: the
+ * page it lies on, which moves too.
+ */
+private fun Modifier.outOfBar(ground: () -> LayoutCoordinates?, barTop: Float, up: () -> Float): Modifier = composed {
+    var to by remember { mutableStateOf(Offset.Unspecified) }
+    onPlaced { c -> ground()?.takeIf { it.isAttached }?.let { to = it.localPositionOf(c, Offset.Zero) } }.graphicsLayer {
+        val f = 1f - up()
+        if (f <= 0f || to.isUnspecified || size.width <= 0f) return@graphicsLayer
+        val bar = barCover(barTop)
+        val z = 1f + (bar.width / size.width - 1f) * f
+        translationX = (bar.center.x - to.x - size.width / 2) * f
+        translationY = (bar.center.y - to.y - size.height / 2) * f - barTop * f
+        scaleX = z; scaleY = z
+        clip = true
+        shape = RoundedCornerShape((BAR_ART_RADIUS.toPx() / z) * f + 20.dp.toPx() * (1f - f))
     }
 }
 
@@ -444,7 +485,7 @@ private val PhoneKeysLow = KeyLook(48.dp, 27.dp, 52.dp, 33.dp, 62.dp, 38.dp, res
 @Composable
 private fun BoxScope.PhoneNow(
     ui: MusicUi, now: NowSong, page: PageFocus, queue: QueueState, words: Words, side: Side, choose: (Side) -> Unit,
-    onBack: () -> Unit,
+    onBack: () -> Unit, flight: Modifier, rest: Modifier,
 ) {
     val state by ui.player.state.collectAsState()
     var open by rememberSaveable { mutableStateOf(false) }
@@ -457,7 +498,7 @@ private fun BoxScope.PhoneNow(
             // pulled down it closes, as it came
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragEnd = { if (pull.value > 110.dp.toPx()) onBack() else scope.launch { pull.animateTo(0f, Motion.springPress()) } },
+                    onDragEnd = { if (pull.value > 110.dp.toPx()) onBack(); scope.launch { pull.animateTo(0f, Motion.springPress()) } },
                     onDragCancel = { scope.launch { pull.animateTo(0f) } },
                 ) { c, dy -> c.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } }
             }.graphicsLayer { translationY = pull.value * 0.6f },
@@ -503,17 +544,17 @@ private fun BoxScope.PhoneNow(
         }
         if (w > h) Row(Modifier.fillMaxSize().padding(horizontal = 26.dp), Arrangement.spacedBy(34.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             val size = minOf(h * 0.9f, w * 0.4f)
-            SwipeCover(ui, size, size, framed = true)
+            SwipeCover(ui, size, size, framed = true, flight)
             // (the largest text sizes would push the controls out of a window this low)
             val d = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides if (low) Density(d.density, minOf(d.fontScale, 1.15f)) else d) { names(Modifier.weight(1f, fill = false)) }
+            CompositionLocalProvider(LocalDensity provides if (low) Density(d.density, minOf(d.fontScale, 1.15f)) else d) { names(Modifier.weight(1f, fill = false).then(rest)) }
         } else SubcomposeLayout(Modifier.fillMaxSize()) { c ->
             // the cover takes what the names and the controls leave, whatever the text size
             val edge = 26.dp.roundToPx()
             val loose = Constraints(maxWidth = c.maxWidth - 2 * edge)
-            val n = subcompose("names") { names(Modifier) }.first().measure(loose)
+            val n = subcompose("names") { names(rest) }.first().measure(loose)
             val size = minOf(w - 52.dp, h * 0.52f, (c.maxHeight - n.height).toDp() - 24.dp).coerceAtLeast(96.dp)
-            val a = subcompose("cover") { SwipeCover(ui, size, w, framed = false) }.first().measure(loose)
+            val a = subcompose("cover") { SwipeCover(ui, size, w, framed = false, flight) }.first().measure(loose)
             val gap = ((c.maxHeight - n.height - a.height) / 3).coerceAtLeast(0)
             layout(c.maxWidth, c.maxHeight) { a.place((c.maxWidth - a.width) / 2, gap); n.place((c.maxWidth - n.width) / 2, a.height + 2 * gap) }
         }
