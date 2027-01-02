@@ -54,6 +54,12 @@ val musicApp = findProperty("MUSIC_APP") == "true" // LumenMusic: see app/build.
 val sameInBothApps = setOf(":core", ":player")
 
 subprojects {
+    plugins.withId("org.jetbrains.kotlin.plugin.compose") { // :app and its parts
+        dependencies.constraints {
+            add("implementation", libs.androidx.collection)
+            add("implementation", libs.androidx.savedstate.compose)
+        }
+    }
     plugins.withId("com.android.library") {
         val appPart = path !in sameInBothApps
         // as :app: LumenMusic's output goes to build/music, so the two builds never mix

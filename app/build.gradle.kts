@@ -177,9 +177,6 @@ if (musicApp) for (type in listOf("debug", "release")) configurations.named { it
 
 dependencies {
     implementation(project(":core"))
-    implementation(project(":player"))
-    implementation(project(":data"))
-    implementation(project(":ui"))
 
     implementation(platform(libs.compose.bom))
 
@@ -213,6 +210,11 @@ dependencies {
     implementation(libs.androidx.mediarouter)
     implementation(libs.androidx.fragment) // over the Cast SDK's Fragment 1.1.0 (see libs.versions.toml)
 
+    // The parts of the app
+    implementation(project(":player"))
+    implementation(project(":data"))
+    implementation(project(":ui"))
+    implementation(project(":music"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

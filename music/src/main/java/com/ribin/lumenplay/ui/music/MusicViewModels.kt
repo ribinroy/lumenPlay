@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.AlbumOrder
@@ -60,7 +60,7 @@ data class MusicTabState(
 
 /** The Music tab: what was played and added last, the favorites, all albums, artists and playlists, then the folders. Web port: tv/web/src/screens/music.ts. */
 class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
-    private val music = (app as LumenPlayApp).graph.music
+    private val music = (app as AppHost).graph.music
     private val _state = MutableStateFlow(MusicTabState(view = MusicView.entries.firstOrNull { it.name == saved.get<String>(VIEW) } ?: MusicView.START))
     val state: StateFlow<MusicTabState> = _state.asStateFlow()
     private var reading: Job? = null
@@ -193,7 +193,7 @@ data class MusicItemState(
 
 /** An album, a playlist or an artist. Web port: tv/web/src/music/page.ts. */
 class MusicItemViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
-    private val music = (app as LumenPlayApp).graph.music
+    private val music = (app as AppHost).graph.music
     val type: MusicType = MusicType.entries.firstOrNull { it.name.equals(saved.get<String>(Routes.ARG_KIND), true) } ?: MusicType.ALBUM
     val ref: MusicRef = saved.get<String>(Routes.ARG_SERVER).orEmpty().let { k ->
         MusicRef(ServerKind.entries.firstOrNull { it.name == k.substringBefore(':') } ?: ServerKind.PLEX, k.substringAfter(':'), saved.get<String>(Routes.ARG_ID).orEmpty())

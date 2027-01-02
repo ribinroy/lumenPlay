@@ -23,7 +23,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.phone.PT
 
 /** Music in the Search page: a row of covers, or songs standing under each other in columns. */
-internal sealed interface Tunes {
+sealed interface Tunes {
     val id: String
     val title: String
     val keys: List<String>
@@ -44,14 +44,14 @@ internal sealed interface Tunes {
 }
 
 /** The row's height on a TV, heading and all. */
-internal val Tunes.pitch: Dp get() = when (this) {
+val Tunes.pitch: Dp get() = when (this) {
     is Tunes.Songs -> 27.dp + 36.dp * minOf(Tunes.HIGH, songs.size) + 20.dp
     is Tunes.Covers -> if (items[0] is Artist) 149.dp else 179.dp
 }
 
 /** [used]: it led somewhere, so the query is worth remembering. */
 @Composable
-internal fun TunesRow(ui: MusicUi, row: Tunes, page: PageFocus, edge: Dp, modifier: Modifier = Modifier, used: () -> Unit) {
+fun TunesRow(ui: MusicUi, row: Tunes, page: PageFocus, edge: Dp, modifier: Modifier = Modifier, used: () -> Unit) {
     val phone = ui.phone
     when (row) {
         is Tunes.Covers -> {
@@ -77,7 +77,7 @@ internal fun TunesRow(ui: MusicUi, row: Tunes, page: PageFocus, edge: Dp, modifi
 
 /** A phone's row with its heading. */
 @Composable
-internal fun PhoneTunes(ui: MusicUi, row: Tunes, page: PageFocus, edge: Dp, used: () -> Unit) {
+fun PhoneTunes(ui: MusicUi, row: Tunes, page: PageFocus, edge: Dp, used: () -> Unit) {
     Column(Modifier.padding(top = 18.dp)) {
         Txt(row.title, PT.RowHead, Modifier.padding(start = edge, bottom = 8.dp))
         TunesRow(ui, row, page, edge, used = used)

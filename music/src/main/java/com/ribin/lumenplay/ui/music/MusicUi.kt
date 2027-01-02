@@ -299,7 +299,7 @@ class BarState {
     /** The focus is somewhere in a page. */
     internal var inPage by mutableStateOf(false)
     /** The focus is on its way back: a page that leads it elsewhere when entered lets it through. */
-    internal var returning = false
+    var returning = false
         private set
 
     private fun find(fits: (SemanticsNode) -> Boolean): SemanticsNode? {
@@ -380,7 +380,7 @@ class BarState {
         return if (r.isEmpty) null else CoverSpot(r.translate(0f, -slide * slidePx * k))
     }
     /** A finger pulls Now playing up from it: bar and page stay as they are meanwhile. */
-    internal var hand by mutableStateOf<Hand?>(null)
+    var hand by mutableStateOf<Hand?>(null)
     /** Phones: where the bar's upper edge lies at rest, in the root; NaN = it wasn't there yet. Now playing grows out of it. */
     internal var top by mutableFloatStateOf(Float.NaN)
     /** Phones: how far up Now playing is (0..1) while it comes out of the bar or goes back; null = it doesn't. */
@@ -388,7 +388,7 @@ class BarState {
     /** How much of the bar is to be seen: it turns into the page. */
     internal val veil: Float get() = rising?.let { (1f - it() * 6f).coerceIn(0f, 1f) } ?: 1f
     /** How far the tab bar is down for it: the page passes behind it. */
-    internal val tabsAway: Float get() = rising?.let { (it() * 2f).coerceIn(0f, 1f) } ?: 0f
+    val tabsAway: Float get() = rising?.let { (it() * 2f).coerceIn(0f, 1f) } ?: 0f
     /** Its cover is away with Now playing. */
     internal var lent by mutableStateOf(false)
 }
@@ -402,7 +402,7 @@ internal val SLIDE = 75.dp
 
 /** Room a TV page keeps free at its foot while the mini player lies there. */
 @Composable
-internal fun barRoom(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 50.dp else 0.dp
+fun barRoom(): Dp = if (LocalMusicUi.current?.bar?.shown == true) 50.dp else 0.dp
 
 val LocalMusicUi = staticCompositionLocalOf<MusicUi?> { null }
 
@@ -415,7 +415,7 @@ fun rememberMusicUi(music: Music, phone: Boolean, nav: NavHostController): Music
 /** Recompose the caller with the hearts, and with the copies found on the other server (no scope of its own: that one would recompose alone). */
 @NonRestartableComposable
 @Composable
-internal fun MusicUi.watchHearts() {
+fun MusicUi.watchHearts() {
     music.book.hearted.collectAsState().value
     music.twins.copies.collectAsState().value
     music.active.collectAsState().value

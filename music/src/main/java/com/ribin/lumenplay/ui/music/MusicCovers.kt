@@ -79,7 +79,7 @@ private val NoCoverBrush = Brush.linearGradient(listOf(Color(0xFF232C40), Color(
 private val NoCoverInk = Color(0x47FFFFFF)
 
 /** [NoCover] with its note as a picture of its own, [px] square: what the system shows of a song without one. */
-internal fun noCoverBitmap(px: Int): Bitmap {
+fun noCoverBitmap(px: Int): Bitmap {
     val image = ImageBitmap(px, px)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(px.toFloat(), px.toFloat())) {
         drawRect(NoCoverBrush)
@@ -184,7 +184,7 @@ internal fun SongCover(pic: MusicPic?, size: Dp, dir: Int, shape: Shape, modifie
 
 /** [pic]'s colour as the ambient glow's or the bar's, dark enough for the text on it ([CoverContrast]). */
 @Composable
-internal fun coverColor(pic: MusicPic?, ground: CoverContrast.Ground): Color {
+fun coverColor(pic: MusicPic?, ground: CoverContrast.Ground): Color {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val c by produceState(known(pic) ?: LumenColors.DefaultAmbient, pic, resolver) { value = known(pic) ?: read(ctx, resolver, pic) ?: LumenColors.DefaultAmbient }

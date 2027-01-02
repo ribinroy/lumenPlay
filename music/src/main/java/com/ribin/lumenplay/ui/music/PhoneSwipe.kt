@@ -86,7 +86,7 @@ internal suspend fun PointerInputScope.detectFinger(
 
 /** A finger pulls Now playing up from the bar: [at] = how far it is (0..1), until it stands by itself ([held] = false). */
 @Stable
-internal class Hand(at: Float) {
+class Hand(at: Float) {
     var at by mutableFloatStateOf(at)
     var let by mutableStateOf(false)
     var held by mutableStateOf(true)

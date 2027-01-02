@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.Folder
 import com.ribin.lumenplay.core.music.Folders
@@ -104,7 +104,7 @@ internal suspend fun Music.openFolder(trail: List<Folder>, show: (FolderState) -
 }
 
 class MusicFolderViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
-    private val music = (app as LumenPlayApp).graph.music
+    private val music = (app as AppHost).graph.music
     val trail: List<Folder> = FolderTrail.read(saved.get<String>(Routes.ARG_SERVER).orEmpty(), saved.get<String>(Routes.ARG_TRAIL).orEmpty())
     /** Null: being read. */
     private val _state = MutableStateFlow<FolderState?>(null)

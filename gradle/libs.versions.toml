@@ -27,6 +27,10 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version = "2.10.2" }
 androidx-palette-ktx = { module = "androidx.palette:palette-ktx", version = "1.1.0" }
+# Not used directly: the versions that the libraries above end up with. Named, Gradle takes them at once, in
+# every module, and doesn't look at older ones first, which verification-metadata.xml doesn't know.
+androidx-collection = { module = "androidx.collection:collection", version = "1.6.0" }
+androidx-savedstate-compose = { module = "androidx.savedstate:savedstate-compose", version = "1.5.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 zxing-core = { module = "com.google.zxing:core", version = "3.6.0" }

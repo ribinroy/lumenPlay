@@ -264,7 +264,7 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
  * On the box all pages lie in: a Down that leads nowhere goes to the mini player. (Home, Browse, Search and
  * the music pages answer their own arrows, and go there themselves.)
  */
-internal fun Modifier.leadsToMusic(bar: BarState): Modifier = composed {
+fun Modifier.leadsToMusic(bar: BarState): Modifier = composed {
     val focus = LocalFocusManager.current
     val view = LocalView.current
     SideEffect { bar.window = view as? RootForTest }
@@ -278,7 +278,7 @@ internal fun Modifier.leadsToMusic(bar: BarState): Modifier = composed {
 
 /** First thing on a tab's page, so whatever opens on it answers Back before this does: Back goes to the mini player, or to the row in its stead. */
 @Composable
-internal fun BackToMusic(bar: BarState) {
+fun BackToMusic(bar: BarState) {
     val to = MiniPlayerBack.to(tab = true, bar.shown, bar.held, open = HeaderChrome.modal > 0, row = bar.rowHere, inRow = bar.row?.held == true)
     BackHandler(to == MiniPlayerBack.To.PLAYER || to == MiniPlayerBack.To.ROW) { if (to == MiniPlayerBack.To.ROW) bar.row?.take() else bar.takeFromPage() }
 }

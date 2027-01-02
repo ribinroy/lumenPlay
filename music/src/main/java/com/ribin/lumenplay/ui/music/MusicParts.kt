@@ -93,7 +93,7 @@ import kotlinx.coroutines.delay
 
 /** Which part of a music page the remote is on, kept while another page is open. */
 @Stable
-internal class PageFocus(first: String, val requester: FocusRequester = FocusRequester()) {
+class PageFocus(first: String, val requester: FocusRequester = FocusRequester()) {
     var last by mutableStateOf(first)
     /** On the Music page's line of views, or on Shuffle all beside them. */
     val onChips get() = last.startsWith("chip-") || last == "mix-all"
@@ -101,7 +101,7 @@ internal class PageFocus(first: String, val requester: FocusRequester = FocusReq
 }
 
 @Composable
-internal fun rememberPageFocus(first: String): PageFocus =
+fun rememberPageFocus(first: String): PageFocus =
     rememberSaveable(saver = Saver({ it.last }, { PageFocus(it) })) { PageFocus(first) }
 
 /**
