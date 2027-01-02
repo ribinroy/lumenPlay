@@ -3,7 +3,7 @@ import { musicBar } from "./bar";
 import type { App } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
 import { KB, KEY } from "../platform";
-import { artSrc } from "./parts";
+import { artLost, artSrc, noCoverSrc, onArtLost } from "./parts";
 import { music } from "./store";
 
 const PREV_KEYS = [177, 10232, 424]; // keyboard, Tizen, webOS
@@ -53,7 +53,7 @@ export function installMediaSession(app: App): void {
   if (!BROWSER_BUILD || !ms || typeof MediaMetadata === "undefined") return;
   const p = music(app).player;
   const on = (a: MediaSessionAction, fn: ((d: MediaSessionActionDetails) => void) | null): void => { try { ms.setActionHandler(a, fn); } catch { /* not known here */ } };
-  let ours = false;
+  let ours = false, art = "";
   const claim = (): void => {
     if (ours) return;
     ours = true;
@@ -76,10 +76,12 @@ export function installMediaSession(app: App): void {
     const t = p.track;
     if (!t || app.top && app.top.playsVideo) { yieldIt(); return; }
     claim();
-    const src = artSrc(t.art, 480);
-    if (!ms.metadata || ms.metadata.title !== t.title || ms.metadata.album !== t.album) ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album, artwork: src ? [{ src, sizes: "480x480" }] : [] });
+    const src = (artLost(t.art) ? undefined : artSrc(t.art, 480)) || noCoverSrc();
+    if (!ms.metadata || ms.metadata.title !== t.title || ms.metadata.album !== t.album || src !== art) ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album, artwork: src ? [{ src, sizes: "480x480" }] : [] });
+    art = src;
     ms.playbackState = p.on ? "playing" : "paused";
   };
   p.listen((e) => { if (e === "track" || e === "state") sync(); });
   app.watch((e) => { if (e === "stack") sync(); });
+  onArtLost((a) => { if (p.track && p.track.art === a) sync(); }); // the bar asked for it too: no picture there, the note here
 }

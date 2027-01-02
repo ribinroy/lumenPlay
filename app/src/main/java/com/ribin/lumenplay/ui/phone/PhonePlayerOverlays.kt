@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.NoArtBrush
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
@@ -263,7 +264,8 @@ fun BoxScope.ScrubPreview(scrubMs: Long?, durationMs: Long, chapters: List<Chapt
             if (thumbnails != null) {
                 val shape = RoundedCornerShape(10.dp)
                 Box(Modifier.size(w, w * 9f / 16f).clip(shape).background(LumenColors.CardBase).border(1.5.dp, LumenColors.Rim, shape)) {
-                    bmp?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                    if (bmp == null) Box(Modifier.matchParentSize().background(NoArtBrush))
+                    else Image(bmp, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 }
             }
             Txt(clock(pos), LumenType.style(TvScale.sp(13f), FontWeight.ExtraBold, Color.White, shadow = TextShadowSoft).copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
@@ -327,7 +329,7 @@ fun BoxScope.PhoneUpNextCard(next: UpNextUi?, lift: Dp, onPlay: () -> Unit, onDi
             ) {
                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(TvScale.dp(82f), TvScale.dp(46f)).clip(RoundedCornerShape(8.dp))) {
-                        PhoneArt(u.item, u.item.still ?: u.item.backdrop ?: u.item.poster, TvScale.dp(82f), TvScale.dp(46f), Modifier.fillMaxSize())
+                        PhoneArt(u.item, u.item.still ?: u.item.backdrop ?: u.item.poster, TvScale.dp(82f), TvScale.dp(46f), Modifier.fillMaxSize(), placeholder = true)
                     }
                     Column(Modifier.padding(start = 10.dp, end = 18.dp)) {
                         Txt("UP NEXT", PT.Label.copy(color = LumenColors.Accent))

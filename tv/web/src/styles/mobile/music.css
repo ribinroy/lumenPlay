@@ -112,7 +112,7 @@ html.m .mu-song:active { background: rgba(255, 255, 255, .08) !important; }
 html.m .mu-n { width: 34px; margin-right: 6px; font-size: 14px; }
 html.m .mu-n .pp, html.m .np-row > .pp { display: none; }
 html.m:not(.m-kbd) .np-row.focused > .mu-eq { opacity: 1; }
-html.m:not(.m-kbd) .np-row.focused:not(.now) .mu-song-art .mu-art.in { opacity: 1; }
+html.m:not(.m-kbd) .np-row.focused:not(.now) .mu-song-art .mu-art.in, html.m:not(.m-kbd) .np-row.focused:not(.now) .mu-none { opacity: 1; }
 html.m .mu-n .mu-eq { left: 7px; top: 10px; }
 html.m:not(.m-kbd) .mu-song.focused:not(.now) .mu-n span { opacity: 1; }
 html.m:not(.m-kbd) .mu-song.focused .mu-n .mu-eq { opacity: 1; }

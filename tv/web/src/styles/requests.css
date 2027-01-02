@@ -27,6 +27,6 @@
 .req-list { position: relative; padding: 8px 24px 80px; transition: transform .3s var(--spring-row-e); }
 .req-row { min-height: 128px; padding: 12px 28px 12px 16px; }
 .req-row + .req-row { margin-top: 16px; }
-.req-poster { flex: none; width: 68px; height: 102px; margin-right: 28px; border-radius: 12px; background: rgba(255, 255, 255, .06) center / cover no-repeat; }
+.req-poster { flex: none; width: 68px; height: 102px; margin-right: 28px; border-radius: 12px; background: var(--c-card-base) var(--g-no-art) center / cover no-repeat; }
 .req-pill { flex: none; display: flex; align-items: center; height: 48px; margin-left: 24px; padding: 0 22px; border-radius: 18px; background: rgba(255, 255, 255, .08); font-size: 23px; font-weight: 700; color: var(--text); }
 .req-pill span { margin-left: 14px; }
