@@ -18,7 +18,7 @@ import {
 } from "../live/guide";
 import { liveActive, liveTv, liveTvBlocked } from "../live/store";
 import { musicActive } from "../music/store";
-import { channelLogo, channelName, dayText, metaText, progressBar, rangeText } from "../live/text";
+import { channelLogo, channelName, dayText, metaText, oneLine, progressBar, rangeText } from "../live/text";
 import { isMobile } from "../mobile/kit";
 import { navChime } from "../navSound";
 import type { Action } from "../platform";
@@ -320,7 +320,7 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
     if (old) { old.classList.add("out"); setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180); }
     const node = c
       ? h("div", { class: "lt-det pre" }, h("div", { class: "lt-source", text: channelLabel(c) }), h("div", { class: "lt-name", text: p ? p.title : c.name }),
-        h("div", { class: "lt-meta", text: metaText(p, nowMs) }), p && p.overview ? h("div", { class: "lt-text", text: p.overview.replace(/\s*\n\s*/g, " ") }) : null)
+        h("div", { class: "lt-meta", text: metaText(p, nowMs) }), p && p.overview ? h("div", { class: "lt-text", text: oneLine(p.overview) }) : null)
       : h("div", { class: "lt-det empty pre" }, h("div", { class: "lt-name", text: "Live TV" }));
     details.appendChild(node);
     void node.offsetWidth;
