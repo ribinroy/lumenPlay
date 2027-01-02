@@ -239,8 +239,8 @@ tasks.withType<Test>().configureEach {
     ).withPropertyName("readFiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// LumenMusic casts nothing: the Cast SDK is there to compile against and stays out of the APK. R8 then
-// fails the release build if anything in it still leads there.
+// LumenMusic casts nothing: the Cast SDK is there to compile against and stays out of the APK.
+// scripts/check-music-apk.sh fails if the finished APK still refers to it (R8 doesn't).
 if (musicApp) for (type in listOf("debug", "release")) configurations.named { it == "${type}RuntimeClasspath" }.configureEach {
     for (g in listOf("com.google.android.gms", "com.google.android.datatransport", "com.google.firebase", "androidx.mediarouter")) exclude(group = g)
 }

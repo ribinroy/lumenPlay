@@ -239,8 +239,8 @@ jobs:
         run: ./gradlew :core:lintAnalyzeDebug :player:lintAnalyzeDebug --no-daemon --configuration-cache
 
   # LumenMusic is this same code: what its build adds is which half of it is left in. So: the
-  # release build, where R8 fails if a screen it has still reaches what it hasn't (the Cast SDK), the
-  # finished APK, and the tests that depend on the switch. The rest is tested above.
+  # release build, the finished APK (it must not reach what was left out, the Cast SDK), and the tests
+  # that depend on the switch. The rest is tested above.
   android-music:
     name: "Android: LumenMusic"
     needs: changes
