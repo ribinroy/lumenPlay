@@ -57,10 +57,13 @@ function descNullsLast<T extends number | string>(get: (i: MediaItem) => T | und
   };
 }
 
+/** Newest release first, undated last. */
+export const byRelease = descNullsLast(releaseKey);
+
 /** The order the servers return for [sort] (ties fall back to the title). */
 export function comparator(sort: BrowseSort): (a: MediaItem, b: MediaItem) => number {
   const first = sort === "added" ? descNullsLast((i) => i.addedAt)
-    : sort === "year" ? descNullsLast(releaseKey)
+    : sort === "year" ? byRelease
     : sort === "rating" ? descNullsLast((i) => i.score)
     : sort === "lastPlayed" ? descNullsLast((i) => i.lastPlayedAt)
     : null;

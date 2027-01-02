@@ -9,6 +9,7 @@
  * Tokens: the receiver can't send headers, so its URLs carry the server token in the query — to
  * the Cast device on the network, and from it only to the title's own server (castPlan.ownServer).
  */
+import { subscribe } from "./listeners";
 import { DEMO_BUILD } from "./buildTarget";
 import { KIDS_COPY } from "./kids";
 import { kidsGate } from "./kidsState";
@@ -53,8 +54,7 @@ export function castState(): CastState { return state; }
 
 /** [fn] on every change (returns the unsubscribe). */
 export function onCastChange(fn: (s: CastState, prev: CastState) => void): () => void {
-  listeners.push(fn);
-  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  return subscribe(listeners, fn);
 }
 
 function set(patch: Partial<CastState>): void {

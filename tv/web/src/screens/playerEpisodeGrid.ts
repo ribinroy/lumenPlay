@@ -17,9 +17,8 @@ import { seasonName, shelfOrder } from "../episodeShelf";
 import { isMobile } from "../mobile/kit";
 import type { MediaItem } from "../model";
 import { navChime } from "../navSound";
-import { h, icon } from "../ui/dom";
-import { cellArt } from "./cards";
-import { cacheEpisodes, cachedEpisodes, episodeCard, type EpisodeShelf, type ShelfHost } from "./playerShelf";
+import { h } from "../ui/dom";
+import { addShelfHandles, cacheEpisodes, cachedEpisodes, episodeCard, livePlaying, PREFETCH_MS, revealCard, shelfCellIndex, type EpisodeShelf, type ShelfHost } from "./playerShelf";
 
 /** At most this many cards in a row (the 1920 stage: always this many). */
 export const GRID_MAX_COLS = 5;
@@ -40,9 +39,6 @@ const OPEN_PULL = 40;
 const CLOSE_OVERPULL = 480;
 /** A finger swipe this long (px, mostly vertical) opens / closes. */
 const SWIPE_PX = 50;
-
-const CHEVRON = '<path d="M6 9.5L12 15.5L18 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
-const STACK = '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="8" width="14" height="11" rx="2.2"/><path d="M7 5H19.5A1.5 1.5 0 0 1 21 6.5V15"/></g>';
 
 /** Browser build: the grid replaces the carousel. Tests switch it on / off ([setEpisodeGrid]). */
 let gridOn = BROWSER_BUILD;
@@ -107,15 +103,10 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
   const msg = h("div", { class: "eg-msg" });
   const scroller = h("div", { class: "eg-scroll" }, list, msg);
   const el = h("div", { class: "egrid" }, h("div", { class: "eg-glass" }), h("div", { class: "eg-grip" }), scroller);
-  const hint = h("div", { class: "es-hint", "data-shelf": "open" }, icon(CHEVRON, "es-hint-glyph"), h("span", { text: "EPISODES" }));
-  const chip = h("div", { class: "pchip es-chip", "data-shelf": "open" }, icon(STACK, "pc-glyph"), h("span", { class: "pc-label", text: "Episodes" }));
   host.osd.appendChild(el);
   const screenEl = host.osd.parentElement;
   if (screenEl) screenEl.classList.add("eg");
-  const bottom = host.osd.querySelector(".osd-bottom");
-  if (bottom) bottom.appendChild(hint);
-  const chips = host.osd.querySelector(".osd-chips");
-  if (BROWSER_BUILD && chips) chips.appendChild(chip);
+  addShelfHandles(host.osd);
 
   let open = false;
   let cards: MediaItem[] | null = null;
@@ -130,19 +121,9 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
   let gone = false;
   const io = typeof IntersectionObserver !== "undefined"
     ? new IntersectionObserver((entries) => {
-      for (const en of entries) if (en.isIntersecting) { reveal(en.target as HTMLElement); io!.unobserve(en.target); }
+      for (const en of entries) if (en.isIntersecting) { revealCard(en.target as HTMLElement); io!.unobserve(en.target); }
     }, { root: scroller, rootMargin: "300px 0px" })
     : null;
-
-  const live = (): MediaItem => {
-    const d = host.durationMs() || item.durationMs || 0;
-    return { ...item, positionMs: host.positionMs(), durationMs: d > 0 ? d : item.durationMs, played: false };
-  };
-
-  function reveal(c: HTMLElement): void {
-    const src = c.getAttribute("data-art");
-    if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
-  }
 
   function load(): Promise<void> {
     if (loading) return loading;
@@ -161,7 +142,7 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
 
   function build(eps: MediaItem[]): void {
     const keep = cards && cards[index] ? cards[index].key : null;
-    const all = shelfOrder(eps, live(), ALL);
+    const all = shelfOrder(eps, livePlaying(host), ALL);
     cards = all.cards;
     playing = all.playing;
     sections = gridSections(cards);
@@ -180,7 +161,7 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
     index = playing;
     if (keep) for (let i = 0; i < cards.length; i++) if (cards[i].key === keep) { index = i; break; }
     if (io) cells.forEach((c) => io.observe(c.lastChild as HTMLElement));
-    else cells.forEach((c) => reveal(c.lastChild as HTMLElement)); // (no IntersectionObserver: all at once)
+    else cells.forEach((c) => revealCard(c.lastChild as HTMLElement)); // (no IntersectionObserver: all at once)
     paintMsg();
     measure();
     paint();
@@ -244,10 +225,10 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
 
   function refreshPlaying(): void {
     if (!cards || !cells[playing]) return;
-    cards[playing] = live();
+    cards[playing] = livePlaying(host);
     const c = episodeCard(cards[playing], true, ART_W, ART_H);
     cells[playing].replaceChild(c, cells[playing].lastChild as HTMLElement);
-    reveal(c);
+    revealCard(c);
   }
 
   function doOpen(): boolean {
@@ -363,19 +344,13 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
     window.addEventListener("resize", resized);
   }
 
-  const cellIndex = (t: Element | null): number => {
-    const c = t ? t.closest("[data-shelf]") : null;
-    const v = c ? c.getAttribute("data-shelf") : null;
-    return v === null || v === "open" ? -1 : Number(v);
-  };
-
   return {
     isOpen: () => open,
     open: doOpen,
     close: doClose,
     prefetch() {
       if (prefetchTimer || loading) return;
-      prefetchTimer = setTimeout(() => { if (!gone) void load(); }, 2500);
+      prefetchTimer = setTimeout(() => { if (!gone) void load(); }, PREFETCH_MS);
     },
     action(a) {
       if (!open) return false;
@@ -393,14 +368,14 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
     },
     pointerMove(t) {
       if (!open) return false;
-      const i = cellIndex(t);
+      const i = shelfCellIndex(t);
       if (i >= 0) setIndex(i, true);
       return true;
     },
     pointerClick(t) {
       if (t.closest("[data-shelf=open]")) { if (!open) doOpen(); return true; }
       if (!open) return false;
-      const i = cellIndex(t);
+      const i = shelfCellIndex(t);
       if (i >= 0) { index = i; paint(); choose(i); return true; }
       if (t.closest(".egrid")) return true;
       doClose();

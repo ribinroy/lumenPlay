@@ -46,6 +46,9 @@ const TICK_MS = 15_000;
 const GLIDE_MS = 460;
 
 interface RowEls { el: HTMLElement; head: HTMLElement | null; sig: string; cells: Record<string, HTMLElement> }
+/** Rows a…b, hours from…to. */
+interface Span { a: number; b: number; from: number; to: number }
+const around = (v: Span, w: Span): Span => ({ a: Math.min(v.a, w.a), b: Math.max(v.b, w.b), from: Math.min(v.from, w.from), to: Math.max(v.to, w.to) });
 
 /** [stayOnNav] (browser, opened from the top nav): the nav pill keeps focus. */
 export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channels"): Screen {
@@ -90,7 +93,10 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
   const rows: Record<number, RowEls> = {};
   const marks: Record<number, HTMLElement> = {};
   /** What is in the DOM: rows a…b, hours from…to; [trim] drops what the last glide left behind. */
-  let win = { a: 0, b: -1, from: 0, to: 0 };
+  let win: Span = { a: 0, b: -1, from: 0, to: 0 };
+  /** The view's own rows and hours now, and those it left less than a glide ago ([left] = when): still on screen. */
+  let own: Span | null = null;
+  let leaving: Array<{ w: Span; left: number }> = [];
   let trimTimer: ReturnType<typeof setTimeout> | undefined;
   let detailTimer: ReturnType<typeof setTimeout> | undefined;
   let tick: ReturnType<typeof setInterval> | undefined;
@@ -157,11 +163,18 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
       from: base + Math.max(0, page - 1) * PAGE_MS, to: Math.min(base + (page + 2) * PAGE_MS + span, Math.max(maxMs(), base + PAGE_MS)),
     };
     if (trimTimer) { clearTimeout(trimTimer); trimTimer = undefined; }
-    if (keep && win.b >= win.a) {
-      const wide = { a: Math.min(win.a, next.a), b: Math.max(win.b, next.b), from: Math.min(win.from, next.from), to: Math.max(win.to, next.to) };
+    if (keep && own) {
+      const t = Date.now();
+      leaving = leaving.filter((l) => t - l.left < GLIDE_MS);
+      leaving.push({ w: own, left: t });
+      own = next;
+      let wide = around(win, next);
+      // a held key never pauses for the trim: a few screenfuls too many go at once, all but what the last
+      // glide still shows (each removal restyles the rows that stay, so not one row per key)
+      if (wide.b - wide.a > next.b - next.a + 3 * visible() || wide.to - wide.from > next.to - next.from + 4 * PAGE_MS) wide = leaving.reduce((w, l) => around(w, l.w), next);
       if (wide.a !== next.a || wide.b !== next.b || wide.from !== next.from || wide.to !== next.to) trimTimer = setTimeout(() => { trimTimer = undefined; if (alive) fill(false); }, GLIDE_MS);
       next = wide;
-    }
+    } else { own = next; leaving = []; }
     win = next;
     for (const k of Object.keys(rows)) { const r = Number(k); if (r < win.a || r > win.b) dropRow(r); }
     for (let r = win.a; r <= win.b; r++) paintRow(r);
@@ -275,6 +288,7 @@ export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channe
     for (const k of Object.keys(rows)) dropRow(Number(k));
     for (const k of Object.keys(marks)) { ruler.removeChild(marks[Number(k)]); delete marks[Number(k)]; }
     win = { a: 0, b: -1, from: 0, to: 0 };
+    own = null; leaving = [];
     el.classList.toggle("lt-guide", view === "guide");
     const n = channels().length;
     el.classList.toggle("lt-none", !n);

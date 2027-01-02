@@ -94,6 +94,33 @@ describe("the Live TV screen", () => {
     expect(s.el.querySelectorAll(".lg-cell").length).toBeLessThan(160);
     expect(s.el.querySelectorAll(".lg-cell.on").length).toBe(1);
   });
+  it("a long held key doesn't pile up rows, and keeps what the glide still shows", async () => {
+    for (const view of ["channels", "guide"] as const) {
+      fakeServer({ channels: 200 });
+      const app = signedIn();
+      installLiveTv(app, () => undefined);
+      await run(10);
+      const s = liveScreen(app, false, view), at = (): number[] => Array.from(s.el.querySelectorAll(view === "guide" ? ".lg-row" : ".lt-row")).map((e) => Number(e.getAttribute("data-r"))).sort((a, b) => a - b);
+      app.push(s);
+      await run(50);
+      const fits = at().length;
+      let most = 0, was = at();
+      for (let i = 0; i < 150; i++) {
+        s.action("down", true);
+        const now = at();
+        most = Math.max(most, now.length);
+        // every row between the first and the last, and all the rows the move before had in view
+        expect(now[now.length - 1] - now[0]).toBe(now.length - 1);
+        expect(was.slice(-fits).every((r) => now.indexOf(r) >= 0)).toBe(true);
+        was = now;
+        await run(50);
+      }
+      expect(most).toBeLessThan(fits * 4 + 3);
+      await run(500);
+      expect(at().length).toBeLessThan(fits + 3);
+      s.destroy?.();
+    }
+  });
 });
 
 describe("the live player gives the tuner back", () => {

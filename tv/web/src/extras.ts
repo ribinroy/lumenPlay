@@ -6,7 +6,7 @@
  * a trailer (type "other", from the start): no progress, watched mark or resume point anywhere.
  */
 import type { MediaItem, MediaType, ServerKind } from "./model";
-import { withTimeout } from "./similar";
+import { askEachServer } from "./similar";
 import { closeLength, sameName } from "./titleIdentity";
 
 /** ExtraKind: what an extra is, in the row's order (trailers last: Details has a button for one). */
@@ -126,14 +126,5 @@ export interface ExtrasSource {
 /** ExtrasRepository: one ask per server among [versions]; a failing or slow server counts as "none". */
 export async function loadExtras(versions: MediaItem[], sources: ExtrasSource[], timeoutMs = 6_000): Promise<Extra[]> {
   if (!versions[0] || !extrasSupported(versions[0].type)) return [];
-  const seen: string[] = [];
-  const asks: Array<Promise<Extra[]>> = [];
-  for (const v of versions) {
-    const server = `${v.kind}:${v.serverId}`;
-    if (seen.indexOf(server) >= 0) continue;
-    seen.push(server);
-    const src = sources.filter((s) => s.kind === v.kind)[0];
-    if (src) asks.push(withTimeout(src.extras(v), timeoutMs).catch(() => [] as Extra[]));
-  }
-  return buildExtras(await Promise.all(asks));
+  return buildExtras(await askEachServer(versions, sources, (src, v) => src.extras(v), timeoutMs));
 }

@@ -213,8 +213,11 @@ export class Focus {
       const row = e.getAttribute("data-row") ?? "";
       const index = counts[row] ?? 0;
       counts[row] = index + 1;
-      const r = e.getBoundingClientRect();
-      return { row, index, x: r.left, w: r.width };
+      // measured only when [next] asks (up / down into a row without a memory): a move along a row,
+      // or back to a row's remembered element, forces no layout however many cards the page has
+      let r: DOMRect | null = null;
+      const box = (): DOMRect => r ?? (r = e.getBoundingClientRect());
+      return { row, index, get x() { return box().left; }, get w() { return box().width; } };
     });
     const at = all.indexOf(cur);
     const target = next(nodes, at >= 0 ? nodes[at] : this.nodeOf(cur, all), dir, this.memory);

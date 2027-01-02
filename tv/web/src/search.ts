@@ -4,7 +4,7 @@
  * into Movies / Shows / Episodes / People; a person picked from the results lists their titles
  * from every server that knows them. Pure (unit-tested); [searchAll] runs the servers.
  */
-import { interleave, mergeTitles, releaseKey, stableSort } from "./browse";
+import { interleave, mergeTitles, byRelease, stableSort } from "./browse";
 import type { MediaItem, ServerKind } from "./model";
 
 /** A person on one server. Plex people are section-scoped ([sectionId] + [role] build the filmography query). */
@@ -96,13 +96,7 @@ export function groupResults(query: string, perServer: SearchHits[], failed = 0,
 
 /** A person's titles from every server that knows them: newest first, merged across servers. */
 export function filmography(person: PersonResult, perRef: MediaItem[][]): SearchGroups {
-  const all = stableSort(([] as MediaItem[]).concat(...perRef), (a, b) => {
-    const x = releaseKey(a), y = releaseKey(b);
-    if (x == null && y == null) return 0;
-    if (x == null) return 1;
-    if (y == null) return -1;
-    return x < y ? 1 : x > y ? -1 : 0;
-  });
+  const all = stableSort(([] as MediaItem[]).concat(...perRef), byRelease);
   const merged = mergeTitles(all);
   return { ...emptyGroups(person.name), movies: merged.filter((t) => t.type === "movie"), shows: merged.filter((t) => t.type === "show") };
 }
