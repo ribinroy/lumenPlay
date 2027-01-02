@@ -3,7 +3,6 @@ package com.ribin.lumenplay.ui.phone
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -41,7 +40,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.ui.player.follow
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
@@ -77,7 +76,6 @@ import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 
 /*
  * The touch player's overlays: what the TV player shows over the picture (Skip intro, Up Next,
@@ -235,18 +233,7 @@ fun BoxScope.ScrubPreview(scrubMs: Long?, durationMs: Long, chapters: List<Chapt
     scrubMs?.let { lastPos[0] = it }
     val pos = scrubMs ?: lastPos[0]
     val posNow by rememberUpdatedState(scrubMs)
-    // ask for the exact frame at most every 120 ms while dragging (always the latest position)
-    LaunchedEffect(thumbnails) {
-        if (thumbnails == null) return@LaunchedEffect
-        var lastAt = 0L
-        snapshotFlow { posNow }.collectLatest { p ->
-            if (p == null) return@collectLatest
-            val wait = 120L - (SystemClock.uptimeMillis() - lastAt)
-            if (wait > 0) delay(wait)
-            lastAt = SystemClock.uptimeMillis()
-            thumbnails.request(p)
-        }
-    }
+    LaunchedEffect(thumbnails) { thumbnails?.follow { posNow } }
     val version = thumbnails?.loaded?.collectAsState()?.value ?: 0
     val last = remember(thumbnails) { arrayOfNulls<ImageBitmap>(1) }
     val key = thumbnails?.keyFor(pos)

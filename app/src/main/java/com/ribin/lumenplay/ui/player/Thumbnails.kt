@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.player
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.snapshotFlow
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
@@ -310,5 +313,20 @@ class Thumbnails private constructor(
             chapters.any { it.thumbPath != null } -> Thumbnails(client, baseUrl, Kind.Chapters(chapters))
             else -> null
         }
+    }
+}
+
+/**
+ * While scrubbing ([position] not null): asks for the exact frame at most every 120 ms, always the
+ * latest position. (A request per drawn frame meant a range read + JPEG decode per frame on the stick.)
+ */
+internal suspend fun Thumbnails.follow(position: () -> Long?) {
+    var lastAt = 0L
+    snapshotFlow { position() }.collectLatest { p ->
+        if (p == null) return@collectLatest
+        val wait = 120L - (SystemClock.uptimeMillis() - lastAt)
+        if (wait > 0) delay(wait)
+        lastAt = SystemClock.uptimeMillis()
+        request(p)
     }
 }

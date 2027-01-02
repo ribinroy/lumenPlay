@@ -1,10 +1,8 @@
 package com.ribin.lumenplay.ui.player
 
 import com.ribin.lumenplay.ui.components.LocalServerMarks
-import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntOffset
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.library.label
@@ -54,8 +52,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.ui.theme.LumenTokens
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.Chapter
@@ -322,19 +318,7 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
     val lastX = remember { floatArrayOf(0f) }
     val x = { if (frame.previewMs() != null || lastX[0] == 0f) lastX[0] = xFor(barMs(), frame.durationMs()); lastX[0] }
     val key = thumbnails?.keyFor(pos)
-    // ask for the exact frame at most every 120 ms while gliding (always the latest position):
-    // a request per drawn frame meant a range read + JPEG decode per frame on the stick
-    LaunchedEffect(thumbnails, visible) {
-        if (!visible || thumbnails == null) return@LaunchedEffect
-        var lastAt = 0L
-        snapshotFlow { frame.previewMs() }.collectLatest { p ->
-            if (p == null) return@collectLatest
-            val wait = 120L - (SystemClock.uptimeMillis() - lastAt)
-            if (wait > 0) delay(wait)
-            lastAt = SystemClock.uptimeMillis()
-            thumbnails.request(p)
-        }
-    }
+    LaunchedEffect(thumbnails, visible) { if (visible) thumbnails?.follow { frame.previewMs() } }
     val version = thumbnails?.loaded?.collectAsState()?.value ?: 0
     // last picture shown (plain holder: written during composition, never observed)
     val last = remember(thumbnails) { arrayOfNulls<ImageBitmap>(1) }
