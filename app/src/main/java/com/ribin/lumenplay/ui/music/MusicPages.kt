@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.Artist
 import com.ribin.lumenplay.core.music.CoverContrast
@@ -88,7 +89,6 @@ import com.ribin.lumenplay.core.music.Track
 import com.ribin.lumenplay.ui.browse.Caret
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.HeaderLogo
-import com.ribin.lumenplay.ui.components.HeaderTabs
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.TopNav
@@ -122,7 +122,7 @@ private const val FEW = 10
 
 /**
  * What every music page is made of: the chrome, the cover's glow, and one list. [tab]: the Music tab
- * itself, under the nav; else a page on top of it.
+ * itself; else a page on top of it, under the same menu (phones: Back, search and settings).
  */
 @Composable
 internal fun MusicFrame(
@@ -156,6 +156,8 @@ internal fun MusicFrame(
     }
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { if (!page.requester.requestWhenAttached(40)) { page.last = START; page.requester.requestWhenAttached() } }
+    val me = LocalLifecycleOwner.current
+    LaunchedEffect(me) { ui.backOn(me) { page.requester.requestWhenAttached(20) } }
     Box(
         Modifier.fillMaxSize().onKeyEvent { e ->
             val ev = e.nativeKeyEvent
@@ -167,12 +169,12 @@ internal fun MusicFrame(
     ) {
         AmbientGlow(glow, Modifier.fillMaxSize())
         HeaderLogo()
-        if (tab) TopNav(NavTab.MUSIC, nav, onSelect = { t -> if (t == NavTab.MUSIC) page.request() else onOpenTab(t) }, onDown = page::request, onFocused = {})
-        else HeaderTabs(downTo = page.requester)
+        // a page opened from the tab keeps the tab's menu: Music is the way back to it
+        TopNav(NavTab.MUSIC, nav, onSelect = { t -> if (tab && t == NavTab.MUSIC) page.request() else onOpenTab(t) }, onDown = page::request, onFocused = {})
         CompositionLocalProvider(LocalBringIntoViewSpec provides PageScroll) {
             LazyColumn(
                 // rows fade out under the header once they scroll below it
-                Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { compositingStrategy = if (list.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+                (if (tab) Modifier else Modifier.upTo(nav)).fillMaxSize().padding(top = 56.dp).graphicsLayer { compositingStrategy = if (list.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
                     .drawWithContent { drawContent(); if (list.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 13.dp.toPx()), blendMode = BlendMode.DstIn) },
                 list, contentPadding = PaddingValues(top = if (tab) 15.dp else 22.dp, bottom = if (ui.bar.shown || ui.bar.rowHere) 85.dp else 40.dp),
             ) { content(Grid.W - Grid.EdgeX * 2) }
@@ -314,7 +316,8 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     val pic = now?.track?.pic ?: s.content.pic()
     // TVs: what plays has a row of its own at the top of "For you"
     val scope = rememberCoroutineScope()
-    val row = remember { RowState(page, list, scope) }
+    val large = rememberSaveable { mutableStateOf(NowRow.Large.WORDS) } // (back from Now playing it stands as it stood)
+    val row = remember { RowState(page, list, scope, large) }
     val playing = now.takeIf { NowRow.shows(!ui.phone, s.view == MusicView.START, it != null) }
     DisposableEffect(Unit) { if (!ui.phone) ui.bar.row = row; onDispose { if (ui.bar.row === row) { ui.bar.rowLeft = row.forYou && row.near; ui.bar.row = null } } }
     SideEffect { row.forYou = s.view == MusicView.START }
@@ -425,7 +428,7 @@ private fun FavoriteSongsHead(ui: MusicUi, page: PageFocus, songs: List<Track>) 
 // ---- an album, a playlist, an artist ----
 
 @Composable
-fun MusicItemScreen(vm: MusicItemViewModel, ui: MusicUi) {
+fun MusicItemScreen(vm: MusicItemViewModel, ui: MusicUi, onOpenTab: (NavTab) -> Unit = {}) {
     val s by vm.state.collectAsState()
     val page = rememberPageFocus(START)
     val list = rememberLazyListState()
@@ -442,7 +445,7 @@ fun MusicItemScreen(vm: MusicItemViewModel, ui: MusicUi) {
         val discs = vm.type == MusicType.ALBUM && s.tracks.any { (it.disc ?: 1) != (s.tracks[0].disc ?: 1) }
         buildList { s.tracks.forEachIndexed { i, t -> if (discs && (i == 0 || t.disc != s.tracks[i - 1].disc)) add(-(t.disc ?: 1)); add(i) } }
     }
-    MusicFrame(ui, coverColor(item?.pic, CoverContrast.GLOW), page, list, tab = false) { width ->
+    MusicFrame(ui, coverColor(item?.pic, CoverContrast.GLOW), page, list, tab = false, onOpenTab = onOpenTab) { width ->
         item("head", "head") { Head(ui, page, vm.type, item, s, refs, width, ::start) }
         val words = s.words
         when {
@@ -509,7 +512,7 @@ private fun Head(ui: MusicUi, page: PageFocus, type: MusicType, item: MusicItem?
     if (centred) Column(Modifier.fillMaxWidth().padding(start = ui.edge, end = ui.edge, top = 14.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         art((width * 0.6f).coerceAtMost(260.dp))
         text(Modifier.padding(top = 20.dp).fillMaxWidth())
-    } else Row(Modifier.fillMaxWidth().padding(start = ui.edge, end = ui.edge, top = if (phone) 10.dp else 0.dp, bottom = 24.dp), verticalAlignment = Alignment.Bottom) {
+    } else Row((if (phone) Modifier else Modifier.wholeInView()).fillMaxWidth().padding(start = ui.edge, end = ui.edge, top = if (phone) 10.dp else 0.dp, bottom = 24.dp), verticalAlignment = Alignment.Bottom) {
         art(if (phone) 190.dp else 170.dp)
         text(Modifier.weight(1f).padding(start = if (phone) 24.dp else 26.dp))
     }

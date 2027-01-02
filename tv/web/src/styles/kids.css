@@ -60,5 +60,5 @@
 .psi-row { margin-top: 36px; }
 
 .kids-honest { margin: 18px 4px 0; font-size: 22px; line-height: 31px; font-weight: 500; color: var(--muted2); }
-.nav-kids { display: none; margin-left: 10px; }
-.nav-pill.kids-on .nav-kids { display: inline; }
+/* Kids is watching: the face in the accent blue */
+.nav-pill.kids-on:not(.focused) { color: var(--accent); }

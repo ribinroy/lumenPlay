@@ -37,3 +37,18 @@ export function openTab(app: App, tab: NavTab): void {
   else app.push(s);
   if (keep) revealHighlight();
 }
+
+/**
+ * The menu on a page opened from a tab (an album): it is the tab's own menu, so the page and what led to it are
+ * left. The tab it came from comes back as it was; another stands in its place, and Back then goes Home. Search and
+ * Settings (and who's watching) open on top: Back is the page again.
+ */
+export function openFromPage(app: App, tab: NavTab): void {
+  const stack = app.stackView(), music = tab === "music";
+  if (tab === "search" || tab === "settings" || tab === "profiles" || tab === "fullscreen") { openTab(app, tab); return; }
+  let to = 0;
+  if (music) for (let i = stack.length - 1; i > 0 && !to; i--) if (stack[i].el.classList.contains("mu-tab")) to = i;
+  if (tab === "home" || to) { app.popTo(to); return; }
+  app.popTo(0, false);
+  openTab(app, tab);
+}

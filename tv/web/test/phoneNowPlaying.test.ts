@@ -8,6 +8,7 @@ import type { Track } from "../src/music/model";
 import { nowPlayingScreen } from "../src/music/nowPlaying";
 import { RESTART_MS } from "../src/music/player";
 import { installMusic, music } from "../src/music/store";
+import { fakeClock, wait } from "./clock";
 
 class FakeAudio {
   src = ""; volume = 1; muted = false; preload = ""; currentTime = 0; duration = 100; ended = false;
@@ -15,7 +16,6 @@ class FakeAudio {
   play(): Promise<void> { this.onplaying?.(); return Promise.resolve(); }
   pause(): void { /* */ } load(): void { /* */ } removeAttribute(): void { /* */ } addEventListener(_: string, fn: () => void): void { fn(); }
 }
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const song = (i: number, kind: "plex" | "jellyfin" = "plex"): Track => ({ type: "track", refs: [{ kind, serverId: `demo-${kind}`, id: `harbour-songs/${i}` }], title: `T${i}`, artist: "A", album: "B", art: `cover:c${i}`, durationMs: 100_000 });
 
 let app: App, bar: MusicBar, home: Screen;
@@ -38,6 +38,7 @@ const LEFT: Array<[number, number]> = [[-15, 1], [-60, 3], [-140, 4]], RIGHT = L
 const slow = { rest: 110 };
 
 beforeEach(async () => {
+  fakeClock();
   useKids(memoryKids()); localStorage.clear(); vi.stubGlobal("Audio", FakeAudio); URL.createObjectURL = () => "blob:x";
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
   Object.defineProperty(window, "innerWidth", { value: 360, configurable: true });
@@ -51,7 +52,7 @@ beforeEach(async () => {
   p().play([0, 1, 2, 3].map((i) => song(i)), 1, false);
   await wait(10);
 });
-afterEach(() => { useKids(null); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.documentElement.className = ""; });
+afterEach(() => { vi.useRealTimers(); useKids(null); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.documentElement.className = ""; });
 
 describe("the cover", () => {
   beforeEach(() => { app.push(nowPlayingScreen(app)); });

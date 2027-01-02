@@ -5,6 +5,7 @@ import { memoryKids, useKids } from "../src/kidsState";
 import { installMusicBar } from "../src/music/bar";
 import type { Track } from "../src/music/model";
 import { installMusic, music } from "../src/music/store";
+import { fakeClock, wait } from "./clock";
 
 class FakeAudio {
   src = ""; volume = 1; muted = false; preload = ""; currentTime = 0; duration = 100; ended = false;
@@ -23,6 +24,7 @@ describe("the bar's names", () => {
   const now = (): string[] => [line("mu-bar-title"), line("mu-bar-artist")];
   const leaving = (): string[] => Array.from(document.querySelectorAll(".mu-ghost")).map((g) => g.textContent || "");
   beforeEach(() => {
+    fakeClock();
     useKids(memoryKids()); localStorage.clear(); vi.stubGlobal("Audio", FakeAudio); URL.createObjectURL = () => "blob:x";
     document.body.innerHTML = "<div id=r></div>";
     app = new App(document.getElementById("r")!, "?demo");
@@ -30,7 +32,7 @@ describe("the bar's names", () => {
     installMusic(app, { stopForPlayback: vi.fn(), unblock: vi.fn() }, () => undefined);
     installMusicBar(app);
   });
-  afterEach(() => { useKids(null); vi.unstubAllGlobals(); });
+  afterEach(() => { vi.useRealTimers(); useKids(null); vi.unstubAllGlobals(); });
 
   it("come without a move at first, from below on the next, from above on the one before; the same artist stays still", () => {
     const p = music(app).player;
@@ -58,7 +60,7 @@ describe("the bar's names", () => {
     p.prev();
     await vi.waitFor(() => expect(way()).toBe("-1"));
     // back in the very moment the next one came: it isn't left without a cover once the old ones are cleared away
-    await new Promise((r) => setTimeout(r, 750));
+    await wait(700);
     expect(document.querySelectorAll(".mu-bar-art .mu-art").length).toBe(1);
   });
   it("quick skips leave one old name at most and end on the right one", async () => {
@@ -66,7 +68,7 @@ describe("the bar's names", () => {
     p.play(LIST, 0, false);
     p.next(); p.next(); p.prev();
     expect([now()[0], leaving()]).toEqual(["Two ↓", ["Three", "Bo"]]);
-    await new Promise((r) => setTimeout(r, 400));
+    await wait(400);
     expect([now()[0], leaving()]).toEqual(["Two ↓", []]);
   });
   it("starting over from the last one is on, not back; a song picked above is back", () => {

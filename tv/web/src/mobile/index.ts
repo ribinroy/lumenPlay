@@ -104,7 +104,7 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
     const top = app.top;
     const overlay = !!top && !!top.el.querySelector(LAYERS);
     // tab screens (Movies / Shows / Search) carry the tab bar: Home is one tap away there
-    const tab = !!top && !!top.el.querySelector(".topnav");
+    const tab = !!top && !!top.el.querySelector(".topnav") && !top.el.classList.contains("mu-page"); // (an album has the menu and Back)
     // (Now playing under a finger isn't there yet)
     const can = !!top && (overlay || (app.depth > 1 && !tab && !top.el.classList.contains("np-hand")));
     html.classList.toggle("m-can-back", active && can);

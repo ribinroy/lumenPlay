@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.Extra
@@ -142,12 +143,13 @@ internal fun Episodes(
         val start = cells.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
         val currentReq = remember { FocusRequester() }
+        val music = LocalMusicUi.current?.bar // (the focus coming back from the mini player goes to the very card)
         LazyRow(
             // entering the row (Down from the buttons) lands on the episode being looked at,
             // not on whichever card happens to sit under the Play button
             Modifier
                 .fillMaxWidth()
-                .focusProperties { enter = { if (current != null && ui.episodes.any { it.key == current.key }) currentReq else FocusRequester.Default } }
+                .focusProperties { enter = { if (music?.returning != true && current != null && ui.episodes.any { it.key == current.key }) currentReq else FocusRequester.Default } }
                 .focusGroup(),
             state = listState,
             // roomier than the other rows: a focused card scales up 1.1× and the 12 dp felt cramped

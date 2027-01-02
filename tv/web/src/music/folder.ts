@@ -115,7 +115,7 @@ export function folderPage(app: App, trail: Folder[]): Screen {
     path.appendChild(h("span", { class: i === all.length - 1 ? "here" : up ? "up" : "", text: p.title, ...(up ? { onclick: () => { for (let n = 0; n < up && app.depth > 1; n++) app.pop(); } } : {}) }));
   });
   let first: HTMLElement | null = null, gen = 0;
-  const s = makeShell(app, "mu-page mu-folders", false, { enter(fresh) { if (fresh) load(); }, start: () => first });
+  const s = makeShell(app, "mu-page mu-folders", "page", { enter(fresh) { if (fresh) load(); }, start: () => first });
   s.scroller.appendChild(h("div", { class: "mu-in" }, path, h("h1", { class: `mu-folder-name${here.title.length > 34 ? " long" : ""}`, text: here.title }), body));
   function load(): void {
     const mine = ++gen, late = setTimeout(() => { if (mine === gen && !body.firstChild) body.appendChild(h("div", { class: "spinner mu-wait" })); }, 400);

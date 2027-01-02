@@ -51,6 +51,7 @@ import com.ribin.lumenplay.core.music.MusicRef
 import com.ribin.lumenplay.core.music.QueueFrom
 import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.music.Music
+import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.nav.Routes
@@ -132,7 +133,7 @@ class MusicFolderViewModel(app: Application, saved: SavedStateHandle) : AndroidV
 
 /** The page of one folder. Back is the one above, as it was left. */
 @Composable
-fun MusicFolderScreen(vm: MusicFolderViewModel, ui: MusicUi) {
+fun MusicFolderScreen(vm: MusicFolderViewModel, ui: MusicUi, onOpenTab: (NavTab) -> Unit = {}) {
     val s by vm.state.collectAsState()
     val page = rememberPageFocus(START)
     val list = rememberLazyListState()
@@ -140,7 +141,7 @@ fun MusicFolderScreen(vm: MusicFolderViewModel, ui: MusicUi) {
     // what it opens on comes after the page itself
     val there = (s as? FolderState.Words)?.button != null || s is FolderState.Open
     if (!ui.phone) LaunchedEffect(there) { if (there) page.requester.requestWhenAttached() }
-    MusicFrame(ui, coverColor(now?.track?.pic, CoverContrast.GLOW), page, list, tab = false) {
+    MusicFrame(ui, coverColor(now?.track?.pic, CoverContrast.GLOW), page, list, tab = false, onOpenTab = onOpenTab) {
         item("head", "head") { PathHead(ui, vm.trail) }
         when (val c = s) {
             null -> item("wait") { Waiting(ui) }

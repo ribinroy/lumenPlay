@@ -91,7 +91,7 @@ export function installUpdateCard(app: App, demo: Found | null = null, reload: (
   const banners = typeof MutationObserver === "function" ? new MutationObserver(() => place()) : null;
 
   function place(): void {
-    const top = app.top, tab = top ? top.el.querySelector(".topnav .nav-pill.active") : null, banner = top ? top.el.querySelector(".signout-banner") : null;
+    const top = app.top, tab = top && !top.el.classList.contains("mu-page") ? top.el.querySelector(".topnav .nav-pill.active") : null, banner = top ? top.el.querySelector(".signout-banner") : null;
     // Home's own notices stand in the same place: they go first
     if (banners && banner !== watched) { banners.disconnect(); watched = banner; if (banner) banners.observe(banner, { attributes: true, attributeFilter: ["class"] }); }
     const show = !!found && !(banner && banner.classList.contains("on")) && !(top && (top.playsVideo || top.ownsMusic)) &&

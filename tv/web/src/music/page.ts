@@ -48,7 +48,7 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
   const head = h("div", { class: `mu-head ${type}` }, art, h("div", { class: "mu-head-text" }, h("div", { class: "mu-kind", text: KIND[type] }), title, facts, h("div", { class: "mu-head-go" }, mix, love)));
   const body = h("div", { class: "mu-page-body" });
   let tracks: Track[] = [];
-  const s = makeShell(app, "mu-page", false, {
+  const s = makeShell(app, "mu-page", "page", {
     enter(first) { if (first) { show(); void load(); s.focus.set(play); } },
     start: () => play,
   });

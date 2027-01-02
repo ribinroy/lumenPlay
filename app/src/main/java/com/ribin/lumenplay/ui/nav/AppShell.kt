@@ -202,6 +202,19 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
         }
     }
 
+    /**
+     * The menu on a page opened from Music (an album): it is the tab's own, so the page and what led to it are left.
+     * Music comes back as it was; another tab stands in its place. Search and Settings open on top: Back is the page
+     * again. (Web: openFromPage in tv/web/src/screens/tabs.ts)
+     */
+    val openFromMusic: (NavTab) -> Unit = { tab ->
+        if (tab == NavTab.SEARCH || tab == NavTab.SETTINGS) openFromHeader(tab)
+        else if (tab != NavTab.MUSIC || !nav.popBackStack(Routes.MUSIC, inclusive = false)) {
+            while (nav.currentDestination?.route in MUSIC_PAGES && nav.previousBackStackEntry != null) nav.popBackStack()
+            openTab(tab)
+        }
+    }
+
     /** Leave the player: a deep-linked player is the only entry, leaving it returns to the caller (LumenTV). */
     val exitPlayer: () -> Unit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() }
 
@@ -213,6 +226,9 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
     /** Onboarding done: Home replaces it. */
     val onboardingDone: () -> Unit = { nav.navigate(edition.home) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }
 }
+
+/** What opens on top of the Music tab. */
+private val MUSIC_PAGES = setOf(Routes.MUSIC_ITEM, Routes.MUSIC_FOLDER, Routes.MUSIC_PLAYING)
 
 @Composable
 fun rememberAppNavActions(nav: NavHostController, settingsTab: Boolean): AppNavActions {

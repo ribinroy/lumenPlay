@@ -58,25 +58,62 @@ object CoverContrast {
         return scaled(rgb, lo)
     }
 
+    /** Cells a side: 120, 240 and 480 px pictures divide evenly. */
+    private const val CELLS = 40
+    /** How far apart two colours count as one (of 255 a part). */
+    private const val NEAR = 60.0
     /** Still a colour, if a quiet one (of 255 between its strongest and its weakest part). */
     private const val COLORED = 4.0
 
     /**
-     * The colour for a whole card, of a cover's main ones (each with how many points it has): the one that is still a
-     * colour once it is dark enough for text, and much of the cover. (Gold only darkens to brown: the teal beside it is it.)
+     * The colour for a whole card of the cover [px] (0xRRGGBB, [w] x [h]; its middle square): the one that is still a
+     * colour once it is dark enough for text, and much of the cover, above all of where the cover melts into the card.
+     * (Gold only darkens to brown: the teal beside it is it.) No boxes of colours: the same picture from another
+     * decoder gives the same.
      */
-    fun card(colors: List<Pair<Int, Int>>): Int {
-        val all = colors.sumOf { it.second }.coerceAtLeast(1).toDouble()
+    fun card(px: IntArray, w: Int, h: Int): Int {
+        val side = min(w, h)
+        val dx = (w - side) / 2
+        val dy = (h - side) / 2
+        fun cut(i: Int) = i * side / CELLS
+        val cells = CELLS * CELLS
+        val r = DoubleArray(cells)
+        val g = DoubleArray(cells)
+        val b = DoubleArray(cells)
+        val weight = DoubleArray(cells)
+        for (y in 0 until CELLS) for (x in 0 until CELLS) {
+            val i = y * CELLS + x
+            val xs = cut(x) until max(cut(x) + 1, cut(x + 1))
+            val ys = cut(y) until max(cut(y) + 1, cut(y + 1))
+            for (j in ys) for (k in xs) { val c = px[(j + dy) * w + k + dx]; r[i] += (c shr 16 and 255).toDouble(); g[i] += (c shr 8 and 255).toDouble(); b[i] += (c and 255).toDouble() }
+            val n = xs.count() * ys.count()
+            r[i] /= n.toDouble(); g[i] /= n.toDouble(); b[i] /= n.toDouble()
+            // (the card shows the middle of the cover's height; it melts from 40 % of its width on)
+            weight[i] = (0.1 + 0.9 * ((x - 15) / 12.0).coerceIn(0.0, 1.0)) * (if (y < 8 || y > 31) 0.4 else 1.0)
+        }
+        val all = weight.sum()
         var best: Int? = null
         var most = COLORED
-        for ((c, n) in colors) {
+        var main = 0
+        var mass = 0.0
+        for (y in 0 until CELLS step 2) for (x in 0 until CELLS step 2) { // (a quarter of them is enough to find it)
+            val c = y * CELLS + x
+            var n = 0.0
+            val mean = DoubleArray(3)
+            for (o in 0 until cells) {
+                val k = weight[o] * (1 - ((r[o] - r[c]) * (r[o] - r[c]) + (g[o] - g[c]) * (g[o] - g[c]) + (b[o] - b[c]) * (b[o] - b[c])) / (NEAR * NEAR))
+                if (k > 0) { n += k; mean[0] += k * r[o]; mean[1] += k * g[o]; mean[2] += k * b[o] }
+            }
+            for (i in 0..2) mean[i] /= n
+            val color = mean.fold(0) { acc, v -> (acc shl 8) or v.roundToInt() }
+            if (n > mass + 1e-6) { mass = n; main = color }
             if (n < all * 0.02) continue
-            val dark = tame(c, CARD)
+            val dark = tame(color, CARD)
             val p = parts(dark)
-            val score = (p.max() - p.min()) * sqrt(n / all) * (0.4 + 0.6 * p.max() / max(1.0, parts(c).max()))
-            if (score > most) { most = score; best = dark }
+            val score = (p.max() - p.min()) * sqrt(n / all) * (0.4 + 0.6 * p.max() / max(1.0, mean.max()))
+            if (score > most + 1e-6) { most = score; best = dark }
         }
-        val tone = best ?: tame(colors.maxByOrNull { it.second }?.first ?: 0, CARD)
+        val tone = best ?: tame(main, CARD)
         val top = parts(tone).max()
         return if (top < 16) 0x242830 else if (top < 64) scaled(tone, 64 / top) else tone
     }

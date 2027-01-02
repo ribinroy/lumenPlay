@@ -2,7 +2,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { BAR, behind, CARD, cardColor, contrast, FAINT, GLOW, tame } from "../src/music/contrast";
+import { rgbOf, BAR, behind, CARD, coverTone, contrast, FAINT, GLOW, tame } from "../src/music/contrast";
 import { HttpError } from "../src/http";
 import { arrange, collect, compareNames, failWords, fileName, pathParts, rootsOf, type Level } from "../src/music/folders";
 import { fromJellyfin, fromPlex, fromText, lineAt, untilNext, type Lyrics } from "../src/music/lyrics";
@@ -97,7 +97,10 @@ describe("music-contrast", () => {
     expect(Math.min(contrast(FAINT, behind(k.glow, GLOW)), contrast(FAINT, behind(k.bar, BAR)))).toBeGreaterThan(4.5);
   });
   for (const k of load("music-contrast").cards) it(k.name, () => {
-    expect(cardColor(k.colors)).toBe(k.expect);
+    const times = (s: string, n: number): string => s.repeat(n || 1), zoom = k.zoom || 1, px: number[] = [];
+    const rows = ([] as string[]).concat(...Array.from({ length: k.tile || 1 }, () => k.rows)).map((r) => Array.from(times(r, k.tile)).map((c) => times(c, zoom)).join(""));
+    for (const r of rows) for (let z = 0; z < zoom; z++) for (const c of Array.from(r)) px.push(...rgbOf(k.inks[c]), 255);
+    expect(coverTone(px, rows[0].length, rows.length * zoom)).toBe(k.expect);
     expect(contrast(FAINT, behind(k.expect, CARD))).toBeGreaterThan(4.5);
   });
 });
