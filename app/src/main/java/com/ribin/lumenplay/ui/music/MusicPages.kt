@@ -261,7 +261,7 @@ private fun LazyListScope.grid(ui: MusicUi, page: PageFocus, row: String, items:
 /** Songs in one or two columns. */
 internal fun LazyListScope.songs(ui: MusicUi, page: PageFocus, row: String, n: Int, cols: Int, song: @Composable (i: Int, key: String, modifier: Modifier) -> Unit) {
     items((n + cols - 1) / cols, { "$row-$it" }, { "songs$cols" }) { r ->
-        Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 2.dp).then(if (cols > 1 && !ui.phone) Modifier.staysInRow() else Modifier), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = SONG_GAP).then(if (cols > 1 && !ui.phone) Modifier.staysInRow() else Modifier), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             for (i in r * cols until (r + 1) * cols) if (i < n) song(i, "$row-$i", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
         }
     }
@@ -473,7 +473,7 @@ fun MusicItemScreen(vm: MusicItemViewModel, ui: MusicUi, onOpenTab: (NavTab) -> 
                     ) else {
                         val t = s.tracks[i]
                         SongRow(
-                            ui, t, "${if (list1) i + 1 else t.index ?: (i + 1)}", page, "song-$i", Modifier.padding(start = ui.edge, end = ui.edge, bottom = 2.dp).fillMaxWidth(),
+                            ui, t, "${if (list1) i + 1 else t.index ?: (i + 1)}", page, "song-$i", Modifier.padding(start = ui.edge, end = ui.edge, bottom = SONG_GAP).fillMaxWidth(),
                             art = list1, album = list1, artist = (item as? Album)?.artist,
                         ) { ui.player.play(s.tracks, i, from = from) }
                     }

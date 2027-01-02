@@ -288,6 +288,8 @@ internal fun QuickTile(ui: MusicUi, m: MusicItem, page: PageFocus, key: String, 
 // ---- songs ----
 
 internal fun songHeight(phone: Boolean) = if (phone) 56.dp else 34.dp
+/** Between two songs of a list: the focused one stands clear of its neighbours. */
+internal val SONG_GAP = 6.dp
 
 /**
  * A song in a list: its number (the play glyph with the focus, the moving bars while it plays), its names,

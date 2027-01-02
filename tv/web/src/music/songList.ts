@@ -15,7 +15,7 @@ import { thousands } from "./folder";
 import { refKey, type Track } from "./model";
 import { songRow } from "./page";
 import type { SongOrder } from "./queue";
-import { Windowed, type Shell } from "./shell";
+import { songGap, Windowed, type Shell } from "./shell";
 import { AGAIN_MS, beforeLetter, PAGE, SongPages } from "./songs";
 import type { MusicSource } from "./source";
 import { music } from "./store";
@@ -76,7 +76,7 @@ function open(app: App, s: Shell, body: HTMLElement, ready: () => boolean, shelf
     m.feed.playList(shelf.ref, by, l, i - a, a);
   };
   const ghosts: Record<number, true> = {};
-  const list = new Windowed(s, "mu-songs mu-all-songs", (w) => ({ cols: 1, w, h: mobile() ? 56 : 68, gapX: 0, gapY: mobile() ? 2 : 4 }), (i, row) => {
+  const list = new Windowed(s, "mu-songs mu-all-songs", (w) => ({ cols: 1, w, h: mobile() ? 56 : 68, gapX: 0, gapY: songGap(mobile()) }), (i, row) => {
     const t = pages.at(i);
     if (t) { delete ghosts[i]; return songRow(s, app, t, { row, n: thousands(i + 1), art: true, album: true, rest: true, play: () => play(i) }); }
     ghosts[i] = true;

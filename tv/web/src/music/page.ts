@@ -9,7 +9,7 @@ import { mergeInto } from "./merge";
 import { byline, clock, longTime, songs, type Album, type MusicItem, type MusicRef, type Track } from "./model";
 import { artistPage, playItem, tracksOf } from "./open";
 import { cover, entry, equaliser, glyph, isTrack, setCover, subtitle, toggleIcon } from "./parts";
-import { makeShell, Windowed } from "./shell";
+import { makeShell, songGap, Windowed } from "./shell";
 import type { Acts, MenuRow } from "./acts";
 import { heart, paintHearts } from "./hearts";
 import { music, musicBlocked } from "./store";
@@ -116,7 +116,7 @@ export function musicPage(app: App, type: MusicItem["type"], ref: MusicRef, know
     const rows: Array<number | string> = [];
     tracks.forEach((t, i) => { if (discs && (!i || t.disc !== tracks[i - 1].disc)) rows.push(`Disc ${t.disc || 1}`); rows.push(i); });
     const by = item && item.type === "album" ? item.artist : undefined;
-    const w = new Windowed(s, "mu-songs", (width) => ({ cols: 1, w: width, h: mobile() ? 56 : 68, gapX: 0, gapY: mobile() ? 2 : 4 }), (k, row) => {
+    const w = new Windowed(s, "mu-songs", (width) => ({ cols: 1, w: width, h: mobile() ? 56 : 68, gapX: 0, gapY: songGap(mobile()) }), (k, row) => {
       const i = rows[k];
       if (typeof i === "string") return h("div", { class: "mu-disc", text: i });
       const t = tracks[i];
