@@ -8,11 +8,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 /** A loop that only moves what is seen rests while the app isn't on the screen. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppShownTest {
+    @Before fun noneStarted() { AppShown.stopped() } // (takes back what [back] counted after another test)
     @After fun back() { AppShown.started() }
 
     @Test fun aLoopRestsInTheBackgroundAndCatchesUpAtOnce() = runTest {
