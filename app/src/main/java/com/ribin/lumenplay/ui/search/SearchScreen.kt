@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.search
 
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import com.ribin.lumenplay.ui.home.Deferred
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.ui.music.pitch
 import com.ribin.lumenplay.ui.music.coverColor
@@ -50,9 +51,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -212,7 +213,9 @@ fun SearchScreen(
 
     var activeRowKey by remember { mutableStateOf(vm.focusedRowKey) }
     val activeRow = rows.indexOfFirst { it.key == activeRowKey }.let { if (it < 0) 0 else it }
-    val rowIndex = remember { mutableStateMapOf<String, Int>() }
+    // per-row focused index, one state each: a move recomposes only its own row (as on Home)
+    val rowIndex = remember { HashMap<String, MutableIntState>() }
+    fun indexState(key: String) = rowIndex.getOrPut(key) { mutableIntStateOf(-1) }
     val listStates = remember { HashMap<String, LazyListState>() }
     val rowReqs = remember { HashMap<String, FocusRequester>() }
     fun rowReq(key: String) = rowReqs.getOrPut(key) { FocusRequester() }
@@ -222,7 +225,7 @@ fun SearchScreen(
     fun tunePage(row: TunesRowOf) = tunePages.getOrPut(row.key) { PageFocus(vm.focusedItemByRow[row.key] ?: row.row.keys[0], rowReq(row.key)) }
         .also { if (it.last !in row.row.keys) it.last = row.row.keys[0] }
     fun indexIn(row: ResultRow): Int {
-        rowIndex[row.key]?.let { return it.coerceIn(0, (row.size - 1).coerceAtLeast(0)) }
+        indexState(row.key).intValue.takeIf { it >= 0 }?.let { return it.coerceIn(0, (row.size - 1).coerceAtLeast(0)) }
         val remembered = vm.focusedItemByRow[row.key]?.let { k ->
             when (row) {
                 is TitlesRow -> row.row.items.indexOfFirst { it.key == k }
@@ -252,12 +255,14 @@ fun SearchScreen(
     var ambientWanted by remember { mutableStateOf(LumenColors.DefaultAmbient) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     // (songs and covers: their picture's colour, known or read)
-    val tune = rows.getOrNull(activeRow).takeIf { resultsHaveFocus }.let { it as? TunesRowOf }?.let { r ->
-        val i = r.row.keys.indexOf(tunePage(r).last)
-        when (val t = r.row) { is Tunes.Covers -> t.items.getOrNull(i)?.pic; is Tunes.Songs -> t.songs.getOrNull(i)?.pic }
+    Deferred {
+        val tune = rows.getOrNull(activeRow).takeIf { resultsHaveFocus }.let { it as? TunesRowOf }?.let { r ->
+            val i = r.row.keys.indexOf(tunePage(r).last)
+            when (val t = r.row) { is Tunes.Covers -> t.items.getOrNull(i)?.pic; is Tunes.Songs -> t.songs.getOrNull(i)?.pic }
+        }
+        val tuneColor = coverColor(tune, CoverContrast.GLOW)
+        LaunchedEffect(tune, tuneColor) { if (tune != null) ambientWanted = tuneColor }
     }
-    val tuneColor = coverColor(tune, CoverContrast.GLOW)
-    LaunchedEffect(tune, tuneColor) { if (tune != null) ambientWanted = tuneColor }
 
     fun focusKb(t: KbTarget = lastKb) {
         // a recent that no longer exists (list shrank) → the first key
@@ -376,13 +381,13 @@ fun SearchScreen(
                 if (r > 0) moveToRow(r - 1) else { sound.play(); runCatching { navFocus.requestFocus() } }
                 true
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (row is TunesRowOf && (row.row is Tunes.Songs || tunePage(row).last == row.row.keys[0]) || row !is TunesRowOf && (rowIndex[row.key] ?: 0) <= 0) { sound.play(); focusKb(); true } else false
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (row is TunesRowOf) tunePage(row).last == row.row.keys.last() else (rowIndex[row.key] ?: 0) >= row.size - 1
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (row is TunesRowOf && (row.row is Tunes.Songs || tunePage(row).last == row.row.keys[0]) || row !is TunesRowOf && indexState(row.key).intValue.coerceAtLeast(0) <= 0) { sound.play(); focusKb(); true } else false
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (row is TunesRowOf) tunePage(row).last == row.row.keys.last() else indexState(row.key).intValue.coerceAtLeast(0) >= row.size - 1
             else -> false
         }
     }
     val focusIndexImpl by rememberUpdatedState { row: ResultRow, i: Int, key: String ->
-        rowIndex[row.key] = i
+        indexState(row.key).intValue = i
         activeRowKey = row.key
         vm.focusedRowKey = row.key
         vm.focusedItemByRow[row.key] = key
@@ -524,9 +529,13 @@ fun SearchScreen(
             if (rows.isEmpty()) {
                 if (!pending) ResultsHint(ui, musicUi?.music?.active?.collectAsState()?.value == true)
             } else {
-                rows.forEachIndexed { r, row ->
-                    if (r < activeRow - 2 || r > activeRow + 3) return@forEachIndexed
-                    key(row.key) {
+                // (a plain list, no skips between keyed groups: those made Compose rebuild every row,
+                // the focused card included, when the window moved — see Home)
+                val window = rows.indices.filter { r -> r >= activeRow - 2 && r <= activeRow + 3 }
+                window.forEach { r ->
+                    val row = rows[r]
+                    val current = r == activeRow
+                    key(row.key) { Deferred {
                         val idx = indexIn(row)
                         Box(
                             Modifier
@@ -537,7 +546,7 @@ fun SearchScreen(
                                 .onPreviewKeyEvent { e -> onRowKey(e.nativeKeyEvent, r, row) },
                         ) {
                             // while typing every row reads at full strength; in the results only the focused one
-                            val lit = !resultsHaveFocus || r == activeRow
+                            val lit = !resultsHaveFocus || current
                             RowHeading(row.title, row.subtitle, lit)
                             val state = listStates.getOrPut(row.key) { LazyListState(firstVisibleItemIndex = idx) }
                             when (row) {
@@ -577,7 +586,7 @@ fun SearchScreen(
                                     onClick = onOpenPerson,
                                 )
                             }
-                        }
+                        } }
                     }
                 }
             }
