@@ -10,7 +10,7 @@ import androidx.collection.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.data.BuildConfig
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.SearchGroups
@@ -70,7 +70,7 @@ data class SearchUiState(
  * last queries that led somewhere are kept as "recent searches" on the device.
  */
 class SearchViewModel(app: Application) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     private val repo = SearchRepository()
     private val recentStore = RecentSearches(app, kids = graph.kids.active)
     private val _state = MutableStateFlow(SearchUiState(recent = recentStore.read()))

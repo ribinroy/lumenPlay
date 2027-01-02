@@ -6,7 +6,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.data.BuildConfig
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.library.HomeLoadGate
 import com.ribin.lumenplay.core.library.HomeLoadWindow
 import com.ribin.lumenplay.core.library.HomeRowsConfig
@@ -76,7 +76,7 @@ private data class Composed(val snap: HomeSnapshot?, val pending: Set<String>, v
  * the exact card.
  */
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 

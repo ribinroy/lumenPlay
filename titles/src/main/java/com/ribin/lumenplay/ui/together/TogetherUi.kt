@@ -20,7 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.watch.TogetherState
 import com.ribin.lumenplay.core.watch.WatchTogether
 import com.ribin.lumenplay.together.AppTogether
@@ -40,7 +40,7 @@ import com.ribin.lumenplay.ui.settings.SideSheet
 @Composable
 fun rememberTogether(): AppTogether {
     val ctx = LocalContext.current
-    return remember(ctx) { (ctx.applicationContext as LumenPlayApp).graph.together }
+    return remember(ctx) { (ctx.applicationContext as AppHost).graph.together }
 }
 
 /**

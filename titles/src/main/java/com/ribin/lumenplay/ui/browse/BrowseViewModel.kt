@@ -8,7 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.data.BuildConfig
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.library.BrowseQuery
 import com.ribin.lumenplay.core.library.BrowseSort
 import com.ribin.lumenplay.core.library.LibraryFilters
@@ -96,7 +96,7 @@ data class BrowseUiState(
  * the user is still a few rows away from the end.
  */
 class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     val kind = BrowseKind.of(handle[Routes.ARG_KIND])
     private val _state = MutableStateFlow(BrowseUiState(kind = kind, sort = BrowseCache.lastSort[kind] ?: if (kind.isList) BrowseSort.TITLE else BrowseSort.ADDED))
     // re-map only when the titles or the book change: the grid keys its rows on the list instance

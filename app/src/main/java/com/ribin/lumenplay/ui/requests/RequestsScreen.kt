@@ -50,7 +50,6 @@ import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.settings.GlassRow
 import com.ribin.lumenplay.ui.settings.OptionSheet
 import com.ribin.lumenplay.ui.settings.RowText
-import com.ribin.lumenplay.ui.settings.SheetOption
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -99,15 +98,6 @@ fun RequestsScreen(vm: RequestsViewModel, onOpen: (MediaItem) -> Unit) {
     }
     BackHandler(enabled = chosen != null) { chosen = null }
     LaunchedEffect(target?.id, chosen == null) { if (target != null && chosen == null) focus.requestWhenAttached() }
-}
-
-internal const val CANCEL = "cancel"
-internal fun requestOptions() = listOf(SheetOption("open", "Open"), SheetOption(CANCEL, "Cancel request", "The server forgets this request."))
-
-internal fun emptyText(ui: RequestsUi): Pair<String, String?> = when {
-    ui.error != null -> "Couldn't load your requests" to ui.error
-    ui.loading -> "Loading your requests…" to null
-    else -> "No requests yet" to "Search for a title you don't have and choose Request."
 }
 
 @Composable

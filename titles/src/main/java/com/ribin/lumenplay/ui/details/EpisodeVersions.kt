@@ -41,20 +41,20 @@ import com.ribin.lumenplay.ui.components.requestWhenAttached
 import java.util.Locale
 
 /** What the show page's picker stands for: [shown] = the focused episode's key, else what Play plays. */
-internal fun versionEpisode(ui: DetailsUiState, shown: String?): MediaItem? =
+fun versionEpisode(ui: DetailsUiState, shown: String?): MediaItem? =
     if (!ui.episodeVersions) null else shown?.let { k -> ui.episodes.firstOrNull { it.key == k } } ?: ui.playTarget
 
 /** "VERSION · S1 E3 · 2 AVAILABLE" ("1 FILE" for an episode with one). */
-internal fun episodeVersionLabel(ui: DetailsUiState, e: MediaItem): String {
+fun episodeVersionLabel(ui: DetailsUiState, e: MediaItem): String {
     val n = ui.fileCount(e)
     return listOfNotNull("Version", Format.episodeCode(e), if (n > 1) "$n available" else "1 file").joinToString(" · ").uppercase(Locale.ROOT)
 }
 
 /** An episode's entries for the picker (its one file: itself). */
-internal fun episodeFiles(ui: DetailsUiState, e: MediaItem): List<MediaItem> = ui.episodeFiles[e.key] ?: listOf(e)
+fun episodeFiles(ui: DetailsUiState, e: MediaItem): List<MediaItem> = ui.episodeFiles[e.key] ?: listOf(e)
 
 /** An episode card's second line: "S1 · E3 · 52m · 2 versions". */
-internal fun episodeSub(ui: DetailsUiState, e: MediaItem): String =
+fun episodeSub(ui: DetailsUiState, e: MediaItem): String =
     listOfNotNull(Format.episodeCode(e), Format.runtime(ui.toPlay(e).durationMs ?: e.durationMs), Format.fileCount(ui.fileCount(e))).joinToString(" · ")
 
 /**
@@ -62,7 +62,7 @@ internal fun episodeSub(ui: DetailsUiState, e: MediaItem): String =
  * file (its chip, dimmed and not focusable): moving along the episodes never moves the page.
  */
 @Composable
-internal fun EpisodeVersions(ui: DetailsUiState, e: MediaItem, onChoose: (MediaItem, Int) -> Unit, modifier: Modifier) {
+fun EpisodeVersions(ui: DetailsUiState, e: MediaItem, onChoose: (MediaItem, Int) -> Unit, modifier: Modifier) {
     val files = episodeFiles(ui, e)
     val labels = remember(files) { PlayableFiles.labels(files) }
     val picked = ui.episodePicks[e.key] ?: 0
@@ -79,7 +79,7 @@ internal fun EpisodeVersions(ui: DetailsUiState, e: MediaItem, onChoose: (MediaI
 
 /** "Choose version…" from an episode card's menu. */
 @Composable
-internal fun BoxScope.EpisodeVersionSheet(ui: DetailsUiState, e: MediaItem?, touch: Boolean, onClose: () -> Unit, onChoose: (MediaItem, Int) -> Unit) {
+fun BoxScope.EpisodeVersionSheet(ui: DetailsUiState, e: MediaItem?, touch: Boolean, onClose: () -> Unit, onChoose: (MediaItem, Int) -> Unit) {
     val files = e?.let { episodeFiles(ui, it) }.orEmpty()
     val labels = remember(files) { PlayableFiles.labels(files) }
     val picked = e?.let { ui.episodePicks[it.key] } ?: 0

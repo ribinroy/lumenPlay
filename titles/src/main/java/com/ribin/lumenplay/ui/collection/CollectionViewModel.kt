@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.resume.ResumeBook
@@ -32,7 +32,7 @@ data class CollectionUiState(
  * GETs only.
  */
 class CollectionViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     private val serverKey: String = handle[Routes.ARG_SERVER] ?: ""
     private val itemId: String = handle[Routes.ARG_ID] ?: ""
     private val _state = MutableStateFlow(CollectionUiState(collection = graph.snapshot.value?.find("$serverKey:$itemId")))

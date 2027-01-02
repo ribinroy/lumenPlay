@@ -8,7 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.ThemeController
 import com.ribin.lumenplay.core.playback.ThemeSongs
@@ -26,7 +26,7 @@ fun ThemeMusicEffect(item: MediaItem?, delayMs: Long = ThemeController.SETTLE_MS
     val enabled = LocalAppSettings.current.display.themeMusic
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
-    val theme = (LocalContext.current.applicationContext as LumenPlayApp).graph.themeMusic
+    val theme = (LocalContext.current.applicationContext as AppHost).graph.themeMusic
     val latest by rememberUpdatedState(item)
     val key = item?.let(ThemeSongs::key)
     DisposableEffect(key, enabled, resumed) {

@@ -215,6 +215,7 @@ dependencies {
     implementation(project(":data"))
     implementation(project(":ui"))
     implementation(project(":music"))
+    implementation(project(":titles"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

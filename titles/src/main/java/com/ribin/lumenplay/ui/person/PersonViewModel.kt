@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonPage
 import com.ribin.lumenplay.core.library.PersonPageBuilder
@@ -73,7 +73,7 @@ fun roleLabel(ref: PersonRef?): String = when (ref?.role) {
  * bio, dates, birthplace) and their titles on every server, merged. GETs only.
  */
 class PersonViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     private val serverKey: String = handle[Routes.ARG_SERVER] ?: ""
     private val personId: String = handle[Routes.ARG_ID] ?: ""
     private val routeName: String = handle.get<String>(Routes.ARG_NAME).orEmpty()

@@ -64,7 +64,7 @@ import kotlin.math.abs
  */
 
 /** An empty season's line. */
-internal const val NO_EPISODES = "No episodes on your server"
+const val NO_EPISODES = "No episodes on your server"
 
 /** The words on a missing episode's card and sheet. */
 object MissingText {
@@ -128,7 +128,7 @@ fun MissingArt(e: MissingEpisode, w: Dp, h: Dp) {
 
 /** The TV card: PosterCard's size, focus zoom and rim. */
 @Composable
-internal fun MissingEpisodeCard(e: MissingEpisode, height: Dp, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+fun MissingEpisodeCard(e: MissingEpisode, height: Dp, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val keys = remember { SelectKeyState() }
     var focused by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
@@ -160,7 +160,7 @@ internal fun MissingEpisodeCard(e: MissingEpisode, height: Dp, modifier: Modifie
 
 /** OK on a missing episode: its title, when it airs and its overview, in the card menu's sheet. */
 @Composable
-internal fun BoxScope.MissingEpisodeInfo(e: MissingEpisode, onDismiss: () -> Unit) {
+fun BoxScope.MissingEpisodeInfo(e: MissingEpisode, onDismiss: () -> Unit) {
     val display = LocalAppSettings.current.display
     CardMenu(e.server.kind, MissingText.title(e), MissingText.sheetSub(e), MissingText.body(e, display), listOf(MenuOption("Close", action = onDismiss)), onDismiss)
 }

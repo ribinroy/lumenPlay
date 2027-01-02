@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.RequestState
@@ -62,7 +62,7 @@ data class RequestTitleUi(
 
 /** A title the user's servers don't have: its page on the request server, and Request. */
 class RequestTitleViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     private val hub = graph.requests
     private val ref: RequestRef? = RequestRef.parse(saved.get<String>(Routes.ARG_ID).orEmpty())
     private val _state = MutableStateFlow(
@@ -132,7 +132,7 @@ data class RequestsUi(
 
 /** "My requests": the signed-in user's own, newest first. */
 class RequestsViewModel(app: Application) : AndroidViewModel(app) {
-    private val hub = (app as LumenPlayApp).graph.requests
+    private val hub = (app as AppHost).graph.requests
     private val _state = MutableStateFlow(RequestsUi(name = hub.name))
     val state: StateFlow<RequestsUi> = _state.asStateFlow()
     val notice = MutableStateFlow<String?>(null)
@@ -172,7 +172,7 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /** The dot beside a request's state. */
-internal fun stateColor(s: RequestState): Color = when (s) {
+fun stateColor(s: RequestState): Color = when (s) {
     RequestState.AVAILABLE, RequestState.PARTIAL -> LumenColors.On
     RequestState.REQUESTED, RequestState.PROCESSING -> LumenColors.Wait
     RequestState.DECLINED, RequestState.FAILED, RequestState.BLOCKED -> LumenColors.Danger
@@ -180,5 +180,5 @@ internal fun stateColor(s: RequestState): Color = when (s) {
 }
 
 /** "Movie · 2024 · Seasons 1–2 · 4K". */
-internal fun requestSub(r: MyRequest): String =
+fun requestSub(r: MyRequest): String =
     listOfNotNull(RequestRules.cardLine(r.item.type, r.item.year, null), RequestRules.requestLine(r.seasons, r.is4k)).joinToString(" · ")
