@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.music
 
 import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.util.sortedByOnce
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.text.Normalizer
@@ -130,7 +131,7 @@ class MergedList<T : MusicItem>(private val sources: List<suspend (start: Int, s
             val p = r.getOrNull()
             if (p == null) { then[i] = null; failed = true; return@forEachIndexed }
             if (at == 0) total += p.total ?: 0
-            now[i] = p.items.sortedBy { MusicMerge.sortName(it.title) }
+            now[i] = p.items.sortedByOnce { MusicMerge.sortName(it.title) }
             then[i] = p.next?.takeIf { it > at }
         }
         next = then
@@ -146,6 +147,6 @@ class MergedList<T : MusicItem>(private val sources: List<suspend (start: Int, s
         val ready = waiting.map { w -> if (upTo == null) w else w.filter { MusicMerge.sortName(it.title) <= upTo } }
         waiting = waiting.mapIndexed { i, w -> w.drop(ready[i].size) }
         // (the list so far may hold a copy that waited for this one)
-        items = MusicMerge.into(items, ready.flatten().sortedBy { MusicMerge.sortName(it.title) })
+        items = MusicMerge.into(items, ready.flatten().sortedByOnce { MusicMerge.sortName(it.title) })
     }
 }

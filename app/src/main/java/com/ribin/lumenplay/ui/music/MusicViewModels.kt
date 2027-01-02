@@ -20,6 +20,7 @@ import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.Playlist
 import com.ribin.lumenplay.core.music.Track
 import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.util.sortedByOnce
 import com.ribin.lumenplay.ui.nav.Routes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -142,7 +143,7 @@ class MusicTabViewModel(app: Application, private val saved: SavedStateHandle) :
                     out
                 }
             }.awaitAll()
-            MusicMerge.inTurns(parts).sortedBy { MusicMerge.sortName(title(it)) }
+            MusicMerge.inTurns(parts).sortedByOnce { MusicMerge.sortName(title(it)) }
         }
         val c = coroutineScope {
             val t = async { all({ s, at -> s.favoriteTracks(at, PAGE) }, Track::title) }
