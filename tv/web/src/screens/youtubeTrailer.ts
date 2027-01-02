@@ -41,6 +41,7 @@ import { h, icon, revealArt } from "../ui/dom";
 import { stageH, stageW } from "../ui/stage";
 import { G, roundIcon } from "./playerOsd";
 import { segmentedTrack } from "./playerExtras";
+import { CHEVRON, STACK } from "./playerShelf";
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from "../youtubeApi";
 import { youTubeThumb, type YouTubeTrailer } from "../youtubeTrailer";
 
@@ -74,8 +75,6 @@ const M_GAP = 12;
 const M_PANEL_H = 150;
 const M_SHELF_H = 156;
 
-const CHEVRON = '<path d="M6 9.5L12 15.5L18 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
-const STACK = '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="8" width="14" height="11" rx="2.2"/><path d="M7 5H19.5A1.5 1.5 0 0 1 21 6.5V15"/></g>';
 const EXTERNAL = '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></g>';
 
 /** The page on youtube.com of [id] (the error card / the "YouTube" chip). */
