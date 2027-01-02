@@ -138,7 +138,7 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
 .mu-now-art { position: absolute; left: 0; top: 0; width: 470px; height: 288px; border-radius: 0; }
 .mu-now.lent .mu-now-art { opacity: 0; transition: opacity .16s linear; }
 /* over the cover, not a mask in it: nothing to work out per frame */
-.mu-now-shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: linear-gradient(90deg, rgba(var(--tone), 0) 232px, rgba(var(--tone), .1) 276px, rgba(var(--tone), .34) 322px, rgba(var(--tone), .68) 376px, rgba(var(--tone), .92) 426px, rgb(var(--tone)) 468px); pointer-events: none; }
+.mu-now-shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: linear-gradient(90deg, rgba(var(--tone), 0) 200px, rgba(var(--tone), .1) 250px, rgba(var(--tone), .29) 300px, rgba(var(--tone), .54) 350px, rgba(var(--tone), .78) 400px, rgba(var(--tone), .94) 440px, rgb(var(--tone)) 470px); pointer-events: none; }
 .mu-now-shade.off { opacity: 0; transition: opacity .55s linear; }
 .mu-now-names { position: absolute; left: 520px; top: 186px; width: 400px; height: 76px; display: flex; flex-direction: column; justify-content: center; opacity: 0; transition: opacity .3s linear; }
 .mu-now-card.words > .mu-now-names, .mu-now-card:not(.words) > .mu-now-names.large { opacity: 1; }

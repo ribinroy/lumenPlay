@@ -216,7 +216,7 @@ private val TEXT = 260.dp
 
 /** From the cover at the left into [c]. */
 private fun melt(c: Color) = Brush.horizontalGradient(
-    0.494f to c.copy(alpha = 0f), 0.587f to c.copy(alpha = 0.1f), 0.685f to c.copy(alpha = 0.34f), 0.8f to c.copy(alpha = 0.68f), 0.906f to c.copy(alpha = 0.92f), 0.996f to c,
+    0.426f to c.copy(alpha = 0f), 0.532f to c.copy(alpha = 0.1f), 0.638f to c.copy(alpha = 0.29f), 0.745f to c.copy(alpha = 0.54f), 0.851f to c.copy(alpha = 0.78f), 0.936f to c.copy(alpha = 0.94f), 1f to c,
 )
 
 /** How far the song is: the line is only drawn anew, the time is said once a second. [paused]: a quiet sign beside it. */
