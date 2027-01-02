@@ -12,6 +12,7 @@ import { installMusicBar } from "../src/music/bar";
 import { installMusic, music } from "../src/music/store";
 import { formatRoute, parseRoute } from "../src/routes";
 import { musicScreen } from "../src/screens/music";
+import { fakeClock, wait } from "./clock";
 
 const id = { product: "LumenPlay", version: "1", deviceName: "T", deviceId: "dev" };
 let urls: string[] = [];
@@ -77,12 +78,14 @@ it("routes carry the way up; junk opens Home", () => {
 
 describe("the pages", () => {
   beforeEach(() => {
+    fakeClock();
     useKids(memoryKids());
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000); // the lists draw nothing without a width
     vi.stubGlobal("Audio", class { src = ""; volume = 1; paused = true; duration = 1; currentTime = 0; play() { return Promise.resolve(); } pause() { /* */ } load() { /* */ } removeAttribute() { /* */ } addEventListener() { /* */ } });
     URL.createObjectURL = () => "blob:x";
   });
-  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 60));
+  afterEach(() => { vi.useRealTimers(); });
+  const settle = (): Promise<unknown> => wait(60);
   it("first level, into a folder, playing from a song on, and back on the same folder", async () => {
     document.body.innerHTML = "<div id=r></div>";
     const app = new App(document.getElementById("r")!, "?demo"), p = installMusic(app, { stopForPlayback: vi.fn(), unblock: vi.fn() }, () => undefined).player;

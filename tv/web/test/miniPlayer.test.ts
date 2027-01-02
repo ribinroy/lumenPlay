@@ -19,13 +19,13 @@ import { h } from "../src/ui/dom";
 import { installUpdateCard, type UpdateCard } from "../src/ui/updateCard";
 import { topNav } from "../src/ui/chrome";
 import { Focus } from "../src/ui/focus";
+import { fakeClock, wait } from "./clock";
 
 class FakeAudio {
   src = ""; volume = 1; muted = false; preload = ""; currentTime = 0; duration = 100; ended = false;
   play(): Promise<void> { return Promise.resolve(); }
   pause(): void { /* */ } load(): void { /* */ } removeAttribute(): void { /* */ } addEventListener(): void { /* */ }
 }
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const song = (i: number): Track => ({ type: "track", refs: [{ kind: "plex", serverId: "demo-plex", id: `harbour-songs/${i}` }], title: `T${i}`, artist: "A", album: "B", durationMs: 100_000 });
 
 /** Two rows of two; what it does with Back is nothing, as the tabs. */
@@ -46,6 +46,7 @@ const press = (...keys: Parameters<App["dispatch"]>[0][]): string => { for (cons
 const start = (): void => music(app).player.play([song(0), song(1), song(2)], 0, false);
 
 beforeEach(() => {
+  fakeClock();
   useKids(memoryKids()); localStorage.clear(); vi.stubGlobal("Audio", FakeAudio); URL.createObjectURL = () => "blob:x";
   document.documentElement.className = "";
   document.body.innerHTML = "<div id=r></div>";
@@ -53,7 +54,7 @@ beforeEach(() => {
   installMusic(app, { stopForPlayback: vi.fn(), unblock: vi.fn() }, () => undefined);
   bar = installMusicBar(app);
 });
-afterEach(() => { useKids(null); vi.unstubAllGlobals(); document.documentElement.className = ""; });
+afterEach(() => { vi.useRealTimers(); useKids(null); vi.unstubAllGlobals(); document.documentElement.className = ""; });
 
 describe("the shared cases", () => {
   const { cases } = JSON.parse(readFileSync(join(__dirname, "../../../spec/cases/mini-player.json"), "utf8")) as { cases: Array<BackAt & { name: string; expect: BackTo }> };
@@ -189,15 +190,13 @@ describe("Back with the update card showing too", () => {
   const inCard = (): boolean => !!card.el.querySelector(".focused");
 
   it("the card first, then the mini player, then the page's own", async () => {
-    vi.useFakeTimers({ now: Date.now() + 5000, toFake: ["Date"] }); // no key for a while: it takes the focus
-    try {
-      await wait(400);
-      expect([card.shown, inCard()]).toEqual([true, true]);
-      expect([press("back"), card.shown, app.depth]).toEqual(["r0:c1", false, 2]);
-      expect([press("back"), app.depth]).toEqual(["open", 2]);
-      press("back");
-      expect([app.top === root, lit()]).toEqual([true, "r0:c0"]);
-    } finally { vi.useRealTimers(); }
+    vi.setSystemTime(Date.now() + 5000); // no key for a while: it takes the focus
+    await wait(400);
+    expect([card.shown, inCard()]).toEqual([true, true]);
+    expect([press("back"), card.shown, app.depth]).toEqual(["r0:c1", false, 2]);
+    expect([press("back"), app.depth]).toEqual(["open", 2]);
+    press("back");
+    expect([app.top === root, lit()]).toEqual([true, "r0:c0"]);
   });
   it("a card without the focus stays; Up from the mini player goes to the page, not to it", () => {
     expect([card.shown, inCard()]).toEqual([true, false]);

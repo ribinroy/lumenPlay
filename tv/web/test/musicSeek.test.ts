@@ -22,6 +22,7 @@ const time = (): string => line.el.querySelector(".mu-time")!.textContent!;
 const point = (type: string, x: number): void => { const e = new MouseEvent(type, { clientX: x, button: 0 }); line.slide.dispatchEvent(e); };
 
 beforeEach(async () => {
+  vi.useFakeTimers();
   useKids(memoryKids()); localStorage.clear(); vi.stubGlobal("Audio", FakeAudio); URL.createObjectURL = () => "blob:x";
   document.documentElement.className = "";
   document.body.innerHTML = "<div id=r></div>";
@@ -32,8 +33,7 @@ beforeEach(async () => {
   line.slide.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 10, right: 200, bottom: 10 }) as DOMRect;
   p.listen((e) => { if (e !== "volume") line.sync(); });
   p.play([song(0), song(1)], 0, false);
-  await new Promise((r) => setTimeout(r, 10));
-  vi.useFakeTimers();
+  await vi.advanceTimersByTimeAsync(10);
 });
 afterEach(() => { vi.useRealTimers(); useKids(null); vi.unstubAllGlobals(); });
 

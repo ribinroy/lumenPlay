@@ -13,6 +13,7 @@ import { musicScreen } from "../src/screens/music";
 import { h } from "../src/ui/dom";
 import { Focus } from "../src/ui/focus";
 import { installUpdateCard } from "../src/ui/updateCard";
+import { fakeClock, wait } from "./clock";
 
 const spec = JSON.parse(readFileSync(join(__dirname, "../../../spec/cases/now-row.json"), "utf8")) as Record<string, Array<Record<string, unknown> & { name: string; expect: unknown }>>;
 describe("the shared cases", () => {
@@ -31,7 +32,6 @@ class FakeAudio {
   play(): Promise<void> { setTimeout(() => this.on.playing && this.on.playing(), 0); return Promise.resolve(); }
   pause(): void { /* */ } load(): void { /* */ } removeAttribute(): void { /* */ } addEventListener(e: string, f: () => void): void { this.on[e] = f; }
 }
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const song = (id: string, o: Partial<Track> = {}): Track => ({ type: "track", refs: [{ kind: "plex", serverId: "demo-plex", id }], title: id, artist: "A", album: "B", durationMs: 200_000, ...o });
 const LIST = [song("paper-weather/2"), song("harbour-songs/1"), song("harbour-songs/2")];
 
@@ -56,6 +56,7 @@ function measured(): void {
 const scroll = (y: number): void => { box().scrollTop = y; box().dispatchEvent(new Event("scroll")); };
 
 beforeEach(async () => {
+  fakeClock();
   clockS = 0;
   useKids(memoryKids()); localStorage.clear(); vi.stubGlobal("Audio", FakeAudio); URL.createObjectURL = () => "blob:x";
   document.documentElement.className = "";
@@ -72,7 +73,7 @@ beforeEach(async () => {
   measured();
   await wait(30);
 });
-afterEach(() => { useKids(null); vi.unstubAllGlobals(); document.documentElement.className = ""; });
+afterEach(() => { vi.useRealTimers(); useKids(null); vi.unstubAllGlobals(); document.documentElement.className = ""; });
 
 describe("the row", () => {
   it("is there with a song, also paused, on For you alone; gone after Stop", async () => {
@@ -171,14 +172,14 @@ describe("the mini player and Back", () => {
     start();
     press("down", "down");
     const card = installUpdateCard(app, { version: "99.0.0", how: "tv" });
-    vi.useFakeTimers({ now: Date.now() + 5000, toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 5000);
     try {
       await card.check();
       await wait(400);
       expect(!!card.el.querySelector(".focused")).toBe(true);
       expect(press("back")).toBe("quick~0");
       expect(press("back")).toBe("open");
-    } finally { vi.useRealTimers(); card.stop(); }
+    } finally { card.stop(); }
   });
 });
 
@@ -275,15 +276,24 @@ describe("the lyrics", () => {
     await wait(30);
     expect([lines(), page.el.querySelectorAll(".mu-say.out").length]).toEqual(["two", 0]);
   });
-  it("slow lyrics: the title for now, then the words; quick ones change nothing on the way", async () => {
+  it("slow lyrics: the title after 700 ms, then the words", async () => {
     sing("[00:00]one", 900);
     start([fresh(), fresh()]);
-    await wait(600);
+    await wait(699);
     expect(large()).toBe("words");
-    await wait(200);
+    await wait(1);
+    expect([large(), lines()]).toEqual(["title", ""]);
+    await wait(199);
     expect(large()).toBe("title");
-    await wait(200);
+    await wait(1);
     expect([large(), lines()]).toEqual(["words", "one"]);
+  });
+  it("quick lyrics change nothing on the way", async () => {
+    sing("[00:00]one", 699);
+    start([fresh(), fresh()]);
+    const seen: string[] = [];
+    for (let i = 0; i < 100; i++) { await wait(10); seen.push(large()); }
+    expect([Array.from(new Set(seen)), lines()]).toEqual([["words"], "one"]);
   });
   it("is asked for only while the row is on screen, once, and not again by Now playing", async () => {
     press("down", "down");

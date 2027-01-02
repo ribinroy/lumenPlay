@@ -15,6 +15,7 @@ import type { MusicSource } from "../src/music/source";
 import { installMusic, music } from "../src/music/store";
 import { formatRoute, parseRoute } from "../src/routes";
 import { musicScreen } from "../src/screens/music";
+import { fakeClock, wait } from "./clock";
 
 const id = { product: "LumenPlay", version: "1", deviceName: "T", deviceId: "dev" };
 let urls: string[] = [];
@@ -23,12 +24,13 @@ const answer = (give: (u: string) => unknown): void => {
   vi.stubGlobal("fetch", (u: string, o?: { method?: string }) => { urls.push(`${(o && o.method) || "GET"} ${u}`); return Promise.resolve(new Response(JSON.stringify(give(u)), { status: 200 })); });
 };
 beforeEach(() => {
+  fakeClock();
   URL.createObjectURL = () => "blob:x";
   vi.stubGlobal("Audio", class { volume = 1; muted = false; src = ""; currentTime = 0; duration = 100; play() { return Promise.resolve(); } pause() {} load() {} removeAttribute() {} addEventListener() {} });
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1700 });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); useKids(null); delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth; });
-const settle = async (ms = 0): Promise<void> => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, i ? 0 : ms)); };
+const settle = async (ms = 0): Promise<void> => { for (let i = 0; i < 12; i++) await wait(i ? 0 : ms); };
 
 const jf = (): JellyfinMusic => new JellyfinMusic(new JellyfinApi({ kind: "jellyfin", baseUrl: "http://nas:8096", token: "SECRET", userId: "u", serverId: "j", serverName: "J", userName: "A" }, id), id);
 it("Jellyfin: songs go by their name, not by their SortName (track number first); only ever reads", async () => {
