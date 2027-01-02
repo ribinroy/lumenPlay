@@ -1,6 +1,7 @@
 /**
- * The name of a header icon, in a small label under it while the mouse is on it or the focus has it. One label
- * for the whole app, so there is never a second; it takes no click and no focus. Phones have none.
+ * The name of an icon button (the mini player's, the hearts), in a small label under it while the mouse is on it.
+ * One label for the whole app, so there is never a second; it takes no click and no focus. Phones have none. The
+ * header's menu has no labels: it is icons only.
  */
 import { h } from "./dom";
 
@@ -14,19 +15,9 @@ let on: HTMLElement | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastAt = 0;
 
-/** Which of a header's icons gets the label: the one under the mouse, else the focused one; none whose name is there already. Pure. */
-export function labelled(pills: HTMLElement[]): HTMLElement | null {
-  const one = pills.filter((p) => p.classList.contains("hover"))[0] || pills.filter((p) => p.classList.contains("focused"))[0];
-  return !one || one.classList.contains("nav-tab") && one.classList.contains("active") || one.classList.contains("kids-on") ? null : one;
-}
-
-function name(p: HTMLElement): string {
-  const full = p.getAttribute("data-tab") === "fullscreen";
-  return full ? (document.documentElement.classList.contains("fs-page") ? "Exit full screen" : "Full screen") : p.getAttribute("aria-label") || "";
-}
 function place(p: HTMLElement, host: HTMLElement): void {
   if (!p.isConnected || on !== p) return;
-  tip.textContent = name(p);
+  tip.textContent = p.getAttribute("aria-label") || "";
   host.appendChild(tip);
   const inside = host === p;
   tip.style.left = `${(inside ? 0 : p.offsetLeft) + p.offsetWidth / 2}px`;
@@ -48,16 +39,4 @@ export function showTip(p: HTMLElement | null, host: HTMLElement | null = p): vo
   on = p;
   if (!p || !host) return;
   if (warm) place(p, host); else timer = setTimeout(() => { timer = undefined; place(p, host); }, WAIT_MS);
-}
-
-/** [el]'s icons get the label, by mouse, keys and remote alike; while the mouse has one, the focused one is not white too. */
-export function watchTips(el: HTMLElement): void {
-  if (typeof MutationObserver === "undefined") return;
-  let mine = false;
-  new MutationObserver(() => {
-    const pills = Array.prototype.slice.call(el.querySelectorAll(".nav-pill")) as HTMLElement[];
-    el.classList.toggle("has-hover", pills.some((p) => p.classList.contains("hover")));
-    const p = el.isConnected ? labelled(pills) : null;
-    if (p) { mine = true; showTip(p, el); } else if (mine) { mine = false; if (!on || el.contains(on)) showTip(null); }
-  }).observe(el, { attributes: true, attributeFilter: ["class"], subtree: true });
 }

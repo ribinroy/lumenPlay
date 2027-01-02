@@ -3,7 +3,6 @@
  * the status cluster top-right (signed-in avatar chips · clock · Wi-Fi), the top nav, and
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
-import { watchTips } from "./navTip";
 import { HEART_PATH } from "./favoriteUi";
 import { KIDS_COPY } from "../kids";
 import { kidsActive, kidsConfig } from "../kidsState";
@@ -185,34 +184,29 @@ export function topNav(active: NavTab, favorites = false, live = false, music = 
   // animating, so the nav doesn't blink; normal transitions return after the first frames
   const el = h("div", { class: "topnav instant" });
   const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f: () => void) => setTimeout(f, 16);
-  const before = lastTab !== active && TAB_ICONS[active] && !document.documentElement.classList.contains("lite") ? lastTab : null;
-  lastTab = TAB_ICONS[active] ? active : null;
-  const settle = (): void => { const all = el.querySelectorAll(".nav-tab"); for (let i = 0; i < all.length; i++) all[i].classList.toggle("named", all[i].classList.contains("active")); };
-  raf(() => raf(() => { el.classList.remove("instant"); void el.offsetWidth; settle(); }));
+  raf(() => raf(() => el.classList.remove("instant")));
   for (const [tab, label] of NAV) {
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
     if (label) {
-      // the icon; the current tab has its name beside it, the others in a label below (navTip.ts)
+      // icons only: the current one is told by its colour, the names are for screen readers
       p.classList.add("nav-tab");
       p.setAttribute("aria-label", label);
       p.appendChild(icon(TAB_ICONS[tab] as string, "nav-icon"));
-      p.appendChild(h("span", { class: "nav-name", text: label, style: `--nav-w:${label.length * 15 + 16}px` }));
-      // a new page: the name slides over from the tab before
-      if (tab === (before === null ? active : before)) p.classList.add("named");
     }
     if (!label) iconPill(p, tab);
-    if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
+    if (tab === active) p.setAttribute("aria-current", "page");
+    if (BROWSER_BUILD && tab === active) p.appendChild(h("i", { class: "nav-dot" })); // (the phone's tab bar: styles/mobile/base.css)
     if ((tab === "favorites" && !favorites || tab === "live" && !live || tab === "music" && !music) && tab !== active) offPill(p, true);
     pills.set(p, tab);
     el.appendChild(p);
   }
   syncNavKids(el);
   navRoom(el);
-  watchTips(el);
+  watchHover(el);
   return { el, pills };
 }
 
-/** "Who's watching?" in the navs under [root]: with several people or once Kids is set up; named while Kids is watching. */
+/** "Who's watching?" in the navs under [root]: with several people or once Kids is set up; in colour while Kids is watching. */
 export function syncNavKids(root: Element): void {
   const p = root.querySelector('.nav-pill[data-tab="profiles"]') as HTMLElement | null;
   if (!p) return;
@@ -223,21 +217,25 @@ export function syncNavKids(root: Element): void {
   const glyph = p.querySelector(".nav-icon");
   if (glyph) glyph.innerHTML = severalProfiles() && !kidsActive() ? PEOPLE_ICON : KIDS_ICON;
   p.classList.toggle("kids-on", kidsActive());
+  p.setAttribute("aria-label", kidsActive() ? `Who's watching? ${KIDS_COPY.NAME}` : "Who's watching?");
   navRoom(p.parentElement);
 }
 
 const PILL_W = 68, PILL_GAP = 8;
-/** The nav hangs on its right end: [el]'s, for a row in the middle of the stage, the current tab's name counted in. */
+/** [el] stands in the middle of the stage. */
 function navRoom(el: HTMLElement | null): void {
   if (!el) return;
   const pills = el.querySelectorAll(".nav-pill");
-  let w = 100;
+  let w = -PILL_GAP;
   for (let i = 0; i < pills.length; i++) if (!pills[i].hasAttribute("data-disabled")) w += PILL_W + PILL_GAP;
   el.style.setProperty("--nav-half", `${Math.round(w / 2)}px`);
 }
 
-/** The tab whose name was open last. */
-let lastTab: NavTab | null = null;
+/** While the mouse is on one of [el]'s icons, the focused one is not white too. */
+function watchHover(el: HTMLElement): void {
+  if (typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => el.classList.toggle("has-hover", !!el.querySelector(".nav-pill.hover"))).observe(el, { attributes: true, attributeFilter: ["class"], subtree: true });
+}
 
 /** An icon-only nav pill's glyph (search · settings cog · fullscreen) + its accessible name. */
 function iconPill(p: HTMLElement, tab: NavTab): void {
@@ -249,7 +247,6 @@ function iconPill(p: HTMLElement, tab: NavTab): void {
   p.setAttribute("aria-label", tab === "search" ? "Search" : tab === "settings" ? "Settings" : tab === "profiles" ? "Who's watching?" : "Fullscreen");
   if (BROWSER_BUILD && tab === "fullscreen" && !pageFullscreenSupported()) p.setAttribute("data-disabled", ""); // hidden (browser.css): focus skips it
   p.appendChild(svg);
-  if (tab === "profiles") p.appendChild(h("span", { class: "nav-kids", text: KIDS_COPY.NAME }));
 }
 
 /** The header icons on pushed pages: search · settings (· fullscreen, browser build only). */
@@ -285,7 +282,7 @@ export function headerTabs(): HeaderTabs {
     pills.set(p, tab);
     el.appendChild(p);
   }
-  watchTips(el);
+  watchHover(el);
   const first = el.firstChild as HTMLElement;
   let last: HTMLElement = first;
   return {

@@ -58,5 +58,4 @@ html.m .psi-body .waiting { margin-top: 14px; }
 html.m .psi-body .waiting span { font-size: 14px; }
 html.m .psi .kpin-row { flex-direction: column-reverse; align-self: stretch; margin-top: 20px; }
 html.m .kids-honest { margin: 14px 6px 0; font-size: 13px; line-height: 18px; }
-html.m .nav-pill.kids-on .nav-kids { display: none; }
 html.m .nav-pill.kids-on { color: var(--accent); }
