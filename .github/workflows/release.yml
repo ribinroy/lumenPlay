@@ -106,7 +106,7 @@ jobs:
           job: unit
 
       - name: Unit tests (as in CI)
-        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest --no-daemon --configuration-cache
+        run: ./gradlew testDebugUnitTest --no-daemon --configuration-cache
 
   lint:
     needs: version
@@ -124,7 +124,7 @@ jobs:
           job: lint
 
       - name: Lint (as in CI)
-        run: ./gradlew :app:lintDebug --no-daemon --configuration-cache
+        run: ./gradlew :data:lintDebug :ui:lintDebug :music:lintDebug :titles:lintDebug :settings:lintDebug :video:lintDebug :phone:lintDebug :app:lintDebug --no-daemon --configuration-cache
 
   web-tests:
     needs: version

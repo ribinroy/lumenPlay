@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="EmptySuperCall"
+        message="No need to call `super.onCleared`; the super method is defined to be empty"
+        errorLine1="        super.onCleared()"
+        errorLine2="              ~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/SettingsViewModel.kt"
+            line="410"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="RememberInComposition"
+        message="Calling a @RememberInComposition annotated declaration inside composition without using `remember`"
+        errorLine1="                            requester = requesters.getOrPut(p.id) { FocusRequester() },"
+        errorLine2="                                                                    ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/profiles/WhoIsWatching.kt"
+            line="176"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="    entryMod: Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCardParts.kt"
+            line="138"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="internal fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus: (Boolean) -> Unit, retry: () -> Unit, cancel: (() -> Unit)?) {"
+        errorLine2="                                                    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCardParts.kt"
+            line="257"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="internal fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Unit, cancel: () -> Unit) {"
+        errorLine2="                                     ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCardParts.kt"
+            line="267"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="    entryMod: Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="106"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="private fun ColumnScope.PlexFlow(state: CodeState, changing: Boolean, vm: SettingsViewModel, entryMod: Modifier, onFocus: (Boolean) -> Unit) {"
+        errorLine2="                                                                                             ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="151"
+            column="94"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="    entryMod: Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="200"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="    entryMod: Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="252"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))"
+        errorLine2="                                       ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/AboutCredits.kt"
+            line="56"
+            column="40"/>
+    </issue>
+
+</issues>

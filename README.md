@@ -336,13 +336,15 @@ home; that server decides what happens next (approval, quotas, downloads). Conne
 
 ```bash
 JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=~/Library/Android/sdk \
-  ./gradlew :core:testDebugUnitTest :app:assembleDebug
+  ./gradlew testDebugUnitTest :app:assembleDebug
 ```
 
 `-PMUSIC_APP=true` makes the same tasks build LumenMusic instead (output in `app/build/music`).
 
 Kotlin · Jetpack Compose for TV · Media3 · Coil · OkHttp. The `core` module is UI-free (clients,
-auth, library merge, resume).
+auth, library merge, resume); `player` is the Media3 engine. On top: `data` (what the app does without a
+screen), `ui` (theme and shared components), `music`, `titles` (shared by both layouts), `settings`,
+`video`, `phone`, and `app` (the TV screens and the navigation).
 
 The TV / browser web app:
 

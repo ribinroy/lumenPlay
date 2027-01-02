@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="InflateParams"
+        message="Avoid passing `null` as the view root (needed to resolve layout parameters on the inflated layout&apos;s root element)"
+        errorLine1="        if (BuildConfig.TEXTURE_VIDEO) LayoutInflater.from(context).inflate(R.layout.video_texture, null) as PlayerView"
+        errorLine2="                                                                                                    ~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
+            line="91"
+            column="101"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="private fun Times(f: OsdFrame, layer: Modifier) {"
+        errorLine2="                               ~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
+            line="227"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {"
+        errorLine2="                                                    ~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
+            line="238"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails?, layer: Modifier) {"
+        errorLine2="                                                                                   ~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
+            line="300"
+            column="84"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
+            line="243"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UseOfNonLambdaOffsetOverload"
+        message="State backed values should use the lambda overload of Modifier.offset"
+        errorLine1="        Modifier.align(Alignment.TopEnd).padding(end = 48.dp).offset(y = y.dp)"
+        errorLine2="                                                              ~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
+            line="142"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Canvas.withTranslation` instead?"
+        errorLine1="            canvas.save()"
+        errorLine2="            ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
+            line="287"
+            column="13"/>
+    </issue>
+
+</issues>

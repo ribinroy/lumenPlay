@@ -9,3 +9,12 @@ rootProject.name = "LumenPlay"
 include(":app")
 include(":core")
 include(":player")
+
+// The app in parts, each on those above it (see "Modules" in CLAUDE.md)
+include(":data")
+include(":ui")
+include(":music")
+include(":titles")
+include(":settings")
+include(":video")
+include(":phone")

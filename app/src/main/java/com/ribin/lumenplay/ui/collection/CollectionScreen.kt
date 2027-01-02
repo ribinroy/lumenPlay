@@ -34,7 +34,6 @@ import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.library.MergedTitle
-import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
@@ -150,13 +149,4 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
             }
         }
     }
-}
-
-/** "4 titles · Plex + Jellyfin" ([named] false — one server connected: just "4 titles"). */
-internal fun collectionSubtitle(ui: CollectionUiState, named: Boolean = true): String? {
-    val c = ui.collection ?: return null
-    val n = ui.titles.size.takeIf { it > 0 } ?: c.primary.childCount
-    val count = n?.let { if (it == 1) "1 title" else "$it titles" }
-    val servers = c.versions.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }?.takeIf { named }
-    return listOfNotNull(count, servers).joinToString(" · ").ifEmpty { null }
 }

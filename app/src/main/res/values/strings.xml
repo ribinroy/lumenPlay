@@ -1,5 +1,3 @@
 <resources>
     <string name="app_name">LumenPlay</string>
-    <!-- Settings → Apps → LumenPlay → Notifications: the channel of the music controls. -->
-    <string name="music_channel">Music</string>
 </resources>

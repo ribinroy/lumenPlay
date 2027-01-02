@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CARDS, DURATION, card, firstContentShown, front, introWanted, launchIntro, zoom } from "../src/launchIntro";
 
-// ported from app/src/test/.../ui/components/LaunchIntroTest.kt
+// ported from ui/src/test/.../ui/components/LaunchIntroTest.kt
 describe("launch intro pose engine", () => {
   const end = DURATION;
 

@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.prefs.Prefs
 import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
+import com.ribin.lumenplay.data.BuildConfig as Build
 import com.ribin.lumenplay.music.Music
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.nav.Routes
@@ -28,11 +29,13 @@ class EditionTest {
     @Test fun theBuildSaysWhichAppItIs() {
         val music = BuildConfig.APPLICATION_ID == "com.ribin.lumenmusic"
         if (!music) assertEquals("com.ribin.lumenplay", BuildConfig.APPLICATION_ID)
+        // what the modules under :app are told is what the app is
+        assertEquals(listOf(BuildConfig.APPLICATION_ID, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), listOf(Build.APPLICATION_ID, Build.VERSION_NAME, Build.VERSION_CODE))
         assertEquals(music, Edition.MUSIC_ONLY)
         for (rest in listOf(Edition.CAST, Edition.KIDS, Edition.REQUESTS)) assertEquals(!music, rest)
         assertSame(if (music) Edition.MUSIC else Edition.LUMENPLAY, edition)
-        assertEquals(music, BuildConfig.UPDATE_FEED.endsWith("/releases?per_page=20"))
-        assertEquals(!music, BuildConfig.UPDATE_FEED.endsWith("/releases/latest"))
+        assertEquals(music, Build.UPDATE_FEED.endsWith("/releases?per_page=20"))
+        assertEquals(!music, Build.UPDATE_FEED.endsWith("/releases/latest"))
     }
 
     @Test fun lumenPlayIsAsItWas() {

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="            exits.maxOfOrNull { it.timestamp }?.let { prefs.edit().putLong(KEY_SEEN, it).apply() }"
+        errorLine2="                                                      ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/CrashGuard.kt"
+            line="58"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="105"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Canvas.withSave` instead?"
+        errorLine1="                c.save(); c.rotate(-18f, cx, cy)"
+        errorLine2="                ~~~~~~~~">
+        <location
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="207"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Canvas.withTranslation` instead?"
+        errorLine1="        c.save(); c.translate((w - maxW) / 2f, top); layout.draw(c); c.restore()"
+        errorLine2="        ~~~~~~~~">
+        <location
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="272"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/debug/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="312"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="    private suspend fun setLastCheck(context: Context, at: Long) = withContext(Dispatchers.IO) { prefs(context).edit().putLong(&quot;last_check&quot;, at).apply() }"
+        errorLine2="                                                                                                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/update/Updater.kt"
+            line="80"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse(&quot;package:${context.packageName}&quot;))"
+        errorLine2="                                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/update/Updater.kt"
+            line="325"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        prefs.edit().putString(titleKey, server).apply()"
+        errorLine2="        ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/VersionChoices.kt"
+            line="17"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="            prefs.edit().apply { if (place == null) clearPlace(MANUAL) else putPlace(MANUAL, place) }.apply()"
+        errorLine2="            ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/WeatherSource.kt"
+            line="56"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        client.locate()?.also { p -> prefs.edit().putPlace(AUTO, p).putLong(AUTO_AT, now).apply() } ?: auto"
+        errorLine2="                                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/WeatherSource.kt"
+            line="67"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    private fun appUri(id: String) = Uri.parse(&quot;vnd.youtube:$id&quot;)"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/link/YoutubeTrailer.kt"
+            line="19"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    private fun webUri(id: String) = Uri.parse(&quot;https://www.youtube.com/watch?v=$id&quot;)"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/link/YoutubeTrailer.kt"
+            line="20"
+            column="38"/>
+    </issue>
+
+</issues>

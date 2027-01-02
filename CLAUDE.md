@@ -42,10 +42,19 @@ in LumenPlay instead of the Plex / Jellyfin apps.
   `/Sessions/Playing`, `/Sessions/Playing/Progress`, `/Sessions/Playing/Stopped`.
 - **UI:** Compose for TV, LumenTV's dark-glass design language (Manrope, glass focus, ambient colour).
 
+### Modules (each only sees those below it; package names don't follow the modules)
+- `:core` UI-free logic → `:player` Media3 engine → `:data` the app without a screen (AppGraph, Edition, music
+  service, casting, Watch together, updater, routes, demo mode, BuildConfig's switches) → `:ui` theme and shared components.
+- On `:ui`: `:music`; `:titles` (view models, rules, sheets the TV and phone layouts share); `:settings` (+ sign-in, Kids,
+  profiles, first run; uses `:music`); `:video` (player screens, Live TV; uses `:titles`); `:phone` (phone screens; uses all four).
+- `:app`: activity, manifest, navigation (`ui/nav`, PhoneRoot, MusicApp), the TV screens. What lower code needs of it: `AppHost`.
+- What the libraries share is in the root `build.gradle.kts`. A new module also goes into `settings.gradle.kts`, `:app`'s
+  dependencies and ci.yml (path filter, lint, caches) + release.yml (lint).
+
 ## LumenMusic (phones only)
 - The music player as an app of its own (`com.ribin.lumenmusic`): the same code with `-PMUSIC_APP=true`
   (same tasks, output in `app/build/music`). `Edition.kt` is the one place that says which app it is and what
-  differs; its own screens are `ui/phone/MusicApp*.kt`; `app/src/music` has only manifest, icon and name.
+  differs; its own screens are `ui/phone/MusicApp*.kt` (`:app`, `:phone`); `app/src/music` has only manifest, icon and name.
 - A new music page goes into `musicPages()` (PhoneRoot.kt): both apps have it then. `MusicNav` (MusicApp.kt) is PhoneNav without
   video: what PhoneNav gives the bars (tabs, mini player, top band) is needed there too. A new setting is not in the
   music app until it is named in `MusicSettingsRules`.

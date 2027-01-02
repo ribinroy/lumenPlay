@@ -179,15 +179,6 @@ fun RequestTitleScreen(vm: RequestTitleViewModel, onOpenOwned: (MergedTitle) -> 
     }
 }
 
-/** "Request", "Request seasons", "Request in 4K". */
-internal fun requestLabel(t: RequestTitle, is4k: Boolean, busy: Boolean): String = when {
-    busy -> "One moment…"
-    is4k -> "Request in 4K"
-    t.ref.isTv && t.seasons.any { !RequestRules.open(it.stateOf(false)) } -> "Request more seasons"
-    t.ref.isTv -> "Request seasons"
-    else -> "Request"
-}
-
 /** Cancelling asks for a second press. */
 @Composable
 private fun CancelButton(busy: Boolean, onCancel: () -> Unit) {

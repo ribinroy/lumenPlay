@@ -69,7 +69,7 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      `preferredSource` / connection policy are stored but unused on Android (and so not wired on
      web); one-off colours in Settings (left while Settings → Servers is being reworked) and the ones
      with no equal token (screensaver / components); 31 old lint *warnings* still in
-     `app/lint-baseline.xml` (ModifierParameter in Settings / player OSD, manifest, banner vector…);
+     the modules' `lint-baseline.xml` (ModifierParameter in Settings / player OSD, manifest, banner vector…);
      web phone Home overview: CSS made to wrap inside the gutter, but not yet checked in a browser
      (headless Chrome wouldn't start in the agent session) — check at 390×844 with `?demo`.
      *Done 2026-12-04 (branch `fix/review-leftovers`):* unit tests for `StreamOpener` (via a

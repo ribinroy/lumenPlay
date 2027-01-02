@@ -6,7 +6,7 @@
 //   node design/generate.mjs --check      exit 1 if the committed files are stale
 //
 // Outputs (committed, never edited by hand):
-//   app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt   (dp / sp as in tokens.json)
+//   ui/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt   (dp / sp as in tokens.json)
 //   tv/web/src/styles/tokens.css                                     (TV ×2 px, mobile ×1 px)
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const OUTPUTS = {
-  kotlin: "app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt",
+  kotlin: "ui/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt",
   css: "tv/web/src/styles/tokens.css",
 };
 /** Web TV stage = the 960×540 Android canvas at 1920×1080. */
