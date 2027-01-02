@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -86,7 +87,7 @@ import kotlinx.coroutines.launch
 
 /** The Music page's row with what plays, as the mini player, Back and Now playing see it. The rules: core's [NowRow]. */
 @Stable
-internal class RowState(private val page: PageFocus, private val list: LazyListState, private val scope: CoroutineScope) {
+internal class RowState(private val page: PageFocus, private val list: LazyListState, private val scope: CoroutineScope, large: MutableState<NowRow.Large>) {
     /** The page shows "For you". */
     var forYou by mutableStateOf(false)
     /** It has the focus. */
@@ -101,7 +102,7 @@ internal class RowState(private val page: PageFocus, private val list: LazyListS
     /** The song's words, asked for once it is on screen. */
     var words by mutableStateOf<Lyrics?>(null)
     /** What has the large place: the words, or the song's title. */
-    var large by mutableStateOf(NowRow.Large.WORDS)
+    var large by large
 
     /** Enough of its place is in view; before it is laid out: whether its place is. */
     val near by derivedStateOf {

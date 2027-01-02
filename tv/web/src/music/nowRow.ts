@@ -24,9 +24,14 @@ import { lyricsOf } from "./words";
 
 const ART = 480;
 const LINE_MS = 500; // music.css .mu-say, and a little
+/** So long before a change the lines get their layers. */
+const LEAD_MS = 300;
 const WAIT_MS = 700;
 /** From this height a line is two. */
 const TWO = 96;
+
+/** A line of the lyrics on the card; [tall]: of two lines, once measured. */
+interface Said { el: HTMLElement; text: string; tall?: boolean }
 
 export interface NowRow {
   el: HTMLElement;
@@ -85,42 +90,78 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
   let words: Lyrics | null = null, asked = -1, on = -2, large: Large = "words", known: boolean | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined, late: ReturnType<typeof setTimeout> | undefined;
   /** The lines that stand and move together; another song's, or another place's, fade in over them. */
-  let group: HTMLElement | null = null, now: HTMLElement | null = null, next: HTMLElement | null = null;
-  const made = (text: string, cls: string): HTMLElement => { const el = h("div", { class: `mu-say ${cls}` }, h("span", { text })); (group as HTMLElement).appendChild(el); return el; };
-  const drop = (el: HTMLElement, ms: number): void => { setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, ms); };
+  let group: HTMLElement | null = null;
+  /** The large one, the small one, and the one after that: it waits unseen, so that a change makes and measures nothing. */
+  let now: Said | null = null, next: Said | null = null, soon: Said | null = null;
+  let gone: HTMLElement[] = [], tidy: ReturnType<typeof setTimeout> | undefined, lead: ReturnType<typeof setTimeout> | undefined;
+  const made = (text: string, cls: string): Said => { const el = h("div", { class: `mu-say ${cls}` }, h("span", { text })); (group as HTMLElement).appendChild(el); return { el, text }; };
+  const drop = (el: HTMLElement): void => { if (el.parentNode) el.parentNode.removeChild(el); };
+  const tall = (l: Said): boolean => (l.tall === undefined ? (l.tall = l.el.offsetHeight > TWO) : l.tall);
   /** What comes small under a line of two: nothing, there is no room. It waits there unseen. */
-  const under = (): string => (now && now.offsetHeight > TWO ? "wait" : "next");
+  const under = (l: Said): string => `mu-say ${tall(l) ? "wait" : "next"}`;
+  /** How long until the line changes, if it does. */
+  const left = (): number | null => (words && on > -2 && p.state === "playing" ? untilNext(words, p.positionMs) : null);
+  /** Each line in a layer of its own, painted before they move; only around a change. */
+  const layers = (yes: boolean): void => { if (group) group.classList.toggle("go", yes); };
+  /** After a change: first what has left goes, then, in a frame of its own, the line after the next gets ready. */
+  function rest(): void {
+    if (tidy) clearTimeout(tidy);
+    tidy = setTimeout(() => {
+      gone.forEach(drop);
+      gone = [];
+      const ms = left();
+      if (ms === null || ms > LEAD_MS) layers(false);
+      tidy = setTimeout(() => {
+        const l = words && words.lines[on + 1];
+        if (!l || !group || !next || soon || calm()) return;
+        const text = rowLines(words, l.at)[1];
+        if (text) tall(soon = made(text, "soon"));
+        tall(next);
+      }, 80);
+    }, LINE_MS);
+  }
   function fade([a, b]: [string, string]): void {
-    if (group) { group.classList.add("off"); drop(group, 300); }
-    group = now = next = null;
+    const was = group;
+    if (was) { was.classList.add("off"); setTimeout(() => drop(was), 300); }
+    group = now = next = soon = null;
+    gone = [];
     if (!a) return;
     says.appendChild(group = h("div", { class: "mu-says" }));
     now = made(a, "now");
-    if (b) next = made(b, under());
+    if (b) next = made(b, under(now).slice(7));
+    rest();
   }
   function grow([, b]: [string, string]): void {
     if (!now || !next) return;
-    now.className = "mu-say out";
-    drop(now, LINE_MS);
+    const was = now;
+    layers(true);
+    gone.push(was.el);
     now = next;
-    now.className = "mu-say now";
-    next = null;
-    if (!b) return;
-    next = made(b, "soon");
-    const cls = under(); // (it also is where it comes from, by now)
-    next.className = `mu-say ${cls}`;
+    next = soon;
+    soon = null;
+    if (next && next.text !== b) { drop(next.el); next = null; }
+    // (lines too quick to get one ready: made now; measuring it also settles where it comes from)
+    if (b && !next) tall(next = made(b, "soon"));
+    const cls = under(now);
+    was.el.className = "mu-say out";
+    now.el.className = "mu-say now";
+    if (next) next.el.className = cls;
+    rest();
   }
   /** [jumped]: by a seek. */
   function follow(jumped: boolean): void {
     if (timer) clearTimeout(timer);
-    timer = undefined;
+    if (lead) clearTimeout(lead);
+    timer = lead = undefined;
     if (!here || !el.isConnected) return;
     const ms = p.positionMs, i = words && words.timed ? lineAt(words, ms) : -2;
     const how = i < -1 || on < -1 ? (i === on ? "still" : "fade") : rowMoves({ was: on, now: i, jumped });
     on = i;
     if (how === "grow" && !calm()) grow(rowLines(words, ms)); else if (how !== "still") fade(rowLines(words, ms));
     const wait = i > -2 && words && p.state === "playing" ? untilNext(words, ms) : null;
-    if (wait !== null) timer = setTimeout(() => follow(false), wait + 15);
+    if (wait === null) return;
+    timer = setTimeout(() => follow(false), wait + 15);
+    if (!calm()) lead = setTimeout(() => layers(true), Math.max(0, wait - LEAD_MS));
   }
   function settle(waited: boolean): void {
     const to = rowLarge({ timed: known, was: large, waited });
@@ -207,7 +248,7 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
     },
     lend(away) { el.classList.toggle("lent", away); },
     picture: () => art.querySelector(".mu-art.in"),
-    destroy() { if (timer) clearTimeout(timer); if (late) clearTimeout(late); off(); box.removeEventListener("scroll", scrolled); },
+    destroy() { if (timer) clearTimeout(timer); if (late) clearTimeout(late); if (lead) clearTimeout(lead); if (tidy) clearTimeout(tidy); off(); box.removeEventListener("scroll", scrolled); },
   };
   const off = p.listen((e) => {
     if (e === "volume") return;

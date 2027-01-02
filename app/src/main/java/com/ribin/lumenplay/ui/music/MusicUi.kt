@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.NavHostController
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.music.Album
@@ -51,6 +52,10 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.update.UpdateCardState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** An item a music page was opened with: shown at once while its songs are read. In memory only, the last few. */
@@ -105,6 +110,9 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
     fun open(m: MusicItem) { MusicHandoff.put(m); nav.navigate(Routes.musicItem(m.type, m.refs[0])) }
     fun open(type: MusicType, ref: MusicRef) = nav.navigate(Routes.musicItem(type, ref))
     fun openPlaying() = go(Routes.MUSIC_PLAYING)
+    /** [then], each time the page [me] is the top one again without having been away: Back before the one over it had quite come. */
+    internal suspend fun backOn(me: LifecycleOwner, then: suspend () -> Unit) =
+        nav.currentBackStackEntryFlow.map { it === me }.distinctUntilChanged().drop(1).filter { it }.collect { then() }
 
     /** End the music and empty the queue; "Undo" is offered for a few seconds. Now playing closes with it, and by remote the Undo is at hand. */
     fun stop() {

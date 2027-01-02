@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.Artist
 import com.ribin.lumenplay.core.music.CoverContrast
@@ -156,6 +157,8 @@ internal fun MusicFrame(
     }
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { if (!page.requester.requestWhenAttached(40)) { page.last = START; page.requester.requestWhenAttached() } }
+    val me = LocalLifecycleOwner.current
+    LaunchedEffect(me) { ui.backOn(me) { page.requester.requestWhenAttached(20) } }
     Box(
         Modifier.fillMaxSize().onKeyEvent { e ->
             val ev = e.nativeKeyEvent
@@ -314,7 +317,8 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     val pic = now?.track?.pic ?: s.content.pic()
     // TVs: what plays has a row of its own at the top of "For you"
     val scope = rememberCoroutineScope()
-    val row = remember { RowState(page, list, scope) }
+    val large = rememberSaveable { mutableStateOf(NowRow.Large.WORDS) } // (back from Now playing it stands as it stood)
+    val row = remember { RowState(page, list, scope, large) }
     val playing = now.takeIf { NowRow.shows(!ui.phone, s.view == MusicView.START, it != null) }
     DisposableEffect(Unit) { if (!ui.phone) ui.bar.row = row; onDispose { if (ui.bar.row === row) { ui.bar.rowLeft = row.forYou && row.near; ui.bar.row = null } } }
     SideEffect { row.forYou = s.view == MusicView.START }

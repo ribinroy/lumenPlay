@@ -44,7 +44,7 @@ const lit = (): string => Array.from(document.querySelectorAll(".focused")).filt
 const press = (...keys: Parameters<App["dispatch"]>[0][]): string => { for (const k of keys) app.dispatch(k, false); return lit(); };
 const start = (list = LIST, at = 0): void => music(app).player.play(list, at, false);
 /** The lines that stand there, the large one first; "-" before one that waits for room. */
-const lines = (): string => Array.from(page.el.querySelectorAll(".mu-says:not(.off) > .mu-say:not(.out)")).map((e) => (e.classList.contains("wait") ? "-" : "") + e.textContent).join("|");
+const lines = (): string => Array.from(page.el.querySelectorAll(".mu-says:not(.off) > .mu-say:not(.out):not(.soon)")).map((e) => (e.classList.contains("wait") ? "-" : "") + e.textContent).join("|");
 const large = (): string => (row().querySelector(".mu-now-card")!.classList.contains("words") ? "words" : "title");
 /** jsdom measures nothing: the row 260 high at 120, the page 960 high. */
 function measured(): void {
@@ -322,6 +322,40 @@ describe("the lyrics", () => {
     clockS = 10.01; music(app).player.pause(); music(app).player.toggle();
     await wait(30);
     expect([lines(), page.el.querySelectorAll(".mu-say.out").length]).toEqual(["two", 0]);
+  });
+  it("a change makes, measures and lays out nothing: all is ready and in its layer before", async () => {
+    sing("[00:00]one\n[00:10]two\n[00:20]three\n[00:30]four");
+    start([fresh()]);
+    await wait(600);
+    const group = page.el.querySelector(".mu-says")!, all = (): Element[] => Array.from(group.children), go = (): boolean => group.classList.contains("go");
+    expect([all().map((e) => e.className.slice(7) + ":" + e.textContent), go()]).toEqual([["now:one", "next:two", "soon:three"], false]);
+    clockS = 9.5; music(app).player.pause(); music(app).player.toggle(); // (half a second before it)
+    await wait(190);
+    expect(go()).toBe(false);
+    await wait(20);
+    expect(go()).toBe(true);
+    const was = all(), read = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get"), made = vi.spyOn(document, "createElement");
+    try {
+      clockS = 10.01;
+      await wait(310);
+      expect([all().map((e) => e.className.slice(7)), all().every((e, i) => e === was[i]), read.mock.calls.length, made.mock.calls.length]).toEqual([["out", "now", "next"], true, 0, 0]);
+    } finally { read.mockRestore(); made.mockRestore(); }
+    await wait(500);
+    expect([go(), all().length]).toEqual([false, 2]);
+    await wait(80);
+    expect(all().map((e) => e.className.slice(7) + ":" + e.textContent)).toEqual(["now:two", "next:three", "soon:four"]);
+  });
+  it("quick lines, one after the other, still each have their turn", async () => {
+    sing("[00:00]one\n[00:01]two\n[00:01.2]three\n[00:01.4]four\n[00:01.6]five");
+    start([fresh()]);
+    await wait(900);
+    clockS = 0.9; music(app).player.pause(); music(app).player.toggle();
+    await wait(0);
+    const seen: string[] = [];
+    for (let i = 0; i < 90; i++) { clockS = 0.9 + i / 100; await wait(10); if (seen[seen.length - 1] !== lines()) seen.push(lines()); }
+    expect(seen).toEqual(["one|two", "two|three", "three|four", "four|five", "five"]);
+    await wait(600);
+    expect([page.el.querySelectorAll(".mu-say").length, page.el.querySelectorAll(".mu-says.go").length]).toEqual([1, 0]);
   });
   it("slow lyrics: the title after 700 ms, then the words", async () => {
     sing("[00:00]one", 900);
