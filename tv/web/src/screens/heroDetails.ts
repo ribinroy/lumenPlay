@@ -43,6 +43,26 @@ export function detailsContent(item: MediaItem): HTMLElement {
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 
+/**
+ * [host]'s block replaced by what [build] makes: the old one slides out against the direction of
+ * travel ([dx], [dy]: -1, 0 or 1) and leaves, the new one cross-fades in with a 12 dp slide.
+ */
+export function swapDetails(host: HTMLElement, dx: number, dy: number, build: () => HTMLElement): void {
+  const old = host.lastElementChild as HTMLElement | null;
+  if (old) {
+    old.style.transform = `translate3d(${-dx * 24}px, ${-dy * 24}px, 0)`;
+    old.classList.add("out");
+    setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
+  }
+  const node = build();
+  node.style.transform = `translate3d(${dx * 24}px, ${dy * 24}px, 0)`;
+  node.classList.add("pre");
+  host.appendChild(node);
+  void node.offsetWidth;
+  node.classList.remove("pre");
+  node.style.transform = "";
+}
+
 /** The server mark(s) over the logo's top-left corner (Android LogoServerBadge). */
 function logoBadge(item: MediaItem): HTMLElement {
   const b = h("div", { class: "logo-badge" }, serverGlyph(item.kind, "logo-badge-mark"));

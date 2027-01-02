@@ -7,7 +7,7 @@
  */
 import { interleave } from "./library";
 import type { MediaItem, MediaType, ServerKind } from "./model";
-import { mergeTitles, sameTitle } from "./titleIdentity";
+import { mergeTitles, sameTitle, serverOf } from "./titleIdentity";
 
 /** SimilarTitles.LIMIT: the most cards the row shows. */
 export const SIMILAR_LIMIT = 20;
@@ -35,23 +35,30 @@ export interface SimilarSource {
 }
 
 /**
+ * [ask] once per server among [versions] (with its first copy there), all at the same time, in
+ * the versions' order. A failing or slow server counts as "none"; one without a source isn't asked.
+ */
+export function askEachServer<S extends { readonly kind: ServerKind }, T>(versions: MediaItem[], sources: S[], ask: (source: S, copy: MediaItem) => Promise<T[]>, timeoutMs: number): Promise<T[][]> {
+  const seen: string[] = [];
+  const asks: Array<Promise<T[]>> = [];
+  for (const v of versions) {
+    const server = serverOf(v);
+    if (seen.indexOf(server) >= 0) continue;
+    seen.push(server);
+    const src = sources.filter((s) => s.kind === v.kind)[0];
+    if (src) asks.push(withTimeout(ask(src, v), timeoutMs).catch(() => [] as T[]));
+  }
+  return Promise.all(asks);
+}
+
+/**
  * SimilarRepository.similar: one call per server among [versions] (its first copy there); a
  * failing or slow server counts as "none" (never thrown). Empty = no row.
  */
 export async function loadSimilar(versions: MediaItem[], sources: SimilarSource[], timeoutMs = 12_000): Promise<MediaItem[]> {
   const first = versions[0];
   if (!first || !similarSupported(first.type)) return [];
-  const seen: string[] = [];
-  const asks: Array<Promise<MediaItem[]>> = [];
-  for (const v of versions) {
-    const server = `${v.kind}:${v.serverId}`;
-    if (seen.indexOf(server) >= 0) continue;
-    seen.push(server);
-    const src = sources.filter((s) => s.kind === v.kind)[0];
-    if (!src) continue;
-    asks.push(withTimeout(src.similar(v, SIMILAR_FETCH), timeoutMs).catch(() => [] as MediaItem[]));
-  }
-  return buildSimilar(versions, await Promise.all(asks));
+  return buildSimilar(versions, await askEachServer(versions, sources, (src, v) => src.similar(v, SIMILAR_FETCH), timeoutMs));
 }
 
 export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {

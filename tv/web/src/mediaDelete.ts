@@ -6,6 +6,7 @@
  * for the session so Home / grids / Search / Details drop them at once and keep them out of
  * later loads. `?demo`: fake servers — nothing is sent, nothing on any disk changes.
  */
+import { subscribe } from "./listeners";
 import { kidsActive } from "./kidsState";
 import { deleteError, JellyfinDeleteService, PlexDeleteService, type DeleteService } from "./api/deleteMedia";
 import type { App } from "./app";
@@ -14,33 +15,26 @@ import { deletable, deleteMessage, deleteReason, mayOfferDelete, planDelete, wit
 import { resolveMatchTargets } from "./identify";
 import { libraryChanged } from "./libraryEvents";
 import type { MediaItem } from "./model";
-import { signInKey, type ServerConfig } from "./store";
+import { servicesPerServer } from "./serverServices";
+import { configKey, type ServerConfig } from "./store";
 import { sameEpisodes, serverOf } from "./titleIdentity";
-
-const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
 
 const known: Record<string, DeleteAccess> = {};
 const asked: Record<string, Promise<void>> = {};
-let services: { sig: string; list: DeleteService[] } | null = null;
+const services = servicesPerServer<DeleteService>((c, id) => (c.kind === "plex" ? new PlexDeleteService(c, id) : new JellyfinDeleteService(c, id)));
 /** Counts [forgetDeleteAccess]: an older answer no longer counts. */
 let round = 0;
 let gone: MediaItem[] = [];
 const listeners: Array<(deleted: MediaItem[]) => void> = [];
 
 /** Someone else is watching: what they may delete is asked anew. */
-export function forgetDeleteAccess(): void { round++; for (const k of Object.keys(known)) delete known[k]; for (const k of Object.keys(asked)) delete asked[k]; services = null; }
+export function forgetDeleteAccess(): void { round++; for (const k of Object.keys(known)) delete known[k]; for (const k of Object.keys(asked)) delete asked[k]; services.forget(); }
 
 /** The delete services of the signed-in, shown servers (demo: the two fictional servers). */
 export function deleteServices(app: App): DeleteService[] {
   if (kidsActive()) return []; // not in Kids
   if (app.demo) return DEMO_DELETE_SERVICES;
-  const hidden = app.store.settings().hidden ?? [];
-  const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
-  const sig = cfgs.map(signInKey).join(",");
-  if (!services || services.sig !== sig) {
-    services = { sig, list: cfgs.map((c): DeleteService => (c.kind === "plex" ? new PlexDeleteService(c, app.identity) : new JellyfinDeleteService(c, app.identity))) };
-  }
-  return services.list;
+  return services.of(app);
 }
 
 const serviceFor = (app: App, server: string): DeleteService | null => deleteServices(app).filter((s) => s.server === server)[0] ?? null;
@@ -64,7 +58,7 @@ export function primeDeleteCaps(app: App): Promise<void> {
 export function resetDeletes(): void {
   for (const k of Object.keys(known)) delete known[k];
   for (const k of Object.keys(asked)) delete asked[k];
-  services = null;
+  services.forget();
   gone = [];
   listeners.length = 0;
 }
@@ -117,8 +111,7 @@ export async function runDelete(app: App, copies: DeleteCopy[], ticked: string[]
 /** Run [fn] with the copies of every delete. Returns the unsubscribe. (Screens drop their cards via
  * the delete sheet's `deleted` callback + [hideDeleted]; nothing subscribes here today.) */
 export function onMediaDeleted(fn: (deleted: MediaItem[]) => void): () => void {
-  listeners.push(fn);
-  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  return subscribe(listeners, fn);
 }
 
 /** [cards] without anything deleted this session (a server's listing can lag behind). */
@@ -138,7 +131,7 @@ async function resolveDeleteCopies(app: App, item: MediaItem): Promise<DeleteCop
   if (app.demo) return demoCopies(item).map((c) => ({ item: c }));
   const same = dedupeServers([item].concat((item.versions ?? []).filter((v) => v.type === item.type)));
   const apis = app.apis();
-  const apiOf = (c: MediaItem) => apis.filter((a) => cfgServer(a.cfg as ServerConfig) === serverOf(c))[0];
+  const apiOf = (c: MediaItem) => apis.filter((a) => configKey(a.cfg as ServerConfig) === serverOf(c))[0];
   let found: MediaItem[];
   if (item.type === "movie" || item.type === "show") {
     found = await resolveMatchTargets(app, { ...item, versions: same });
