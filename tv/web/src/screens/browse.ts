@@ -41,7 +41,7 @@ import { detailsScreen } from "./details";
 import { demoReady, demoUsers } from "../demoHome";
 import { dominantColor } from "./ambientColor";
 import { card, cardArt, cardScale } from "./cards";
-import { detailsContent } from "./heroDetails";
+import { detailsContent, swapDetails } from "./heroDetails";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { liveActive } from "../live/store";
@@ -291,19 +291,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     if (key === shownKey && details.firstChild) return;
     shownKey = key;
     const [dx, dy] = travel[0] !== 0 ? [travel[0], 0] : [0, travel[1]];
-    const old = details.lastElementChild as HTMLElement | null;
-    if (old) {
-      old.style.transform = `translate3d(${-dx * 24}px, ${-dy * 24}px, 0)`;
-      old.classList.add("out");
-      setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
-    }
-    const node = item ? detailsContent(item) : summary();
-    node.style.transform = `translate3d(${dx * 24}px, ${dy * 24}px, 0)`;
-    node.classList.add("pre");
-    details.appendChild(node);
-    void node.offsetWidth;
-    node.classList.remove("pre");
-    node.style.transform = "";
+    swapDetails(details, dx, dy, () => (item ? detailsContent(item) : summary()));
   }
 
   /** Summary: the screen's name + what's in view ("18 films · Plex + Jellyfin"). */

@@ -27,7 +27,7 @@ import { demoUsers } from "../demoHome";
 import { detailsScreen } from "./details";
 import { dominantColor } from "./ambientColor";
 import { card, cardArt } from "./cards";
-import { detailsContent } from "./heroDetails";
+import { detailsContent, swapDetails } from "./heroDetails";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 
@@ -75,19 +75,7 @@ export function collectionScreen(app: App, asked: MediaItem, scale = 1): Screen 
   }
 
   function showDetails(item: MediaItem, dx: number): void {
-    const old = details.lastElementChild as HTMLElement | null;
-    if (old) {
-      old.style.transform = `translate3d(${-dx * 24}px, 0, 0)`;
-      old.classList.add("out");
-      setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
-    }
-    const node = detailsContent(item);
-    node.style.transform = `translate3d(${dx * 24}px, 0, 0)`;
-    node.classList.add("pre");
-    details.appendChild(node);
-    void node.offsetWidth;
-    node.classList.remove("pre");
-    node.style.transform = "";
+    swapDetails(details, dx, 0, () => detailsContent(item));
   }
 
   function onFocus(f: HTMLElement, fromPointer = false): void {
