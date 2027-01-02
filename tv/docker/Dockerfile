@@ -27,7 +27,11 @@ COPY spec/ /src/spec/
 ARG VERSION=
 RUN if [ -n "$VERSION" ]; then npm version "${VERSION#v}" --no-git-tag-version --allow-same-version; fi
 # no VITE_DEMO: the image has no `?demo` and none of its titles or art (checked)
-RUN npm test && VITE_TARGET=browser npm run build && node /src/scripts/check-demo.mjs out dist
+# The tests run in every build of this file, except in release.yml: there they are a job of their own that
+# has to pass before anything is published (TESTS=0).
+ARG TESTS=1
+RUN if [ "$TESTS" != 0 ]; then npm test; fi
+RUN VITE_TARGET=browser npm run build && node /src/scripts/check-demo.mjs out dist
 
 # ── serve ──
 # nginx:1.30-alpine — the current stable line (same image as nginx:stable-alpine)
