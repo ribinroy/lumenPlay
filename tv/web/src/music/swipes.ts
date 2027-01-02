@@ -62,7 +62,8 @@ const DISC = 20;
  * (0 = it is the cover, 1 / -1 = a neighbour's place, where it is small and gone).
  */
 export function disc(at: number): { x: number; y: number; turn: number; scale: number; alpha: number } {
-  const p = Math.max(-1, Math.min(1, at)), a = p * DISC * Math.PI / 180, r = 1 / Math.sin(DISC * Math.PI / 180), off = Math.abs(p);
+  // (aside it is where the finger is; the disc gives the rest)
+  const p = Math.max(-1, Math.min(1, at)), r = 1 / Math.sin(DISC * Math.PI / 180), a = Math.asin(p / r), off = Math.abs(p);
   const t = Math.max(0, Math.min(1, (off - 0.1) / 0.8));
-  return { x: r * Math.sin(a), y: r * (1 - Math.cos(a)), turn: p * DISC, scale: 1 - 0.4 * off, alpha: 1 - t * t * (3 - 2 * t) };
+  return { x: p, y: r * (1 - Math.cos(a)), turn: a * 180 / Math.PI, scale: 1 - 0.4 * off, alpha: 1 - t * t * (3 - 2 * t) };
 }

@@ -57,11 +57,12 @@ object PhoneSwipes {
      */
     fun disc(at: Float): Lie {
         val p = at.coerceIn(-1f, 1f)
-        val a = p * DISC * (Math.PI / 180)
+        // (aside it is where the finger is; the disc gives the rest)
         val r = 1 / kotlin.math.sin(DISC * (Math.PI / 180))
+        val a = kotlin.math.asin(p / r)
         val off = kotlin.math.abs(p)
         val t = ((off - 0.1f) / 0.8f).coerceIn(0f, 1f)
-        return Lie((r * kotlin.math.sin(a)).toFloat(), (r * (1 - kotlin.math.cos(a))).toFloat(), p * DISC, 1f - 0.4f * off, 1f - t * t * (3 - 2 * t))
+        return Lie(p, (r * (1 - kotlin.math.cos(a))).toFloat(), (a * (180 / Math.PI)).toFloat(), 1f - 0.4f * off, 1f - t * t * (3 - 2 * t))
     }
     private const val DISC = 20f
 }
