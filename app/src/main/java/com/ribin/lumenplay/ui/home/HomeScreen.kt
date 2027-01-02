@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.home
 
 import com.ribin.lumenplay.ui.music.LocalMusicUi
+import com.ribin.lumenplay.ui.components.RowStackMask
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.versionChoices
 import com.ribin.lumenplay.ui.delete.DeleteSheets
@@ -53,7 +54,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -498,22 +498,8 @@ fun HomeScreen(
                 .height(Grid.H - ROWS_TOP)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
-                    // DstIn with alpha 1 is a no-op, so each mask only covers its own edge band
-                    // (left 36 dp, top 20 dp, bottom 40 dp) — a fraction of a full-area pass.
                     val dp = density.density
-                    val leftW = 36f * dp
-                    val topH = ROW_ANCHOR.value * dp
-                    val botH = 40f * dp
-                    val left = Brush.horizontalGradient(
-                        0f to Color.Transparent, (14f / 36f) to Color.Transparent, (26f / 36f) to Color(0x59000000), 1f to Color.Black,
-                        startX = 0f, endX = leftW,
-                    )
-                    val top = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = topH)
-                    val bottom = Brush.verticalGradient(0f to Color.Black, 1f to Color(0x4D000000), startY = size.height - botH, endY = size.height)
-                    val leftSize = Size(leftW, size.height)
-                    val topSize = Size(size.width, topH)
-                    val botSize = Size(size.width, botH)
-                    val botAt = Offset(0f, size.height - botH)
+                    val mask = RowStackMask(size, dp, topH = ROW_ANCHOR.value * dp)
                     val bandTop = (ROW_ANCHOR + DIM_BAND_TOP).toPx()
                     val bandInset = DIM_BAND_TOP.toPx()
                     onDrawWithContent {
@@ -535,9 +521,7 @@ fun HomeScreen(
                                 blendMode = BlendMode.DstIn,
                             )
                         }
-                        drawRect(left, size = leftSize, blendMode = BlendMode.DstIn)
-                        drawRect(top, size = topSize, blendMode = BlendMode.DstIn)
-                        drawRect(bottom, topLeft = botAt, size = botSize, blendMode = BlendMode.DstIn)
+                        mask.draw(this)
                     }
                 }
                 .onFocusChanged { rowsHaveFocus = it.hasFocus },
