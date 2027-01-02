@@ -60,11 +60,24 @@ class JellyfinMusic(
 
     private fun ref(id: String) = MusicRef(server, id)
 
-    /** The item's own picture, else its album's. */
-    private fun pic(o: JsonObject): MusicPic? {
-        val own = o.obj("ImageTags")?.str("Primary")
-        val id = (if (own != null) o.str("Id") else o.str("AlbumId")) ?: return null
-        return MusicPic(server.key, Artwork("/Items/$id/Images/Primary", own ?: o.str("AlbumPrimaryImageTag") ?: return null))
+    private fun picture(id: String?, tag: String?): MusicPic? = if (id == null || tag == null) null else MusicPic(server.key, Artwork("/Items/$id/Images/Primary", tag))
+    private fun pic(o: JsonObject): MusicPic? = picture(o.str("Id"), o.obj("ImageTags")?.str("Primary"))
+
+    /** Albums' names by id, as far as songs without a picture of their own needed them ([tracks]). */
+    private val albumNames = ConcurrentHashMap<String, String>()
+
+    /** The song's own picture, else its album's. The server makes an album of any folder with songs, and gives each of them its cover: only for those that name it. */
+    private fun cover(o: JsonObject): MusicPic? = pic(o) ?: o.str("AlbumId")?.let { id ->
+        albumNames[id]?.takeIf { MusicMerge.onAlbum(o.str("Album").orEmpty(), it) }?.let { picture(id, o.str("AlbumPrimaryImageTag")) }
+    }
+
+    /** [o]'s songs. What their albums are called is asked once an album; without an answer they have no cover. */
+    private suspend fun tracks(o: JsonObject): List<Track> { nameAlbums(rows(o)); return rows(o).mapNotNull(::track) }
+    private suspend fun nameAlbums(songs: List<JsonObject>) {
+        val ids = songs.filter { pic(it) == null && it.str("AlbumPrimaryImageTag") != null && !it.str("Album").isNullOrBlank() }.mapNotNull { it.str("AlbumId") }.distinct().filter { !albumNames.containsKey(it) }
+        for (some in ids.chunked(100)) runSuspendCatching {
+            rows(items("Ids" to some.joinToString(","))).forEach { a -> a.str("Id")?.let { albumNames[it] = a.str("Name").orEmpty() } }
+        }
     }
 
     private fun album(o: JsonObject): Album? {
@@ -89,7 +102,7 @@ class JellyfinMusic(
             refs = listOf(ref(o.str("Id") ?: return null)), title = o.str("Name").orEmpty(),
             artist = names.joinToString(", ").ifEmpty { o.str("AlbumArtist") ?: o.arr("AlbumArtists")?.objects()?.firstOrNull()?.str("Name").orEmpty() }, album = o.str("Album").orEmpty(),
             durationMs = ((o.long("RunTimeTicks") ?: 0) + TICKS / 2) / TICKS, albumRef = o.str("AlbumId")?.let(::ref), artistRef = by?.str("Id")?.let(::ref),
-            disc = o.int("ParentIndexNumber"), index = o.int("IndexNumber"), words = o.bool("HasLyrics"), pic = pic(o),
+            disc = o.int("ParentIndexNumber"), index = o.int("IndexNumber"), words = o.bool("HasLyrics"), pic = cover(o),
         )
     }
 
@@ -112,6 +125,7 @@ class JellyfinMusic(
     override val folders: MusicFolders = object : MusicFolders {
         /** Folders' own paths, as listed; "" = a library, which has none. */
         private val paths = ConcurrentHashMap<String, String>()
+        override val listings = Listings()
 
         override suspend fun roots(): List<Folder> = libs().mapNotNull { v -> v.str("Id")?.let { paths[it] = ""; Folder(ref(it), v.str("Name").orEmpty()) } }
 
@@ -119,6 +133,7 @@ class JellyfinMusic(
             val o = items("ParentId" to ref.id, "Recursive" to false, "Fields" to "Path", "SortBy" to "IsFolder,SortName", "SortOrder" to "Ascending", "StartIndex" to start, "Limit" to size)
             val folders = ArrayList<Folder>()
             val songs = ArrayList<FolderPart.Song>()
+            nameAlbums(rows(o).filter { it.str("Type") == "Audio" })
             for (x in rows(o)) {
                 val path = x.str("Path")?.ifEmpty { null }
                 val type = x.str("Type")
@@ -158,7 +173,7 @@ class JellyfinMusic(
                 null -> "Random"
             }
             val o = items("IncludeItemTypes" to "Audio", "SortBy" to by, "SortOrder" to if (order == SongOrder.ADDED) "Descending,Ascending" else "Ascending", "StartIndex" to start, "Limit" to size)
-            val got = rows(o).mapNotNull(::track)
+            val got = tracks(o)
             return SongPage(got, o.int("TotalRecordCount") ?: (start + got.size))
         }
 
@@ -213,7 +228,9 @@ class JellyfinMusic(
         val out = ArrayList<Track>()
         var start: Int? = 0
         while (start != null && start < MAX_TRACKS) {
-            val p = page(read(start), start, ::track)
+            val o = read(start)
+            nameAlbums(rows(o))
+            val p = page(o, start, ::track)
             out += p.items
             start = p.next
         }
@@ -225,13 +242,13 @@ class JellyfinMusic(
     )).mapNotNull(::album)
 
     override suspend fun artistTracks(ref: MusicRef, limit: Int): List<Track> =
-        rows(items("ArtistIds" to ref.id, "IncludeItemTypes" to "Audio", "SortBy" to "PlayCount,SortName", "SortOrder" to "Descending,Ascending", "Limit" to limit)).mapNotNull(::track)
+        tracks(items("ArtistIds" to ref.id, "IncludeItemTypes" to "Audio", "SortBy" to "PlayCount,SortName", "SortOrder" to "Descending,Ascending", "Limit" to limit))
 
     override suspend fun search(text: String, limit: Int): MusicHits = coroutineScope {
         suspend fun find(type: String) = items("searchTerm" to text, "IncludeItemTypes" to type, "Fields" to "ChildCount", "Limit" to limit)
         suspend fun <T> maybe(read: suspend () -> List<T>): List<T> = runSuspendCatching { read() }.getOrDefault(emptyList())
         val artists = async { maybe { rows(get("Artists", "searchTerm" to text, "UserId" to session.userId, "EnableImageTypes" to "Primary", "Limit" to limit)).mapNotNull(::artist) } }
-        val songs = async { maybe { rows(find("Audio")).mapNotNull(::track) } }
+        val songs = async { maybe { tracks(find("Audio")) } }
         val lists = async { maybe { rows(find("Playlist")).mapNotNull(::playlist) } }
         // the albums' answer says whether the server is there; any other may be missing
         val albums = rows(find("MusicAlbum")).mapNotNull(::album)
@@ -241,7 +258,7 @@ class JellyfinMusic(
     private suspend fun favorites(type: String, start: Int, size: Int) =
         items("IsFavorite" to true, "IncludeItemTypes" to type, "Fields" to "ChildCount", "SortBy" to "SortName", "SortOrder" to "Ascending", "StartIndex" to start, "Limit" to size)
 
-    override suspend fun favoriteTracks(start: Int, size: Int): MusicPage<Track> = page(favorites("Audio", start, size), start, ::track)
+    override suspend fun favoriteTracks(start: Int, size: Int): MusicPage<Track> = favorites("Audio", start, size).let { nameAlbums(rows(it)); page(it, start, ::track) }
     override suspend fun favoriteAlbums(start: Int, size: Int): MusicPage<Album> = page(favorites("MusicAlbum", start, size), start, ::album)
 
     // Artists, not AlbumArtists: a guest on one song can be a favorite too

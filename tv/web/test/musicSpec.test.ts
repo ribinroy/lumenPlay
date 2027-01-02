@@ -6,7 +6,7 @@ import { rgbOf, BAR, behind, CARD, coverTone, contrast, FAINT, GLOW, tame } from
 import { HttpError } from "../src/http";
 import { arrange, collect, compareNames, failWords, fileName, pathParts, rootsOf, type Level } from "../src/music/folders";
 import { fromJellyfin, fromPlex, fromText, lineAt, untilNext, type Lyrics } from "../src/music/lyrics";
-import { MergedList, mergeSongs, sameMusic, sortName } from "../src/music/merge";
+import { MergedList, mergeSongs, onAlbum, sameMusic, sortName } from "../src/music/merge";
 import type { Album, MusicItem, Track } from "../src/music/model";
 import * as Q from "../src/music/queue";
 import { read, write, writePlace, type Owner } from "../src/music/saved";
@@ -32,6 +32,7 @@ describe("music-merge", () => {
     const t = (s: J): Track => song(s[0], { durationMs: s[1], disc: s[2] ?? undefined, index: s[3] ?? undefined }), other = k.other.map(t), hit = pairOf(t(k.song), other);
     expect(hit ? other.indexOf(hit) : null).toBe(k.expect);
   });
+  for (const [a, b, yes] of c.onAlbum) it(`onAlbum: ${a} / ${b}`, () => expect(onAlbum(a, b)).toBe(yes));
   for (const [a, b] of c.sortName) it(`sortName: ${a}`, () => expect(sortName(a)).toBe(b));
   for (const k of c.list) it(`list: ${k.name}`, async () => {
     const l = new MergedList<Album>(k.servers.map((all: string[] | null, i: number) => (start: number, size: number) => (all

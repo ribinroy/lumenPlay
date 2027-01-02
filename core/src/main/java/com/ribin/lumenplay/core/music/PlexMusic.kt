@@ -62,7 +62,7 @@ class PlexMusic(
 
     private fun album(o: JsonObject): Album? = Album(
         listOf(ref(o.str("ratingKey") ?: return null)), o.str("title").orEmpty(), o.str("parentTitle").orEmpty(), o.str("parentRatingKey")?.let(::ref),
-        o.int("year"), o.int("leafCount")?.takeIf { it > 0 }, pic(o.str("thumb"), o.str("parentThumb")),
+        o.int("year"), o.int("leafCount")?.takeIf { it > 0 }, pic(o.str("thumb")), // (not the artist's photo: that is no cover)
     )
 
     private fun artist(o: JsonObject): Artist? = o.str("ratingKey")?.let { Artist(listOf(ref(it)), o.str("title").orEmpty(), pic(o.str("thumb"))) }
@@ -70,11 +70,19 @@ class PlexMusic(
     private fun playlist(o: JsonObject): Playlist? =
         o.str("ratingKey")?.let { Playlist(listOf(ref(it)), o.str("title").orEmpty(), o.int("leafCount"), o.long("duration"), pic(o.str("composite"), o.str("thumb"))) }
 
+    /** The album's cover if the song is on one, else a picture of its own; never the artist's or that of a pile of loose songs. */
+    private fun cover(o: JsonObject): MusicPic? {
+        val album = o.str("parentThumb")
+        val own = o.str("thumb")?.takeIf { it != album && it != o.str("grandparentThumb") }
+        val name = o.str("parentTitle").orEmpty()
+        return if (MusicMerge.onAlbum(name, name)) pic(album, own) else pic(own)
+    }
+
     private fun track(o: JsonObject): Track? = Track(
         refs = listOf(ref(o.str("ratingKey") ?: return null)), title = o.str("title").orEmpty(), artist = o.str("originalTitle") ?: o.str("grandparentTitle").orEmpty(),
         album = o.str("parentTitle").orEmpty(), durationMs = o.long("duration") ?: 0, albumRef = o.str("parentRatingKey")?.let(::ref), artistRef = o.str("grandparentRatingKey")?.let(::ref),
         disc = o.int("parentIndex"), index = o.int("index"), media = o.arr("Media")?.objects()?.firstOrNull()?.arr("Part")?.objects()?.firstOrNull()?.str("key"),
-        pic = pic(o.str("parentThumb"), o.str("thumb"), o.str("grandparentThumb")),
+        pic = cover(o),
     )
 
     private suspend fun libraries() = get("library/sections").arr("Directory")?.objects().orEmpty().filter { it.str("type") == "artist" }

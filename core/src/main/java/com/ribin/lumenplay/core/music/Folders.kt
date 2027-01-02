@@ -31,6 +31,25 @@ interface MusicFolders {
     suspend fun list(ref: MusicRef, start: Int, size: Int): FolderPart
     /** Only where [list] may name the songs of subfolders too: [ref]'s own path; null = it has none. */
     suspend fun where(ref: MusicRef): String? = null
+    /** There too: what was listed last, for the subfolders in it. */
+    val listings: Listings? get() = null
+}
+
+/** The last folders whose subfolders only show in their songs' paths, as listed: those open without asking again. */
+class Listings(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    internal class Listing(val id: String, val base: String, val folders: List<Folder>, val songs: List<FolderPart.Song>, val cut: Boolean, val at: Long)
+    private var kept = emptyList<Listing>()
+
+    @Synchronized internal fun of(id: String): Listing? { kept = kept.filter { now() - it.at < FOR_MS }; return kept.firstOrNull { it.id == id } }
+    @Synchronized internal fun keep(id: String, base: String, folders: List<Folder>, songs: List<FolderPart.Song>, cut: Boolean) {
+        kept = (listOf(Listing(id, base, folders, songs, cut, now())) + kept.filter { it.id != id }).take(MAX)
+    }
+    @Synchronized internal fun drop(id: String) { kept = kept.filter { it.id != id } }
+
+    private companion object {
+        const val MAX = 2
+        const val FOR_MS = 10 * 60_000L
+    }
 }
 
 /**
@@ -92,10 +111,14 @@ object Folders {
         return Level(byName(out) { it.title }, sorted.map { it.track })
     }
 
-    /** Everything in [ref], read page by page; [read] hears how far it is. Throws when the server doesn't answer. */
+    /**
+     * Everything in [ref], read page by page; [read] hears how far it is. Throws when the server doesn't answer.
+     * A folder the server lists is always asked for; a subfolder it doesn't comes out of that one's last listing.
+     */
     suspend fun read(source: MusicSource, ref: MusicRef, read: (n: Int, total: Int) -> Unit = { _, _ -> }): Level {
         val from = source.folders ?: error("no folders")
         val id = ref.copy(id = ref.id.substringBefore(SUB))
+        if (SUB in ref.id) from.listings?.of(id.id)?.let { return arrange(ref, it.base, it.folders, it.songs).copy(cut = it.cut) }
         val folders = ArrayList<Folder>()
         val songs = ArrayList<FolderPart.Song>()
         var next: Int? = 0
@@ -108,7 +131,10 @@ object Folders {
                 next = p.next?.takeIf { it > at }
                 next?.let { read(it, p.total ?: 0) }
             }
-            return arrange(ref, if (songs.isEmpty()) null else from.where(id), folders, songs).copy(cut = next != null)
+            val base = if (songs.isEmpty()) null else from.where(id)
+            val level = arrange(ref, base, folders, songs).copy(cut = next != null)
+            from.listings?.let { l -> if (base != null && (SUB in ref.id || level.folders.any { SUB in it.ref.id })) l.keep(id.id, base, folders, songs, level.cut) else l.drop(id.id) }
+            return level
         } catch (e: HttpStatusException) {
             // Jellyfin answers 401 for a library this user may not see, as for a sign-in it doesn't know: this asks which
             if (e.code == 401) source.available()

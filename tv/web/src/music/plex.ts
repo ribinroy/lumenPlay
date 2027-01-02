@@ -8,6 +8,7 @@ import { cappedText, json, qs, request } from "../http";
 import type { Folder, FolderPart } from "./folders";
 import { fromPlex, type Lyrics } from "./lyrics";
 import { asMedia } from "./jellyfin";
+import { onAlbum } from "./merge";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
 import type { SongOrder } from "./queue";
 import type { TitleSort } from "./songs";
@@ -42,15 +43,20 @@ export class PlexMusic implements MusicSource {
   private album(o: O): Album {
     return {
       type: "album", refs: [this.ref(o.ratingKey)], title: str(o.title), artist: str(o.parentTitle), artistRef: o.parentRatingKey ? this.ref(o.parentRatingKey) : undefined,
-      year: num(o.year), tracks: num(o.leafCount) || undefined, art: this.art(o.thumb, o.parentThumb),
+      year: num(o.year), tracks: num(o.leafCount) || undefined, art: this.art(o.thumb), // (not the artist's photo: that is no cover)
     };
   }
   private artist(o: O): Artist { return { type: "artist", refs: [this.ref(o.ratingKey)], title: str(o.title), art: this.art(o.thumb) }; }
   private playlist(o: O): Playlist {
     return { type: "playlist", refs: [this.ref(o.ratingKey)], title: str(o.title), tracks: num(o.leafCount), durationMs: num(o.duration), art: this.art(o.composite, o.thumb) };
   }
+  /** The album's cover if the song is on one, else a picture of its own; never the artist's or that of a pile of loose songs. */
+  private cover(o: O): string {
+    const album = str(o.parentThumb), thumb = str(o.thumb), own = thumb !== album && thumb !== str(o.grandparentThumb) ? thumb : "";
+    return (onAlbum(str(o.parentTitle), str(o.parentTitle)) && album) || own;
+  }
   private track(o: O): Track {
-    const pic = str(o.parentThumb) || str(o.thumb) || str(o.grandparentThumb);
+    const pic = this.cover(o);
     const part = list((list(o.Media)[0] || {}).Part)[0];
     return {
       type: "track", refs: [this.ref(o.ratingKey)], title: str(o.title), artist: str(o.originalTitle).trim() || str(o.grandparentTitle), album: str(o.parentTitle),
