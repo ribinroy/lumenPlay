@@ -2,7 +2,7 @@
 import { clockAt } from "../prefs";
 import { daysAhead, wallDate } from "../timeZone";
 import { h } from "../ui/dom";
-import { channelLabel, type LiveChannel, type LiveProgram } from "./guide";
+import { channelInitials, channelLabel, type LiveChannel, type LiveProgram } from "./guide";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -27,8 +27,7 @@ export function metaText(p: LiveProgram | null, nowMs: number): string {
 
 /** A channel's logo, whole (never cropped); its name's initials until it is there, or without one. */
 export function channelLogo(c: LiveChannel): HTMLElement {
-  const initials = c.name.split(" ").filter(Boolean).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
-  const box = h("div", { class: "ch-logo" }, h("span", { text: initials }));
+  const box = h("div", { class: "ch-logo" }, h("span", { text: channelInitials(c.name) }));
   if (c.logo) {
     const img = document.createElement("img");
     img.alt = "";

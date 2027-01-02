@@ -12,6 +12,7 @@ import { serverMarks } from "../serverMarks";
 import { revealArt, h, serverGlyph } from "../ui/dom";
 import { favoriteBadge } from "../ui/favoriteUi";
 import { fromRequests } from "../requests/rules";
+import { channelInitials } from "../live/guide";
 import { cardTitle, sub } from "./titleText";
 
 // Card heights (px = dp × 2) and Display → Card size factors
@@ -34,12 +35,12 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
     art, h("div", { class: "pc-scrim" }));
   // ask for the zoomed on-screen size, so the 1.1× card stays sharp
   const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
-  if (item.type === "channel") c.classList.add("pc-channel"); // a logo: shown whole (styles/live.css)
+  if (item.type === "channel") { c.classList.add("pc-channel"); c.setAttribute("data-channel", item.seriesTitle || item.title); } // a logo: shown whole (styles/live.css)
   if (spoilerArt(item, land)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
   // loading: a shimmer on the card's base; no art / failed: a gradient (Android PosterCard
   // SkeletonBlock / FallbackArt); a row card adopts its art's real shape (see adoptAspect)
   if (src) c.classList.add("pc-loading");
-  else c.classList.add("pc-fallback");
+  else noArt(c);
   if (src && deferArt) c.setAttribute("data-art", src);
   else if (src) revealArt(art, src, (img) => artSettled(c, img, land));
   // the top line (styles/browse.css): NEW / watched left; the source marks, then ♡ in the right corner
@@ -103,6 +104,19 @@ export function placeInOrder(parent: HTMLElement, els: HTMLElement[]): void {
   els.forEach((e, i) => { if (parent.children[i] !== e) parent.insertBefore(e, parent.children[i] ?? null); });
 }
 
+/** No picture, or one that failed: the gradient; a channel's initials on it. */
+function noArt(c: HTMLElement): void {
+  c.classList.add("pc-fallback");
+  const art = c.querySelector(".pc-art"), name = c.getAttribute("data-channel");
+  if (art && name) art.appendChild(h("span", { class: "pc-initials", text: channelInitials(name) }));
+}
+
+/** The picture of a card made without [card] (episodes, extras, trailers): none or failed = the same gradient. */
+export function cellArt(c: HTMLElement, src: string | undefined): void {
+  if (src) revealArt(c.querySelector(".pc-art") as HTMLElement, src, (img) => { if (!img) noArt(c); });
+  else noArt(c);
+}
+
 /** A card made with deferred artwork starts loading it. */
 export function hydrateArt(c: HTMLElement): void {
   const src = c.getAttribute("data-art");
@@ -120,7 +134,7 @@ export function hydrateArt(c: HTMLElement): void {
  */
 function artSettled(c: HTMLElement, img: HTMLImageElement | null, land: boolean): void {
   c.classList.remove("pc-loading");
-  if (!img) { c.classList.add("pc-fallback"); return; }
+  if (!img) { noArt(c); return; }
   if (!c.hasAttribute("data-adopt") || c.classList.contains("pc-channel") || c.classList.contains("pc-spoiler") || !img.naturalWidth || !img.naturalHeight) return;
   const base = land ? 16 / 9 : 2 / 3;
   const a = img.naturalWidth / img.naturalHeight;

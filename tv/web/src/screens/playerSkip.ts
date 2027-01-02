@@ -5,7 +5,7 @@
  */
 import { artUrl } from "../artUrl";
 import type { MediaItem } from "../model";
-import { h } from "../ui/dom";
+import { backArt, h } from "../ui/dom";
 
 // PlayerGlyph.NEXT (24-unit path): play triangle + bar
 const NEXT = '<path d="M5 5V19L16 12Z" fill="currentColor"/><rect x="16.5" y="5" width="2.8" height="14" rx="1" fill="currentColor"/>';
@@ -48,8 +48,7 @@ export function upNextCard(): {
   return {
     el,
     show(next) {
-      const art = artUrl(next.still ?? next.thumb ?? next.backdrop ?? next.poster, 328, 184);
-      img.style.backgroundImage = art ? `url("${art}")` : "";
+      backArt(img, artUrl(next.still ?? next.thumb ?? next.backdrop ?? next.poster, 328, 184));
       title.textContent = next.title;
       lastFrac = -1;
       el.classList.add("on");

@@ -37,6 +37,10 @@ export const PAGE_MS = 3 * STEP_MS;
 export const BLOCK_MS = 6 * STEP_MS;
 export const PAGE_ROWS = 20;
 
+/** "HO" for "Harbour One", and for its label "5  Harbour One". */
+export function channelInitials(label: string): string {
+  return label.split("  ").pop()!.split(" ").filter(Boolean).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
+}
 /** "5  Harbour One". */
 export function channelLabel(c: LiveChannel): string { return [c.number, c.name].filter(Boolean).join("  "); }
 

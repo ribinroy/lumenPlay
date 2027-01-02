@@ -17,7 +17,8 @@ import { seasonName, shelfOrder } from "../episodeShelf";
 import { isMobile } from "../mobile/kit";
 import type { MediaItem } from "../model";
 import { navChime } from "../navSound";
-import { h, icon, revealArt } from "../ui/dom";
+import { h, icon } from "../ui/dom";
+import { cellArt } from "./cards";
 import { cacheEpisodes, cachedEpisodes, episodeCard, type EpisodeShelf, type ShelfHost } from "./playerShelf";
 
 /** At most this many cards in a row (the 1920 stage: always this many). */
@@ -140,7 +141,7 @@ export function episodeGrid(host: ShelfHost): EpisodeShelf | null {
 
   function reveal(c: HTMLElement): void {
     const src = c.getAttribute("data-art");
-    if (src) { c.removeAttribute("data-art"); revealArt(c.querySelector(".pc-art") as HTMLElement, src); }
+    if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
   }
 
   function load(): Promise<void> {
