@@ -41,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.music.MusicHits
 import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.ui.components.HeaderUser
@@ -71,7 +71,7 @@ data class MusicSearchState(val query: String = "", val hits: MusicHits? = null,
 
 /** LumenMusic's Search: the music part of [SearchViewModel], which asks the servers for films first. */
 class MusicSearchViewModel(app: Application) : AndroidViewModel(app) {
-    private val music = (app as LumenPlayApp).graph.music
+    private val music = (app as AppHost).graph.music
     private val recents = RecentSearches(app)
     private val _state = MutableStateFlow(MusicSearchState(recent = recents.read()))
     val state: StateFlow<MusicSearchState> = _state.asStateFlow()
@@ -111,7 +111,7 @@ class MusicSearchViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-internal fun MusicSearchScreen(vm: MusicSearchViewModel, ui: MusicUi, users: List<HeaderUser>) {
+fun MusicSearchScreen(vm: MusicSearchViewModel, ui: MusicUi, users: List<HeaderUser>) {
     val s by vm.state.collectAsState()
     ui.watchHearts()
     val gutter = rememberDims().gutter

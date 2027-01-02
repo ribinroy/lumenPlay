@@ -16,7 +16,7 @@ import com.ribin.lumenplay.ui.details.ThemeMusicEffect
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.prefs.CardArt
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.model.ServerKind
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -145,7 +145,7 @@ fun PhoneDetails(
     val ui by vm.state.collectAsState()
     // Settings → Theme music: the title's (or its show's) theme while the page is up (as on the TV)
     ThemeMusicEffect(ui.item)
-    val theme = (LocalContext.current.applicationContext as LumenPlayApp).graph.themeMusic
+    val theme = (LocalContext.current.applicationContext as AppHost).graph.themeMusic
     @Suppress("NAME_SHADOWING")
     val onPlay: (MediaItem, Long) -> Unit = remember(onPlay, theme) { { m, pos -> theme.stopForPlayback(block = false); onPlay(m, pos) } }
     val display = LocalAppSettings.current.display

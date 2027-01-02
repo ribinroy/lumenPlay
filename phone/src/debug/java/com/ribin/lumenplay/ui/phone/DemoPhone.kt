@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
 import com.ribin.lumenplay.core.library.label
@@ -50,7 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** The title Play opened, from Home's rows or the demo catalogue, with the player chrome over its backdrop (nothing plays). */
 @Composable
 fun DemoPhonePlayer(serverKey: String, id: String, onExit: () -> Unit, together: Boolean = false) {
-    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    val graph = (LocalContext.current.applicationContext as AppHost).graph
     val title = remember(serverKey, id) { graph.snapshot.value?.find("$serverKey:$id")?.primary ?: DemoCatalog.playable(serverKey, id) }
         ?.takeIf { graph.kids.gateNow()?.allows(it) != false }
     DemoPlayer(title, onExit, together)

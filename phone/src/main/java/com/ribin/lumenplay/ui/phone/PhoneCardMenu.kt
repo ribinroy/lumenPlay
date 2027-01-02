@@ -18,7 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.MediaItem
@@ -105,7 +105,7 @@ fun BoxScope.PhoneCardMenu(
     /** What Delete… deletes for a card's item (an episode's chosen file's entry). */
     deletes: (MediaItem) -> MediaItem = { it },
 ) {
-    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    val graph = (LocalContext.current.applicationContext as AppHost).graph
     val servers by graph.serverStore.servers.collectAsState(initial = null)
     val writable = remember(servers) { servers?.writable.orEmpty().map(Routes::serverKey).toSet() }
     val fix = rememberFixMatch()

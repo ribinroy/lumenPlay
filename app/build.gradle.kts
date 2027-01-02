@@ -216,6 +216,7 @@ dependencies {
     implementation(project(":titles"))
     implementation(project(":settings"))
     implementation(project(":video"))
+    implementation(project(":phone"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

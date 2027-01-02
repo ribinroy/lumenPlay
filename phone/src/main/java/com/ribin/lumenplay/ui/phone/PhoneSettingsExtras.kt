@@ -4,7 +4,7 @@ import com.ribin.lumenplay.Edition
 import com.ribin.lumenplay.edition
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.ui.kids.KidsPinTouch
 import com.ribin.lumenplay.core.kids.KidsCopy
 import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
@@ -257,7 +257,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: (SheetRequest?) -> U
     val r = last
     @Suppress("NAME_SHADOWING") val onClose: () -> Unit = { closeOne(r) }
     val latest by rememberUpdatedState(req)
-    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    val graph = (LocalContext.current.applicationContext as AppHost).graph
     val title = when (r) {
         is SheetRequest.Options -> r.title
         is SheetRequest.Info -> r.title
