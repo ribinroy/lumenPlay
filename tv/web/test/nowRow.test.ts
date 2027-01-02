@@ -381,7 +381,8 @@ describe("the lyrics", () => {
     press("down", "down");
     scroll(600);
     const asks = spyOn();
-    start([song("coastlines/2", { refs: [{ kind: "plex", serverId: "demo-plex", id: "northbound/1" }] })]);
+    // not a song of the demo: one that "Shuffle all" happened to play above has its lyrics kept, and isn't asked for
+    start([song("coastlines/2", { refs: [{ kind: "plex", serverId: "demo-plex", id: "only-here/1" }] })]);
     await wait(20);
     expect(asks.mock.calls.length).toBe(0);
     scroll(0);
