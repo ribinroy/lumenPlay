@@ -321,7 +321,7 @@ jobs:
 
       # all that is left on main when a pull request's run passed with the same files: npm's cache
       - name: Install
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Test
         if: needs.changes.outputs.passed != 'true'
