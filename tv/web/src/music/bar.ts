@@ -1,9 +1,9 @@
 /**
  * The mini player: over the corner of every page while something is queued, except in front of a video and on
- * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it. Three stops:
- * the cover with the names (opens Now playing, where all the rest is), play / pause, next. By remote: Down from a
+ * Now playing itself. It lives beside the screens (App.dock), so changing pages never rebuilds it. Four stops:
+ * the cover with the names (opens Now playing, where all the rest is), play / pause, next, Stop. By remote: Down from a
  * page's last row, or Back on the menu's own pages (miniBack.ts); Up gives the focus back.
- * Phones: a slim bar over the tab bar, with Stop; a tap, or a pull upwards, opens Now playing.
+ * Phones: a slim bar over the tab bar; a tap, or a pull upwards, opens Now playing.
  */
 import { BarGlide } from "../screens/barGlide";
 import { calm, movedBy, type Hand, type Spot } from "./arrive";
@@ -178,7 +178,7 @@ export function installMusicBar(app: App): MusicBar {
   const el = h("div", { class: "mu-bar" }, glass);
   /** Phones keep their bar (styles/mobile/music.css), with more on it; everything else has the mini player. The one place that says so. */
   const phone = (): boolean => html.classList.contains("m");
-  const stops = (): HTMLElement[] => (!phone() ? [info, play, next] : html.classList.contains("m-phone") ? [info, play, next, end] : [info, prev, play, next, end]);
+  const stops = (): HTMLElement[] => (phone() && !html.classList.contains("m-phone") ? [info, prev, play, next, end] : [info, play, next, end]);
   let shown = false, held = false, lately = false;
   let back: (() => void) | null = null;
   // (the Magic Remote's pointer is the focus: it takes it along)

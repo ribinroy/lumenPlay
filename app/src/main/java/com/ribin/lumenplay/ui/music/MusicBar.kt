@@ -177,7 +177,7 @@ private val MiniKeys = KeyLook(26.dp, 16.dp, 26.dp, 16.dp, 26.dp, 18.dp, plainMa
 
 /**
  * The mini player: a small pane of glass over the page's corner, tinted by the cover; its right and lower
- * edge are the header's margins. Three stops: cover and names (Now playing), play, next. What else there is
+ * edge are the header's margins. Four stops: cover and names (Now playing), play, next, Stop. What else there is
  * to do is on Now playing. The glass is nearly solid: the words are read over a white poster too.
  */
 @Composable
@@ -191,7 +191,7 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
     val pageBack = LocalOnBackPressedDispatcherOwner.current
     LaunchedEffect(bar.held) { if (bar.held && bar.shown) { spots.last = bar.first; if (!spots.requester.requestWhenAttached(20)) bar.leave() } }
     Row(
-        Modifier.align(Alignment.BottomEnd).padding(end = Grid.HeaderSide, bottom = Grid.HeaderTop).width(218.dp).height(45.dp)
+        Modifier.align(Alignment.BottomEnd).padding(end = Grid.HeaderSide, bottom = Grid.HeaderTop).width(246.dp).height(45.dp)
             .graphicsLayer { translationY = bar.slide * SLIDE.toPx(); alpha = (there * 2f).coerceAtMost(1f) }
             .background(Color(0xF50D111A), PILL)
             .background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.34f), 0.5f to tint.copy(alpha = 0.16f), 1f to tint.copy(alpha = 0.08f)), PILL)
@@ -204,7 +204,7 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
                     KeyEvent.KEYCODE_DPAD_DOWN -> true
                     // the ends are walls
                     KeyEvent.KEYCODE_DPAD_LEFT -> spots.last == "info"
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> spots.last == "next"
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> spots.last == "stop"
                     // (not a BackHandler: a page opened after it would answer first. Nor left to Compose: that would
                     // give this group the focus)
                     KeyEvent.KEYCODE_BACK -> {
@@ -253,6 +253,8 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
         RoundKey(ui, spots, "play", if (state.on) "Pause" else "Play", MiniKeys.main, stop, main = true, plain = true, onClick = { ui.player.toggle() }) { c -> Busy(state == PlayState.LOADING) { MToggle(state.on, c, MiniKeys.mainIcon) } }
         Spacer(Modifier.width(2.dp))
         RoundKey(ui, spots, "next", "Next", MiniKeys.skip, stop, onClick = { ui.player.next() }) { MIcon(MGlyph.NEXT, it, MiniKeys.skipIcon) }
+        Spacer(Modifier.width(2.dp))
+        RoundKey(ui, spots, "stop", "Stop", MiniKeys.skip, stop, onClick = { ui.stop() }) { MIcon(MGlyph.STOP, it, MiniKeys.skipIcon) }
     }
 }
 

@@ -1,4 +1,4 @@
-/** The mini player by remote: how the focus gets there and back, its three stops, Back; and what phones keep. */
+/** The mini player by remote: how the focus gets there and back, its four stops, Back; and what phones keep. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -117,18 +117,34 @@ describe("Down", () => {
   });
 });
 
-describe("its three stops", () => {
-  it("cover and names, play / pause, next: and the ends are walls", () => {
+describe("its four stops", () => {
+  it("cover and names, play / pause, next, stop: and the ends are walls", () => {
     app.reset(page(true)); start();
     const p = music(app).player;
     press("down", "down");
-    expect([press("left"), press("right"), press("right"), press("right")]).toEqual(["open", "toggle", "next", "next"]);
-    press("ok");
+    expect([press("left"), press("right"), press("right"), press("right"), press("right")]).toEqual(["open", "toggle", "next", "stop", "stop"]);
+    press("left", "ok");
     expect(p.track!.title).toBe("T1");
     press("left", "ok");
     expect([p.on, bar.el.querySelector('[data-do="toggle"]')!.getAttribute("aria-label")]).toEqual([false, "Play"]);
     press("left", "ok");
     expect(app.top!.ownsMusic).toBe(true);
+  });
+  it("Stop ends the music and it goes; Undo is at hand and brings both back", () => {
+    app.reset(page(true)); start();
+    const p = music(app).player;
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    press("down", "down", "right", "right", "right");
+    expect(press("ok")).toBe("undo:Undo");
+    expect([p.track, p.on, bar.shown, bar.el.classList.contains("on")]).toEqual([null, false, false, false]);
+    expect(press("ok")).toBe("toggle");
+    expect([p.track!.title, bar.shown]).toEqual(["T0", true]);
+  });
+  it("Stop by mouse does the same, and the page keeps its focus", () => {
+    app.reset(page(true)); start();
+    window.dispatchEvent(new Event("pointerdown"));
+    bar.el.querySelector<HTMLElement>('[data-do="stop"]')!.click();
+    expect([music(app).player.track, bar.shown, lit()]).toEqual([null, false, "r0:c0"]);
   });
   it("never takes the focus by itself", () => {
     app.reset(page(true)); start();
@@ -227,7 +243,7 @@ describe("what it no longer has is on Now playing", () => {
 
 describe("phones keep their bar", () => {
   const stops = (): (string | null)[] => { const out = [bar.el.querySelector(".focused")!.getAttribute("data-do")]; for (;;) { press("right"); const d = bar.el.querySelector(".focused")!.getAttribute("data-do"); if (d === out[out.length - 1]) return out; out.push(d); } };
-  it("with Stop, and previous where there is room", () => {
+  it("with previous where there is room", () => {
     document.documentElement.className = "m m-phone";
     app.reset(page(false)); start();
     expect(press("down", "down")).toBe("toggle");
@@ -237,10 +253,10 @@ describe("phones keep their bar", () => {
     press("left", "left", "left", "left");
     expect(stops()).toEqual(["open", "prev", "toggle", "next", "stop"]);
   });
-  it("its style sheet shows them, the mini player's hides them", () => {
+  it("its style sheet shows previous, the mini player's hides it", () => {
     const css = (f: string): string => readFileSync(join(__dirname, "../src/styles", f), "utf8");
-    expect(css("music.css")).toContain('.mu-bar [data-do="prev"], .mu-bar [data-do="stop"] { display: none; }');
-    expect(css("mobile/music.css")).toContain('html.m .mu-bar [data-do="prev"], html.m .mu-bar [data-do="stop"] { display: flex; }');
+    expect(css("music.css")).toContain('.mu-bar [data-do="prev"] { display: none; }');
+    expect(css("mobile/music.css")).toContain('html.m .mu-bar [data-do="prev"] { display: flex; }');
   });
 });
 
