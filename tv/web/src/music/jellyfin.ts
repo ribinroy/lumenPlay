@@ -3,7 +3,7 @@ import { authHeaders, TICKS_PER_MS, tokenParam, type Identity, type JellyfinApi 
 import { HttpError, json, qs } from "../http";
 import { fromJellyfin, type Lyrics } from "./lyrics";
 import type { MediaItem, ServerKind } from "../model";
-import { fileName, type Folder, type FolderPart } from "./folders";
+import { fileName, type Folder, type FolderPart, type Listing } from "./folders";
 import { readStarts, saw } from "./heartBook";
 import { onAlbum } from "./merge";
 import { artTemplate, type Album, type Artist, type MusicItem, type MusicRef, type Playlist, type Track } from "./model";
@@ -107,6 +107,7 @@ export class JellyfinMusic implements MusicSource {
    * Folder. An album is named by its songs' tags, and its subfolders' songs come as its own: the paths tell.
    */
   readonly folders = {
+    listings: [] as Listing[],
     roots: async (): Promise<Folder[]> => (await this.libs()).map((v) => { this.paths[str(v.Id)] = ""; return { ref: this.ref(v.Id), title: str(v.Name) }; }),
     list: async (ref: MusicRef, start: number, size: number): Promise<FolderPart> => {
       const o = await this.items({ ParentId: ref.id, Recursive: false, Fields: "Path", SortBy: "IsFolder,SortName", SortOrder: "Ascending", StartIndex: start, Limit: size }).then((x) => this.nameAlbums(x));

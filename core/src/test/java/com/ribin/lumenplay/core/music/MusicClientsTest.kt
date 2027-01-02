@@ -96,10 +96,23 @@ class MusicClientsTest {
         assertEquals(listOf("alb//CD1") to listOf("C"), album.folders.map { it.ref.id } to album.songs.map { it.title })
         assertEquals(listOf("B", "A"), Folders.read(s, album.folders[0].ref).songs.map { it.title })
         assertEquals("its path is asked once", 1, paths().count { it == "GET /Users/u/Items/alb" })
+        fun lists() = asked.count { "ParentId=alb" in it.path.orEmpty() }
+        assertEquals("the subfolder came out of the album's list", 1, lists())
+        Folders.read(s, MusicRef(s.server, "alb"))
+        assertEquals("the album itself is always asked for", 2, lists())
         // 401: the libraries tell whether it is the sign-in
         assertEquals(401, (runCatching { Folders.read(s, MusicRef(s.server, "no")) }.exceptionOrNull() as HttpStatusException).code)
         assertEquals("GET /Users/u/Views", paths().last())
         assertTrue(paths().all { it.startsWith("GET ") })
+    }
+
+    @Test fun anOldListingIsNotTrusted() {
+        var now = 0L
+        val l = Listings { now }
+        listOf("a", "b", "c").forEach { l.keep(it, "/m", emptyList(), emptyList(), false) }
+        assertEquals(listOf(null, "b", "c"), listOf("a", "b", "c").map { l.of(it)?.id }) // the last two
+        now = 11 * 60_000L
+        assertNull(l.of("c"))
     }
 
     @Test fun largeFoldersComeInPages() = runBlocking {

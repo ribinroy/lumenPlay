@@ -125,6 +125,7 @@ class JellyfinMusic(
     override val folders: MusicFolders = object : MusicFolders {
         /** Folders' own paths, as listed; "" = a library, which has none. */
         private val paths = ConcurrentHashMap<String, String>()
+        override val listings = Listings()
 
         override suspend fun roots(): List<Folder> = libs().mapNotNull { v -> v.str("Id")?.let { paths[it] = ""; Folder(ref(it), v.str("Name").orEmpty()) } }
 
