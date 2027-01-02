@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.core.music.NavSoundRule
 import com.ribin.lumenplay.ui.kids.KidsSettingsGate
 import com.ribin.lumenplay.ui.components.SilentNavSound
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
@@ -109,7 +110,7 @@ fun LumenPlayRoot(graph: AppGraph) {
     val lightweight by UiFlags.lightweight.collectAsState()
     val soundOn by UiFlags.navSoundEnabled.collectAsState()
     val volume by UiFlags.navSoundVolume.collectAsState()
-    val sound = rememberNavSound(soundOn, volume)
+    val sound = rememberNavSound(soundOn, volume) { graph.musicIfMade?.let { NavSoundRule.silent(it.player) } == true }
 
     // cold-start intro (not for lumenplay:// links from LumenTV, not after a config change)
     var introShowing by rememberSaveable { mutableStateOf(DeepLinks.pending.value == null) }

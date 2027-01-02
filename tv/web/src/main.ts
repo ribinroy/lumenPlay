@@ -55,13 +55,13 @@ import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focu
 import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
 import { demoClearFavorites, demoPlayable } from "./demo";
-import { markUserMove } from "./navSound";
+import { followMusic, markUserMove } from "./navSound";
 import { introWanted, launchIntro } from "./launchIntro";
 import { installThemeMusic } from "./themeMusic";
 import { installLiveTv } from "./live/store";
 import { syncNavLive, syncNavMusic } from "./ui/chrome";
 import { waitForPick } from "./profileScope";
-import { installMusic } from "./music/store";
+import { installMusic, music } from "./music/store";
 import { installMusicBar } from "./music/bar";
 import { installMediaSession, musicKey } from "./music/keys";
 import { musicScreen, type MusicView } from "./screens/music";
@@ -126,6 +126,7 @@ installLiveTv(app, syncNavLive);
 const themeMusic = installThemeMusic(app);
 // Music: asks the servers whether they have any; the nav tab follows. The bar stays under every page
 installMusic(app, themeMusic, syncNavMusic);
+followMusic(music(app).player); // no navigation sound over it
 installMusicBar(app);
 installMediaSession(app);
 // "a new version is out", under the header
