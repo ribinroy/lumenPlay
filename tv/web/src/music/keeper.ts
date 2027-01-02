@@ -75,7 +75,7 @@ export class Keeper {
     if (!this.claim(this.d.player.on)) return;
     if (q.at < 0) { this.forget(); return; }
     const w = this.written;
-    if (w && w.entries === q.entries && w.order === q.order && w.shuffle === q.shuffle && w.repeat === q.repeat) { this.place(); return; }
+    if (w && w.entries === q.entries && w.order === q.order && w.shuffle === q.shuffle && w.repeat === q.repeat && w.feed === q.feed) { this.place(); return; }
     this.save();
   }
   private save(): void {

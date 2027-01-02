@@ -18,6 +18,9 @@ object NowRow {
     /** The row comes or goes: the page scrolls along, so what is looked at stays where it is. [seen]: nobody looked while another page lay over it. */
     fun still(below: Boolean, scrolled: Boolean, seen: Boolean): Boolean = scrolled || below && seen
 
+    /** How many songs the queue has, for [words]; [endless]: Songs and Shuffle all top it up, what is loaded says nothing. */
+    fun count(loaded: Int, endless: Boolean): Int? = loaded.takeIf { !endless }
+
     /** Beside the heading. [count] null: a queue without an end. */
     fun words(at: Int, count: Int?, next: String): String =
         listOfNotNull("${at + 1} of $count".takeIf { count != null && count > 1 }, "Next: $next".takeIf { next.isNotEmpty() }).joinToString(" · ")

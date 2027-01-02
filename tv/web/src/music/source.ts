@@ -6,6 +6,8 @@ import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./mode
 import type { Folder, FolderPart } from "./folders";
 import type { Lyrics } from "./lyrics";
 import type { ServerKind } from "../model";
+import type { SongOrder } from "./queue";
+import type { TitleSort } from "./songs";
 
 export type Section = "albums" | "artists" | "playlists";
 /** What a search found, the server's best first. */
@@ -18,6 +20,9 @@ export interface MusicPage<T> { items: T[]; next: number | null; total?: number 
 
 /** How a track is asked for: the file itself, or converted by the server to something any browser plays. */
 export interface Stream { url: string; converted: boolean }
+
+/** One server-sorted list of songs: a Jellyfin server's, or one Plex library's. [title]: its name among the server's; "" = the only one. */
+export interface Shelf { ref: MusicRef; title: string }
 
 export interface MusicSource {
   readonly kind: ServerKind;
@@ -50,6 +55,14 @@ export interface MusicSource {
     list(ref: MusicRef, start: number, size: number): Promise<FolderPart>;
     /** Only where [list] may name the songs of subfolders too: [ref]'s own path; undefined = it has none. */
     where?(ref: MusicRef): Promise<string | undefined>;
+  };
+  /** Every song, as the server sorts it. The server's order is the list's: nothing is merged or left out, so places stay true. */
+  readonly library?: {
+    shelves(): Promise<Shelf[]>;
+    /** Songs [start]… of [total]. Throws when it didn't answer. */
+    songs(shelf: MusicRef, order: SongOrder | "random", start: number, size: number): Promise<{ items: Track[]; total: number }>;
+    /** How it sorts titles. */
+    sorts(): Promise<TitleSort>;
   };
   /** The song's words as this server has them; null = none. Throws when it didn't answer. */
   lyrics(track: Track): Promise<Lyrics | null>;

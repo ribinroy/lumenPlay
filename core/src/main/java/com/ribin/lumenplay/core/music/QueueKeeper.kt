@@ -9,9 +9,9 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 
-/** Two small texts that outlive the app: the queue, and where it is in it (written often, so apart). */
+/** Small texts that outlive the app: the queue, where it is in it (written often, so apart), and which songs Shuffle all has played. */
 interface QueueMemory {
-    enum class Part { QUEUE, PLACE }
+    enum class Part { QUEUE, PLACE, MIX }
 
     suspend fun read(part: Part): String?
     /** Null deletes it. */
@@ -56,7 +56,7 @@ class QueueKeeper(
         val q = player.queue.value
         if (q.isEmpty) return forget()
         val w = written
-        if (w != null && w.entries === q.entries && w.order === q.order && w.shuffle == q.shuffle && w.repeat == q.repeat) place() else save()
+        if (w != null && w.entries === q.entries && w.order === q.order && w.shuffle == q.shuffle && w.repeat == q.repeat && w.feed === q.feed) place() else save()
     }
 
     private fun save() {
@@ -83,7 +83,7 @@ class QueueKeeper(
 
     private fun forget() {
         written = null
-        QueueMemory.Part.entries.forEach { p -> put(p) { null } }
+        listOf(QueueMemory.Part.QUEUE, QueueMemory.Part.PLACE).forEach { p -> put(p) { null } }
     }
 
     /** Put the queue away without forgetting it (Kids came, its server is away). */

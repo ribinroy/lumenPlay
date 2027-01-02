@@ -65,6 +65,7 @@ object SavedQueue {
                 val p = t.pic
                 if (p == null) add(JsonNull) else addJsonArray { add(p.serverKey); add(p.art.path); text(p.art.tag) }
                 add(t.disc ?: 0); add(t.index ?: 0)
+                e.fed.let { if (it == null) add(JsonNull) else add(it) }
             }
         }
         val begun = when (val f = q.from) { is QueueFrom.List -> ref(f.ref); QueueFrom.Favorites -> JsonPrimitive(FAVORITES); null -> JsonNull }
@@ -72,14 +73,16 @@ object SavedQueue {
         return buildJsonObject {
             put("v", VERSION)
             put("stamp", stamp)
-            putJsonArray("servers") { servers.forEach { s -> addJsonObject { put("kind", s.kind.name); put("serverId", s.serverId); put("user", s.user) } } }
             put("at", q.at - from)
             put("ms", positionMs)
             put("shuffle", if (q.shuffle) 1 else 0)
             put("repeat", q.repeat.name)
             put("from", begun)
+            q.feed?.let { f -> putJsonArray("feed") { add(if (f.mix) 1 else 0); add(ref(f.shelf)); add(f.order.name); add(f.next); add(if (f.stale) 1 else 0) } }
             if (q.shuffle) putJsonArray("order") { q.order.forEach { id -> place[id]?.let { add(it) } } }
             put("songs", songs)
+            // (last: what is above may still name one)
+            putJsonArray("servers") { servers.forEach { s -> addJsonObject { put("kind", s.kind.name); put("serverId", s.serverId); put("user", s.user) } } }
         }.toString()
     }
 
@@ -120,7 +123,7 @@ object SavedQueue {
                 durationMs = (num(r.getOrNull(4)) ?: 0).coerceAtLeast(0), albumRef = ref(r.getOrNull(5)), artistRef = ref(r.getOrNull(6)), media = str(r.getOrNull(7)),
                 pic = (r.getOrNull(8) as? JsonArray)?.let { p -> str(p.getOrNull(0))?.let { k -> str(p.getOrNull(1))?.let { MusicPic(k, Artwork(it, str(p.getOrNull(2)))) } } },
                 disc = num(r.getOrNull(9))?.toInt()?.takeIf { it > 0 }, index = num(r.getOrNull(10))?.toInt()?.takeIf { it > 0 },
-            ))
+            ), fed = num(r.getOrNull(11))?.toInt())
         }
         val entries = made.filterNotNull()
         if (entries.isEmpty()) return null
@@ -134,6 +137,9 @@ object SavedQueue {
                 entries, entries.indexOf(now), shuffle, Repeat.entries.firstOrNull { it.name == o.str("repeat") } ?: Repeat.OFF,
                 (mixed + entries.map { it.id }).distinct(),
                 if (o.str("from") == FAVORITES) QueueFrom.Favorites else ref(o["from"])?.let(QueueFrom::List),
+                o.arr("feed")?.let { f ->
+                    Feed(num(f.getOrNull(0)) == 1L, ref(f.getOrNull(1)), SongOrder.entries.firstOrNull { it.name == str(f.getOrNull(2)) } ?: SongOrder.TITLE, (num(f.getOrNull(3)) ?: -1).toInt().coerceAtLeast(-1), num(f.getOrNull(4)) == 1L)
+                }?.takeIf { it.mix || it.shelf != null || it.next < 0 },
             ),
             positionMs = if (same != null && (same.track.durationMs == 0L || ms < same.track.durationMs - 1000)) ms else 0,
             stamp = stamp, dropped = entries.size < made.size,

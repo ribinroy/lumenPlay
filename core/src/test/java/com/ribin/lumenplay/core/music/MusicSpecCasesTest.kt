@@ -150,6 +150,92 @@ class MusicSpecCasesTest {
         if ("before" in k) assertEquals(k.name, k.i("before"), q.prevAt())
     }
 
+    // ---- songs, shuffle all ----
+    private val long = load("music-songs")
+    private fun JsonElement.n() = jsonPrimitive.int
+
+    @Test fun songPages() = each(long, "pages") { k ->
+        val asked = ArrayList<Int>()
+        var now = 0L
+        val size = k.i("size")!!
+        val p = SongPages<Int>(size, k.i("keep")!!, { now }) { asked += it }
+        for (st in k.a("steps").map { it.jsonArray }) {
+            val a = st[1].n()
+            when (st[0].s()) {
+                "want" -> p.want(a, st[2].n())
+                "got" -> p.got(a, (a * size until minOf((a + 1) * size, st[2].n())).toList(), st[2].n())
+                "lost" -> p.lost(a)
+                else -> now += a
+            }
+        }
+        assertEquals(k.name, k.a("asked").map { it.n() }, asked)
+        k["has"]?.jsonArray?.forEach { assertEquals(k.name, it.n(), p[it.n()]) }
+        k["hasNot"]?.jsonArray?.forEach { assertNull(k.name, p[it.n()]) }
+        if ("total" in k) assertEquals(k.name, k.i("total"), p.total)
+        assertEquals(k.name, "down" in k, p.down)
+    }
+
+    private fun sort(k: JsonObject) = TitleSort.valueOf(k.s("names")!!.uppercase())
+    private fun where(all: List<String>, before: (String) -> Boolean): Pair<Int, Int> {
+        var asked = 0
+        var at = -1
+        runTest { at = com.ribin.lumenplay.core.library.LetterJump.startOf({ s, n -> asked++; all.drop(s).take(n) to all.size }, before) }
+        return at to asked
+    }
+    @Test fun songLetters() = each(long, "letters") { k ->
+        for ((l, at) in k.o("at")) assertEquals("${k.name} $l", at.n(), where(k.a("titles").map { it.s()!! }) { sort(k).beforeLetter(it, l) }.first)
+    }
+    @Test fun songLettersFar() {
+        val k = long.o("far")
+        val (at, asked) = where(('A'..'Z').flatMap { l -> List(k.i("each")!!) { "$l ${it.toString().padStart(5, '0')}" } }) { TitleSort.PLAIN.beforeLetter(it, k.s("letter")!!) }
+        assertEquals(k.i("expect"), at)
+        assertTrue("$asked", asked <= k.i("requests")!!)
+    }
+    @Test fun songTitles() = each(long, "titles") { k -> assertEquals(k.name, k.i("expect"), where(k.a("titles").map { it.s()!! }) { sort(k).before(it, k.s("title")!!) }.first) }
+
+    @Test fun songMix() = each(long, "mix") { k ->
+        fun on(i: Int, s: String) = s.map { song(it.toString(), listOf(MusicRef(ServerKind.entries[i], "s", it.toString()))) }
+        val shelves = k.a("shelves").map { it.jsonArray }
+        val m = SongMix()
+        m.shelves(shelves.indices.map { MusicRef(ServerKind.entries[it], "s", "1") })
+        shelves.forEachIndexed { i, (s, total) -> total.jsonPrimitive.intOrNull?.let { m.offer(i, on(i, s.s()!!), it) } }
+        val rnd = k.a("rnd").map { it.jsonPrimitive.content.toDouble() }
+        var r = 0
+        val next = { rnd[minOf(r++, rnd.lastIndex)] }
+        val got = ArrayList(m.take(k.i("take")!!, next))
+        k.s("back")?.let { b -> m.back(got.filter { it.title in b }) }
+        k.s("again")?.let { b -> m.again(got.filter { it.title in b }) }
+        k["more"]?.jsonArray?.map { it.jsonArray }?.forEach { (i, s, total) -> m.offer(i.n(), on(i.n(), s.s()!!), total.n()) }
+        if ("more" in k) got += m.take(k.i("then") ?: k.i("take")!!, next)
+        assertEquals(k.name, k.s("expect"), got.joinToString("") { it.title })
+        assertEquals(k.name, k.a("left").map { it.n() }, shelves.indices.map(m::left))
+        k["dry"]?.jsonArray?.let { d -> assertEquals(k.name, d.map { it.n() }, m.dry()) }
+    }
+
+    @Test fun songFeed() = each(long, "feed") { k ->
+        val (s, at, mix) = k.a("start")
+        val random = mix.jsonPrimitive.boolean
+        val all = songsOf(s.s()!!)
+        var q = PlayQueue().loadFed(all, at.n(), Feed(random, if (random) null else ref("plex:1"), next = if (random) -1 else all.size), if (random) -1 else 0)
+        for (st in k.a("steps").map { it.jsonArray }) {
+            val a = st[1]
+            q = when (val op = st[0].s()) {
+                "top" -> q.feed!!.let { f -> songsOf(a.s()!!).let { q.topUp(it, if (f.mix) f else f.copy(next = f.next + it.size), if (f.mix) -1 else f.next) } }
+                "shuffle" -> q.withShuffle(a.jsonPrimitive.boolean, zero)
+                "insert" -> q.insert(songsOf(a.s()!!), st[2].jsonPrimitive.boolean)
+                "move" -> q.move(a.n(), st[2].n())
+                "at" -> q.copy(at = a.n())
+                "load" -> q.load(songsOf(a.s()!!), st[2].n(), false)
+                else -> error("$op")
+            }
+        }
+        assertEquals(k.name, "${k.s("expect")}@${k.i("at")}", "${names(q)}@${q.at}")
+        if ("next" in k) assertEquals(k.name, k.i("next"), q.feed?.next)
+        if ("stale" in k) assertEquals(k.name, k.getValue("stale").jsonPrimitive.boolean, q.feed!!.stale)
+        val back = SavedQueue.read(SavedQueue.write(q, 0, "S", both), null, both)!!.queue
+        assertEquals(k.name, listOf(names(q), q.at, q.feed, q.entries.map { it.fed }), listOf(names(back), back.at, back.feed, back.entries.map { it.fed }))
+    }
+
     // ---- lyrics ----
     private val lyrics = load("music-lyrics")
     private fun flat(l: Lyrics?) = if (l == null) "none" else "${if (l.timed) "timed" else "plain"} ${l.lines.joinToString("|") { "${it.at}:${it.text}" }}"
@@ -210,6 +296,7 @@ class MusicSpecCasesTest {
         rule("onScreen") { NowRow.onScreen(it.i("top")!!, it.i("height")!!, it.i("scroll")!!, it.i("view")!!) }
         rule("mini") { NowRow.mini(it.b("song"), it.b("room"), it.b("row")) }
         rule("still") { NowRow.still(it.b("below"), it.b("scrolled"), it.b("seen")) }
+        each(all, "count") { assertEquals(it.name, it.i("expect"), NowRow.count(it.i("loaded")!!, it.b("endless"))) }
         rule("words") { NowRow.words(it.i("at")!!, it.i("count"), it.s("next")!!) }
         rule("asks") { NowRow.asks(it.b("row"), it.b("asked")) }
         rule("moves") { NowRow.moves(it.i("was")!!, it.i("now")!!, it.b("jumped")).name.lowercase() }

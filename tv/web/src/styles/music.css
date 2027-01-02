@@ -19,6 +19,10 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
 .mu-bar-top h1 { margin: 0 36px 0 0; font-size: 44px; font-weight: 800; letter-spacing: -.8px; line-height: 60px; }
 .mu-chips { display: flex; }
 .mu-chips > * + * { margin-left: 12px; }
+.fchip.mu-mix { margin-right: 26px; color: #fff; background: rgba(var(--c-accent-rgb, 143, 185, 255), .2); }
+.fchip.mu-mix.focused { color: var(--on-light); background: rgba(255, 255, 255, .94); }
+.mu-mix .mu-i { font-size: 25px; margin-left: -4px; }
+.fchip.busy { opacity: .6; }
 .mu-count { margin-left: auto; font-size: 21px; font-weight: 600; letter-spacing: .4px; color: var(--muted); }
 .mu-body { margin-top: 30px; }
 .mu-h2 { margin: 46px 0 20px; font-size: 29px; font-weight: 800; letter-spacing: -.3px; line-height: 38px; }
@@ -73,6 +77,21 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
 .mu-favs .mu-head-go { margin: 0; }
 .mu-all { display: inline-flex; margin-top: 16px; }
 .fchip.off { display: none; }
+
+/* all songs */
+.mu-songs-head { display: flex; align-items: center; min-height: 48px; margin-bottom: 18px; }
+.mu-songs-head .mu-h2 { margin: 0 34px 0 0; white-space: nowrap; }
+.mu-songs-chips { display: flex; min-width: 0; }
+.mu-songs-chips > * + * { margin-left: 12px; }
+.mu-all-songs .mu-n { width: 84px; font-size: 20px; }
+.mu-all-songs .mu-n .pp { left: 27px; }
+.mu-all-songs .mu-n .mu-eq { left: 30px; }
+.mu-blank .mu-song-art { background: rgba(255, 255, 255, .07); }
+.mu-blank .mu-song-names b, .mu-blank .mu-song-names span, .mu-blank .mu-song-album { height: 14px; margin: 5px 0; border-radius: 7px; background: rgba(255, 255, 255, .08); }
+.mu-blank .mu-song-names b { width: 46%; }
+.mu-blank .mu-song-names span { width: 28%; background: rgba(255, 255, 255, .05); }
+.mu-blank .mu-song-album { flex: .5; margin: 0 30px; background: rgba(255, 255, 255, .05); }
+.mu-blank.focused .mu-n span { opacity: 1; }
 
 /* Search: covers and songs as rows under the films */
 .s-covers .mu-tile { flex: none; }

@@ -7,7 +7,7 @@ import { memoryKids, useKids } from "../src/kidsState";
 import { installMusicBar, type MusicBar } from "../src/music/bar";
 import { fromText } from "../src/music/lyrics";
 import type { Track } from "../src/music/model";
-import { rowAsks, rowLarge, rowLines, rowMoves, rowOnScreen, rowShows, rowWords, miniShows, staysStill } from "../src/music/nowRowRule";
+import { rowAsks, rowCount, rowLarge, rowLines, rowMoves, rowOnScreen, rowShows, rowWords, miniShows, staysStill } from "../src/music/nowRowRule";
 import { installMusic, music } from "../src/music/store";
 import { musicScreen } from "../src/screens/music";
 import { h } from "../src/ui/dom";
@@ -17,7 +17,7 @@ import { installUpdateCard } from "../src/ui/updateCard";
 const spec = JSON.parse(readFileSync(join(__dirname, "../../../spec/cases/now-row.json"), "utf8")) as Record<string, Array<Record<string, unknown> & { name: string; expect: unknown }>>;
 describe("the shared cases", () => {
   const rules: Record<string, (c: never) => unknown> = {
-    shows: rowShows, onScreen: rowOnScreen, mini: miniShows, still: staysStill, words: rowWords, asks: rowAsks,
+    shows: rowShows, onScreen: rowOnScreen, mini: miniShows, still: staysStill, count: rowCount, words: rowWords, asks: rowAsks,
     moves: rowMoves, large: rowLarge,
     lines: (c: { text: string | null; at: number[] }) => { const l = c.text === null ? null : fromText(c.text); return c.at.map((ms) => rowLines(l, ms)); },
   };
@@ -117,6 +117,19 @@ describe("the row", () => {
     music(app).player.next();
     press("back");
     expect([app.top === page, lit(), bar.shown, row().querySelector(".mu-now-title")!.textContent]).toEqual([true, "open", false, "harbour-songs/1"]);
+  });
+  it("Shuffle all: what is next, but no number; Down from any of the line above, and Up back to it", async () => {
+    press("left", "ok");
+    await wait(60);
+    const words = row().querySelector(".mu-now-where")!.textContent!;
+    expect([shown(), /^Next: ./.test(words)]).toEqual([true, true]);
+    const line = Array.from(page.el.querySelectorAll<HTMLElement>('[data-row="chips"]')).filter((e) => e.style.display !== "none");
+    expect(line.length).toBeGreaterThan(5);
+    for (const e of line) {
+      expect([press("down"), press("up")]).toEqual(["open", e.getAttribute("data-view") || "chips"]);
+      expect(e.classList.contains("focused")).toBe(true);
+      press("right");
+    }
   });
   it("nobody and no album named: no empty line", () => {
     start([song("x", { artist: " ", album: "" }), song("y", { artist: "" })]);

@@ -15,7 +15,7 @@ import { lineAt, untilNext, type Lyrics } from "./lyrics";
 import { byline, clock } from "./model";
 import { artSrc, cover, glyph, setCover } from "./parts";
 import { nextAt } from "./queue";
-import { rowAsks, rowLarge, rowLines, rowMoves, rowOnScreen, rowShows, rowWords, staysStill, type Large } from "./nowRowRule";
+import { rowAsks, rowCount, rowLarge, rowLines, rowMoves, rowOnScreen, rowShows, rowWords, staysStill, type Large } from "./nowRowRule";
 import { clipped, rollText } from "./roll";
 import type { Shell } from "./shell";
 import { music } from "./store";
@@ -158,7 +158,7 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
     for (const n of [big, small]) { rollText(n.title, t.title, way); rollText(n.by, sub, way); n.el.classList.toggle("solo", !sub); }
     el.classList.toggle("failed", p.state === "failed");
     el.classList.toggle("paused", p.state === "paused");
-    where.textContent = rowWords({ at: q.at, count: q.entries.length, next: next === null || next === q.at ? "" : q.entries[next].track.title });
+    where.textContent = rowWords({ at: q.at, count: rowCount({ loaded: q.entries.length, endless: !!q.feed }), next: next === null || next === q.at ? "" : q.entries[next].track.title });
     card.setAttribute("aria-label", `Now playing: ${[t.title, sub, p.state === "paused" ? "paused" : ""].filter((x) => x).join(", ")}`);
     tone(t.art);
     time();

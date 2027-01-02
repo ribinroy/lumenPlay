@@ -202,7 +202,7 @@ private fun Head(ui: BrowseUiState) {
 
 /** One group of a chip sheet, wrapping. */
 @Composable
-private fun ChipOptions(s: LibraryFilters.Companion.Section, onPick: (String) -> Unit) {
+internal fun ChipOptions(s: LibraryFilters.Companion.Section, onPick: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         s.options.forEach { o -> FilterPill(o.label, selected = o.on) { onPick(o.id) } }
     }

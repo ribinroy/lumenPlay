@@ -91,6 +91,8 @@ internal class RowState(private val page: PageFocus, private val list: LazyListS
     var forYou by mutableStateOf(false)
     /** It has the focus. */
     var held by mutableStateOf(false)
+    /** What had the focus last in the line above it, and its requester. */
+    var from by mutableStateOf("")
     val chip = FocusRequester()
     val card = FocusRequester()
     /** "Jump back in"'s first cover. */
@@ -178,7 +180,7 @@ internal fun PlayingRow(ui: MusicUi, page: PageFocus, row: RowState, now: NowSon
     Column(modifier.padding(start = ui.edge, end = ui.edge, bottom = 18.dp).onFocusChanged { row.held = it.hasFocus }) {
         Row(Modifier.padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt("Now playing", mStyle(false, 29f, 19f, FontWeight.ExtraBold, LumenColors.Text, 38f, spacing = -0.3f), Modifier.padding(end = 20.dp))
-            Txt(NowRow.words(q.at, q.entries.size, next), mStyle(false, 21f, 13f, FontWeight.SemiBold, LumenColors.Muted, spacing = 0.4f).copy(textAlign = TextAlign.End), Modifier.weight(1f))
+            Txt(NowRow.words(q.at, NowRow.count(q.entries.size, endless = q.feed != null), next), mStyle(false, 21f, 13f, FontWeight.SemiBold, LumenColors.Muted, spacing = 0.4f).copy(textAlign = TextAlign.End), Modifier.weight(1f))
         }
         Box(
             Modifier.fillMaxWidth().height(HIGH)

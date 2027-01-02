@@ -16,6 +16,9 @@ export const miniShows = (c: { song: boolean; room: boolean; row: boolean }): bo
 /** The row comes or goes: the page scrolls along, so what is looked at stays where it is. [seen]: nobody looked while another page lay over it. */
 export const staysStill = (c: { below: boolean; scrolled: boolean; seen: boolean }): boolean => c.scrolled || c.below && c.seen;
 
+/** How many songs the queue has, for [rowWords]; [endless]: Songs and Shuffle all top it up, what is loaded says nothing. */
+export const rowCount = (c: { loaded: number; endless: boolean }): number | null => c.endless ? null : c.loaded;
+
 /** Beside the heading. [count] null: a queue without an end. */
 export function rowWords(c: { at: number; count: number | null; next: string }): string {
   return [c.count !== null && c.count > 1 ? `${c.at + 1} of ${c.count}` : "", c.next ? `Next: ${c.next}` : ""].filter((x) => x).join(" · ");

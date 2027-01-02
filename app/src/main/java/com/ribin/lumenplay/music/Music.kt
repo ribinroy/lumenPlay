@@ -23,6 +23,7 @@ import com.ribin.lumenplay.core.music.Playlist
 import com.ribin.lumenplay.core.music.QueueFrom
 import com.ribin.lumenplay.core.music.QueueKeeper
 import com.ribin.lumenplay.core.music.QueueMemory
+import com.ribin.lumenplay.core.music.SongFeed
 import com.ribin.lumenplay.core.music.Track
 import com.ribin.lumenplay.core.music.Twins
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -96,6 +97,10 @@ class Music(
 
     val player = MusicPlayer(scope, output, ::holding, { !allowed.value || video > 0 }, { settings().servers.reportProgress })
     val twins = Twins(scope, ::sources)
+    /** Songs and Shuffle all: queues without an end. */
+    val feed = SongFeed(scope, player, { sources }, {
+        settings().servers.preferredSource.let { want -> if (want == PreferredSource.BEST) null else { r -> (r.kind == ServerKind.PLEX) == (want == PreferredSource.PLEX) } }
+    }, memory)
     private val keeper = QueueKeeper(scope, player, memory, ::owners)
     private val kept = MusicCache(this)
 

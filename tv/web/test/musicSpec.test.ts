@@ -10,6 +10,8 @@ import { MergedList, mergeSongs, sameMusic, sortName } from "../src/music/merge"
 import type { Album, MusicItem, Track } from "../src/music/model";
 import * as Q from "../src/music/queue";
 import { read, write, writePlace, type Owner } from "../src/music/saved";
+import { beforeLetter, beforeTitle, Mix, SongPages } from "../src/music/songs";
+import { LETTERS, startOf } from "../src/libraryFilters";
 import { atEdge, axis, coverTo, follow, neighbour, opens, pulled, Speed } from "../src/music/swipes";
 import { pairOf } from "../src/music/twins";
 
@@ -143,4 +145,68 @@ describe("music-folders", () => {
     if (!k.more) expect((await collect(at("r"), read(k.tree), k.cap, zero)).songs.map((t) => t.title).sort().join("")).toBe(k.expect.split("").sort().join(""));
   });
   it("words", () => { for (const k of c.words) expect(failWords(k.status ? new HttpError(k.status, "") : new Error("x"))).toBe(k.expect); });
+});
+
+describe("music-songs", () => {
+  const c = load("music-songs");
+  for (const k of c.pages) it(`pages: ${k.name}`, () => {
+    const asked: number[] = [];
+    let now = 0;
+    const p = new SongPages<number>((n) => { asked.push(n); }, k.size, k.keep, () => now);
+    for (const [op, a, b] of k.steps) {
+      if (op === "want") p.want(a, b);
+      else if (op === "got") p.got(a, Array.from({ length: Math.max(0, Math.min(k.size, b - a * k.size)) }, (_, i) => a * k.size + i), b);
+      else if (op === "lost") p.lost(a);
+      else now += a;
+    }
+    expect(asked).toEqual(k.asked);
+    for (const i of k.has || []) expect(p.at(i)).toBe(i);
+    for (const i of k.hasNot || []) expect(p.at(i)).toBe(undefined);
+    if ("total" in k) expect(p.total).toBe(k.total);
+    expect(p.down).toBe(!!k.down);
+  });
+  const rows = (all: string[]) => (start: number, size: number) => Promise.resolve({ items: all.slice(start, start + size), total: all.length });
+  for (const k of c.letters) it(`letters: ${k.name}`, async () => { for (const l of Object.keys(k.at)) expect([l, await startOf(rows(k.titles), (t) => beforeLetter(t, l, k.names))]).toEqual([l, k.at[l]]); });
+  it(`letters: ${c.far.name}`, async () => {
+    const all = ([] as string[]).concat(...LETTERS.map((l) => Array.from({ length: c.far.each }, (_, i) => `${l} ${String(i).padStart(5, "0")}`)));
+    let n = 0;
+    expect(await startOf((a, b) => { n++; return rows(all)(a, b); }, (t) => beforeLetter(t, c.far.letter, "plain"))).toBe(c.far.expect);
+    expect(n).toBeLessThanOrEqual(c.far.requests);
+  });
+  for (const k of c.titles) it(`titles: ${k.name}`, async () => expect(await startOf(rows(k.titles), (t) => beforeTitle(t, k.title, k.names))).toBe(k.expect));
+  for (const k of c.mix) it(`mix: ${k.name}`, () => {
+    const kinds = ["plex", "jellyfin"] as const, m = new Mix();
+    const on = (i: number, s: string): Track[] => s.split("").map((x) => song(x, { refs: [{ kind: kinds[i], serverId: "s", id: x }] }));
+    m.shelves(k.shelves.map((_: J, i: number) => `${kinds[i]}:s:1`));
+    k.shelves.forEach(([s, total]: [string, number | null], i: number) => { if (total !== null) m.offer(i, on(i, s), total); });
+    let r = 0;
+    const rnd = (): number => k.rnd[Math.min(r++, k.rnd.length - 1)];
+    const got = m.take(k.take, rnd);
+    if (k.back) m.back(got.filter((t) => k.back.indexOf(t.title) >= 0));
+    if (k.again) m.again(got.filter((t) => k.again.indexOf(t.title) >= 0));
+    for (const [i, s, total] of k.more || []) m.offer(i, on(i, s), total);
+    if (k.more) got.push(...m.take(k.then || k.take, rnd));
+    expect(got.map((t) => t.title).join("")).toBe(k.expect);
+    expect(k.shelves.map((_: J, i: number) => m.left(i))).toEqual(k.left);
+    if (k.dry) expect(m.dry()).toEqual(k.dry);
+  });
+  for (const k of c.feed) it(`feed: ${k.name}`, () => {
+    const songs = (s: string): Track[] => s.split("").map((x) => song(x)), [s, at, mix] = k.start;
+    let q = Q.loadFed(Q.EMPTY, songs(s), at, { mix, shelf: mix ? undefined : ref("plex:1"), order: "title", next: mix ? -1 : s.length, stale: undefined }, mix ? -1 : 0);
+    for (const [op, a, b] of k.steps) {
+      if (op === "top") { const f = q.feed!; q = Q.topUp(q, songs(a), f.mix ? f : { ...f, stale: undefined, next: f.next + a.length }, f.mix ? -1 : f.next); }
+      else if (op === "shuffle") q = Q.setShuffle(q, a, zero);
+      else if (op === "insert") q = Q.insert(q, songs(a), b);
+      else if (op === "move") q = Q.move(q, a, b);
+      else if (op === "at") q = { ...q, at: a };
+      else if (op === "load") q = Q.load(q, songs(a), b, false);
+      else throw new Error(op);
+    }
+    expect([names(q), q.at]).toEqual([k.expect, k.at]);
+    if ("next" in k) expect(q.feed ? q.feed.next : null).toBe(k.next);
+    if ("stale" in k) expect(!!q.feed!.stale).toBe(k.stale);
+    const back = read0(q);
+    expect([names(back), back.at, back.feed]).toEqual([names(q), q.at, q.feed]);
+  });
+  const read0 = (q: Q.Queue): Q.Queue => { const o: Owner[] = (["plex", "jellyfin"] as const).map((kind) => ({ kind, serverId: "s", user: "a" })); let n = 2e6; return read(write(q, 0, "S", o), null, o, () => undefined, () => n++)!.queue; };
 });

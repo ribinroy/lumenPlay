@@ -1,0 +1,46 @@
+{
+  "about": "Songs and Shuffle all: which pages of a long list are asked for, where a letter starts in the server's own order, how random songs are mixed, and how the queue is filled up and cut. 'names': how the server sorts titles: bare = without a leading article, case and accents; plain = with the article, without case and accents; raw = by character code (capitals, then small letters, then accents).",
+  "pages": [
+    { "name": "what is in view first, then the page after it, then the one before; two at a time", "size": 10, "keep": 9, "steps": [["want", 20, 28]], "asked": [2, 3] },
+    { "name": "an answer makes room for the next one", "size": 10, "keep": 9, "steps": [["want", 20, 28], ["got", 2, 1000], ["got", 3, 1000]], "asked": [2, 3, 1], "has": [20, 29, 39], "hasNot": [40, 10], "total": 1000 },
+    { "name": "a jump: what was not asked yet is forgotten, the new place comes first", "size": 10, "keep": 9, "steps": [["want", 0, 8], ["got", 0, 1000], ["want", 500, 508], ["got", 1, 1000]], "asked": [0, 1, 50, 51] },
+    { "name": "nothing past the end", "size": 10, "keep": 9, "steps": [["want", 0, 8], ["got", 0, 14], ["got", 1, 14]], "asked": [0, 1], "total": 14, "has": [13], "hasNot": [14] },
+    { "name": "a view across two pages", "size": 10, "keep": 9, "steps": [["want", 6, 14]], "asked": [0, 1] },
+    { "name": "only so many pages are kept, the longest unseen goes", "size": 10, "keep": 3, "steps": [["want", 0, 5], ["got", 0, 1000], ["got", 1, 1000], ["want", 500, 505], ["got", 50, 1000], ["got", 51, 1000], ["got", 49, 1000], ["want", 0, 5]], "asked": [0, 1, 50, 51, 49, 0, 1], "hasNot": [0, 10], "has": [490, 500, 510] },
+    { "name": "what fails is asked again after a while, not at once", "size": 10, "keep": 9, "steps": [["want", 0, 5], ["got", 1, 100], ["lost", 0], ["want", 0, 5], ["wait", 5000], ["want", 0, 5]], "asked": [0, 1, 0] },
+    { "name": "nothing answered at all", "size": 10, "keep": 9, "steps": [["want", 0, 5], ["lost", 0], ["lost", 1]], "asked": [0, 1], "down": true },
+    { "name": "an empty library", "size": 10, "keep": 9, "steps": [["want", 0, 5], ["got", 0, 0]], "asked": [0, 1], "total": 0 }
+  ],
+  "letters": [
+    { "name": "bare: articles and accents don't count", "names": "bare", "titles": ["(Intro)", "99 Red", "Amber", "The Birch", "Cedar", "Élan", "Ember", "A Fable"], "at": { "A": 2, "B": 3, "C": 4, "D": 5, "E": 5, "F": 7, "G": 8 } },
+    { "name": "plain: 'The' is under T", "names": "plain", "titles": ["'Quoted'", "A Day", "Amber", "Élan", "Ember", "The Birch", "über alles", "Velvet", "മഴ"], "at": { "A": 1, "B": 3, "E": 3, "T": 5, "U": 6, "V": 7, "W": 8 } },
+    { "name": "raw: small letters and accents come after Z", "names": "raw", "titles": ["99 Red", "Amber", "The Birch", "Velvet", "[untitled]", "amber small", "zephyr small", "Élan", "മഴ"], "at": { "A": 1, "B": 2, "E": 2, "T": 2, "V": 3, "W": 4, "Z": 4 } },
+    { "name": "nothing there", "names": "bare", "titles": [], "at": { "M": 0 } }
+  ],
+  "far": { "name": "20,000 songs: a handful of requests", "each": 760, "letter": "M", "expect": 9120, "requests": 20 },
+  "titles": [
+    { "name": "where a title stands", "names": "bare", "titles": ["Amber", "The Birch", "Birch", "Cedar", "Delta"], "title": "birch", "expect": 1 },
+    { "name": "raw", "names": "raw", "titles": ["Amber", "Birch", "The Birch", "amber"], "title": "The Birch", "expect": 2 }
+  ],
+  "mix": [
+    { "name": "each server's turn is as likely as it has songs left", "shelves": [["abcdefgh", 90], ["WXYZ", 10]], "rnd": [0.1, 0.95, 0.5, 0.89, 0.92], "take": 5, "expect": "aWbcX", "left": [87, 8] },
+    { "name": "no song twice, also in a later answer", "shelves": [["abab", 4]], "more": [[0, "bcad", 4]], "rnd": [0], "take": 9, "expect": "abcd", "left": [0] },
+    { "name": "the one whose turn it is has nothing ready: it is asked first, no other jumps in", "shelves": [["ab", 90], ["WXYZ", 10]], "rnd": [0], "take": 9, "expect": "ab", "left": [88, 10], "dry": [0] },
+    { "name": "a song both servers hold is played once", "both": true, "shelves": [["abc", 3], ["cab", 3]], "rnd": [0], "take": 9, "expect": "abc", "left": [0, 0] },
+    { "name": "one that has not answered yet has no turn", "shelves": [["ab", 2], ["", null]], "rnd": [0.99], "take": 9, "expect": "ab", "left": [0, 0], "dry": [1] },
+    { "name": "put back: not played, so it may come again", "shelves": [["abc", 3]], "rnd": [0], "take": 2, "back": "b", "more": [[0, "bc", 3]], "then": 5, "expect": "abcb", "left": [0] },
+    { "name": "all were played: a new round, without what is queued now", "shelves": [["abcd", 4]], "rnd": [0], "take": 4, "again": "d", "more": [[0, "dabc", 4]], "then": 9, "expect": "abcdabc", "left": [0] }
+  ],
+  "feed": [
+    { "name": "the list goes on behind what is queued", "start": ["abcd", 1, false], "steps": [["top", "efg"]], "expect": "abcdefg", "at": 1, "next": 7 },
+    { "name": "shuffle on: what is queued stays until the answer", "start": ["abcd", 1, false], "steps": [["shuffle", true]], "expect": "abcd", "at": 1, "stale": true, "next": 2 },
+    { "name": "shuffle on, answered: random songs follow", "start": ["abcd", 1, false], "steps": [["shuffle", true], ["top", "xyz"]], "expect": "abxyz", "at": 1, "stale": false },
+    { "name": "and off again: on with the list where it was left", "start": ["abcd", 1, false], "steps": [["shuffle", true], ["top", "xyz"], ["at", 3], ["shuffle", false]], "expect": "abxyz", "at": 3, "stale": true, "next": 2 },
+    { "name": "Shuffle all, shuffle off: the song's own place has to be looked up", "start": ["xyz", 0, true], "steps": [["shuffle", false]], "expect": "xyz", "at": 0, "stale": true, "next": -1 },
+    { "name": "songs someone queued stay", "start": ["abcd", 1, false], "steps": [["insert", "P", true], ["shuffle", true], ["top", "xyz"]], "expect": "abPxyz", "at": 1 },
+    { "name": "'Add to queue' comes before the endless rest, in the order added", "start": ["abcd", 1, false], "steps": [["insert", "P", false], ["insert", "Q", false]], "expect": "abPQcd", "at": 1 },
+    { "name": "a song someone moved is theirs", "start": ["abcd", 0, false], "steps": [["move", 3, 1], ["shuffle", true], ["top", "xyz"]], "expect": "adxyz", "at": 0 },
+    { "name": "what played long ago goes", "start": ["abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", 76, false], "steps": [["top", "123"]], "expect": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz123", "at": 50 },
+    { "name": "another album: no list goes on", "start": ["abcd", 1, false], "steps": [["load", "xyz", 0]], "expect": "xyz", "at": 0, "next": null }
+  ]
+}

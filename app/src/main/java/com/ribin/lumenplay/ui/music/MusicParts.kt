@@ -89,6 +89,8 @@ import kotlinx.coroutines.delay
 @Stable
 internal class PageFocus(first: String, val requester: FocusRequester = FocusRequester()) {
     var last by mutableStateOf(first)
+    /** On the Music page's line of views, or on Shuffle all beside them. */
+    val onChips get() = last.startsWith("chip-") || last == "mix-all"
     fun request() { runCatching { requester.requestFocus() } }
 }
 
@@ -258,20 +260,20 @@ internal fun songHeight(phone: Boolean) = if (phone) 56.dp else 34.dp
 /**
  * A song in a list: its number (the play glyph with the focus, the moving bars while it plays), its names,
  * its heart if given, its length. [album]: with the album's column (TV playlists); [artist]: left out where
- * it is the page's own.
+ * it is the page's own; [blank]: the song is still being read; [twins]: its copies on other servers are looked for.
  */
 @Composable
 internal fun SongRow(
     ui: MusicUi, t: Track, n: String, page: PageFocus, key: String, modifier: Modifier = Modifier,
-    art: Boolean = false, album: Boolean = false, artist: String? = null, onPlay: () -> Unit,
+    art: Boolean = false, album: Boolean = false, artist: String? = null, blank: Boolean = false, wide: Boolean = false, twins: Boolean = true, onPlay: () -> Unit,
 ) {
     ui.watchHearts()
-    LaunchedEffect(t) { ui.music.twins.want(t) }
+    if (twins) LaunchedEffect(t) { ui.music.twins.want(t) }
     val phone = ui.phone
     val on = ui.isOn(t)
     var focused by remember { mutableStateOf(false) }
-    val go = { if (on.here) ui.player.toggle() else onPlay() }
-    val menu = { ui.menuOf(t, onPlay, page::request) }
+    val go = { if (blank) Unit else if (on.here) ui.player.toggle() else onPlay() }
+    val menu = { if (!blank) ui.menuOf(t, onPlay, page::request) }
     val shape = RoundedCornerShape(if (phone) 11.dp else 7.dp)
     val soft = if (focused) LumenColors.Text2 else LumenColors.Muted
     Row(
@@ -282,9 +284,9 @@ internal fun SongRow(
             .padding(start = 4.dp, end = if (phone) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!phone || !art) Box(Modifier.padding(end = if (phone) 6.dp else 0.dp).width(if (phone) 34.dp else 32.dp), contentAlignment = Alignment.Center) {
+        if (!phone || !art) Box(Modifier.padding(end = if (phone) 6.dp else 0.dp).width(if (phone) 34.dp else if (wide) 42.dp else 32.dp), contentAlignment = Alignment.Center) {
             when {
-                focused -> MToggle(on.sounds, Color.White, 15.dp)
+                focused && !blank -> MToggle(on.sounds, Color.White, 15.dp)
                 on.here -> Equaliser(on.sounds, if (phone) 20.dp else 12.dp)
                 else -> Txt(n, mStyle(phone, 22f, 14f, FontWeight.SemiBold, LumenColors.Muted))
             }
@@ -296,12 +298,15 @@ internal fun SongRow(
                 if (phone && on.here) Equaliser(on.sounds, 20.dp)
             }
         }
-        Column(Modifier.weight(if (album && !phone) 1.5f else 1f)) {
+        if (blank) Column(Modifier.weight(1f)) {
+            Box(Modifier.fillMaxWidth(0.34f).height(if (phone) 11.dp else 7.dp).background(Color(0x14FFFFFF), CircleShape))
+            Box(Modifier.padding(top = if (phone) 8.dp else 5.dp).fillMaxWidth(0.2f).height(if (phone) 9.dp else 6.dp).background(Color(0x0DFFFFFF), CircleShape))
+        } else Column(Modifier.weight(if (album && !phone) 1.5f else 1f)) {
             Txt(t.title, mStyle(phone, 24f, 15f, FontWeight.SemiBold, if (on.here) LumenColors.Accent else LumenColors.Text, 30f, 20f))
             val by = MusicText.by(t)
             if (by.isNotEmpty() && by != artist) Txt(by, mStyle(phone, 19f, 13f, FontWeight.Medium, soft, 24f, 17f))
         }
-        if (album && !phone) Txt(t.album, mStyle(false, 21f, 13f, FontWeight.Medium, soft), Modifier.weight(1f).padding(start = 15.dp))
+        if (album && !phone && !blank) Txt(t.album, mStyle(false, 21f, 13f, FontWeight.Medium, soft), Modifier.weight(1f).padding(start = 15.dp))
         if (ui.hearted(t.refs)) Canvas(Modifier.padding(start = if (phone) 7.dp else 8.dp).size(if (phone) 17.dp else 13.dp)) { drawHeart(true, LumenColors.Favorite) }
         else if (album && !phone) Spacer(Modifier.width(21.dp)) // (the album column stays one)
         Txt(if (t.durationMs > 0) MusicText.clock(t.durationMs) else "", mStyle(phone, 21f, 13f, FontWeight.Medium, soft).copy(textAlign = TextAlign.End, fontFeatureSettings = "tnum"), Modifier.width(if (phone) 46.dp else 45.dp))
