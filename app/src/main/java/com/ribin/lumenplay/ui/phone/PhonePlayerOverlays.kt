@@ -65,6 +65,7 @@ import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.core.player.SubtitleSearchUi
 import com.ribin.lumenplay.ui.player.Thumbnails
 import com.ribin.lumenplay.core.player.UpNextUi
@@ -108,7 +109,7 @@ fun BoxScope.SkipFlashOverlay(flash: SkipFlash?, onDone: () -> Unit) {
         onDone()
     }
     val f = held[0] ?: return
-    if (a.value <= 0.001f) return
+    if (!a.asState().showing()) return
     val left = f.side < 0
     Box(
         Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.36f)
@@ -133,11 +134,12 @@ fun BoxScope.SkipFlashOverlay(flash: SkipFlash?, onDone: () -> Unit) {
 /** Volume / brightness while swiping: the TV notice pill with an icon and a level bar. */
 @Composable
 fun BoxScope.LevelPill(level: Pair<PlayerGestures.Drag, Float>?) {
-    val a by animateFloatAsState(if (level != null) 1f else 0f, tween(if (level != null) Motion.T_FAST else Motion.T_DIM), label = "levelA")
+    val aState = animateFloatAsState(if (level != null) 1f else 0f, tween(if (level != null) Motion.T_FAST else Motion.T_DIM), label = "levelA")
+    val a by aState
     val held = remember { arrayOfNulls<Pair<PlayerGestures.Drag, Float>>(1) }
     if (level != null) held[0] = level
     val (kind, v) = held[0] ?: return
-    if (a <= 0.001f) return
+    if (!aState.showing()) return
     Row(
         Modifier.align(Alignment.TopCenter).padding(top = 28.dp).graphicsLayer { alpha = a }.osdPill().padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -164,8 +166,9 @@ fun BoxScope.LevelPill(level: Pair<PlayerGestures.Drag, Float>?) {
 /** "2× speed" while a long press holds it. */
 @Composable
 fun BoxScope.SpeedPill(on: Boolean) {
-    val a by animateFloatAsState(if (on) 1f else 0f, tween(Motion.T_FAST), label = "speedA")
-    if (a <= 0.001f) return
+    val aState = animateFloatAsState(if (on) 1f else 0f, tween(Motion.T_FAST), label = "speedA")
+    val a by aState
+    if (!aState.showing()) return
     Row(
         Modifier.align(Alignment.TopCenter).padding(top = 28.dp).graphicsLayer { alpha = a }.osdPill().padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -226,7 +229,8 @@ fun rememberLevels(): Levels {
  */
 @Composable
 fun BoxScope.ScrubPreview(scrubMs: Long?, durationMs: Long, chapters: List<Chapter>, thumbnails: Thumbnails?, panelH: Int) {
-    val a by animateFloatAsState(if (scrubMs != null) 1f else 0f, tween(Motion.T_FAST), label = "previewA")
+    val aState = animateFloatAsState(if (scrubMs != null) 1f else 0f, tween(Motion.T_FAST), label = "previewA")
+    val a by aState
     val lastPos = remember { longArrayOf(0L) }
     scrubMs?.let { lastPos[0] = it }
     val pos = scrubMs ?: lastPos[0]
@@ -248,7 +252,7 @@ fun BoxScope.ScrubPreview(scrubMs: Long?, durationMs: Long, chapters: List<Chapt
     val key = thumbnails?.keyFor(pos)
     val bmp = remember(thumbnails, key, version) { thumbnails?.nearest(pos) } ?: last[0]
     if (bmp != null) last[0] = bmp
-    if (a <= 0.001f) return
+    if (!aState.showing()) return
     val density = LocalDensity.current
     val w = TvScale.dp(150f)
     BoxWithConstraints(Modifier.matchParentSize()) {
@@ -367,7 +371,7 @@ fun BoxScope.PhoneNotice(text: String?, id: Int) {
         delay(2400)
         a.animateTo(0f, tween(300, easing = Motion.EaseIn))
     }
-    if (a.value <= 0.001f || text == null) return
+    if (!a.asState().showing() || text == null) return
     Box(Modifier.align(Alignment.TopCenter).padding(top = 28.dp).graphicsLayer { alpha = a.value }.osdPill().padding(horizontal = 14.dp, vertical = 8.dp)) {
         Txt(text, PillText)
     }
@@ -376,8 +380,9 @@ fun BoxScope.PhoneNotice(text: String?, id: Int) {
 /** "Reconnecting…" while the stream rides out a network drop (after 600 ms, as on the TV). */
 @Composable
 fun BoxScope.PhoneReconnecting(show: Boolean) {
-    val a by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 260 else 220, delayMillis = if (show) 600 else 0), label = "recoA")
-    if (a <= 0.001f) return
+    val aState = animateFloatAsState(if (show) 1f else 0f, tween(if (show) 260 else 220, delayMillis = if (show) 600 else 0), label = "recoA")
+    val a by aState
+    if (!aState.showing()) return
     Row(
         Modifier.align(Alignment.TopCenter).padding(top = 28.dp).graphicsLayer { alpha = a }.osdPill().padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

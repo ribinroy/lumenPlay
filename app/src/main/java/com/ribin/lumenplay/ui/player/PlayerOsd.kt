@@ -65,6 +65,7 @@ import com.ribin.lumenplay.core.playback.scrubberSegments
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.PlayPause
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
@@ -307,11 +308,13 @@ private fun Scrubber(f: OsdFrame, barMs: () -> Double, focused: Boolean, layer: 
 private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
     val preview = f.previewMs()
     val visible = scrubFocused && preview != null
-    val a by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
+    val aState = animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
+    val a by aState
+    val showing = aState.showing()
     // while fading out keep pointing where the preview was (not back at the playhead)
     val lastPos = remember { longArrayOf(f.positionMs()) }
     preview?.let { lastPos[0] = it }
-    val pos = preview ?: if (a > 0.001f) lastPos[0] else f.positionMs()
+    val pos = preview ?: if (showing) lastPos[0] else f.positionMs()
     fun xFor(p: Double, dur: Long) = (TRACK_X + TRACK_W * (p / dur.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
     // on the knob, applied in the layout phase (offset lambda), so neither a glide nor a held key
     // recomposes it; fading out it stays where it was
@@ -343,7 +346,7 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
             Log.i("LumenThumbs", "preview visible=$visible pos=${pos}ms key=$key picture=${if (bmp == null) "none" else if (exact) "exact" else "nearest"}")
         }
     }
-    if (a <= 0.001f) return
+    if (!showing) return
     val chapter = chapterLabel(f.chapters, pos)
     Column(
         Modifier.offset { IntOffset(x().dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
