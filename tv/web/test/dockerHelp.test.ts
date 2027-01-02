@@ -26,3 +26,17 @@ describe.skipIf(!present)("Docker help text", () => {
     }
   });
 });
+
+describe.skipIf(!present)("the Docker image's web server", () => {
+  const conf = present ? readFileSync(join(root, "tv", "docker", "nginx.conf"), "utf8") : "";
+  it("lets no other site show the app in a frame, and says so on every answer", () => {
+    expect(conf).toContain(`add_header Content-Security-Policy "frame-ancestors 'self'" always;`);
+    expect(conf).toContain('add_header X-Frame-Options "SAMEORIGIN" always;');
+    expect(conf).toContain('add_header X-Content-Type-Options "nosniff" always;');
+    // without this, a location with an add_header of its own (Cache-Control) would drop them
+    expect(conf).toMatch(/^ {2}add_header_inherit merge;/m);
+  });
+  it("YouTube's trailers are still told the address (they refuse to play without)", () => {
+    expect(conf).toContain('add_header Referrer-Policy "strict-origin-when-cross-origin" always;');
+  });
+});
