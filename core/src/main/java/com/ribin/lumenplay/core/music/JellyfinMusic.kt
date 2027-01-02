@@ -74,7 +74,7 @@ class JellyfinMusic(
     /** [o]'s songs. What their albums are called is asked once an album; without an answer they have no cover. */
     private suspend fun tracks(o: JsonObject): List<Track> { nameAlbums(rows(o)); return rows(o).mapNotNull(::track) }
     private suspend fun nameAlbums(songs: List<JsonObject>) {
-        val ids = songs.filter { pic(it) == null && it.str("AlbumPrimaryImageTag") != null && !it.str("Album").isNullOrBlank() }.mapNotNull { it.str("AlbumId") }.distinct().filter { it !in albumNames }
+        val ids = songs.filter { pic(it) == null && it.str("AlbumPrimaryImageTag") != null && !it.str("Album").isNullOrBlank() }.mapNotNull { it.str("AlbumId") }.distinct().filter { !albumNames.containsKey(it) }
         for (some in ids.chunked(100)) runSuspendCatching {
             rows(items("Ids" to some.joinToString(","))).forEach { a -> a.str("Id")?.let { albumNames[it] = a.str("Name").orEmpty() } }
         }
