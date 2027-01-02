@@ -395,6 +395,6 @@ describe("the lyrics", () => {
     const of = (cls: string): string => new RegExp(`^\\.mu-say${cls}[^{]*\\{([^}]*)\\}`, "m").exec(css)![1];
     expect(of("\\.next")).toMatch(/transform: translateY\(72px\) scale\(\.5556\)/);
     expect([of("\\.now"), of("\\.next"), of("\\.soon")].join()).not.toMatch(/font-size|width|height|top/);
-    expect(css).toContain("-webkit-line-clamp: 2; max-height: 128px");
+    expect(css).toContain("-webkit-line-clamp: 2; max-height: 136px; padding-bottom: 8px; margin-bottom: -8px");
   });
 });
