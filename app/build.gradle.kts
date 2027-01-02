@@ -160,11 +160,11 @@ androidComponents {
     }
 }
 
-// Files the tests read that Gradle can't know of (LicencesTest; KidsEntryPointsTest: the sources of every
+// Files the tests read that Gradle can't know of (KidsEntryPointsTest: the sources of every
 // part of the app). Undeclared, a change of them alone would take the last result from the build cache.
 tasks.withType<Test>().configureEach {
     inputs.files(
-        rootProject.file("gradle/libs.versions.toml"), rootProject.file("settings.gradle.kts"), fileTree("src/main/assets"),
+        rootProject.file("settings.gradle.kts"),
         fileTree(rootDir) { include("*/src/main/java/**", "*/src/debug/java/**"); exclude("core/**", "player/**") },
     ).withPropertyName("readFiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }
@@ -202,8 +202,6 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.palette.ktx)
     implementation(libs.kotlinx.coroutines.android)
-    // QR codes for the About links (encoder only; R8 keeps just what's used).
-    implementation(libs.zxing.core)
     // Google Cast sender (phone layout only; guarded: devices without Google Play services get no
     // Cast button). Default Media Receiver: no receiver app of our own (cast/CastHub).
     implementation(libs.play.services.cast.framework)
@@ -216,6 +214,7 @@ dependencies {
     implementation(project(":ui"))
     implementation(project(":music"))
     implementation(project(":titles"))
+    implementation(project(":settings"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

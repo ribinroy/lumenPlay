@@ -9,7 +9,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.imageLoader
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.library.ContinueRow
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
@@ -82,7 +82,7 @@ data class HomeRowItem(
  * loads anything — every section renders from state already in memory.
  */
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
-    val graph = (app as LumenPlayApp).graph
+    val graph = (app as AppHost).graph
     private val store = graph.settingsStore
 
     val settings: StateFlow<AppSettings> = store.state

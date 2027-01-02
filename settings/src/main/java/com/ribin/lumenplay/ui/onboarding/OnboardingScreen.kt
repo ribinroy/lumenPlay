@@ -70,7 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.AppHost
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.AmbientGlow
@@ -107,7 +107,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 
 /** Both sign-in flows for first run (the same classes as Settings → Servers). */
 class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
-    private val graph = (app as LumenPlayApp).graph
+    private val graph = (app as AppHost).graph
     val plex = PlexConnect(graph, viewModelScope)
     val jellyfin = JellyfinConnect(graph, viewModelScope)
     var codes by mutableStateOf(false)
