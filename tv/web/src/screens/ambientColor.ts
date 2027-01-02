@@ -6,6 +6,7 @@ import { blurHashPixels, colorsPixels } from "../ambientHints";
 import { PlexApi } from "../api/plex";
 import type { App } from "../app";
 import type { MediaItem } from "../model";
+import { cardColor } from "../music/contrast";
 import { DEFAULT_AMBIENT } from "../ui/chrome";
 
 const colorCache: Record<string, string> = {};
@@ -23,8 +24,16 @@ export function dominantColor(key: string, url: string | undefined, item?: Media
   return pixelColor(url).then((c) => (c ? (colorCache[key] = c) : fallback()));
 }
 
+/** The colour for a whole card, of [url]'s (music/contrast.ts). */
+export function cardTone(url: string | undefined): Promise<string> {
+  const key = `card:${url}`, none = cardColor([[DEFAULT_AMBIENT, 1]]);
+  if (colorCache[key]) return Promise.resolve(colorCache[key]);
+  if (!url) return Promise.resolve(none);
+  return pixelColor(url, (px) => cardColor(swatches(px).map((s) => [hexOf(s.rgb), s.n] as const))).then((c) => (c ? (colorCache[key] = c) : none));
+}
+
 /** Palette pick of the image's pixels; null when they can't be read. */
-function pixelColor(url: string): Promise<string | null> {
+function pixelColor(url: string, pick: (px: Uint8ClampedArray) => string = pickColor): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new Image();
     if (url.indexOf("data:") !== 0) img.crossOrigin = "anonymous";
@@ -38,7 +47,7 @@ function pixelColor(url: string): Promise<string | null> {
         const g = cv.getContext("2d");
         if (!g) throw new Error("no canvas");
         g.drawImage(img, 0, 0, w, hh);
-        resolve(pickColor(g.getImageData(0, 0, w, hh).data));
+        resolve(pick(g.getImageData(0, 0, w, hh).data));
       } catch { resolve(null); } // tainted canvas: the server doesn't allow reading the pixels
     };
     img.onerror = () => resolve(null);
@@ -61,20 +70,18 @@ async function metadataColor(item: MediaItem | undefined, app: App | undefined):
   return ub && ub.length ? pickColor(colorsPixels(ub)) : undefined;
 }
 
-/**
- * androidx Palette, condensed: RGB555 histogram → median cut into ≤ 12 boxes (ColorCutQuantizer)
- * → swatches; then the Vibrant target (lightness 0.3–0.7 → 0.5, saturation ≥ 0.35 → 1), falling
- * back to Light Vibrant, Muted and the dominant swatch, scored with Palette's weights
- * (saturation 0.24, lightness 0.52, population 0.24).
- */
-export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): string {
+const hexOf = (c: number[]): string => "#" + c.map((n) => (n < 16 ? "0" : "") + n.toString(16)).join("");
+
+interface Swatch { n: number; rgb: number[]; s: number; l: number }
+/** androidx Palette, condensed: RGB555 histogram → median cut into ≤ 12 boxes (ColorCutQuantizer) → swatches. */
+function swatches(px: Uint8ClampedArray | number[], maxColors = 12): Swatch[] {
   const hist: Record<number, number> = {};
   for (let i = 0; i < px.length; i += 4) {
     const k = ((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3);
     hist[k] = (hist[k] || 0) + 1;
   }
   const colors = Object.keys(hist).map(Number);
-  if (!colors.length) return DEFAULT_AMBIENT;
+  if (!colors.length) return [];
   const ch = (c: number, d: number) => (d === 0 ? c >> 10 : d === 1 ? (c >> 5) & 31 : c & 31);
   type Box = { cs: number[]; vol: number };
   const box = (cs: number[]): Box => {
@@ -96,7 +103,7 @@ export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): str
     for (let i = 0; i < sorted.length - 1; i++) { acc += hist[sorted[i]]; if (acc >= total / 2) { cut = i + 1; break; } }
     boxes = boxes.slice(1).concat([box(sorted.slice(0, cut)), box(sorted.slice(cut))]);
   }
-  const sw = boxes.map((bx) => {
+  return boxes.map((bx) => {
     let n = 0, r = 0, g = 0, b = 0;
     for (const c of bx.cs) { const k = hist[c]; n += k; r += ch(c, 0) * k; g += ch(c, 1) * k; b += ch(c, 2) * k; }
     const rgb = [r / n, g / n, b / n].map((v) => Math.round((v * 255) / 31));
@@ -105,6 +112,16 @@ export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): str
     const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
     return { n, rgb, s, l };
   });
+}
+
+/**
+ * Of the swatches the Vibrant target (lightness 0.3–0.7 → 0.5, saturation ≥ 0.35 → 1), falling
+ * back to Light Vibrant, Muted and the dominant swatch, scored with Palette's weights
+ * (saturation 0.24, lightness 0.52, population 0.24).
+ */
+export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): string {
+  const sw = swatches(px, maxColors);
+  if (!sw.length) return DEFAULT_AMBIENT;
   const maxN = Math.max(...sw.map((x) => x.n));
   const pick = (lMin: number, lMax: number, lT: number, sMin: number, sMax: number, sT: number) => {
     let best: (typeof sw)[0] | null = null, bestScore = -1;
@@ -117,5 +134,5 @@ export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): str
   };
   const c = pick(0.3, 0.7, 0.5, 0.35, 1, 1) ?? pick(0.55, 1, 0.74, 0.35, 1, 1) ?? pick(0.3, 0.7, 0.5, 0, 0.4, 0.3)
     ?? sw.reduce((a, b) => (b.n > a.n ? b : a), sw[0]);
-  return "#" + c.rgb.map((n) => (n < 16 ? "0" : "") + n.toString(16)).join("");
+  return hexOf(c.rgb);
 }

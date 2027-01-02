@@ -394,7 +394,7 @@ private fun AppNav(
             HeaderStatus(headerUsers)
         }
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
-            MusicHost(musicUi, barOk = route != null && route !in NO_BAR, page = entry?.id, tab = route in BACK_TO_MUSIC)
+            MusicHost(musicUi, barOk = route != null && route !in NO_BAR, page = entry?.id, tab = route in BACK_TO_MUSIC, rowPage = route == Routes.MUSIC)
         }
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) { UpdateCard(update, graph, route, phone = false) }
         TogetherHostEffects(nav, touch = false)

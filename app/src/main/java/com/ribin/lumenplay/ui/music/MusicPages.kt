@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -39,10 +40,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -53,6 +56,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,8 +67,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -78,6 +82,7 @@ import com.ribin.lumenplay.core.music.MusicPic
 import com.ribin.lumenplay.core.music.MusicRef
 import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.MusicType
+import com.ribin.lumenplay.core.music.NowRow
 import com.ribin.lumenplay.core.music.QueueFrom
 import com.ribin.lumenplay.core.music.Track
 import com.ribin.lumenplay.ui.browse.Caret
@@ -89,9 +94,9 @@ import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.phone.LocalMusicBarSpace
 import com.ribin.lumenplay.ui.phone.LocalPageBackdrop
 import com.ribin.lumenplay.ui.phone.LocalScreenBackdrop
-import com.ribin.lumenplay.ui.phone.LocalMusicBarSpace
 import com.ribin.lumenplay.ui.phone.LocalTabBarSpace
 import com.ribin.lumenplay.ui.phone.PhoneAmbient
 import com.ribin.lumenplay.ui.phone.PhoneHeaderTabs
@@ -104,6 +109,7 @@ import com.ribin.lumenplay.ui.phone.rememberDims
 import com.ribin.lumenplay.ui.phone.scrolled
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
@@ -168,7 +174,7 @@ internal fun MusicFrame(
                 // rows fade out under the header once they scroll below it
                 Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { compositingStrategy = if (list.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
                     .drawWithContent { drawContent(); if (list.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 13.dp.toPx()), blendMode = BlendMode.DstIn) },
-                list, contentPadding = PaddingValues(top = if (tab) 15.dp else 22.dp, bottom = if (ui.bar.shown) 85.dp else 40.dp),
+                list, contentPadding = PaddingValues(top = if (tab) 15.dp else 22.dp, bottom = if (ui.bar.shown || ui.bar.rowHere) 85.dp else 40.dp),
             ) { content(Grid.W - Grid.EdgeX * 2) }
         }
     }
@@ -185,9 +191,9 @@ internal fun bottomSpace(): Dp {
 internal val MusicUi.edge @Composable get() = if (phone) rememberDims().gutter else Grid.EdgeX
 
 @Composable
-private fun Heading(ui: MusicUi, text: String, first: Boolean = false) = Txt(
+private fun Heading(ui: MusicUi, text: String, first: Boolean = false, modifier: Modifier = Modifier) = Txt(
     text, mStyle(ui.phone, 29f, 19f, FontWeight.ExtraBold, LumenColors.Text, 38f, 26f, -0.3f),
-    Modifier.padding(start = ui.edge, end = ui.edge, top = if (first) 0.dp else if (ui.phone) 28.dp else 18.dp, bottom = if (ui.phone) 12.dp else 7.dp),
+    modifier.padding(start = ui.edge, end = ui.edge, top = if (first) 0.dp else if (ui.phone) 28.dp else 18.dp, bottom = if (ui.phone) 12.dp else 7.dp),
 )
 
 @Composable
@@ -208,9 +214,14 @@ internal fun Waiting(ui: MusicUi) {
 
 private fun LazyListScope.rail(ui: MusicUi, page: PageFocus, title: String, row: String, items: List<MusicItem>, first: Boolean = false, fresh: Boolean = false) {
     if (items.isEmpty()) return
-    item("$row-h", "h") { Heading(ui, title, first) }
-    item(row, "rail") { CoverRail(ui, page, row, items, ui.edge, fresh = fresh) }
+    item("$row-h", "h") { Heading(ui, title, first, glides(ui)) }
+    item(row, "rail") { CoverRail(ui, page, row, items, ui.edge, glides(ui), fresh = fresh) }
 }
+
+/** TVs: what is under the row with what plays makes room for it. */
+@Composable
+private fun LazyItemScope.glides(ui: MusicUi): Modifier =
+    if (ui.phone || LocalLightweight.current) Modifier else Modifier.animateItem(null, tween(380, easing = Motion.EaseOut), null)
 
 /** Covers side by side. */
 @Composable
@@ -301,14 +312,30 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
     (s.content as? MusicContent.Songs)?.let { FollowSongs(ui, page, it.list, list) }
     val now by ui.player.now.collectAsState()
     val pic = now?.track?.pic ?: s.content.pic()
+    // TVs: what plays has a row of its own at the top of "For you"
+    val scope = rememberCoroutineScope()
+    val row = remember { RowState(page, list, scope) }
+    val playing = now.takeIf { NowRow.shows(!ui.phone, s.view == MusicView.START, it != null) }
+    DisposableEffect(Unit) { if (!ui.phone) ui.bar.row = row; onDispose { if (ui.bar.row === row) { ui.bar.rowLeft = row.forYou && row.near; ui.bar.row = null } } }
+    SideEffect { row.forYou = s.view == MusicView.START }
+    StaysStill(list, playing != null, below = !page.onChips && !page.last.startsWith("now-"))
+    LaunchedEffect(page, row) { snapshotFlow { page.last }.collect { if (page.onChips) row.from = it } }
+    playing?.let { AskWords(ui, row, it) }
+    // it went with the focus in it
+    LaunchedEffect(playing == null) { if (playing == null && page.last.startsWith("now-")) { page.last = "chip-${s.view.name}"; page.requester.requestWhenAttached(20) } }
+    val light = LocalLightweight.current
     MusicFrame(ui, coverColor(pic, CoverContrast.GLOW), page, list, tab = true, users, onOpenTab, nav, if (only == null) NavTab.MUSIC else NavTab.FAVORITES) { width ->
         item("top", "top") {
             // a phone's row is wider than it: the chosen one comes into view
             val places = remember { HashMap<MusicView, Int>() }
             val across = rememberScrollState()
             if (ui.phone) LaunchedEffect(s.view) { withFrameNanos { }; places[s.view]?.let { across.animateScrollTo((it - across.viewportSize / 2).coerceIn(0, across.maxValue)) } }
+            val views = MusicView.entries.filter { v -> v != without && (v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders()) }
+            // Up from the row goes back to where Down came from
+            val from = row.from.takeIf { f -> f == "mix-all" || views.any { f == "chip-${it.name}" } } ?: "chip-${s.view.name}"
+            val back = { key: String -> if (key == from) Modifier.focusRequester(row.chip) else Modifier }
             val chips: @Composable () -> Unit = {
-                MusicView.entries.forEach { v -> if (v != without && (v != MusicView.FAVORITES || vm.hasHearts()) && (v != MusicView.FOLDERS || vm.hasFolders())) MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view, if (ui.phone) Modifier.onPlaced { places[v] = it.positionInParent().x.toInt() + it.size.width / 2 } else Modifier) { vm.choose(v) } }
+                views.forEach { v -> MusicChip(ui, page, "chip-${v.name}", v.label, v == s.view, if (ui.phone) Modifier.onPlaced { places[v] = it.positionInParent().x.toInt() + it.size.width / 2 } else back("chip-${v.name}")) { vm.choose(v) } }
             }
             if (ui.phone) Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
                 Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = if (only == null) 12.dp else 0.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -318,11 +345,14 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
                 if (only == null) Row(Modifier.horizontalScroll(across).padding(horizontal = ui.edge, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             } else Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 15.dp).fillMaxWidth().height(30.dp).staysInRow().focusProperties { up = nav }, verticalAlignment = Alignment.CenterVertically) {
                 Txt("Music", mStyle(false, 44f, 28f, FontWeight.ExtraBold, LumenColors.Text, 60f, spacing = -0.8f), Modifier.padding(end = 18.dp))
-                ShuffleAll(ui, page, Modifier.padding(end = 13.dp))
+                ShuffleAll(ui, page, Modifier.padding(end = 13.dp).then(back("mix-all")))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
                 Spacer(Modifier.weight(1f))
                 s.count?.let { Txt(it, mStyle(false, 21f, 13f, FontWeight.SemiBold, LumenColors.Muted, spacing = 0.4f)) }
             }
+        }
+        if (playing != null) item(RowState.KEY, "now") {
+            PlayingRow(ui, page, row, playing, hasUnder = (s.content as? MusicContent.Start)?.played?.isNotEmpty() == true, if (light) Modifier else Modifier.animateItem(tween(260), null, tween(160)))
         }
         when (val c = s.content) {
             null -> item("wait") { Waiting(ui) }
@@ -330,11 +360,12 @@ fun MusicTabScreen(vm: MusicTabViewModel, ui: MusicUi, users: List<HeaderUser>, 
             is MusicContent.Start -> {
                 if (c.played.isNotEmpty()) {
                     val cols = if (ui.phone) 2 else 3
-                    item("quick-h", "h") { Heading(ui, "Jump back in", first = true) }
+                    item("quick-h", "h") { Heading(ui, "Jump back in", first = true, glides(ui)) }
                     val quick = c.played.take(6)
                     items((quick.size + cols - 1) / cols, { "quick-$it" }, { "quick" }) { r ->
-                        Row(Modifier.padding(start = ui.edge, end = ui.edge, bottom = 8.dp).then(if (ui.phone) Modifier else Modifier.staysInRow()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (i in r * cols until (r + 1) * cols) if (i < quick.size) QuickTile(ui, quick[i], page, "quick-$i", Modifier.weight(1f).comesIn(i, fresh)) else Spacer(Modifier.weight(1f))
+                        val up = if (playing != null && r == 0) Modifier.focusProperties { up = row.card } else Modifier
+                        Row(glides(ui).padding(start = ui.edge, end = ui.edge, bottom = 8.dp).then(if (ui.phone) Modifier else Modifier.staysInRow()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (i in r * cols until (r + 1) * cols) if (i < quick.size) QuickTile(ui, quick[i], page, "quick-$i", Modifier.weight(1f).comesIn(i, fresh).then(up).then(if (i == 0) Modifier.focusRequester(row.under) else Modifier)) else Spacer(Modifier.weight(1f))
                         }
                     }
                 }

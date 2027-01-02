@@ -1,7 +1,7 @@
 {
   "topic": "music-contrast",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/music/CoverContrast.kt",
-  "about": "A cover's colour behind text is darkened in its own hue until the faintest small text (#aeb6c4) reads at 4.6 to 1. glow: the Now playing page's, bar: the bar's left end. Every result has to read, too.",
+  "about": "A cover's colour behind text is darkened in its own hue until the faintest small text (#aeb6c4) reads at 4.6 to 1. glow: the Now playing page's, bar: the bar's left end. Every result has to read, too. cards: the one colour a whole card takes from its cover (the Music page's 'Now playing' row): of the cover's main colours ([colour, how many points of it]) the one that is still a colour once it is dark enough, and is much of the cover (2 % of it at least); never nearly black.",
   "cases": [
     {"cover": "#ffffff", "glow": "#686868", "bar": "#7a7a7a"},
     {"cover": "#f2e6c8", "glow": "#6e685b", "bar": "#807a6a"},
@@ -13,5 +13,16 @@
     {"cover": "#203040", "glow": "#203040", "bar": "#203040"},
     {"cover": "#000000", "glow": "#000000", "bar": "#000000"},
     {"cover": "#c04080", "glow": "#b93e7c", "bar": "#c04080"}
+  ],
+  "cards": [
+    {"name": "cream, teal, gold and near black: the teal, as gold only darkens to brown", "colors": [["#f5f0dd", 500], ["#297268", 440], ["#e9c46a", 390], ["#10282a", 410]], "expect": "#1c4e48"},
+    {"name": "pale with a red circle", "colors": [["#f3d9c4", 1500], ["#b5485d", 320], ["#5a4458", 320]], "expect": "#752f3c"},
+    {"name": "orange rings on grey and black", "colors": [["#1d1c23", 900], ["#e7572d", 700], ["#5b606e", 600]], "expect": "#7a2e18"},
+    {"name": "dark blue with white dots: a little lighter than it is", "colors": [["#0e2536", 1500], ["#c8e1eb", 500]], "expect": "#112c40"},
+    {"name": "violet", "colors": [["#4a3fa8", 620], ["#0e101e", 1100], ["#7fe2cf", 300]], "expect": "#423895"},
+    {"name": "all yellow", "colors": [["#ffd400", 2304]], "expect": "#544500"},
+    {"name": "white", "colors": [["#ffffff", 2304]], "expect": "#464646"},
+    {"name": "black", "colors": [["#000000", 2304]], "expect": "#242830"},
+    {"name": "grey, with a speck of red", "colors": [["#808080", 2300], ["#ff0000", 4]], "expect": "#464646"}
   ]
 }

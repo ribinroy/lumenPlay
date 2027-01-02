@@ -4,6 +4,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Text stays readable whatever the cover: a cover's colour is only used as dark as the small grey text
@@ -19,6 +20,9 @@ object CoverContrast {
 
     /** The now-playing bar's left end. */
     val BAR = Ground(0.4, 0x20242C, 0.0)
+
+    /** A card that is the cover's colour all over. */
+    val CARD = Ground(1.0, 0, 0.0)
 
     /** The faintest small text on these (LumenColors.Muted). */
     const val FAINT = 0xAEB6C4
@@ -52,5 +56,28 @@ object CoverContrast {
         var hi = 1.0
         repeat(12) { val k = (lo + hi) / 2; if (onGround(scaled(rgb, k), g) >= NEEDED) lo = k else hi = k }
         return scaled(rgb, lo)
+    }
+
+    /** Still a colour, if a quiet one (of 255 between its strongest and its weakest part). */
+    private const val COLORED = 4.0
+
+    /**
+     * The colour for a whole card, of a cover's main ones (each with how many points it has): the one that is still a
+     * colour once it is dark enough for text, and much of the cover. (Gold only darkens to brown: the teal beside it is it.)
+     */
+    fun card(colors: List<Pair<Int, Int>>): Int {
+        val all = colors.sumOf { it.second }.coerceAtLeast(1).toDouble()
+        var best: Int? = null
+        var most = COLORED
+        for ((c, n) in colors) {
+            if (n < all * 0.02) continue
+            val dark = tame(c, CARD)
+            val p = parts(dark)
+            val score = (p.max() - p.min()) * sqrt(n / all) * (0.4 + 0.6 * p.max() / max(1.0, parts(c).max()))
+            if (score > most) { most = score; best = dark }
+        }
+        val tone = best ?: tame(colors.maxByOrNull { it.second }?.first ?: 0, CARD)
+        val top = parts(tone).max()
+        return if (top < 16) 0x242830 else if (top < 64) scaled(tone, 64 / top) else tone
     }
 }

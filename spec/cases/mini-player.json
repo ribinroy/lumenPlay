@@ -1,7 +1,7 @@
 {
   "topic": "mini-player",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/music/MiniPlayerBack.kt",
-  "about": "The remote's Back while the mini player (music, bottom right on TVs) may be there. tab = one of the menu's own pages (Home, Movies, Shows, Favorites, Music, Search), not one opened from there; open = a menu or sheet is open on it; shown = something is queued, so the mini player is there; held = it has the focus. expect: 'player' = the focus goes to it, 'return' = the page gets the focus back, 'page' = Back does what it does without music. A browser's Esc and Back never go to it.",
+  "about": "The remote's Back while the mini player (music, bottom right on TVs) may be there. tab = one of the menu's own pages (Home, Movies, Shows, Favorites, Music, Search), not one opened from there; open = a menu or sheet is open on it; shown = something is queued, so the mini player is there; held = it has the focus. row = the Music page's row with what plays is on screen and stands in for it (now-row.json), inRow = the focus is in that row; both false when left out. expect: 'player' = the focus goes to it, 'row' = the focus goes to the row's first stop, 'return' = the page gets the focus back, 'page' = Back does what it does without music. A browser's Esc and Back never go to it.",
   "cases": [
     {"name": "Home, first Back", "tab": true, "open": false, "shown": true, "held": false, "expect": "player"},
     {"name": "Home, second Back", "tab": true, "open": false, "shown": true, "held": true, "expect": "page"},
@@ -9,6 +9,10 @@
     {"name": "Home without music", "tab": true, "open": false, "shown": false, "held": false, "expect": "page"},
     {"name": "a details page goes back", "tab": false, "open": false, "shown": true, "held": false, "expect": "page"},
     {"name": "the mini player over a details page gives the focus back", "tab": false, "open": false, "shown": true, "held": true, "expect": "return"},
-    {"name": "a details page without music", "tab": false, "open": false, "shown": false, "held": false, "expect": "page"}
+    {"name": "a details page without music", "tab": false, "open": false, "shown": false, "held": false, "expect": "page"},
+    {"name": "the row on screen: first Back goes to it", "tab": true, "open": false, "shown": false, "held": false, "row": true, "inRow": false, "expect": "row"},
+    {"name": "the row on screen: second Back", "tab": true, "open": false, "shown": false, "held": false, "row": true, "inRow": true, "expect": "page"},
+    {"name": "the row on screen: a menu closes first", "tab": true, "open": true, "shown": false, "held": false, "row": true, "inRow": false, "expect": "page"},
+    {"name": "the row scrolled away: the mini player is back, and Back goes there", "tab": true, "open": false, "shown": true, "held": false, "row": false, "inRow": false, "expect": "player"}
   ]
 }

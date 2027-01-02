@@ -3,7 +3,6 @@ package com.ribin.lumenplay.music
 import com.ribin.lumenplay.core.kids.KidsManager
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.ServerKind
-import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.Artist
 import com.ribin.lumenplay.core.music.HeartBook
@@ -17,8 +16,9 @@ import com.ribin.lumenplay.core.music.MusicOwner
 import com.ribin.lumenplay.core.music.MusicPlayer
 import com.ribin.lumenplay.core.music.MusicRef
 import com.ribin.lumenplay.core.music.MusicSource
-import com.ribin.lumenplay.core.music.PlayState
+import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.PlayQueue
+import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.core.music.Playlist
 import com.ribin.lumenplay.core.music.QueueFrom
 import com.ribin.lumenplay.core.music.QueueKeeper
@@ -33,6 +33,7 @@ import com.ribin.lumenplay.core.store.JellyfinApiConfig
 import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.StoredServers
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -248,7 +249,12 @@ class Music(
         return true
     }
 
-    suspend fun lyricsOf(t: Track): Lyrics? = kept.lyrics(t)
+    /** [t]'s lyrics; the Music page's row and Now playing may ask for the same ones at once: that is one request. */
+    suspend fun lyricsOf(t: Track): Lyrics? {
+        val now = asking?.takeIf { it.first == t.refs && it.second.isActive } ?: (t.refs to scope.async { kept.lyrics(t) }).also { asking = it }
+        return now.second.await()
+    }
+    private var asking: Pair<List<MusicRef>, Deferred<Lyrics?>>? = null
     /** Null: not asked (or not answered) yet, or no music, as in Kids. */
     fun found(text: String): MusicHits? = if (active.value) kept.found(text) else null
     suspend fun search(text: String): MusicHits? = kept.search(text)

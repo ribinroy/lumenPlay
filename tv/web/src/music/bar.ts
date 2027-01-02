@@ -26,6 +26,8 @@ import { glyph, artSrc, cover, setCover, setGlyph, slider, toggleIcon, type Glyp
 import { music, musicBlocked } from "./store";
 import { nowPlayingScreen } from "./nowPlaying";
 import { miniBack } from "./miniBack";
+import type { NowRow } from "./nowRow";
+import { miniShows } from "./nowRowRule";
 
 const SEEK_MS = 10_000;
 const html = document.documentElement;
@@ -66,7 +68,7 @@ export function controls(app: App, row: string): { el: HTMLElement; sync(): void
 }
 
 /** How far the song is, as a share of it: the video player's glide (src/seekGlide.ts) to a chosen place quickly, all else at once. */
-function songLine(app: App, draw: (share: number) => void): { to(share: number, exact: boolean): void; sync(): void } {
+export function songLine(app: App, draw: (share: number) => void): { to(share: number, exact: boolean): void; sync(): void } {
   const p = music(app).player;
   let dur = 0, song = -1, was = 0;
   const glide = new BarGlide((ms) => draw(dur ? Math.max(0, Math.min(1, ms / dur)) : 0));
@@ -105,6 +107,12 @@ export function seekLine(app: App, row: string): { el: HTMLElement; sync(): void
 }
 
 export interface MusicBar { el: HTMLElement; readonly shown: boolean;
+  /** It, or the Music page's row in its stead (nowRow.ts), is there: Now playing comes out of it. */
+  readonly there: boolean;
+  /** What is on the page changed: it comes or goes. */
+  place(): void;
+  /** Its small picture, if it is there. */
+  picture(): Element | null;
   /** Its cover at rest (src/music/arrive.ts); null = the bar isn't there. */
   spot(): Spot | null;
   /** Its cover is away with Now playing. */
@@ -199,6 +207,11 @@ export function installMusicBar(app: App): MusicBar {
     else if (what === "toggle") p.toggle();
     else if (what === "next") p.next();
   }
+  /** The Music page's row, also from Now playing over it. */
+  function row(): NowRow | undefined {
+    const all = app.stackView(), top = app.top, page = top && top.ownsMusic ? all[all.length - 2] : top;
+    return page && page.nowRow;
+  }
   let stopping = false;
   function stop(): void {
     if (p.queue.at < 0) return;
@@ -212,7 +225,9 @@ export function installMusicBar(app: App): MusicBar {
     note.show(() => {
       if (p.queue.at >= 0) return;
       p.restore(queue, ms);
-      if (keyed) hold(onPage(), play);
+      if (!keyed) return;
+      const r = row();
+      if (r && r.here) r.take(); else hold(onPage(), play);
     });
     // by remote or keys the Undo is at hand; any other key goes on with the page
     if (keyed && document.activeElement?.tagName !== "INPUT" && !(app.top && app.top.el.querySelector(".osheet-layer.in"))) note.hold(onPage());
@@ -242,8 +257,9 @@ export function installMusicBar(app: App): MusicBar {
   };
   app.dockBack = () => {
     const page = app.top;
-    if (BROWSER_BUILD || !page || miniBack({ tab: !!page.tabPage, shown, held }) !== "player") return false;
-    take();
+    if (BROWSER_BUILD || !page) return false;
+    const r = page.nowRow, to = miniBack({ tab: !!page.tabPage, shown, held, row: !!r && r.here, inRow: !!r && r.held });
+    if (to === "row" && r) r.take(); else if (to === "player") take(); else return false;
     return true;
   };
   /** A finger pulls Now playing up ([page]); the bar stays under it until it is let go. */
@@ -330,7 +346,7 @@ export function installMusicBar(app: App): MusicBar {
   const time = (): void => { if (shown) line.sync(); };
   function place(): void {
     const top = app.top;
-    const on = p.queue.at >= 0 && !!top && !top.playsVideo && (!top.ownsMusic || !!pulling && pulling.page === top);
+    const on = miniShows({ song: p.queue.at >= 0, room: !!top && !top.playsVideo && (!top.ownsMusic || !!pulling && pulling.page === top), row: !!top && !!top.nowRow && top.nowRow.stand() });
     if (on !== shown) {
       // whoever takes its place this moment may still start from it
       if (!on && p.queue.at >= 0) { lately = true; void Promise.resolve().then(() => { lately = false; }); }
@@ -372,11 +388,16 @@ export function installMusicBar(app: App): MusicBar {
   const bar: MusicBar = {
     el,
     get shown() { return shown; },
+    get there() { const r = row(); return shown || !!r && r.here; },
+    place,
+    picture() { const r = row(); return r && r.here ? r.picture() : shown ? art.querySelector(".mu-art.in") : null; },
     spot() {
+      const from = row();
+      if (from && from.here) return from.spot();
       const r = art.getBoundingClientRect(), y = movedBy(el)[2];
       return shown || lentTo || lately ? r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 - y * (r.width / art.offsetWidth), w: r.width } : null : null;
     },
-    lend(to, away) { if (!away && lentTo !== to) return; lentTo = away ? to : null; el.classList.toggle("lent", away); },
+    lend(to, away) { if (!away && lentTo !== to) return; lentTo = away ? to : null; const r = row(), its = !!r && r.here; el.classList.toggle("lent", away && !its); if (r) r.lend(away && its); },
     stop,
     get stopping() { return stopping; },
   };

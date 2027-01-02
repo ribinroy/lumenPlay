@@ -1,0 +1,72 @@
+{
+  "topic": "now-row",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/music/NowRow.kt",
+  "about": "TVs: the 'Now playing' row at the top of the Music page (For you). shows: is the row there at all (tv = not a phone or a desktop browser; forYou = that view is open; song = there is a current song, playing or paused). onScreen: does it count as seen, so that the mini player hides: top and height of the row and the page's scroll position and height, all in one unit; at least half of the row has to be in view. mini: is the mini player there (room = the page has room for it: no video, not Now playing itself). still: the row comes or goes; must the page scroll along, so that what is looked at stays where it is (below = the focus is below the row; scrolled = the page is scrolled down; seen = the page was on screen when the song came or went, not under another page). count: how many songs the queue has, for words (loaded = entries in it now; endless = Songs or Shuffle all tops it up). words: what is said beside the heading (at counts from 0; count null = a queue without an end; next = the next song's name, '' = none). asks: are the song's lyrics asked for now (row = it is on screen; asked = they were, for this song). lines: what stands large and what small under it at each moment of the lyrics (an .lrc or plain text; null = the song has none): the line being sung and the one after it; '' = nothing. moves: how the lines change, from one (was) to another (now), counted from 0, -1 = before the first; jumped = by a seek: grow = the small line moves up and becomes the large one; fade = without movement. large: what has the large place: the words, or the title when there are none to follow (timed: null = not known yet; was = what has it now; waited = the song has been loading them for a moment, 700 ms). Where Back goes: mini-player.json.",
+  "shows": [
+    {"name": "playing or paused", "tv": true, "forYou": true, "song": true, "expect": true},
+    {"name": "no queue, or after Stop", "tv": true, "forYou": true, "song": false, "expect": false},
+    {"name": "another chip", "tv": true, "forYou": false, "song": true, "expect": false},
+    {"name": "phones and the desktop browser", "tv": false, "forYou": true, "song": true, "expect": false}
+  ],
+  "onScreen": [
+    {"name": "at the top of the page", "top": 120, "height": 260, "scroll": 0, "view": 960, "expect": true},
+    {"name": "half of it is left", "top": 120, "height": 260, "scroll": 250, "view": 960, "expect": true},
+    {"name": "less than half is left", "top": 120, "height": 260, "scroll": 251, "view": 960, "expect": false},
+    {"name": "scrolled away", "top": 120, "height": 260, "scroll": 900, "view": 960, "expect": false},
+    {"name": "below the view", "top": 1000, "height": 260, "scroll": 0, "view": 960, "expect": false}
+  ],
+  "mini": [
+    {"name": "the row is on screen", "song": true, "room": true, "row": true, "expect": false},
+    {"name": "the row is scrolled away, or another chip or page", "song": true, "room": true, "row": false, "expect": true},
+    {"name": "nothing is queued", "song": false, "room": true, "row": false, "expect": false},
+    {"name": "in front of a video", "song": true, "room": false, "row": false, "expect": false}
+  ],
+  "still": [
+    {"name": "on the chips, at the top: it opens up under them", "below": false, "scrolled": false, "seen": true, "expect": false},
+    {"name": "on a cover under it", "below": true, "scrolled": false, "seen": true, "expect": true},
+    {"name": "a song was started on another page: back at the top, the row is there to see", "below": true, "scrolled": false, "seen": false, "expect": false},
+    {"name": "a song was started on another page: back further down", "below": true, "scrolled": true, "seen": false, "expect": true},
+    {"name": "further down", "below": true, "scrolled": true, "seen": true, "expect": true},
+    {"name": "on the menu, over a page that is scrolled", "below": false, "scrolled": true, "seen": true, "expect": true}
+  ],
+  "count": [
+    {"name": "an album", "loaded": 14, "endless": false, "expect": 14},
+    {"name": "Shuffle all, or on through Songs: what is loaded is no count", "loaded": 31, "endless": true, "expect": null}
+  ],
+  "words": [
+    {"name": "in the middle", "at": 1, "count": 14, "next": "Low Tide", "expect": "2 of 14 · Next: Low Tide"},
+    {"name": "the last one", "at": 13, "count": 14, "next": "", "expect": "14 of 14"},
+    {"name": "a single song", "at": 0, "count": 1, "next": "", "expect": ""},
+    {"name": "a queue without an end", "at": 50, "count": null, "next": "Low Tide", "expect": "Next: Low Tide"}
+  ],
+  "asks": [
+    {"name": "another song, the row on screen", "row": true, "asked": false, "expect": true},
+    {"name": "once per song", "row": true, "asked": true, "expect": false},
+    {"name": "scrolled away: not before it is back", "row": false, "asked": false, "expect": false}
+  ],
+  "lines": [
+    {"name": "the line being sung and the one after it; before the first and in a gap a note, the coming line under it", "text": "[00:02]a\n[00:03]\n[00:05]b", "at": [0, 1999, 2000, 3000, 5000, 900000], "expect": [["♪", "a"], ["♪", "a"], ["a", "♪"], ["♪", "b"], ["b", ""], ["b", ""]]},
+    {"name": "the first line from the start", "text": "[00:00]a\n[00:05]b", "at": [0], "expect": [["a", "b"]]},
+    {"name": "a seek back", "text": "[00:01]a\n[00:05]b", "at": [6000, 1500, 0], "expect": [["b", ""], ["a", "b"], ["♪", "a"]]},
+    {"name": "the same words twice are two lines", "text": "[00:01]la\n[00:05]la", "at": [1000, 5000], "expect": [["la", "la"], ["la", ""]]},
+    {"name": "lyrics without times", "text": "a\nb", "at": [0, 5000], "expect": [["", ""], ["", ""]]},
+    {"name": "no lyrics", "text": null, "at": [0, 5000], "expect": [["", ""], ["", ""]]}
+  ],
+  "moves": [
+    {"name": "the next line's time has come: it grows into its place", "was": 3, "now": 4, "jumped": false, "expect": "grow"},
+    {"name": "the first line, out of the note before it", "was": -1, "now": 0, "jumped": false, "expect": "grow"},
+    {"name": "nothing changed", "was": 3, "now": 3, "jumped": false, "expect": "still"},
+    {"name": "a seek within the line", "was": 3, "now": 3, "jumped": true, "expect": "still"},
+    {"name": "a seek, if only to the next line", "was": 3, "now": 4, "jumped": true, "expect": "fade"},
+    {"name": "a seek back", "was": 9, "now": 2, "jumped": true, "expect": "fade"},
+    {"name": "the app slept over some lines: no run through them", "was": 3, "now": 6, "jumped": false, "expect": "fade"}
+  ],
+  "large": [
+    {"name": "timed lyrics", "timed": true, "was": "title", "waited": false, "expect": "words"},
+    {"name": "no lyrics, or without times", "timed": false, "was": "words", "waited": false, "expect": "title"},
+    {"name": "still loading, lyrics before: nothing changes places for a moment", "timed": null, "was": "words", "waited": false, "expect": "words"},
+    {"name": "still loading after that moment", "timed": null, "was": "words", "waited": true, "expect": "title"},
+    {"name": "still loading, a title before: it stays one", "timed": null, "was": "title", "waited": false, "expect": "title"},
+    {"name": "late lyrics", "timed": true, "was": "title", "waited": true, "expect": "words"}
+  ]
+}

@@ -1,4 +1,6 @@
 /** Songs and Shuffle all: what the servers are asked, how the queue is kept filled, and the page. The rules: musicSpec.test.ts. */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app";
 import { JellyfinApi } from "../src/api/jellyfin";
@@ -183,6 +185,22 @@ describe("the page", () => {
     await settle();
     expect([p.track!.title, p.queue.shuffle, p.queue.entries[p.queue.at + 1].track.title]).toEqual(["Song 3", false, "Song 4"]);
     expect(asked.length).toBeLessThan(8);
+  });
+  it("the album, the heart and the time stand in one column, whether a song has a heart, could have one, or can't", async () => {
+    const mixed: NonNullable<MusicSource["library"]>["songs"] = async () => ({ total: 2, items: ["plex", "jellyfin"].map((kind): Track => ({ type: "track", refs: [{ kind: kind as "plex", serverId: `demo-${kind}`, id: kind }], title: kind, artist: "", album: "B", durationMs: 1000 })) });
+    const { rows } = await open(mixed);
+    const css = document.createElement("style"), hearts = rows().map((r) => r.querySelector(".mu-heart") as HTMLElement);
+    css.textContent = ["music.css", "mobile/music.css"].map((f) => readFileSync(join(__dirname, "../src/styles", f), "utf8")).join("\n");
+    document.head.appendChild(css);
+    const look = (): string[] => hearts.map((e) => { const c = getComputedStyle(e); return `${c.display} ${c.visibility} ${c.width}`; });
+    try {
+      expect(hearts.map((e) => e.classList.contains("off"))).toEqual([true, false]);
+      expect(look()).toEqual(["flex hidden 48px", "flex visible 48px"]);
+      document.documentElement.className = "m"; // a tablet: the album is there, and only given hearts show
+      expect(look()).toEqual(["flex hidden 30px", "flex hidden 30px"]);
+      hearts[1].setAttribute("data-heart", "1");
+      expect(look()[1]).toBe("flex visible 30px");
+    } finally { css.remove(); document.documentElement.className = ""; }
   });
   it("rows that are still to come hold their place, and keep the focus when they arrive", async () => {
     const { app, el, rows } = await open(many([], 30));

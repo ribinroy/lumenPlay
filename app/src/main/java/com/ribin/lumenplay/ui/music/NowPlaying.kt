@@ -154,7 +154,7 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
         when {
             light || came -> Arrive.FADE
             ui.phone -> Arrive.SHEET
-            ui.bar.shown || ui.bar.art?.isAttached == true -> Arrive.FLY
+            ui.bar.shown || ui.bar.art?.isAttached == true || ui.bar.row?.cover() != null -> Arrive.FLY
             else -> Arrive.RISE
         }
     }

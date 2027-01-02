@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.palette.graphics.Palette
 import coil3.BitmapImage
 import coil3.compose.AsyncImage
 import coil3.imageLoader
@@ -164,13 +165,28 @@ internal fun coverColor(pic: MusicPic?, ground: CoverContrast.Ground): Color {
     return remember(c, ground) { Color(CoverContrast.tame(c.toArgb() and 0xFFFFFF, ground) or (0xFF shl 24)) }
 }
 
-private fun colorKey(pic: MusicPic) = "music:${pic.serverKey}:${pic.art.path}"
-private fun known(pic: MusicPic?): Color? = pic?.let { CardColors.get(colorKey(it)) }
+/** The colour for a whole card, of [pic]'s ([CoverContrast.card]). */
+@Composable
+internal fun cardColor(pic: MusicPic?): Color {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val none = remember { cardTone(listOf((LumenColors.DefaultAmbient.toArgb() and 0xFFFFFF) to 1)) }
+    val c by produceState(known(pic, CARD) ?: none, pic, resolver) {
+        value = known(pic, CARD) ?: read(ctx, resolver, pic, CARD) { b -> cardTone(Palette.from(b).resizeBitmapArea(48 * 48).maximumColorCount(12).clearFilters().generate().swatches.map { (it.rgb and 0xFFFFFF) to it.population }) } ?: none
+    }
+    return c
+}
 
-private suspend fun read(ctx: Context, resolver: ArtworkResolver, pic: MusicPic?): Color? {
+private const val CARD = "card"
+private fun cardTone(colors: List<Pair<Int, Int>>) = Color(CoverContrast.card(colors) or (0xFF shl 24))
+
+private fun colorKey(pic: MusicPic, use: String) = "$use:${pic.serverKey}:${pic.art.path}"
+private fun known(pic: MusicPic?, use: String = "music"): Color? = pic?.let { CardColors.get(colorKey(it, use)) }
+
+private suspend fun read(ctx: Context, resolver: ArtworkResolver, pic: MusicPic?, use: String = "music", of: (Bitmap) -> Color = { dominantColor(it) }): Color? {
     val req = resolver.music(ctx, pic ?: return null, 120) ?: return null
     delay(80) // (songs skipped past cost nothing)
     val image = ctx.imageLoader.execute(req.newBuilder(ctx).allowHardware(false).build()).image
     val bmp: Bitmap = (image as? BitmapImage)?.bitmap ?: return null
-    return withContext(Dispatchers.Default) { dominantColor(bmp) }.also { CardColors.put(colorKey(pic), it) }
+    return withContext(Dispatchers.Default) { of(bmp) }.also { CardColors.put(colorKey(pic, use), it) }
 }

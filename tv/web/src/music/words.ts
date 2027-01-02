@@ -14,8 +14,15 @@ const KEEP = 20;
 const REST_MS = 4000;
 let cache: Array<[string, Lyrics | null]> = [];
 
+/** On their way: the Music page's row and Now playing may want the same ones at once. */
+const coming: Record<string, Promise<Lyrics | null>> = {};
 /** [t]'s lyrics from its servers, timed ones before plain; null = none. Only kept when every server answered. */
-export async function lyricsOf(app: App, t: Track): Promise<Lyrics | null> {
+export function lyricsOf(app: App, t: Track): Promise<Lyrics | null> {
+  const k = t.refs.map(refKey).join(" ");
+  if (!coming[k]) { const done = (): void => { delete coming[k]; }; (coming[k] = read(app, t)).then(done, done); }
+  return coming[k];
+}
+async function read(app: App, t: Track): Promise<Lyrics | null> {
   const k = t.refs.map(refKey).join(" ");
   const known = cache.filter((x) => x[0] === k)[0];
   if (known && t.refs.some((r) => music(app).source(r))) return known[1];

@@ -89,6 +89,8 @@ import kotlinx.coroutines.delay
 @Stable
 internal class PageFocus(first: String, val requester: FocusRequester = FocusRequester()) {
     var last by mutableStateOf(first)
+    /** On the Music page's line of views, or on Shuffle all beside them. */
+    val onChips get() = last.startsWith("chip-") || last == "mix-all"
     fun request() { runCatching { requester.requestFocus() } }
 }
 
