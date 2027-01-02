@@ -251,6 +251,13 @@ export class App {
     this.show();
   }
 
+  /** Back to the [i]-th screen, in one step; [shown] false: another is about to come over it. */
+  popTo(i: number, shown = true): void {
+    if (i < 0 || i >= this.stack.length - 1) return;
+    while (this.stack.length > i + 1) this.stack.pop()?.destroy?.();
+    if (shown) this.show();
+  }
+
   pop(): void {
     if (this.stack.length <= 1) { exitApp(); return; }
     const gone = this.stack.pop();

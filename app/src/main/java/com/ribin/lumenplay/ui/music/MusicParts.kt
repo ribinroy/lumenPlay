@@ -57,7 +57,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -133,6 +139,32 @@ internal fun Modifier.musicSpot(
 internal fun Modifier.staysInRow(): Modifier = focusProperties {
     onExit = { if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
 }.focusGroup()
+
+/** Up past the first row leads to [nav], the menu. */
+internal fun Modifier.upTo(nav: FocusRequester): Modifier = focusProperties {
+    onExit = { if (requestedFocusDirection == FocusDirection.Up) nav.requestFocus() }
+}.focusGroup()
+
+/**
+ * The head of a page, with its buttons: one of them in focus brings all of it into view, so up from the first song
+ * the page is at its very top and the fade under the header doesn't lie over the cover. One scroll, not a second
+ * after the focus's own. (Web: reveal in tv/web/src/music/shell.ts)
+ */
+internal fun Modifier.wholeInView(): Modifier = this then WholeInViewElement
+
+private data object WholeInViewElement : ModifierNodeElement<WholeInViewNode>() {
+    override fun create() = WholeInViewNode()
+    override fun update(node: WholeInViewNode) = Unit
+}
+private class WholeInViewNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        bringIntoView {
+            if (!isAttached || !childCoordinates.isAttached) return@bringIntoView null
+            val me = requireLayoutCoordinates()
+            boundsProvider()?.let { Rect(0f, 0f, me.size.width.toFloat(), me.localPositionOf(childCoordinates, it.bottomLeft).y) }
+        }
+    }
+}
 
 /** What has the focus stays between [above] and [below] (shares of the box), so the row after it shows. */
 internal class KeepWithin(private val above: Float, private val below: Float) : BringIntoViewSpec {

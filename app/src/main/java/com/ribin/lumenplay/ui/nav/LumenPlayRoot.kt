@@ -88,6 +88,8 @@ import com.ribin.lumenplay.ui.music.MusicItemScreen
 import com.ribin.lumenplay.ui.music.MusicTabScreen
 import com.ribin.lumenplay.ui.music.NowPlayingScreen
 import com.ribin.lumenplay.ui.music.rememberMusicUi
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import com.ribin.lumenplay.ui.together.TogetherHostEffects
@@ -262,12 +264,12 @@ private fun AppNav(
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
             ) { LiveTvOnly(graph, nav) { LiveTvScreen(viewModel(), onWatch = actions.watchLive, onOpenTab = openTab) } }
-            page(Routes.MUSIC, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+            page(Routes.MUSIC, enterTransition = { menuIn() ?: fadeIn(tween(Motion.T_DIM)) }, exitTransition = { menuOut() ?: fadeOut(tween(150)) }, popEnterTransition = { menuIn() ?: fadeIn(tween(Motion.T_DIM)) }) {
                 BackToMusic(musicUi.bar)
                 MusicOnly(graph, nav) { MusicTabScreen(viewModel(), musicUi, emptyList(), openTab) }
             }
-            page(Routes.MUSIC_ITEM, arguments = NavArgs.musicItem) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi) } }
-            page(Routes.MUSIC_FOLDER, arguments = NavArgs.musicFolder) { MusicOnly(graph, nav) { MusicFolderScreen(viewModel(), musicUi) } }
+            page(Routes.MUSIC_ITEM, NavArgs.musicItem, { menuIn() }, { menuOut() }) { MusicOnly(graph, nav) { MusicItemScreen(viewModel(), musicUi, actions.openFromMusic) } }
+            page(Routes.MUSIC_FOLDER, NavArgs.musicFolder, { menuIn() }, { menuOut() }) { MusicOnly(graph, nav) { MusicFolderScreen(viewModel(), musicUi, actions.openFromMusic) } }
             composable(
                 Routes.MUSIC_PLAYING,
                 // it moves by itself, the page under it stays
@@ -402,6 +404,14 @@ private fun AppNav(
     }
     }
 }
+
+/** The Music tab and the pages opened from it stand under the same menu. */
+private val MUSIC_MENU = setOf(Routes.MUSIC, Routes.MUSIC_ITEM, Routes.MUSIC_FOLDER)
+
+/** From one of them to another the old page goes only once the new one is nearly there, so the menu, drawn by both, doesn't blink. Null: the usual. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.sameMenu() = initialState.destination.route in MUSIC_MENU && targetState.destination.route in MUSIC_MENU
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.menuIn(): EnterTransition? = if (sameMenu()) fadeIn(tween(160)) else null
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.menuOut(): ExitTransition? = if (sameMenu()) fadeOut(tween(90, delayMillis = 90)) else null
 
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(

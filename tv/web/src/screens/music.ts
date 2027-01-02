@@ -36,7 +36,7 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
   const count = h("div", { class: "mu-count" });
   const mix = h("div", { class: "fchip mu-mix", "data-row": "chips", role: "button" }, glyph("shuffle"), h("span", { text: "Shuffle all" }));
   const body = h("div", { class: "mu-body" });
-  const s = makeShell(app, "mu-tab", true, {
+  const s = makeShell(app, "mu-tab", "tab", {
     enter(fresh) { if (fresh) { show(view); if (stayOnNav) { const n = s.el.querySelector('.nav-pill[data-tab="music"]') as HTMLElement; s.focus.set(n); } else s.focus.set(chipOf(view)); } else if (view === "favorites" && stale) show(view, true); },
     destroy: () => { unlisten(); offHearts(); if (row) row.destroy(); },
     start: () => chipOf(view),

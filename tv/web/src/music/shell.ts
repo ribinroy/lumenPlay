@@ -3,13 +3,15 @@
  * keep the rows near the view in the page (a library of thousands of albums stays light).
  */
 import type { App, Screen } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
 import { demoUsers } from "../demoHome";
 import { favoritesActive } from "../favoritesStore";
 import { liveActive } from "../live/store";
+import { isMobile } from "../mobile/kit";
 import type { Action } from "../platform";
 import { dominantColor } from "../screens/ambientColor";
 import { GLOW, tame } from "./contrast";
-import { openTab } from "../screens/tabs";
+import { openFromPage, openTab } from "../screens/tabs";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs, topNav } from "../ui/chrome";
 import { h } from "../ui/dom";
 import { Focus } from "../ui/focus";
@@ -31,10 +33,11 @@ export interface Shell extends Acts {
   alive(): boolean;
 }
 
-export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(first: boolean): void; destroy?(): void; down?(): void; start(): HTMLElement | null } ): Shell {
+/** [menu]: "tab" = the Music tab; "page" = a page opened from there, under the same menu (on phones Back, search and settings instead); null = only search and settings. */
+export function makeShell(app: App, cls: string, menu: "tab" | "page" | null, hooks: { enter?(first: boolean): void; destroy?(): void; down?(): void; start(): HTMLElement | null } ): Shell {
     const ambient = new Ambient(DEFAULT_AMBIENT, (c) => tame(c, GLOW));
-  const nav = tab ? topNav("music", favoritesActive(app), liveActive(app), musicActive(app)) : null;
-  const tabs = tab ? null : headerTabs();
+  const nav = menu ? topNav("music", favoritesActive(app), liveActive(app), musicActive(app)) : null;
+  const tabs = !menu || BROWSER_BUILD && menu === "page" ? headerTabs() : null;
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers(), tabs || undefined);
   const scroller = h("div", { class: "mu-scroll" });
   const el = h("div", { class: `screen mu ${cls}` }, ambient.el, headerLogo(), nav ? nav.el : null, status.el, scroller);
@@ -76,10 +79,19 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
     glow(art: string | undefined) { void dominantColor(`music:${art || ""}`, artSrc(art, 240)).then((c) => { if (alive) ambient.set(c); }); },
     screen: null as unknown as Screen,
   });
-  const onResize = (): void => { if (el.isConnected) for (const l of lists) l.layout(); loadNear(scroller); };
+  /** A page's header: the whole menu, or on phones the two icons (the window may become one or the other). */
+  const header = (): void => {
+    if (!BROWSER_BUILD || !nav || !tabs) return;
+    const phone = isMobile(), lost = focus.element;
+    if (phone === !nav.el.parentNode && phone === !!tabs.el.parentNode) return;
+    if (phone) { if (nav.el.parentNode) el.removeChild(nav.el); status.el.insertBefore(tabs.el, status.el.firstChild); }
+    else { if (tabs.el.parentNode) tabs.el.parentNode.removeChild(tabs.el); el.insertBefore(nav.el, status.el); }
+    if (lost && !el.contains(lost)) body();
+  };
+  const onResize = (): void => { header(); if (el.isConnected) for (const l of lists) l.layout(); loadNear(scroller); };
   window.addEventListener("resize", onResize);
 
-  const toNav = (): void => { if (nav) nav.pills.forEach((t, f) => { if (t === "music") focus.set(f); }); else if (tabs) focus.set(tabs.entry()); };
+  const toNav = (): void => { if (nav && nav.el.parentNode) nav.pills.forEach((t, f) => { if (t === "music") focus.set(f); }); else if (tabs) focus.set(tabs.entry()); };
   const body = (): void => { const f = lastBody && scroller.contains(lastBody) ? lastBody : hooks.start(); if (f) focus.set(f); };
 
   shell.screen = {
@@ -87,6 +99,7 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
     enter() {
       const first = !entered;
       entered = true;
+      header();
       if (!first) { scroller.scrollTop = top; for (const l of lists) l.layout(); }
       hooks.enter?.(first);
       kit.mark();
@@ -102,11 +115,11 @@ export function makeShell(app: App, cls: string, tab: boolean, hooks: { enter?(f
       if (kit.menu) return kit.menu.action(a);
       const f = focus.element;
       if (!f) { if (a === "back") return false; body(); return true; }
-      const pills = nav ? nav.pills : tabs ? tabs.pills : null;
-      if (pills && pills.has(f)) {
+      const pills = nav && nav.pills.has(f) ? nav.pills : tabs && tabs.pills.has(f) ? tabs.pills : null;
+      if (pills) {
         if (a === "left" || a === "right") { focus.move(a); return true; }
         if (a === "down") { body(); return true; }
-        if (a === "ok") { const t = pills.get(f); if (t === "music") body(); else if (t) openTab(app, t); return true; }
+        if (a === "ok") { const t = pills.get(f); if (t === "music" && menu === "tab") body(); else if (t && menu === "page") openFromPage(app, t); else if (t) openTab(app, t); return true; }
         return a !== "back";
       }
       if (a === "up" || a === "down") {

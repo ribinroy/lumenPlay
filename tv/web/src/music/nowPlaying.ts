@@ -74,7 +74,7 @@ export function nowPlayingScreen(app: App, hand?: Hand): Screen {
   /** What isn't to be seen here is no stop for the arrows either. */
   const fit = (): void => { const m = mobile(); lines(m); end.toggleAttribute("data-disabled", m); openQueue.toggleAttribute("data-disabled", !m); if (vol) vol.btn.toggleAttribute("data-disabled", m); };
 
-  const s = makeShell(app, "np", false, {
+  const s = makeShell(app, "np", null, {
     enter(first) {
       fit();
       if (first) {
