@@ -5,6 +5,11 @@ import com.android.build.api.variant.HostTestBuilder
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import java.util.Properties
 
+buildscript {
+    // The Android build tools with newer versions of some libraries they use (see build-tools in libs.versions.toml)
+    dependencies.constraints { for (lib in libs.bundles.build.tools.get()) add("classpath", lib) }
+}
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
@@ -54,6 +59,10 @@ val musicApp = findProperty("MUSIC_APP") == "true" // LumenMusic: see app/build.
 val sameInBothApps = setOf(":core", ":player")
 
 subprojects {
+    // lint runs with libraries of its own: the same newer versions there
+    configurations.configureEach {
+        if (name == "androidLintTool") for (lib in libs.bundles.build.tools.get()) dependencyConstraints.add(project.dependencies.constraints.create(lib))
+    }
     plugins.withId("org.jetbrains.kotlin.plugin.compose") { // :app and its parts
         dependencies.constraints {
             add("implementation", libs.androidx.collection)
