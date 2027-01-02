@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ribin.lumenplay.ui.home.Deferred
 import com.ribin.lumenplay.core.music.Album
 import com.ribin.lumenplay.core.music.Artist
 import com.ribin.lumenplay.core.music.CoverContrast
@@ -129,7 +130,7 @@ internal fun MusicFrame(
     ui: MusicUi, tint: Color, page: PageFocus, list: LazyListState, tab: Boolean, users: List<HeaderUser> = emptyList(),
     onOpenTab: (NavTab) -> Unit = {}, nav: FocusRequester = remember { FocusRequester() }, tabIs: NavTab = NavTab.MUSIC, content: LazyListScope.(width: Dp) -> Unit,
 ) {
-    val glow by animateColorAsState(tint, tween(600), label = "musicGlow")
+    val glow = animateColorAsState(tint, tween(600), label = "musicGlow") // (read in the glow's own scope: not the page per frame)
     if (ui.phone) {
         val amb = rememberBackdrop()
         val screen = rememberBackdrop()
@@ -137,7 +138,7 @@ internal fun MusicFrame(
         Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
             CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides screen) {
                 Box(Modifier.fillMaxSize().backdropSource(screen)) {
-                    PhoneAmbient(glow, Modifier.backdropSource(amb))
+                    Deferred { PhoneAmbient(glow.value, Modifier.backdropSource(amb)) }
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val w = maxWidth - gutter * 2
                         LazyColumn(
@@ -167,7 +168,7 @@ internal fun MusicFrame(
             true
         },
     ) {
-        AmbientGlow(glow, Modifier.fillMaxSize())
+        Deferred { AmbientGlow(glow.value, Modifier.fillMaxSize()) }
         HeaderLogo()
         // a page opened from the tab keeps the tab's menu: Music is the way back to it
         TopNav(NavTab.MUSIC, nav, onSelect = { t -> if (tab && t == NavTab.MUSIC) page.request() else onOpenTab(t) }, onDown = page::request, onFocused = {})
@@ -175,7 +176,10 @@ internal fun MusicFrame(
             LazyColumn(
                 // rows fade out under the header once they scroll below it
                 (if (tab) Modifier else Modifier.upTo(nav)).fillMaxSize().padding(top = 56.dp).graphicsLayer { compositingStrategy = if (list.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
-                    .drawWithContent { drawContent(); if (list.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 13.dp.toPx()), blendMode = BlendMode.DstIn) },
+                    .drawWithCache {
+                        val fade = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 13.dp.toPx())
+                        onDrawWithContent { drawContent(); if (list.canScrollBackward) drawRect(fade, blendMode = BlendMode.DstIn) }
+                    },
                 list, contentPadding = PaddingValues(top = if (tab) 15.dp else 22.dp, bottom = if (ui.bar.shown || ui.bar.rowHere) 85.dp else 40.dp),
             ) { content(Grid.W - Grid.EdgeX * 2) }
         }
