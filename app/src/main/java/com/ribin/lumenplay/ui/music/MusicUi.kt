@@ -316,12 +316,12 @@ class BarState {
     internal var art: LayoutCoordinates? = null
     internal var slide = 0f
     /** Where its cover lies at rest, in the root; Now playing comes out of it and goes back into it. */
-    internal fun spot(slidePx: Float): Rect? {
-        row?.cover()?.let { return it }
+    internal fun spot(slidePx: Float): CoverSpot? {
+        row?.let { r -> r.cover()?.let { return CoverSpot(it, card = true, ring = r.held) } }
         val c = art?.takeIf { it.isAttached && it.size.width > 0 } ?: return null
         val r = c.boundsInRoot()
         val k = r.width / c.size.width
-        return if (r.isEmpty) null else r.translate(0f, -slide * slidePx * k)
+        return if (r.isEmpty) null else CoverSpot(r.translate(0f, -slide * slidePx * k))
     }
     /** A finger pulls Now playing up from it: bar and page stay as they are meanwhile. */
     internal var hand by mutableStateOf<Hand?>(null)

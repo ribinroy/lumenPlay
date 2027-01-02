@@ -150,8 +150,9 @@ internal fun AskWords(ui: MusicUi, row: RowState, now: NowSong) = LaunchedEffect
 }
 
 private const val WAIT_MS = 700L
-private val ART = 235.dp
-private val HIGH = 144.dp
+internal val ART = 235.dp
+internal val HIGH = 144.dp
+internal val CARD_RADIUS = 13.dp
 private val FAINT = Color(0xB8FFFFFF)
 
 /**
@@ -175,7 +176,7 @@ internal fun PlayingRow(ui: MusicUi, page: PageFocus, row: RowState, now: NowSon
     val worded = animateFloatAsState(if (row.large == NowRow.Large.WORDS) 1f else 0f, tween(300, easing = LinearEasing), label = "rowWords")
     val wide by remember { derivedStateOf { worded.value < 0.5f } }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(CARD_RADIUS)
     val byColor = if (failed) Color(0xFFFFB3AD) else FAINT
     Column(modifier.padding(start = ui.edge, end = ui.edge, bottom = 18.dp).onFocusChanged { row.held = it.hasFocus }) {
         Row(Modifier.padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +216,7 @@ internal fun PlayingRow(ui: MusicUi, page: PageFocus, row: RowState, now: NowSon
 private val TEXT = 260.dp
 
 /** From the cover at the left into [c]. */
-private fun melt(c: Color) = Brush.horizontalGradient(
+internal fun melt(c: Color) = Brush.horizontalGradient(
     0.426f to c.copy(alpha = 0f), 0.532f to c.copy(alpha = 0.1f), 0.638f to c.copy(alpha = 0.29f), 0.745f to c.copy(alpha = 0.54f), 0.851f to c.copy(alpha = 0.78f), 0.936f to c.copy(alpha = 0.94f), 1f to c,
 )
 

@@ -63,15 +63,16 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
   let there = false, here = false, stale = false, away = false, named = -1;
 
   // ── the cover's colour ──
-  let toned = "-", shade: HTMLElement | null = null;
-  function tone(pic: string | undefined): void {
+  let toned = "-", tone = "36, 40, 48", shade: HTMLElement | null = null;
+  function toneOf(pic: string | undefined): void {
     if (toned === (pic || "")) return;
     const key = toned = pic || "";
     void cardTone(artSrc(pic, ART)).then((hex) => {
       if (toned !== key) return;
       // the new one is under the old one, which fades
       const was = shade;
-      shade = h("i", { class: "mu-now-shade", style: `--tone:${rgbOf(hex).join(", ")}` });
+      tone = rgbOf(hex).join(", ");
+      shade = h("i", { class: "mu-now-shade", style: `--tone:${tone}` });
       card.insertBefore(shade, was || art.nextSibling);
       card.style.backgroundColor = hex;
       if (!was) return;
@@ -160,7 +161,7 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
     el.classList.toggle("paused", p.state === "paused");
     where.textContent = rowWords({ at: q.at, count: rowCount({ loaded: q.entries.length, endless: !!q.feed }), next: next === null || next === q.at ? "" : q.entries[next].track.title });
     card.setAttribute("aria-label", `Now playing: ${[t.title, sub, p.state === "paused" ? "paused" : ""].filter((x) => x).join(", ")}`);
-    tone(t.art);
+    toneOf(t.art);
     time();
   }
 
@@ -198,7 +199,12 @@ export function nowRow(app: App, s: Shell, body: HTMLElement, forYou: () => bool
     get here() { return here && el.isConnected; },
     get held() { const f = s.focus.element; return there && !!f && el.contains(f); },
     take() { s.focus.set(card); },
-    spot() { const r = art.getBoundingClientRect(); return me.here && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width } : null; },
+    spot() {
+      const r = art.getBoundingClientRect(), k = r.width / 470; // (music.css: 470 x 288, its corners 26)
+      if (!me.here || !r.width) return null;
+      // (the focus ring, 4 px inside the card's edge, stays in sight)
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, cut: { top: (r.width - r.height) / 2 + 4 * k, side: 4 * k, radius: 22 * k, tone } };
+    },
     lend(away) { el.classList.toggle("lent", away); },
     picture: () => art.querySelector(".mu-art.in"),
     destroy() { if (timer) clearTimeout(timer); if (late) clearTimeout(late); off(); box.removeEventListener("scroll", scrolled); },

@@ -1,18 +1,5 @@
 package com.ribin.lumenplay.ui.music
 
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.text.TextStyle
-import com.ribin.lumenplay.ui.components.isSelectKey
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.flow.first
-import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -29,6 +16,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +24,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,11 +35,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -63,25 +53,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.CoverContrast
+import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.NowSong
 import com.ribin.lumenplay.core.music.PlayQueue
@@ -90,6 +95,7 @@ import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.HeaderTabs
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.isSelectKey
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.phone.CircleBtn
 import com.ribin.lumenplay.ui.phone.PhoneAmbient
@@ -100,6 +106,7 @@ import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal enum class Side { QUEUE, LYRICS }
@@ -172,10 +179,11 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     val name = part(340, RiseEase, 300, wait = 70)
     val line = part(340, RiseEase, 300, wait = 100)
     val keys = part(340, RiseEase, 300, wait = 130)
-    // (the bar lies over the page: as the cover gets there, the bar's own takes over)
-    val landed by remember(leaving) { derivedStateOf { leaving && fly.value < 0.15f } }
-    DisposableEffect(how, landed) { ui.bar.lent = how == Arrive.FLY && !landed; onDispose { ui.bar.lent = false } }
     val spot = remember(how) { if (how == Arrive.FLY) with(density) { ui.bar.spot(SLIDE.toPx()) } else null }
+    // (the bar lies over the page: as the cover gets there, the bar's own takes over)
+    // (the card on the Music page lies under it: only once it is there)
+    val landed by remember(leaving) { derivedStateOf { leaving && fly.value < if (spot?.card == true) 0.01f else 0.15f } }
+    DisposableEffect(how, landed) { ui.bar.lent = how == Arrive.FLY && !landed; onDispose { ui.bar.lent = false } }
 
     val page = rememberPageFocus("play")
     val ctx = LocalContext.current
@@ -228,13 +236,27 @@ fun AnimatedVisibilityScope.NowPlayingScreen(ui: MusicUi, covered: () -> Boolean
     }
 }
 
+/** Where Now playing's cover comes from and goes to. [card]: the Music page's, which shows only a piece of it; [ring]: inside its focus ring. */
+internal class CoverSpot(val at: Rect, val card: Boolean = false, val ring: Boolean = false)
+
+/**
+ * What is to be seen of the cover ([w] x [h]) on its way: [f] = 1 on the card, where it is [scale] as large, [high] of its
+ * height shows and [ring] is kept free around it, 0 = whole. In the cover's own measure; [radius] as on the card and here.
+ */
+internal fun coverCut(w: Float, h: Float, f: Float, scale: Float, high: Float, ring: Float, radius: Float): RoundRect {
+    val side = ring / scale * f
+    val top = h * (1 - high) / 2 * f + side
+    return RoundRect(side, top, w - side, h - top, CornerRadius(radius + ((radius - ring) / scale - radius) * f))
+}
+
 /** The TV's cover; a little smaller while paused. [t]: how far it has come from the bar's ([spot]). */
 @Composable
-private fun FlyingCover(ui: MusicUi, now: NowSong, size: Dp, spot: Rect?, t: State<Float>) {
+private fun FlyingCover(ui: MusicUi, now: NowSong, size: Dp, spot: CoverSpot?, t: State<Float>) {
     val state by ui.player.state.collectAsState()
     val calm by animateFloatAsState(if (state.on) 1f else 0.94f, tween(if (LocalLightweight.current) 0 else 500, easing = Motion.EaseOut), label = "npArt")
     var mine by remember { mutableStateOf<Rect?>(null) }
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(CARD_RADIUS)
+    val tone = if (spot?.card == true) cardColor(now.track.pic) else Color.Unspecified
     Box(
         Modifier.onPlaced { c ->
             // (the root may be scaled: the TV's canvas)
@@ -248,12 +270,21 @@ private fun FlyingCover(ui: MusicUi, now: NowSong, size: Dp, spot: Rect?, t: Sta
             if (spot == null || t.value >= 1f) return@graphicsLayer
             val k = to.width / this.size.width
             val f = 1f - t.value
-            translationX = (spot.center.x - to.center.x) / k * f
-            translationY = (spot.center.y - to.center.y) / k * f
-            val z = s + (spot.width / to.width - s) * f
+            translationX = (spot.at.center.x - to.center.x) / k * f
+            translationY = (spot.at.center.y - to.center.y) / k * f
+            val z = s + (spot.at.width / to.width - s) * f
             scaleX = z; scaleY = z
+            if (spot.card) {
+                val cut = coverCut(this.size.width, this.size.height, f, spot.at.width / to.width, HIGH / ART, if (spot.ring) 2.dp.toPx() else 0f, CARD_RADIUS.toPx())
+                clip = true
+                this.shape = object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(cut) }
+            }
         },
-    ) { SongCover(now.track.pic, size, now.way, shape, seed = 40.dp) }
+    ) {
+        SongCover(now.track.pic, size, now.way, shape, seed = 40.dp)
+        // the soft end it has there
+        if (spot?.card == true) Box(Modifier.matchParentSize().graphicsLayer { alpha = (1f - t.value).coerceIn(0f, 1f) }.drawBehind { drawRect(melt(tone)) })
+    }
 }
 
 // ---- on a TV ----

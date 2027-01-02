@@ -8,6 +8,7 @@ import { installMusicBar, type MusicBar } from "../src/music/bar";
 import { fromText } from "../src/music/lyrics";
 import type { Track } from "../src/music/model";
 import { rowAsks, rowCount, rowLarge, rowLines, rowMoves, rowOnScreen, rowShows, rowWords, miniShows, staysStill } from "../src/music/nowRowRule";
+import { nowPlayingScreen } from "../src/music/nowPlaying";
 import { installMusic, music } from "../src/music/store";
 import { musicScreen } from "../src/screens/music";
 import { h } from "../src/ui/dom";
@@ -218,6 +219,52 @@ describe("coming and going", () => {
     press("down");
     bar.stop();
     expect(press("back")).toBe("start");
+  });
+});
+
+describe("the cover's way to Now playing and back", () => {
+  const box = (w: number, hh: number, x = 0, y = 0): DOMRect => ({ left: x, top: y, width: w, height: hh, right: x + w, bottom: y + hh, x, y } as DOMRect);
+  const sizes = (): (() => void) => {
+    const a = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.classList.contains("mu-now-art") ? box(470, 288, 96, 290) : this.classList.contains("np-art") ? box(530, 530, 250, 160) : box(0, 0); });
+    const b = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("np-art") ? 530 : 0; });
+    return () => { a.mockRestore(); b.mockRestore(); };
+  };
+  it("has the card's cut at the card, its soft end too, and both are gone when it is there", async () => {
+    const back = sizes();
+    try {
+      start();
+      press("down", "ok");
+      const np = app.top!.el, v = (n: string): number => parseFloat(np.style.getPropertyValue(n));
+      expect([np.classList.contains("np-fly"), np.classList.contains("np-card"), np.querySelectorAll(".np-art > .np-melt").length]).toEqual([true, true, 1]);
+      // (4 px less all around: the card's focus ring stays in sight)
+      expect([(530 - 2 * v("--ft")) * v("--fs"), (530 - 2 * v("--fl")) * v("--fs"), v("--fr") * v("--fs")].map((n) => Math.round(n))).toEqual([280, 462, 22]);
+      await wait(460);
+      expect([np.classList.contains("np-card"), np.querySelectorAll(".np-melt").length]).toEqual([false, 0]);
+      press("back");
+      expect([np.classList.contains("np-card"), np.classList.contains("np-far"), np.querySelectorAll(".np-melt").length]).toEqual([true, true, 1]);
+    } finally { back(); }
+  });
+  it("from the mini player it is whole; calm: nothing flies", async () => {
+    const back = sizes();
+    try {
+      start();
+      scroll(600);
+      bar.place();
+      app.push(nowPlayingScreen(app));
+      expect([app.top!.el.classList.contains("np-card"), app.top!.el.querySelectorAll(".np-melt").length]).toEqual([false, 0]);
+      app.pop();
+      await wait(400);
+      scroll(0);
+      document.documentElement.classList.add("lite");
+      bar.place();
+      app.push(nowPlayingScreen(app));
+      expect([app.top!.ownsMusic, app.top!.el.classList.contains("np-fade"), app.top!.el.classList.contains("np-card")]).toEqual([true, true, false]);
+    } finally { back(); }
+  });
+  it("moves by transform, clip and opacity alone", () => {
+    const css = readFileSync(join(__dirname, "../src/styles/music.css"), "utf8"), of = css.split("\n").filter((l) => l.includes(".np-card"));
+    expect(of.join("\n")).toMatch(/np-far \.np-art \{[^}]*clip-path: inset\(var\(--ft\) var\(--fl\) round var\(--fr\)\)/);
+    for (const l of of) for (const t of Array.from(l.matchAll(/transition: ([^;]+);/g))) expect(t[1].replace(/\([^)]*\)/g, "").split(",").map((x) => x.trim().split(" ")[0]).every((x) => ["transform", "clip-path", "opacity"].includes(x))).toBe(true);
   });
 });
 

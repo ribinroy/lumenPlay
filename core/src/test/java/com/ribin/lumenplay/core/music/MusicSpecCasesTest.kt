@@ -276,7 +276,11 @@ class MusicSpecCasesTest {
     }
 
     @Test fun cardColour() = each(load("music-contrast"), "cards") { k ->
-        val got = CoverContrast.card(k.a("colors").map { it.jsonArray }.map { (c, n) -> c.s()!!.drop(1).toInt(16) to n.s()!!.toInt() })
+        val inks = k.o("inks")
+        val zoom = k["zoom"]?.jsonPrimitive?.int ?: 1
+        val tile = k["tile"]?.jsonPrimitive?.int ?: 1
+        val rows = List(tile) { k.a("rows").map { r -> r.s()!!.repeat(tile).flatMap { c -> List(zoom) { inks.s("$c")!!.drop(1).toInt(16) } } } }.flatten().flatMap { r -> List(zoom) { r } }
+        val got = CoverContrast.card(rows.flatten().toIntArray(), rows[0].size, rows.size)
         assertEquals(k.name, k.s("expect"), "#%06x".format(got))
         assertTrue(k.name, CoverContrast.onGround(got, CoverContrast.CARD) > 4.5)
     }
