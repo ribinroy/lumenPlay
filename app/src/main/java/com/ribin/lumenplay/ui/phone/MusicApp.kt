@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -155,7 +156,8 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
             LocalTabReselect provides reselect,
             LocalOpenSheets provides openSheets,
         ) {
-            Box(Modifier.fillMaxSize().backdropSource(backdrop).nestedScroll(barScroll.connection)) {
+            // (the mini player lies between the page and the tab bar: PhoneBar)
+            Box(Modifier.zIndex(-2f).fillMaxSize().backdropSource(backdrop).nestedScroll(barScroll.connection)) {
                 val fade = fadeIn(tween(Motion.T_DIM))
                 NavHost(
                     nav, startDestination = start,
@@ -196,7 +198,7 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
                 TabBar(
                     tab, backdrop,
                     onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
-                    modifier = Modifier.graphicsLayer { translationY = size.height * hide; alpha = ui.bar.veil },
+                    modifier = Modifier.graphicsLayer { translationY = size.height * maxOf(hide, ui.bar.tabsAway) },
                 )
             }
             UpdateCard(update, graph, route, phone = true, away = openSheets.intValue > 0)

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,11 +125,11 @@ class MusicUi(val music: Music, val phone: Boolean, private val nav: NavHostCont
         if (closePlaying() && !phone) bar.offerUndo = true
     }
     /** Phones: a finger on the bar pulls Now playing up, [at] of the way so far. */
-    internal fun pullUp(at: Float): Hand = Hand(at).also { bar.hand = it; bar.taken = true; openPlaying() }
+    internal fun pullUp(at: Float): Hand = Hand(at).also { bar.hand = it; openPlaying() }
     /** The finger is lifted: up to the top, or down again and the bar is there as before. */
     internal fun letGo(h: Hand, open: Boolean) {
         h.let = true
-        if (open) { if (bar.hand === h) bar.hand = null } else { bar.taken = false; closePlaying() }
+        if (open) { if (bar.hand === h) bar.hand = null } else closePlaying()
         scope.launch {
             animate(h.at, if (open) 1f else 0f, 0f, tween(if (open) 300 else 240, easing = Motion.EaseOut)) { v, _ -> h.at = v }
             if (bar.hand === h) bar.hand = null
@@ -380,10 +381,14 @@ class BarState {
     }
     /** A finger pulls Now playing up from it: bar and page stay as they are meanwhile. */
     internal var hand by mutableStateOf<Hand?>(null)
-    /** It was pulled up that way: what lay over the page is gone already, and isn't seen on its way out. */
-    internal var taken by mutableStateOf(false)
-    /** How much is to be seen of what lies over the page (this bar, the tab bar). */
-    internal val veil: Float get() = hand?.veil ?: if (taken) 0f else 1f
+    /** Phones: where the bar's upper edge lies at rest, in the root; NaN = it wasn't there yet. Now playing grows out of it. */
+    internal var top by mutableFloatStateOf(Float.NaN)
+    /** Phones: how far up Now playing is (0..1) while it comes out of the bar or goes back; null = it doesn't. */
+    internal var rising by mutableStateOf<(() -> Float)?>(null)
+    /** How much of the bar is to be seen: it turns into the page. */
+    internal val veil: Float get() = rising?.let { (1f - it() * 6f).coerceIn(0f, 1f) } ?: 1f
+    /** How far the tab bar is down for it: the page passes behind it. */
+    internal val tabsAway: Float get() = rising?.let { (it() * 2f).coerceIn(0f, 1f) } ?: 0f
     /** Its cover is away with Now playing. */
     internal var lent by mutableStateOf(false)
 }

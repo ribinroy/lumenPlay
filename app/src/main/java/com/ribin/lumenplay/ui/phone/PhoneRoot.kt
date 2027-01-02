@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -177,7 +178,8 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         LocalTabReselect provides reselect,
         LocalOpenSheets provides openSheets,
     ) {
-    Box(Modifier.fillMaxSize().backdropSource(root).nestedScroll(barScroll.connection)) {
+    // (the mini player lies between the page and the tab bar: PhoneBar)
+    Box(Modifier.zIndex(-2f).fillMaxSize().backdropSource(root).nestedScroll(barScroll.connection)) {
     NavHost(
         nav, startDestination = start,
         enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 12 } },
@@ -280,7 +282,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             TabBar(
                 tab, root,
                 onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
-                modifier = Modifier.graphicsLayer { translationY = size.height * hide; alpha = musicUi.bar.veil },
+                modifier = Modifier.graphicsLayer { translationY = size.height * maxOf(hide, musicUi.bar.tabsAway) },
             )
         }
     }
@@ -304,7 +306,6 @@ internal fun stillPhone(): Boolean {
 /** The page the bars go by, at [route]: while a finger pulls Now playing up, the page under it stays as it is, tabs and all. */
 @Composable
 internal fun seenRoute(ui: MusicUi, nav: NavHostController, route: String?): String? {
-    LaunchedEffect(route) { if (route != Routes.MUSIC_PLAYING) ui.bar.taken = false }
     return if (ui.bar.hand != null && route == Routes.MUSIC_PLAYING) nav.previousBackStackEntry?.destination?.route else route
 }
 

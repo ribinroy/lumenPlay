@@ -91,8 +91,6 @@ internal class Hand(at: Float) {
     var at by mutableFloatStateOf(at)
     var let by mutableStateOf(false)
     var held by mutableStateOf(true)
-    /** What lies over the page below (the bar, the tab bar) goes first. */
-    val veil: Float get() = (1f - at * 6f).coerceAtLeast(0f)
 }
 
 /** The playing song's cover as one of a row: its neighbours, and how far a finger has it moved ([x], in px). */
@@ -139,7 +137,7 @@ private val GAP = 24.dp
  * seen through the cover's own frame. Web port: tv/web/src/music/deck.ts.
  */
 @Composable
-internal fun SwipeCover(ui: MusicUi, size: Dp, room: Dp, framed: Boolean) {
+internal fun SwipeCover(ui: MusicUi, size: Dp, room: Dp, framed: Boolean, modifier: Modifier = Modifier) {
     val p = ui.player
     val light = LocalLightweight.current
     val density = LocalDensity.current
@@ -156,7 +154,7 @@ internal fun SwipeCover(ui: MusicUi, size: Dp, room: Dp, framed: Boolean) {
     val step = with(density) { (if (framed) size else size + maxOf(GAP, (room - size) / 2)).toPx() }
     var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(
-        Modifier.size(size).onPlaced { place = it }.pointerInput(size, step, light) {
+        modifier.size(size).onPlaced { place = it }.pointerInput(size, step, light) {
             var settling: Job? = null
             var from = 0f
             var song = -1L
