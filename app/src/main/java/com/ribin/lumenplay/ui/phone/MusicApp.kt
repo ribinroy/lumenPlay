@@ -84,12 +84,21 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 internal fun musicAppTabs(favorites: Boolean): List<NavTab> =
     listOfNotNull(NavTab.MUSIC, NavTab.FAVORITES.takeIf { favorites }, NavTab.SEARCH, NavTab.SETTINGS)
 
-internal fun musicAppTab(route: String?): NavTab? = when (route) {
+/** The tab that [route] belongs to: an album's or a folder's is the one it was opened from ([below]: is that page under it?). */
+internal fun musicAppTab(route: String?, below: (String) -> Boolean = { false }): NavTab? = when (route) {
     Routes.MUSIC -> NavTab.MUSIC
+    Routes.MUSIC_ITEM, Routes.MUSIC_FOLDER -> listOf(Routes.SEARCH, Routes.FAVORITES, Routes.SETTINGS).firstOrNull(below)?.let { musicAppTab(it) } ?: NavTab.MUSIC
     Routes.FAVORITES -> NavTab.FAVORITES
     Routes.SEARCH -> NavTab.SEARCH
     Routes.SETTINGS, SETTINGS_SECTION -> NavTab.SETTINGS
     else -> null
+}
+
+private fun tabRoute(t: NavTab): String = when (t) {
+    NavTab.FAVORITES -> Routes.FAVORITES
+    NavTab.SEARCH -> Routes.SEARCH
+    NavTab.SETTINGS -> Routes.SETTINGS
+    else -> Routes.MUSIC
 }
 
 @Composable
@@ -121,7 +130,7 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
     val route = entry?.destination?.route
     val ui = rememberMusicUi(music, phone = true, nav)
     val seen = seenRoute(ui, nav, route)
-    val tab = musicAppTab(seen)
+    val tab = remember(entry, seen) { musicAppTab(seen) { r -> runCatching { nav.getBackStackEntry(r) }.isSuccess } }
 
     val look by music.look.collectAsState()
     val offering by music.epoch.collectAsState()
@@ -197,7 +206,14 @@ private fun MusicNav(graph: AppGraph, servers: StoredServers) {
             ) {
                 TabBar(
                     tab, backdrop,
-                    onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
+                    onTab = { t ->
+                        when {
+                            t != tab -> openTab(t)
+                            // from an album back to its tab's own page
+                            seen == Routes.MUSIC_ITEM || seen == Routes.MUSIC_FOLDER -> nav.popBackStack(tabRoute(t), inclusive = false)
+                            else -> { barScroll.hidden = false; reselect.tryEmit(t) }
+                        }
+                    },
                     modifier = Modifier.graphicsLayer { translationY = size.height * maxOf(hide, ui.bar.tabsAway) },
                 )
             }
