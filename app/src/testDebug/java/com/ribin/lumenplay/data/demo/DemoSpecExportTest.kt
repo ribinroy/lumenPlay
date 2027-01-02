@@ -70,7 +70,7 @@ class DemoSpecExportTest {
         }
 
         fun render(): String = buildString {
-            append("{\n  \"generatedBy\": \"app/src/test/java/com/ribin/lumenplay/data/demo/DemoSpecExportTest.kt\",\n")
+            append("{\n  \"generatedBy\": \"app/src/testDebug/java/com/ribin/lumenplay/data/demo/DemoSpecExportTest.kt\",\n")
             append("  \"servers\": [\n")
             val kinds = listOf(ServerKind.PLEX, ServerKind.JELLYFIN)
             append(kinds.joinToString(",\n") { k ->
