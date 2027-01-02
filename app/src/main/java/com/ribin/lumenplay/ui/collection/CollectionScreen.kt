@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.collection
 
+import com.ribin.lumenplay.ui.home.Deferred
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
     }
 
     Box(Modifier.fillMaxSize()) {
-        AmbientGlow(ambient, Modifier.fillMaxSize())
+        Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
         HeaderLogo()
         // search · settings, left of the status cluster: Up from the rail; Down returns to it
         HeaderTabs(downTo = rowFocus.takeIf { ui.titles.isNotEmpty() })

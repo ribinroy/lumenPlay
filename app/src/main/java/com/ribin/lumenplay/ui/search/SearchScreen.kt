@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.search
 
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import com.ribin.lumenplay.ui.home.Deferred
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.ui.music.pitch
 import com.ribin.lumenplay.ui.music.coverColor
@@ -9,6 +10,7 @@ import com.ribin.lumenplay.ui.music.TunesRow
 import com.ribin.lumenplay.ui.music.Tunes
 import com.ribin.lumenplay.ui.music.PageFocus
 import com.ribin.lumenplay.ui.music.LocalMusicUi
+import com.ribin.lumenplay.ui.components.RowStackMask
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.versionChoices
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +22,6 @@ import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
-import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,10 +51,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -66,10 +66,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
@@ -93,13 +89,11 @@ import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.data.TitleIndex
-import com.ribin.lumenplay.ui.components.AmbientGlow
-import com.ribin.lumenplay.ui.components.CardMenu
+import com.ribin.lumenplay.ui.components.ThrottledGlow
 import com.ribin.lumenplay.ui.components.CardMenuRules
-import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.TitleCardMenu
 import com.ribin.lumenplay.ui.components.Notice
-import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.components.rowTops
@@ -129,7 +123,6 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
 import com.ribin.lumenplay.ui.theme.TextShadowTitle
-import kotlinx.coroutines.delay
 
 // Left panel (x = 48): query line · recent searches (chips) · 6 × 6 keyboard · actions.
 // Results (x ≥ 282): Home-style stack of left-anchored rows, anchored at y = 66.
@@ -220,7 +213,9 @@ fun SearchScreen(
 
     var activeRowKey by remember { mutableStateOf(vm.focusedRowKey) }
     val activeRow = rows.indexOfFirst { it.key == activeRowKey }.let { if (it < 0) 0 else it }
-    val rowIndex = remember { mutableStateMapOf<String, Int>() }
+    // per-row focused index, one state each: a move recomposes only its own row (as on Home)
+    val rowIndex = remember { HashMap<String, MutableIntState>() }
+    fun indexState(key: String) = rowIndex.getOrPut(key) { mutableIntStateOf(-1) }
     val listStates = remember { HashMap<String, LazyListState>() }
     val rowReqs = remember { HashMap<String, FocusRequester>() }
     fun rowReq(key: String) = rowReqs.getOrPut(key) { FocusRequester() }
@@ -230,7 +225,7 @@ fun SearchScreen(
     fun tunePage(row: TunesRowOf) = tunePages.getOrPut(row.key) { PageFocus(vm.focusedItemByRow[row.key] ?: row.row.keys[0], rowReq(row.key)) }
         .also { if (it.last !in row.row.keys) it.last = row.row.keys[0] }
     fun indexIn(row: ResultRow): Int {
-        rowIndex[row.key]?.let { return it.coerceIn(0, (row.size - 1).coerceAtLeast(0)) }
+        indexState(row.key).intValue.takeIf { it >= 0 }?.let { return it.coerceIn(0, (row.size - 1).coerceAtLeast(0)) }
         val remembered = vm.focusedItemByRow[row.key]?.let { k ->
             when (row) {
                 is TitlesRow -> row.row.items.indexOfFirst { it.key == k }
@@ -258,21 +253,15 @@ fun SearchScreen(
 
     // ambient follows the focused result
     var ambientWanted by remember { mutableStateOf(LumenColors.DefaultAmbient) }
-    var ambient by remember { mutableStateOf(ambientWanted) }
-    var ambientAt by remember { mutableLongStateOf(0L) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     // (songs and covers: their picture's colour, known or read)
-    val tune = rows.getOrNull(activeRow).takeIf { resultsHaveFocus }.let { it as? TunesRowOf }?.let { r ->
-        val i = r.row.keys.indexOf(tunePage(r).last)
-        when (val t = r.row) { is Tunes.Covers -> t.items.getOrNull(i)?.pic; is Tunes.Songs -> t.songs.getOrNull(i)?.pic }
-    }
-    val tuneColor = coverColor(tune, CoverContrast.GLOW)
-    LaunchedEffect(tune, tuneColor) { if (tune != null) ambientWanted = tuneColor }
-    LaunchedEffect(ambientWanted) {
-        val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
-        if (wait > 0) delay(wait)
-        ambient = ambientWanted
-        ambientAt = SystemClock.uptimeMillis()
+    Deferred {
+        val tune = rows.getOrNull(activeRow).takeIf { resultsHaveFocus }.let { it as? TunesRowOf }?.let { r ->
+            val i = r.row.keys.indexOf(tunePage(r).last)
+            when (val t = r.row) { is Tunes.Covers -> t.items.getOrNull(i)?.pic; is Tunes.Songs -> t.songs.getOrNull(i)?.pic }
+        }
+        val tuneColor = coverColor(tune, CoverContrast.GLOW)
+        LaunchedEffect(tune, tuneColor) { if (tune != null) ambientWanted = tuneColor }
     }
 
     fun focusKb(t: KbTarget = lastKb) {
@@ -392,13 +381,13 @@ fun SearchScreen(
                 if (r > 0) moveToRow(r - 1) else { sound.play(); runCatching { navFocus.requestFocus() } }
                 true
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (row is TunesRowOf && (row.row is Tunes.Songs || tunePage(row).last == row.row.keys[0]) || row !is TunesRowOf && (rowIndex[row.key] ?: 0) <= 0) { sound.play(); focusKb(); true } else false
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (row is TunesRowOf) tunePage(row).last == row.row.keys.last() else (rowIndex[row.key] ?: 0) >= row.size - 1
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (row is TunesRowOf && (row.row is Tunes.Songs || tunePage(row).last == row.row.keys[0]) || row !is TunesRowOf && indexState(row.key).intValue.coerceAtLeast(0) <= 0) { sound.play(); focusKb(); true } else false
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (row is TunesRowOf) tunePage(row).last == row.row.keys.last() else indexState(row.key).intValue.coerceAtLeast(0) >= row.size - 1
             else -> false
         }
     }
     val focusIndexImpl by rememberUpdatedState { row: ResultRow, i: Int, key: String ->
-        rowIndex[row.key] = i
+        indexState(row.key).intValue = i
         activeRowKey = row.key
         vm.focusedRowKey = row.key
         vm.focusedItemByRow[row.key] = key
@@ -451,7 +440,7 @@ fun SearchScreen(
                 }
             },
     ) {
-        AmbientGlow(ambient, Modifier.fillMaxSize())
+        ThrottledGlow({ ambientWanted }, Modifier.fillMaxSize())
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { navHasFocus = it.hasFocus }) {
@@ -527,25 +516,10 @@ fun SearchScreen(
                 .height(Grid.H - RESULTS_TOP)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
-                    val dp = density.density
-                    val leftW = 36f * dp
-                    val topH = 14f * dp
-                    val botH = 40f * dp
-                    val left = Brush.horizontalGradient(
-                        0f to Color.Transparent, (14f / 36f) to Color.Transparent, (26f / 36f) to Color(0x59000000), 1f to Color.Black,
-                        startX = 0f, endX = leftW,
-                    )
-                    val top = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = topH)
-                    val bottom = Brush.verticalGradient(0f to Color.Black, 1f to Color(0x4D000000), startY = size.height - botH, endY = size.height)
-                    val leftSize = Size(leftW, size.height)
-                    val topSize = Size(size.width, topH)
-                    val botSize = Size(size.width, botH)
-                    val botAt = Offset(0f, size.height - botH)
+                    val mask = RowStackMask(size, density.density, topH = 14f * density.density)
                     onDrawWithContent {
                         drawContent()
-                        drawRect(left, size = leftSize, blendMode = BlendMode.DstIn)
-                        drawRect(top, size = topSize, blendMode = BlendMode.DstIn)
-                        drawRect(bottom, topLeft = botAt, size = botSize, blendMode = BlendMode.DstIn)
+                        mask.draw(this)
                     }
                 }
                 .onFocusChanged { resultsHaveFocus = it.hasFocus },
@@ -555,9 +529,13 @@ fun SearchScreen(
             if (rows.isEmpty()) {
                 if (!pending) ResultsHint(ui, musicUi?.music?.active?.collectAsState()?.value == true)
             } else {
-                rows.forEachIndexed { r, row ->
-                    if (r < activeRow - 2 || r > activeRow + 3) return@forEachIndexed
-                    key(row.key) {
+                // (a plain list, no skips between keyed groups: those made Compose rebuild every row,
+                // the focused card included, when the window moved — see Home)
+                val window = rows.indices.filter { r -> r >= activeRow - 2 && r <= activeRow + 3 }
+                window.forEach { r ->
+                    val row = rows[r]
+                    val current = r == activeRow
+                    key(row.key) { Deferred {
                         val idx = indexIn(row)
                         Box(
                             Modifier
@@ -568,7 +546,7 @@ fun SearchScreen(
                                 .onPreviewKeyEvent { e -> onRowKey(e.nativeKeyEvent, r, row) },
                         ) {
                             // while typing every row reads at full strength; in the results only the focused one
-                            val lit = !resultsHaveFocus || r == activeRow
+                            val lit = !resultsHaveFocus || current
                             RowHeading(row.title, row.subtitle, lit)
                             val state = listStates.getOrPut(row.key) { LazyListState(firstVisibleItemIndex = idx) }
                             when (row) {
@@ -608,7 +586,7 @@ fun SearchScreen(
                                     onClick = onOpenPerson,
                                 )
                             }
-                        }
+                        } }
                     }
                 }
             }
@@ -619,23 +597,15 @@ fun SearchScreen(
         // long press on a result: the card menu (as on the grids: only movies / episodes play)
         val choices = versionChoices()
         menuFor?.let { t ->
-            val item = t.primary
-            val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))) { id ->
-                menuFor = null
-                when (id) {
-                    MenuId.RESUME -> { vm.commitRecent(); onPlay(item, item.resumePositionMs) }
-                    MenuId.PLAY, MenuId.START -> { vm.commitRecent(); onPlay(choices.cardCopy(t), 0L) }
-                    MenuId.VERSION -> Unit // (Details' episode cards only)
-                    MenuId.DETAILS, MenuId.OPEN -> onOpenTitle(t)
-                    MenuId.WATCHED, MenuId.UNWATCHED ->
-                        vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
-                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
-                    MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
-                }
-            }
-            CardMenu(t, options, onDismiss = { menuFor = null })
+            TitleCardMenu(
+                t, MenuPlace.GRID, canWrite = Routes.serverKey(t.primary.server) in ui.writable, fix, del, favs,
+                onPlay = { item, at -> vm.commitRecent(); onPlay(item, at) },
+                playCopy = { choices.cardCopy(t) },
+                onOpen = { onOpenTitle(t) },
+                onWatched = { item, on -> vm.setWatched(item, on) { notice = CardMenuRules.WRITE_FAILED } },
+                onNotice = { notice = it },
+                onDismiss = { menuFor = null },
+            )
         }
         FixMatchSheets(fix)
         DeleteSheets(del)

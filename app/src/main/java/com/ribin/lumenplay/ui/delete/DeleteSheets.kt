@@ -26,14 +26,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.ui.identify.ResultLine
 import com.ribin.lumenplay.core.delete.DeleteCopy
 import com.ribin.lumenplay.core.delete.DeletePlanner
-import com.ribin.lumenplay.core.delete.DeleteResult
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.GlassRow
-import com.ribin.lumenplay.ui.settings.Glyph
-import com.ribin.lumenplay.ui.settings.GlyphIcon
 import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.PillButton
 import com.ribin.lumenplay.ui.settings.SK
@@ -163,27 +161,10 @@ private fun BoxScope.DoneSheet(s: DeleteState.Step.Done, state: DeleteState) {
     val done = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { done.requestFocus() } }
     SideSheet(DeleteCopyText.doneTitle(s.outcome), s.outcome.summary, state::close, width = SHEET_W) {
-        s.outcome.results.forEach { ResultLine(it) }
+        s.outcome.results.forEach { ResultLine(it.server.kind, it.ok, if (it.ok) DeleteCopyText.OK_LINE else it.error.orEmpty()) }
         VSpace(14.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             PillButton("Done", Modifier.focusRequester(done), primary = true, onClick = state::close)
         }
     }
 }
-
-/** One copy's result: mark · server · ✓ / ✗, and the error under it. */
-@Composable
-private fun ResultLine(r: DeleteResult) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.Top) {
-        MarkTile(r.server.kind, size = 28.dp)
-        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(r.server.kind.label(), SK.Title)
-                if (r.ok) GlyphIcon(Glyph.CHECK, LumenColors.On, Modifier.padding(start = 8.dp).size(13.dp))
-                else Txt("✗", SK.Title.copy(color = SK.Danger), Modifier.padding(start = 8.dp))
-            }
-            Txt(if (r.ok) DeleteCopyText.OK_LINE else r.error.orEmpty(), SK.Summary.copy(color = if (r.ok) LumenColors.Muted2 else SK.Danger), maxLines = 2)
-        }
-    }
-}
-

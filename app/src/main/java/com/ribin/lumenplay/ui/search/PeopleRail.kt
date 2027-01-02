@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,9 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.ribin.lumenplay.ui.components.FollowFocus
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.ui.components.LocalArtwork
-import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.NoAutoBringIntoView
 import com.ribin.lumenplay.ui.components.SelectKeyState
 import com.ribin.lumenplay.ui.components.SourceBadge
@@ -77,21 +76,9 @@ fun PeopleRail(
     onFocusIndex: (Int, PersonResult) -> Unit,
     onClick: (PersonResult) -> Unit,
 ) {
-    val sound = LocalNavSound.current
-    val armed = remember { booleanArrayOf(false) }
     val onFocusNow by rememberUpdatedState(onFocusIndex)
     val onClickNow by rememberUpdatedState(onClick)
-    LaunchedEffect(focusedIndex) {
-        if (armed[0]) {
-            sound.play()
-            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIndex }
-            if (info != null) runCatching { state.animateScrollBy(info.offset.toFloat(), Motion.springRow()) }
-            else runCatching { state.animateScrollToItem(focusedIndex) }
-        } else {
-            armed[0] = true
-            if (state.firstVisibleItemIndex != focusedIndex || state.firstVisibleItemScrollOffset != 0) runCatching { state.scrollToItem(focusedIndex) }
-        }
-    }
+    FollowFocus(state, focusedIndex)
     NoAutoBringIntoView {
         LazyRow(
             state = state,

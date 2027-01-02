@@ -49,7 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -213,10 +213,13 @@ fun TopBar(users: List<HeaderUser>, scrolled: () -> Int = { 0 }, below: Dp = 0.d
         Box(
             Modifier.matchParentSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = band.value }
-                .drawWithContent {
-                    if (band.value == 0f) return@drawWithContent // (nor is anything blurred)
-                    drawContent()
-                    drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - BAND_EDGE.toPx()), blendMode = BlendMode.DstIn)
+                .drawWithCache {
+                    val fade = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - BAND_EDGE.toPx())
+                    onDrawWithContent {
+                        if (band.value == 0f) return@onDrawWithContent // (nor is anything blurred)
+                        drawContent()
+                        drawRect(fade, blendMode = BlendMode.DstIn)
+                    }
                 }
                 .backdropBlur(RectangleShape, 24.dp, backdrop)
                 .background(Brush.verticalGradient(0f to Color(0xF205070D), 0.7f to Color(0xD905070D), 1f to Color(0x9905070D))),

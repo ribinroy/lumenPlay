@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.subtitles.SearchLanguages
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -71,8 +72,9 @@ internal fun SearchLanguageChip(languages: String, focused: Boolean, pressed: Bo
 /** The language list, in the search sheet's place: Settings' languages, then likely ones, then the rest. [row] = focused. */
 @Composable
 internal fun BoxScope.SubtitleLanguagePanel(langs: SearchLanguages?, row: Int, pressed: Boolean, list: LazyListState) {
-    val p by animateFloatAsState(if (langs != null) 1f else 0f, tween(if (langs != null) 200 else 160, easing = if (langs != null) Motion.EaseOut else Motion.EaseIn), label = "subLang")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (langs != null) 1f else 0f, tween(if (langs != null) 200 else 160, easing = if (langs != null) Motion.EaseOut else Motion.EaseIn), label = "subLang")
+    val p by pState
+    if (!pState.showing()) return
     val held = remember { arrayOfNulls<SearchLanguages>(1) }
     if (langs != null) held[0] = langs
     val l = held[0] ?: return
