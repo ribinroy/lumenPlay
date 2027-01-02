@@ -76,7 +76,7 @@ import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.data.TitleIndex
-import com.ribin.lumenplay.ui.components.AmbientGlow
+import com.ribin.lumenplay.ui.components.ThrottledGlow
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.HeaderLogo
@@ -221,14 +221,6 @@ fun BrowseScreen(
         titles.getOrNull(focusedIndex)?.takeIf { it.key == k }?.let { shownTitle = it; focusedTitle = it }
     }
     var ambientWanted by remember { mutableStateOf(titles.getOrNull(focusedIndex)?.let { CardColors.get(it.key) } ?: LumenColors.DefaultAmbient) }
-    var ambient by remember { mutableStateOf(ambientWanted) }
-    var ambientAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(ambientWanted) {
-        val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
-        if (wait > 0) delay(wait)
-        ambient = ambientWanted
-        ambientAt = SystemClock.uptimeMillis()
-    }
 
     // ---- vertical motion: one Animatable read in graphicsLayer (no relayout) -----------
     val pitchPx = with(density) { g.pitch.toPx() }
@@ -348,7 +340,7 @@ fun BrowseScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        AmbientGlow(ambient, Modifier.fillMaxSize())
+        ThrottledGlow({ ambientWanted }, Modifier.fillMaxSize())
         // Home's backdrop (TitleBackdrop.kt): the focused poster's fanart, top right behind the
         // details block, sliding with the move; it leaves with the details (chips / nav focused)
         TitleBackdrop(

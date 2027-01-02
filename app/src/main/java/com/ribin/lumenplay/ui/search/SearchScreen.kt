@@ -21,7 +21,6 @@ import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
-import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,7 +52,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,7 +88,7 @@ import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.data.TitleIndex
-import com.ribin.lumenplay.ui.components.AmbientGlow
+import com.ribin.lumenplay.ui.components.ThrottledGlow
 import com.ribin.lumenplay.ui.components.CardMenuRules
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.TitleCardMenu
@@ -124,7 +122,6 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
 import com.ribin.lumenplay.ui.theme.TextShadowTitle
-import kotlinx.coroutines.delay
 
 // Left panel (x = 48): query line · recent searches (chips) · 6 × 6 keyboard · actions.
 // Results (x ≥ 282): Home-style stack of left-anchored rows, anchored at y = 66.
@@ -253,8 +250,6 @@ fun SearchScreen(
 
     // ambient follows the focused result
     var ambientWanted by remember { mutableStateOf(LumenColors.DefaultAmbient) }
-    var ambient by remember { mutableStateOf(ambientWanted) }
-    var ambientAt by remember { mutableLongStateOf(0L) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     // (songs and covers: their picture's colour, known or read)
     val tune = rows.getOrNull(activeRow).takeIf { resultsHaveFocus }.let { it as? TunesRowOf }?.let { r ->
@@ -263,12 +258,6 @@ fun SearchScreen(
     }
     val tuneColor = coverColor(tune, CoverContrast.GLOW)
     LaunchedEffect(tune, tuneColor) { if (tune != null) ambientWanted = tuneColor }
-    LaunchedEffect(ambientWanted) {
-        val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
-        if (wait > 0) delay(wait)
-        ambient = ambientWanted
-        ambientAt = SystemClock.uptimeMillis()
-    }
 
     fun focusKb(t: KbTarget = lastKb) {
         // a recent that no longer exists (list shrank) → the first key
@@ -446,7 +435,7 @@ fun SearchScreen(
                 }
             },
     ) {
-        AmbientGlow(ambient, Modifier.fillMaxSize())
+        ThrottledGlow({ ambientWanted }, Modifier.fillMaxSize())
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { navHasFocus = it.hasFocus }) {
