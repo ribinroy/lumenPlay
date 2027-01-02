@@ -13,7 +13,7 @@ import org.junit.Test
 /** A loop that only moves what is seen rests while the app isn't on the screen. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppShownTest {
-    @After fun back() { AppShown.started() }
+    @After fun back() { AppShown.reset() }
 
     @Test fun aLoopRestsInTheBackgroundAndCatchesUpAtOnce() = runTest {
         var ticks = 0
