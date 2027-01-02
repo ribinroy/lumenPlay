@@ -365,17 +365,26 @@ html.m .mu-vol { display: none; } /* phones have their own volume keys */
   100% { opacity: 1; transform: none; }
 }
 @keyframes mu-roll-out { 0% { opacity: var(--o0, 1); transform: translateY(var(--y0, 0px)); } 100% { opacity: 0; transform: translateY(calc(var(--roll) * -114%)); } }
-/* the covers with it: a touch larger on the way, so the bounce never shows an edge */
-.mu-cover > .mu-pic-in { animation: mu-pic-in .62s linear both; }
-.mu-cover > .mu-pic-out { animation: mu-pic-out .27s cubic-bezier(.2, .7, .4, 1) both; }
-@keyframes mu-pic-in {
-  0% { opacity: 1; transform: translateY(calc(var(--roll) * 107%)) scale(1.14); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
-  44% { transform: translateY(calc(var(--roll) * -6%)) scale(1.14); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
-  67% { transform: translateY(calc(var(--roll) * 2.5%)) scale(1.06); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
-  85% { transform: translateY(calc(var(--roll) * -.8%)) scale(1.02); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
-  100% { opacity: 1; transform: none; }
+/* the covers: the whole cover steps back a little, the next picture pushes the old one out, and it comes forward again (parts.ts slide).
+   --from: its size as it begins; --rest: its size at rest */
+.mu-cover.mu-swap { animation: mu-swap .7s linear both; }
+html .np-far .mu-cover.mu-swap { animation: none; } /* it is flying to the bar */
+.mu-cover > .mu-pic-in { animation: mu-pic-in .7s linear both; }
+.mu-cover > .mu-pic-out { animation: mu-pic-out .7s linear both; }
+@keyframes mu-swap {
+  0% { transform: translateX(var(--sx, 0)) scale(var(--from, 1)); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+  28% { transform: translateX(var(--sx, 0)) scale(calc(var(--rest, 1) * .92)); }
+  70% { transform: translateX(var(--sx, 0)) scale(calc(var(--rest, 1) * .92)); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+  100% { transform: translateX(var(--sx, 0)) scale(var(--rest, 1)); }
 }
-@keyframes mu-pic-out { 0% { opacity: 1; transform: none; } 100% { opacity: 1; transform: translateY(calc(var(--roll) * -100%)); } }
+@keyframes mu-pic-in {
+  0%, 20% { opacity: 1; transform: translateY(calc(var(--roll) * 103%)); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
+  78%, 100% { opacity: 1; transform: none; }
+}
+@keyframes mu-pic-out {
+  0%, 20% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
+  78%, 100% { opacity: 1; transform: translateY(calc(var(--roll) * -103%)); }
+}
 @keyframes mu-fade-in { 0% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes mu-fade-out { 0% { opacity: 1; } 100% { opacity: 0; } }
 html.lite .mu-rolls { animation: mu-fade-in .16s linear both; }
@@ -429,8 +438,8 @@ html .np-fly.np-card .np-art { overflow: visible; box-shadow: none; }
 /* ── Now playing ── */
 .np-body { position: absolute; left: var(--s-edge-x); right: var(--s-edge-x); top: 120px; bottom: 56px; display: flex; }
 .np-left { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-right: 72px; }
-.np-art { flex: none; width: 530px; height: 530px; border-radius: 26px; box-shadow: 0 40px 110px rgba(0, 0, 0, .6); transform: scale(.94); transition: transform .5s var(--spring-row-e); }
-html.mu-playing .np-art { transform: none; }
+.np-art { flex: none; width: 530px; height: 530px; border-radius: 26px; box-shadow: 0 40px 110px rgba(0, 0, 0, .6); --rest: .94; transform: scale(.94); transition: transform .5s var(--spring-row-e); }
+html.mu-playing .np-art { --rest: 1; transform: none; }
 .np-under { width: 700px; margin-top: 34px; }
 .np-names { text-align: center; }
 .np-title, .np-artist { display: table; max-width: 100%; margin: 0 auto; padding: 0 18px; border-radius: 14px; table-layout: fixed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color .11s linear, color .11s linear; }

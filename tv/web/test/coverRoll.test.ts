@@ -18,9 +18,9 @@ it("waits for the new one, then slides it over; from above when going back", () 
   setCover(b, url("b"), 120, false, false, 1);
   expect([pics(b), b.classList.contains("pc-loading")]).toEqual([["a", "b"], false]);
   load(1);
-  expect(pics(b)).toEqual(["a out1", "b in1"]);
-  vi.advanceTimersByTime(700);
-  expect(pics(b)).toEqual(["b in1"]);
+  expect([pics(b), b.classList.contains("mu-swap")]).toEqual([["a out1", "b in1"], true]); // the cover steps back meanwhile
+  vi.advanceTimersByTime(760);
+  expect([pics(b), b.classList.contains("mu-swap")]).toEqual([["b in1"], false]);
   setCover(b, url("c"), 120, false, false, -1);
   load(2);
   expect(pics(b)).toEqual(["b out-1", "c in-1"]);
@@ -32,7 +32,7 @@ it("the same cover stays still, also when another one was asked for in between",
   setCover(b, url("e"), 120, false, false, 1);
   setCover(b, url("d"), 120, false, false, -1);
   load(1);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(760);
   expect(pics(b)).toEqual(["d"]);
 });
 it("quick skips end on the last one; late ones in between never show", () => {
@@ -41,7 +41,7 @@ it("quick skips end on the last one; late ones in between never show", () => {
   load(3); load(1); load(2);
   setCover(b, url("j"), 120, false, false, 1);
   load(4);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(760);
   expect(pics(b)).toEqual(["j in1"]);
 });
 it("lightweight: a fade only", () => {
