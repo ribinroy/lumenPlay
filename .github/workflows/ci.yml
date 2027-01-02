@@ -12,7 +12,7 @@ name: CI
 #               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker), and that only the
 #               GitHub Pages one has the demo data (scripts/check-demo.mjs)
 #   * workflows — actionlint (pinned release, checksum-checked) over .github/workflows and a test of
-#               the "Android tests" decision, when anything under .github/ changes
+#               the "Android tests" decision and of release.yml's failure cases, when anything under .github/ changes
 #   * webos   — dry run of the LG webOS packaging the release does (web build + tv/scripts/ipk.mjs,
 #               no secrets) when tv/ or release.yml changes
 #   * changes — decides which of these a change needs (see the job). A job a change doesn't
@@ -385,6 +385,9 @@ jobs:
 
       - name: The "Android tests" decision, every combination
         run: node .github/scripts/test-android-gate.mjs
+
+      - name: What a release publishes when something fails
+        run: node .github/scripts/test-release.mjs
 
   webos:
     name: LG webOS package (dry run)
