@@ -195,7 +195,7 @@ internal fun LazyListScope.allSongs(ui: MusicUi, page: PageFocus, l: SongList) {
             items(n, { "song-$it" }, { "song" }) { i ->
                 val t by remember(l, i) { derivedStateOf { l[i] ?: BLANK } }
                 SongRow(
-                    ui, t, Folders.thousands(i + 1), page, "song-$i", Modifier.padding(start = ui.edge, end = ui.edge, bottom = 2.dp).fillMaxWidth(),
+                    ui, t, Folders.thousands(i + 1), page, "song-$i", Modifier.padding(start = ui.edge, end = ui.edge, bottom = SONG_GAP).fillMaxWidth(),
                     art = true, album = true, blank = t === BLANK, wide = n > 999, twins = false,
                 ) { l.play(i) }
             }

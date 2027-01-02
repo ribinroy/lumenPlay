@@ -237,7 +237,7 @@ html.lite .mu-word, html.lite .mu-word b, html.lite .mu-go .pp { transition: non
 .mu-song.now .mu-song-names b { color: var(--accent); }
 .mu-disc { display: flex; align-items: flex-end; padding: 0 0 10px 26px; font-size: 20px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--c-label); }
 .mu-songs.two { display: flex; flex-wrap: wrap; margin: 0 -14px; }
-.mu-songs.two .mu-song { width: calc(50% - 28px); margin: 2px 14px; }
+.mu-songs.two .mu-song { width: calc(50% - 28px); margin: 6px 14px; }
 /* folders (src/music/folder.ts): the way there on top, then folders and songs in one list */
 .mu-folders .mu-in { padding-top: 22px; }
 .mu-path { display: flex; align-items: center; height: 34px; font-size: 22px; font-weight: 600; color: var(--muted); white-space: nowrap; }

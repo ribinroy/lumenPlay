@@ -151,6 +151,8 @@ export function makeShell(app: App, cls: string, menu: "tab" | "page" | null, ho
   return shell;
 }
 
+/** Between two songs of a list: the focused one stands clear of its neighbours (music.css has it for two columns). */
+export const songGap = (mobile: boolean): number => (mobile ? 6 : 12);
 export interface Box { cols: number; w: number; h: number; gapX: number; gapY: number }
 
 /** A long list or grid: only the rows in and around the view exist. */

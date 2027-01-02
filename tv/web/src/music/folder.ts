@@ -10,7 +10,7 @@ import { collect, failWords, MAX_ENTRIES, MAX_SONGS, pathParts, readFolder, root
 import { longTime, type MusicRef, type Track } from "./model";
 import { songRow } from "./page";
 import { glyph } from "./parts";
-import { makeShell, Windowed, type Shell } from "./shell";
+import { makeShell, songGap, Windowed, type Shell } from "./shell";
 import { music, musicBlocked } from "./store";
 
 export const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
@@ -49,7 +49,7 @@ function folderRow(s: Shell, app: App, f: Folder, row: string, open: () => void)
 /** [level] as a list: its folders, then its songs, which play like an album's from the one chosen. */
 function listing(s: Shell, app: App, level: Level, trail: Folder[], from: MusicRef | undefined): Windowed {
   const n = level.folders.length, mobile = (): boolean => BROWSER_BUILD && isMobile();
-  return new Windowed(s, `mu-songs${level.songs.length ? "" : " no-songs"}`, (w) => ({ cols: 1, w, h: mobile() ? 56 : 68, gapX: 0, gapY: mobile() ? 2 : 4 }), (i, row) => (i < n
+  return new Windowed(s, `mu-songs${level.songs.length ? "" : " no-songs"}`, (w) => ({ cols: 1, w, h: mobile() ? 56 : 68, gapX: 0, gapY: songGap(mobile()) }), (i, row) => (i < n
     ? folderRow(s, app, level.folders[i], row, () => app.push(folderPage(app, trail.concat(level.folders[i]))))
     : songRow(s, app, level.songs[i - n], { row, n: String(i - n + 1), art: true, album: true, play: () => music(app).player.play(level.songs, i - n, undefined, from) })), "file");
 }

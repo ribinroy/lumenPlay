@@ -128,7 +128,7 @@ html.m .mu-eq { width: 20px; height: 20px; }
 html.m .mu-eq b { width: 3px; height: 20px; }
 html.m .mu-disc { padding: 0 0 6px 4px; font-size: 12px; letter-spacing: 1.2px; }
 html.m .mu-songs.two { display: block; margin: 0; }
-html.m .mu-songs.two .mu-song { width: auto; margin: 2px 0; }
+html.m .mu-songs.two .mu-song { width: auto; margin: 6px 0; }
 
 /* folders */
 html.m .mu-path { height: 24px; font-size: 13.5px; }
