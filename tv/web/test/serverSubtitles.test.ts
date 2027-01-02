@@ -20,7 +20,7 @@ import {
   searchSubtitles, serverTrackLabel, ServerSubtitlesError, textUrl, type OnlineSubtitle,
 } from "../src/serverSubtitles";
 import { rememberChoice, savedChoice } from "../src/savedSubtitles";
-import { parseAss, parseSubtitleText } from "../src/subtitleText";
+import { parseAss, parseCues, parseSubtitleText, plainCue, srtToVtt } from "../src/subtitleText";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const id = { deviceId: "d", product: "LumenPlay", version: "1", device: "TV" } as never;
@@ -109,6 +109,24 @@ describe("subtitle text formats", () => {
     const vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000 line:90% align:center\nHi\n\n00:01:00.000 --> 00:01:02.000\nBye\n";
     expect(parseSubtitleText(vtt)).toEqual([{ startMs: 1000, endMs: 2000, text: "Hi" }, { startMs: 60000, endMs: 62000, text: "Bye" }]);
     expect(parseSubtitleText(srt)).toHaveLength(2);
+  });
+
+  it("tags and overrides go, what is never closed stays", () => {
+    expect(plainCue("{\\an8}<i>Hi</i> <font color=red>you</font>")).toBe("Hi you");
+    expect(plainCue("<b>One</b> {\\an8 <i")).toBe("One {\\an8 <i");
+    expect(srtToVtt("1\n00:00:01,000 --> 00:00:02,000\n{\\an8}<i>Hi</i><font x>!</font>\n")).toContain("\n<i>Hi</i>!\n");
+  });
+
+  it("a file made to be slow to read is read in no time", () => {
+    const many = (x: string) => new Array(100_000).join(x);
+    const line = "[Events]\nFormat: Start, End, Text\nDialogue: 0:00:01.00,0:00:02.00,";
+    const t0 = Date.now();
+    parseSubtitleText(many("\n"));
+    parseCues(`${many("1")} --> 00:00:02,000\nx`);
+    parseAss(line + many("{"));
+    parseAss(line + many("{\\p"));
+    for (const x of ["{\\", "<a", "<"]) plainCue(many(x));
+    expect(Date.now() - t0).toBeLessThan(3000); // (each of them took 5 s and more)
   });
 
   it("loadCues: fetched once, errors and empty files throw", async () => {

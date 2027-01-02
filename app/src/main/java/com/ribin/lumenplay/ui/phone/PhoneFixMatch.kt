@@ -16,8 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.identify.MatchCandidate
-import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.ui.components.CardMenuRules
 import com.ribin.lumenplay.ui.components.MenuEntry
@@ -68,7 +68,7 @@ fun PhoneFixMatch(state: FixMatchState) {
     PhoneSheet(step is Step.Done, done?.let { FixMatchCopy.doneTitle(it.outcome) }.orEmpty(), state::close) {
         done?.let { d ->
             Txt(d.outcome.summary, PT.Body.copy(color = LumenColors.Text2), Modifier.padding(bottom = 12.dp))
-            d.outcome.results.forEach { ResultLine(it) }
+            d.outcome.results.forEach { PhoneResultLine(it.server.kind, it.ok, if (it.ok) FixMatchCopy.OK_LINE else it.error.orEmpty()) }
             if (d.outcome.anyOk) Txt(FixMatchCopy.DONE_NOTE, PT.Small, Modifier.padding(top = 4.dp), maxLines = 3)
             PillBtn("Done", Modifier.fillMaxWidth().padding(top = 18.dp), primary = true, onClick = state::close)
         }
@@ -109,24 +109,25 @@ private fun CandidateRow(c: MatchCandidate, onClick: () -> Unit) {
     }
 }
 
+/** The TV sheets' result line at touch size (Fix Match, Delete). */
 @Composable
-private fun ResultLine(r: ServerResult) {
+internal fun PhoneResultLine(kind: ServerKind, ok: Boolean, line: String) {
     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.Top) {
-        MarkTile(r.server.kind, size = 32.dp)
+        MarkTile(kind, size = 32.dp)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(r.server.kind.label(), PT.Button.copy(color = LumenColors.Text))
-                if (r.ok) GlyphIcon(Glyph.CHECK, LumenColors.On, Modifier.padding(start = 8.dp), size = 16.dp)
+                Txt(kind.label(), PT.Button.copy(color = LumenColors.Text))
+                if (ok) GlyphIcon(Glyph.CHECK, LumenColors.On, Modifier.padding(start = 8.dp), size = 16.dp)
                 else GlyphIcon(Glyph.CLOSE, LumenColors.Danger, Modifier.padding(start = 8.dp), size = 14.dp)
             }
-            Txt(if (r.ok) FixMatchCopy.OK_LINE else r.error.orEmpty(), PT.Small.copy(color = if (r.ok) LumenColors.Muted2 else LumenColors.Danger), maxLines = 2)
+            Txt(line, PT.Small.copy(color = if (ok) LumenColors.Muted2 else LumenColors.Danger), maxLines = 2)
         }
     }
 }
 
 /** [v], or the last non-null value it had (a closing sheet keeps its content). Not state: [v] drives recomposition. */
 @Composable
-private fun <T : Any> latest(v: T?): T? {
+internal fun <T : Any> latest(v: T?): T? {
     val last = remember { arrayOfNulls<Any>(1) }
     if (v != null) last[0] = v
     @Suppress("UNCHECKED_CAST")

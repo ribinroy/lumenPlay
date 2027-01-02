@@ -55,7 +55,7 @@ jobs:
           cache-dependency-path: tv/web/package-lock.json
 
       - name: Install
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Version from the latest release tag
         # package.json is the app's one version source (vite.config.ts); the release workflow sets it

@@ -196,6 +196,9 @@ function browserOnlyStubs(): Plugin {
   };
 }
 
+/** Tests that need a process of their own (see `test` below). */
+const NODE_TESTS = ["builds", "http", "httpOnly", "requests"].map((n) => `test/${n}.test.ts`);
+
 export default defineConfig(({ command, isPreview }) => {
   const demo = DEMO_ENV || (command === "serve" && !isPreview);
   return {
@@ -224,6 +227,15 @@ export default defineConfig(({ command, isPreview }) => {
       },
     },
     // 15 s per test: the screen tests wait on real timers and some CI runners are slow
-    test: { environment: "jsdom", testTimeout: 15_000 },
+    test: {
+      environment: "jsdom", testTimeout: 15_000,
+      // vmThreads: a fresh jsdom and fresh modules per file, as with the default forks, but jsdom itself is
+      // loaded once per worker instead of once per file (half the time). Its contexts have only jsdom's
+      // globals, so the files that need Node's own (fetch streams, child builds) keep a process each.
+      projects: [
+        { extends: true, test: { name: "app", pool: "vmThreads", include: ["test/**/*.test.ts"], exclude: NODE_TESTS } },
+        { extends: true, test: { name: "node", pool: "forks", include: NODE_TESTS } },
+      ],
+    },
   };
 });

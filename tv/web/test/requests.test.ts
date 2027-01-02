@@ -287,7 +287,10 @@ describe("Kids", () => {
       vi.spyOn(DemoRequests.prototype, m).mockImplementation(function (this: DemoRequests, ...a: unknown[]) { sent.push(m); return was.apply(this, a) as never; });
     }
   });
-  afterEach(() => { vi.restoreAllMocks(); useKids(null); root.remove(); location.hash = ""; });
+  afterEach(() => {
+    app.reset({ el: document.createElement("div"), action: () => false }); // the page closes: a Home still loading stops, and draws nothing once the test's document is gone
+    vi.restoreAllMocks(); useKids(null); root.remove(); location.hash = "";
+  });
 
   it("the hub: no server, no call goes out; Settings keeps the connection; leaving brings it back", async () => {
     const hub = requestsHub(app);

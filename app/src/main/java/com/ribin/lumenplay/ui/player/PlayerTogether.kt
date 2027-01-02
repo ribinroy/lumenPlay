@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
@@ -55,8 +56,9 @@ internal fun speedCanChange(audioMime: String?, passthrough: Set<String>): Boole
 /** OSD → Together: who's in the group + leave, or start / join. [row] = the focused action (people take no focus). */
 @Composable
 fun BoxScope.TogetherPanel(open: Boolean, rows: List<TogetherRow>, row: Int, pressed: Boolean) {
-    val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "togetherPanel")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "togetherPanel")
+    val p by pState
+    if (!pState.showing()) return
     val people = rows.filter { it.pick == null }
     Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
     Column(

@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -20,9 +21,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -310,5 +313,20 @@ class Thumbnails private constructor(
             chapters.any { it.thumbPath != null } -> Thumbnails(client, baseUrl, Kind.Chapters(chapters))
             else -> null
         }
+    }
+}
+
+/**
+ * While scrubbing ([position] not null): asks for the exact frame at most every 120 ms, always the
+ * latest position. (A request per drawn frame meant a range read + JPEG decode per frame on the stick.)
+ */
+internal suspend fun Thumbnails.follow(position: () -> Long?) {
+    var lastAt = 0L
+    snapshotFlow { position() }.collectLatest { p ->
+        if (p == null) return@collectLatest
+        val wait = 120L - (SystemClock.uptimeMillis() - lastAt)
+        if (wait > 0) delay(wait)
+        lastAt = SystemClock.uptimeMillis()
+        request(p)
     }
 }

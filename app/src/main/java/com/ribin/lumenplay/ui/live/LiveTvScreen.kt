@@ -178,11 +178,12 @@ fun LiveTvScreen(vm: LiveTvViewModel, onWatch: (LiveChannel) -> Unit, onOpenTab:
             LaunchedEffect(vm.topRow, light) { val t = vm.topRow * rowPx; if (light) y.snapTo(t) else y.animateTo(t, Motion.springRow()) }
             if (vm.view == LiveView.CHANNELS) ChannelRows(vm, list, clock, inBody, rowPx) { y.value }
             else {
-                fun settled() = (vm.focus.viewMs - vm.baseMs) * pxPerMs
+                // (one instance: the guide's cells skip on a focus move)
+                val settled = remember(vm, pxPerMs) { { (vm.focus.viewMs - vm.baseMs) * pxPerMs } }
                 val x = remember { Animatable(settled()) }
                 LaunchedEffect(vm.focus.viewMs, light) { if (light) x.snapTo(settled()) else x.animateTo(settled(), Motion.springRow()) }
                 GuideGrid(
-                    vm, list, clock, TvGuide, { x.value }, { y.value }, ::settled,
+                    vm, list, clock, TvGuide, { x.value }, { y.value }, settled,
                     focusRow = if (inBody) vm.focus.row else -1, focusMs = vm.focus.anchorMs, modifier = Modifier.fillMaxSize(),
                 ) { _, c, focused -> GuideChannel(c, focused) }
             }
@@ -225,34 +226,39 @@ private fun ChannelRows(vm: LiveTvViewModel, list: List<LiveChannel>, clock: Liv
         for (row in (first - 1).coerceAtLeast(0)..(first + LIST_ROWS + 1).coerceAtMost(list.size - 1)) {
             val c = list[row]
             key(c.key) {
-                val nn = remember(version, vm.nowMs, row, c.key) { LiveGuide.nowNext(vm.live.guide.programs(row), vm.nowMs) }
-                val focused = active && row == vm.focus.row
-                val rim = animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "chRim")
-                val shape = RoundedCornerShape(10.dp)
-                Box(Modifier.offset { IntOffset(0, (row * rowPx - y()).toInt()) }.width(864.dp).height(ROW_H).background(LumenColors.Glass, shape)) {
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = rim.value }.background(Color(0x29FFFFFF), shape).border(1.5.dp, LumenColors.Rim, shape))
-                    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Txt(c.number.orEmpty(), LumenType.style(12.sp, FontWeight.Bold, LumenColors.Muted), Modifier.width(34.dp))
-                        ChannelLogo(c, 48.dp, 28.dp)
-                        Row(Modifier.padding(start = 12.dp).width(170.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Txt(c.name, LumenType.style(12.5.sp, FontWeight.Bold, LumenColors.Text), Modifier.weight(1f, fill = false))
-                            if (c.favorite) Txt("♥", LumenType.style(9.sp, FontWeight.Bold, LumenColors.Favorite), Modifier.padding(start = 6.dp))
-                        }
-                        Column(Modifier.padding(start = 12.dp).weight(1.25f)) {
-                            val now = nn.now
-                            Txt(now?.title ?: if (vm.live.guide.loaded(row, vm.nowMs)) "No information" else "…", LumenType.style(12.sp, FontWeight.Bold, if (now == null) LumenColors.Muted2 else LumenColors.Text))
-                            if (now != null) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                LiveProgress(LiveGuide.progress(now, vm.nowMs), Modifier.width(96.dp), 3.dp)
-                                Txt("until ${clock.time(now.endMs)}", LumenType.style(9.5.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(start = 9.dp))
-                            }
-                        }
-                        Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                            nn.next?.let { n ->
-                                Txt(clock.time(n.startMs), LumenType.style(9.5.sp, FontWeight.Bold, LumenColors.Muted2))
-                                Txt(n.title, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(top = 1.dp))
-                            }
-                        }
-                    }
+                ChannelRow(vm, row, c, clock, version, loaded = vm.live.guide.loaded(row, vm.nowMs), focused = active && row == vm.focus.row, rowPx, y)
+            }
+        }
+    }
+}
+
+/** One channel of the list, in its own scope: a focus move recomposes the two rows it is between. */
+@Composable
+private fun ChannelRow(vm: LiveTvViewModel, row: Int, c: LiveChannel, clock: LiveClock, version: Int, loaded: Boolean, focused: Boolean, rowPx: Float, y: () -> Float) {
+    val nn = remember(version, vm.nowMs, row, c.key) { LiveGuide.nowNext(vm.live.guide.programs(row), vm.nowMs) }
+    val rim = animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "chRim")
+    val shape = RoundedCornerShape(10.dp)
+    Box(Modifier.offset { IntOffset(0, (row * rowPx - y()).toInt()) }.width(864.dp).height(ROW_H).background(LumenColors.Glass, shape)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = rim.value }.background(Color(0x29FFFFFF), shape).border(1.5.dp, LumenColors.Rim, shape))
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(c.number.orEmpty(), LumenType.style(12.sp, FontWeight.Bold, LumenColors.Muted), Modifier.width(34.dp))
+            ChannelLogo(c, 48.dp, 28.dp)
+            Row(Modifier.padding(start = 12.dp).width(170.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(c.name, LumenType.style(12.5.sp, FontWeight.Bold, LumenColors.Text), Modifier.weight(1f, fill = false))
+                if (c.favorite) Txt("♥", LumenType.style(9.sp, FontWeight.Bold, LumenColors.Favorite), Modifier.padding(start = 6.dp))
+            }
+            Column(Modifier.padding(start = 12.dp).weight(1.25f)) {
+                val now = nn.now
+                Txt(now?.title ?: if (loaded) "No information" else "…", LumenType.style(12.sp, FontWeight.Bold, if (now == null) LumenColors.Muted2 else LumenColors.Text))
+                if (now != null) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LiveProgress(LiveGuide.progress(now, vm.nowMs), Modifier.width(96.dp), 3.dp)
+                    Txt("until ${clock.time(now.endMs)}", LumenType.style(9.5.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(start = 9.dp))
+                }
+            }
+            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                nn.next?.let { n ->
+                    Txt(clock.time(n.startMs), LumenType.style(9.5.sp, FontWeight.Bold, LumenColors.Muted2))
+                    Txt(n.title, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(top = 1.dp))
                 }
             }
         }

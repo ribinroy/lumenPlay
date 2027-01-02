@@ -41,7 +41,8 @@ object LiveGuide {
         return 0
     }
 
-    private fun parts(n: String?): List<Long> = n.orEmpty().split(Regex("[^0-9]+")).mapNotNull { it.toLongOrNull() }
+    private val NOT_DIGITS = Regex("[^0-9]+")
+    private fun parts(n: String?): List<Long> = n.orEmpty().split(NOT_DIGITS).mapNotNull { it.toLongOrNull() }
 
     /** In order, without empty entries; where two overlap the later one starts on time and cuts the earlier. */
     fun clean(programs: List<LiveProgram>): List<LiveProgram> {

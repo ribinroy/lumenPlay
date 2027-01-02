@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -69,6 +70,7 @@ import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.showing
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
@@ -84,8 +86,9 @@ private val SheetShape = OsdGlass.Shape
 /** Backdrop + black, shown until the first video frame renders, then faded out (§7 Details → Player). */
 @Composable
 fun BoxScope.Cover(item: MediaItem?, show: Boolean) {
-    val alpha by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 1 else 320, easing = Motion.EaseOut), label = "cover")
-    if (alpha <= 0.001f) return
+    val alphaState = animateFloatAsState(if (show) 1f else 0f, tween(if (show) 1 else 320, easing = Motion.EaseOut), label = "cover")
+    val alpha by alphaState
+    if (!alphaState.showing()) return
     Box(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha }.background(Color.Black)) {
         val ctx = LocalContext.current
         val resolver = LocalArtwork.current
@@ -101,8 +104,9 @@ fun BoxScope.Cover(item: MediaItem?, show: Boolean) {
 /** Single-arc spinner (900 ms linear rotation — cheap), shown after a short delay. */
 @Composable
 fun BoxScope.Spinner(show: Boolean) {
-    val a by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 300 else 180, delayMillis = if (show) 350 else 0), label = "spin")
-    if (a <= 0.001f) return
+    val aState = animateFloatAsState(if (show) 1f else 0f, tween(if (show) 300 else 180, delayMillis = if (show) 350 else 0), label = "spin")
+    val a by aState
+    if (!aState.showing()) return
     val t = rememberInfiniteTransition(label = "spinT")
     val rot by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "rot")
     Canvas(Modifier.align(Alignment.Center).size(30.dp).graphicsLayer { alpha = a; rotationZ = rot }) {
@@ -117,11 +121,15 @@ fun BoxScope.PulseGlyph(trigger: Int, playing: Boolean) {
     val light = LocalLightweight.current
     val p = remember { Animatable(1f) }
     LaunchedEffect(trigger) { p.snapTo(0f); p.animateTo(1f, tween(if (light) 250 else 450, easing = Motion.EaseOut)) }
-    val v = p.value
-    if (v >= 1f) return
-    val scale = if (light) 1f else 0.9f + 0.25f * v
+    // (the pulse itself is read in the layer only: no recomposition per frame)
+    val running by remember { derivedStateOf { p.value < 1f } }
+    if (!running) return
     Box(
-        Modifier.align(Alignment.Center).size(84.dp).graphicsLayer { scaleX = scale; scaleY = scale; alpha = 0.8f * (1f - v) }
+        Modifier.align(Alignment.Center).size(84.dp).graphicsLayer {
+            val v = p.value
+            val scale = if (light) 1f else 0.9f + 0.25f * v
+            scaleX = scale; scaleY = scale; alpha = 0.8f * (1f - v)
+        }
             .background(Color(0x59000000), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -132,17 +140,18 @@ fun BoxScope.PulseGlyph(trigger: Int, playing: Boolean) {
 /** "Skip intro" pill. [armed] = the one OK acts on (focused look). Rises above the scrubber with the OSD. */
 @Composable
 fun BoxScope.SkipButton(label: String?, armed: Boolean, osdVisible: Boolean) {
-    val shown by animateFloatAsState(if (label != null) 1f else 0f, tween(if (label != null) 200 else 260), label = "skipA")
+    val shownState = animateFloatAsState(if (label != null) 1f else 0f, tween(if (label != null) 200 else 260), label = "skipA")
+    val shown by shownState
     val y by animateFloatAsState(if (osdVisible) PANEL_TOP - 48f else 466f, Motion.springRow(), label = "skipY")
     val f by animateFloatAsState(if (armed) 1f else 0f, tween(Motion.T_QUICK), label = "skipF")
     val scale by animateFloatAsState(if (armed) 1.06f else 1f, Motion.springPress(), label = "skipS")
-    if (shown <= 0.001f) return
+    if (!shownState.showing()) return
     val text = remember { mutableLabel() }
     if (label != null) text.value = label
     val fg = lerp(LumenTokens.Colors.Button, LumenColors.OnLight, f)
     val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.align(Alignment.TopEnd).padding(end = 48.dp).offset(y = y.dp)
+        Modifier.align(Alignment.TopEnd).padding(end = 48.dp).offset { IntOffset(0, y.dp.roundToPx()) }
             .graphicsLayer { alpha = shown; scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(1f, 0.5f) }
             .height(36.dp)
             .background(lerp(Color(0x29000000), Color.White, f), shape)
@@ -227,7 +236,7 @@ fun BoxScope.NoticeToast(text: String?, id: Int) {
         delay(2400)
         a.animateTo(0f, tween(300, easing = Motion.EaseIn))
     }
-    if (a.value <= 0.001f || text == null) return
+    if (!a.asState().showing() || text == null) return
     Box(
         Modifier.align(Alignment.TopCenter).padding(top = 30.dp).graphicsLayer { alpha = a.value }
             .background(Color(0xB30A0C12), RoundedCornerShape(14.dp)).border(1.dp, LumenColors.CardFocus, RoundedCornerShape(14.dp))
@@ -293,8 +302,9 @@ fun BoxScope.TrackPanel(
     /** The "Timing" row before it (null: subtitles are off). */
     timing: TimingRow? = null,
 ) {
-    val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
+    val p by pState
+    if (!pState.showing()) return
     Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
     Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(640.dp).height(300.dp)
@@ -359,8 +369,9 @@ fun stillNextLine(next: MediaItem): String = "Next: ${PlayerText.subtitle(next) 
 /** A question in the middle of the screen while [about] is set (its last value draws the fade-out). */
 @Composable
 private fun <T : Any> BoxScope.Prompt(about: T?, title: (T) -> String, sub: (T) -> String, answers: (T) -> List<String>, row: Int, pressed: Boolean) {
-    val p by animateFloatAsState(if (about != null) 1f else 0f, tween(Motion.T_UI, easing = Motion.EaseOut), label = "prompt")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (about != null) 1f else 0f, tween(Motion.T_UI, easing = Motion.EaseOut), label = "prompt")
+    val p by pState
+    if (!pState.showing()) return
     val last = remember { arrayOfNulls<Any>(1) }
     if (about != null) last[0] = about
     @Suppress("UNCHECKED_CAST") val t = last[0] as T? ?: return
@@ -379,8 +390,9 @@ private fun <T : Any> BoxScope.Prompt(about: T?, title: (T) -> String, sub: (T) 
 /** Never a crash: a clear message and a way back. */
 @Composable
 fun BoxScope.ErrorCard(message: String?, pressed: Boolean) {
-    val p by animateFloatAsState(if (message != null) 1f else 0f, tween(220, easing = Motion.EaseOut), label = "err")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (message != null) 1f else 0f, tween(220, easing = Motion.EaseOut), label = "err")
+    val p by pState
+    if (!pState.showing()) return
     val m = remember { arrayOf("") }
     if (message != null) m[0] = message
     Column(
@@ -412,8 +424,9 @@ fun clockTime(ms: Long): String {
 @Composable
 fun BoxScope.ReconnectingPill(show: Boolean) {
     val light = LocalLightweight.current
-    val a by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 260 else 220, delayMillis = if (show) 600 else 0, easing = Motion.EaseOut), label = "recoA")
-    if (a <= 0.001f) return
+    val aState = animateFloatAsState(if (show) 1f else 0f, tween(if (show) 260 else 220, delayMillis = if (show) 600 else 0, easing = Motion.EaseOut), label = "recoA")
+    val a by aState
+    if (!aState.showing()) return
     val t = rememberInfiniteTransition(label = "recoT")
     val pulse by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900, easing = Motion.EaseOut), RepeatMode.Reverse), label = "recoP")
     val shape = RoundedCornerShape(14.dp)
@@ -432,8 +445,9 @@ fun BoxScope.ReconnectingPill(show: Boolean) {
 /** Sleep timer sheet (OSD → Sleep), and the speeds / qualities (OSD → Speed, Quality) under their [title], [notes] below the rows: same glass sheet + rows as the track picker, rising from the chip row. */
 @Composable
 fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean, title: String = "SLEEP TIMER", tags: List<String?> = emptyList(), notes: List<String> = emptyList()) {
-    val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "sleepPanel")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "sleepPanel")
+    val p by pState
+    if (!pState.showing()) return
     Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
     Column(
         Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 84.dp).width(260.dp)
@@ -461,8 +475,9 @@ internal const val LANGUAGE_CONTROL = -1
  */
 @Composable
 fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Boolean, list: LazyListState) {
-    val p by animateFloatAsState(if (state != null) 1f else 0f, tween(if (state != null) 200 else 160, easing = if (state != null) Motion.EaseOut else Motion.EaseIn), label = "subSearch")
-    if (p <= 0.001f) return
+    val pState = animateFloatAsState(if (state != null) 1f else 0f, tween(if (state != null) 200 else 160, easing = if (state != null) Motion.EaseOut else Motion.EaseIn), label = "subSearch")
+    val p by pState
+    if (!pState.showing()) return
     val held = remember { arrayOfNulls<SubtitleSearchUi>(1) }
     if (state != null) held[0] = state
     val s = held[0] ?: return

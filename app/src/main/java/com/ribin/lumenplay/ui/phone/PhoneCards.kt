@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -217,13 +217,10 @@ fun MarqueeText(text: String, style: TextStyle, marquee: Boolean, modifier: Modi
                 .fillMaxWidth()
                 // soft edges: the text fades in / out over 10 dp at both ends (its own layer)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
+                .drawWithCache {
                     val f = fade.toPx() / size.width
-                    drawRect(
-                        Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),
-                        blendMode = BlendMode.DstIn,
-                    )
+                    val edges = Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent)
+                    onDrawWithContent { drawContent(); drawRect(edges, blendMode = BlendMode.DstIn) }
                 }
                 .basicMarquee(
                     iterations = Int.MAX_VALUE,

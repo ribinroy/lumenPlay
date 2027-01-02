@@ -53,6 +53,7 @@ class KidsEntryPointsTest {
         val phone = src("ui/phone/PhoneRoot.kt")
         assertEquals("Settings, phone: the list and every section", 2, Regex("PhoneKidsGate\\(graph").findAll(phone).count())
         assertTrue("switching profile", "if (kids.active && !leaveKids) return@withLock SelectResult.NeedKidsPin" in src("data/ProfileManager.kt"))
+        assertTrue("Forgot PIN signs out the other people too", "store.clearSecrets()" in src("data/ProfileManager.kt").substringAfter("private suspend fun signOutKids"))
         assertTrue("Identify / Refresh", "!graph.kids.active && MatchPlanner" in src("data/MatchFixes.kt"))
         assertTrue("Delete", "!graph.kids.active && DeletePlanner" in src("data/MediaDeletes.kt"))
     }

@@ -34,10 +34,10 @@ const PITCH = SHELF_CARD_W + 24;
 const ART_BEHIND = 1;
 const ART_AHEAD = 8;
 /** After playback starts, the episodes load this much later (startup first). */
-const PREFETCH_MS = 2500;
+export const PREFETCH_MS = 2500;
 
-const CHEVRON = '<path d="M6 9.5L12 15.5L18 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
-const STACK = '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="8" width="14" height="11" rx="2.2"/><path d="M7 5H19.5A1.5 1.5 0 0 1 21 6.5V15"/></g>';
+export const CHEVRON = '<path d="M6 9.5L12 15.5L18 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+export const STACK = '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="8" width="14" height="11" rx="2.2"/><path d="M7 5H19.5A1.5 1.5 0 0 1 21 6.5V15"/></g>';
 
 export interface ShelfHost {
   /** The playing episode. */
@@ -102,6 +102,35 @@ export function episodeCard(e: MediaItem, playing: boolean, w = SHELF_CARD_W, ht
 export function cachedEpisodes(show: string): MediaItem[] | null { return cache && cache.show === show ? cache.eps : null; }
 export function cacheEpisodes(show: string, eps: MediaItem[]): void { cache = { show, eps }; }
 
+/** [c] (an [episodeCard]) came near: its art loads. */
+export function revealCard(c: HTMLElement): void {
+  const src = c.getAttribute("data-art");
+  if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
+}
+
+/** The playing episode as its card shows it: the live position for its progress bar. */
+export function livePlaying(host: ShelfHost): MediaItem {
+  const d = host.durationMs() || host.item.durationMs || 0;
+  return { ...host.item, positionMs: host.positionMs(), durationMs: d > 0 ? d : host.item.durationMs, played: false };
+}
+
+/** What opens the shelf, put in the OSD: the hint under the transport (TV / desktop; a click opens) and the mobile chip. */
+export function addShelfHandles(osd: HTMLElement): void {
+  const hint = h("div", { class: "es-hint", "data-shelf": "open" }, icon(CHEVRON, "es-hint-glyph"), h("span", { text: "EPISODES" }));
+  const chip = h("div", { class: "pchip es-chip", "data-shelf": "open" }, icon(STACK, "pc-glyph"), h("span", { class: "pc-label", text: "Episodes" }));
+  const bottom = osd.querySelector(".osd-bottom");
+  if (bottom) bottom.appendChild(hint);
+  const chips = osd.querySelector(".osd-chips");
+  if (BROWSER_BUILD && chips) chips.appendChild(chip);
+}
+
+/** The index of the episode cell at [t] (`data-shelf`), -1 = none (the handles too). */
+export function shelfCellIndex(t: Element | null): number {
+  const c = t ? t.closest("[data-shelf]") : null;
+  const v = c ? c.getAttribute("data-shelf") : null;
+  return v === null || v === "open" ? -1 : Number(v);
+}
+
 /** The shelf for [host], or null when the title isn't an episode (movies have none: Down stays as it is). */
 export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
   const item = host.item;
@@ -112,16 +141,10 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
   const msg = h("div", { class: "es-msg" });
   const sticky = h("div", { class: "es-label es-sticky" });
   const el = h("div", { class: "eshelf" }, h("div", { class: "es-glass" }), h("div", { class: "es-clip" }, track, sticky), msg);
-  // the hint under the transport (TV / desktop; a click opens) and the mobile chip (the handle)
-  const hint = h("div", { class: "es-hint", "data-shelf": "open" }, icon(CHEVRON, "es-hint-glyph"), h("span", { text: "EPISODES" }));
-  const chip = h("div", { class: "pchip es-chip", "data-shelf": "open" }, icon(STACK, "pc-glyph"), h("span", { class: "pc-label", text: "Episodes" }));
   host.osd.appendChild(el);
   /** The player screen (`shelf-on` lifts the panel, styles/shelf.css). */
   const screenEl = host.osd.parentElement;
-  const bottom = host.osd.querySelector(".osd-bottom");
-  if (bottom) bottom.appendChild(hint);
-  const chips = host.osd.querySelector(".osd-chips");
-  if (BROWSER_BUILD && chips) chips.appendChild(chip);
+  addShelfHandles(host.osd);
 
   let open = false;
   let cards: MediaItem[] | null = null;
@@ -134,12 +157,6 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
   let failed = false;
   let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
-
-  /** The playing one as its card shows it: the live position for its progress bar. */
-  const live = (): MediaItem => {
-    const d = host.durationMs() || item.durationMs || 0;
-    return { ...item, positionMs: host.positionMs(), durationMs: d > 0 ? d : item.durationMs, played: false };
-  };
 
   function load(): Promise<void> {
     if (loading) return loading;
@@ -158,7 +175,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
 
   function build(eps: MediaItem[]): void {
     const keep = cards && cards[index] ? cards[index].key : null;
-    const row = shelfOrder(eps, live(), SHELF_MAX_CARDS);
+    const row = shelfOrder(eps, livePlaying(host), SHELF_MAX_CARDS);
     cards = row.cards;
     playing = row.playing;
     labels = shelfSeasonLabels(cards);
@@ -192,10 +209,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     cells.forEach((cell, i) => {
       const c = cell.lastChild as HTMLElement;
       c.classList.toggle("focused", open && i === index);
-      if (i >= index - ART_BEHIND && i <= index + ART_AHEAD) {
-        const src = c.getAttribute("data-art");
-        if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
-      }
+      if (i >= index - ART_BEHIND && i <= index + ART_AHEAD) revealCard(c);
     });
     // mobile mode: the row scrolls natively (a finger), so no transform
     if (BROWSER_BUILD && isMobile()) { track.style.transform = ""; sticky.textContent = ""; return; }
@@ -221,7 +235,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
   /** The playing card again: its progress bar has moved on since it was built. */
   function refreshPlaying(): void {
     if (!cards || !cells[playing]) return;
-    cards[playing] = live();
+    cards[playing] = livePlaying(host);
     const old = cells[playing].lastChild as HTMLElement;
     const c = episodeCard(cards[playing], true);
     cells[playing].replaceChild(c, old);
@@ -291,19 +305,9 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     track.addEventListener("scroll", () => {
       if (!cards || !isMobile()) return;
       const first = Math.floor(track.scrollLeft / (track.firstElementChild ? (track.firstElementChild as HTMLElement).offsetWidth + 10 : PITCH));
-      for (let i = Math.max(0, first - 1); i <= Math.min(cells.length - 1, first + ART_AHEAD); i++) {
-        const c = cells[i].lastChild as HTMLElement;
-        const src = c.getAttribute("data-art");
-        if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
-      }
+      for (let i = Math.max(0, first - 1); i <= Math.min(cells.length - 1, first + ART_AHEAD); i++) revealCard(cells[i].lastChild as HTMLElement);
     }, { passive: true });
   }
-
-  const cellIndex = (t: Element | null): number => {
-    const c = t ? t.closest("[data-shelf]") : null;
-    const v = c ? c.getAttribute("data-shelf") : null;
-    return v === null || v === "open" ? -1 : Number(v);
-  };
 
   return {
     isOpen: () => open,
@@ -327,14 +331,14 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     pointerMove(t) {
       if (!open) return false;
       // over a card: it takes the focus; elsewhere nothing moves while the shelf is open
-      const i = cellIndex(t);
+      const i = shelfCellIndex(t);
       if (i >= 0) setIndex(i);
       return true;
     },
     pointerClick(t) {
       if (t.closest("[data-shelf=open]")) { if (!open) doOpen(); return true; }
       if (!open) return false;
-      const i = cellIndex(t);
+      const i = shelfCellIndex(t);
       if (i >= 0) { index = i; place(); choose(i); return true; }
       if (t.closest(".eshelf")) return true;
       // a click / tap anywhere else (the picture, the controls) closes it first

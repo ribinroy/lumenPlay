@@ -44,11 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest as CoilRequest
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.identify.MatchCandidate
 import com.ribin.lumenplay.core.identify.MatchOutcome
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Glyph
@@ -200,7 +200,7 @@ private fun BoxScope.ResultSheet(s: FixMatchState.Step.Done, state: FixMatchStat
     val done = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { done.requestFocus() } }
     SideSheet(FixMatchCopy.doneTitle(s.outcome), s.outcome.summary, state::close, width = SHEET_W) {
-        s.outcome.results.forEach { ResultLine(it) }
+        s.outcome.results.forEach { ResultLine(it.server.kind, it.ok, if (it.ok) FixMatchCopy.OK_LINE else it.error.orEmpty()) }
         if (s.outcome.anyOk) Txt(FixMatchCopy.DONE_NOTE, SK.Summary, Modifier.padding(top = 4.dp), maxLines = 3)
         VSpace(14.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -209,18 +209,18 @@ private fun BoxScope.ResultSheet(s: FixMatchState.Step.Done, state: FixMatchStat
     }
 }
 
-/** One server's result: mark · name · ✓ / ✗, and the error under it. */
+/** One server's (one copy's) result: mark · name · ✓ / ✗, and under it [line] (what was done, or the error). */
 @Composable
-private fun ResultLine(r: ServerResult) {
+internal fun ResultLine(kind: ServerKind, ok: Boolean, line: String) {
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.Top) {
-        MarkTile(r.server.kind, size = 28.dp)
+        MarkTile(kind, size = 28.dp)
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(r.server.kind.label(), SK.Title)
-                if (r.ok) GlyphIcon(Glyph.CHECK, LumenColors.On, Modifier.padding(start = 8.dp).size(13.dp))
+                Txt(kind.label(), SK.Title)
+                if (ok) GlyphIcon(Glyph.CHECK, LumenColors.On, Modifier.padding(start = 8.dp).size(13.dp))
                 else Txt("✗", SK.Title.copy(color = SK.Danger), Modifier.padding(start = 8.dp))
             }
-            Txt(if (r.ok) FixMatchCopy.OK_LINE else r.error.orEmpty(), SK.Summary.copy(color = if (r.ok) LumenColors.Muted2 else SK.Danger), maxLines = 2)
+            Txt(line, SK.Summary.copy(color = if (ok) LumenColors.Muted2 else SK.Danger), maxLines = 2)
         }
     }
 }
