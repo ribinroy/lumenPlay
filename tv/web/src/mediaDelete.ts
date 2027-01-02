@@ -6,6 +6,7 @@
  * for the session so Home / grids / Search / Details drop them at once and keep them out of
  * later loads. `?demo`: fake servers — nothing is sent, nothing on any disk changes.
  */
+import { subscribe } from "./listeners";
 import { kidsActive } from "./kidsState";
 import { deleteError, JellyfinDeleteService, PlexDeleteService, type DeleteService } from "./api/deleteMedia";
 import type { App } from "./app";
@@ -117,8 +118,7 @@ export async function runDelete(app: App, copies: DeleteCopy[], ticked: string[]
 /** Run [fn] with the copies of every delete. Returns the unsubscribe. (Screens drop their cards via
  * the delete sheet's `deleted` callback + [hideDeleted]; nothing subscribes here today.) */
 export function onMediaDeleted(fn: (deleted: MediaItem[]) => void): () => void {
-  listeners.push(fn);
-  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  return subscribe(listeners, fn);
 }
 
 /** [cards] without anything deleted this session (a server's listing can lag behind). */

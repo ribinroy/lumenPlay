@@ -5,6 +5,7 @@
  * restart, a reload and an update. A setup that can't be read counts as Kids being on, with
  * the strictest filter: it never fails open.
  */
+import { subscribe } from "./listeners";
 import { serversChanged } from "./libraryEvents";
 import { decodeTries, KIDS_AGES, NO_TRIES, remainingMs, STRICTEST, tried, type KidsFilter } from "./kids";
 import { KidsGate } from "./kidsGate";
@@ -80,8 +81,7 @@ export function kidsTag(): string { const g = kidsGate(); return g ? `|kids:${g.
 
 /** [fn] when Kids is set up, removed, started, left or filtered otherwise. */
 export function onKidsChange(fn: () => void): () => void {
-  listeners.push(fn);
-  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  return subscribe(listeners, fn);
 }
 
 function save(c: KidsConfig, on: boolean): void {

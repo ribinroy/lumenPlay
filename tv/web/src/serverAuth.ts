@@ -13,6 +13,7 @@
  * (a new token: [setAuthServers]), brings it back. http.ts tells every answer of a token-carrying
  * request ([onServerAnswer]). Shared with Android: spec/cases/server-auth.json.
  */
+import { subscribe } from "./listeners";
 import { onServerAnswer } from "./http";
 import { KIND_LABEL, serverKind, type ServerKind } from "./model";
 import type { ServerConfig } from "./store";
@@ -105,8 +106,7 @@ export function isKindSignedOut(kind: ServerKind): boolean { return signedOutKin
 
 /** Told on every change; [back] = a server came back. Returns the unsubscribe. */
 export function onSignedOutChange(fn: (keys: readonly string[], back: boolean) => void): () => void {
-  listeners.push(fn);
-  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  return subscribe(listeners, fn);
 }
 
 /** Demo (`?demo&signedout=jellyfin`) / tests: mark [keys] signed out. */
