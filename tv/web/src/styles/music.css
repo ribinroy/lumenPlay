@@ -162,8 +162,10 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
    the old one leaves upwards. Every line is laid out large and only scaled, so it breaks the same small and large */
 .mu-now-says { position: absolute; left: 520px; top: 22px; width: 1148px; height: 146px; pointer-events: none; will-change: transform; }
 .mu-says { position: absolute; left: 0; top: 0; right: 0; bottom: 0; animation: mu-fade-in .28s linear; }
+/* around a change each line is a layer of its own, painted in its large size before it moves: nothing is laid out or painted on the way */
+.mu-says.go > .mu-say { will-change: transform, opacity; }
 .mu-says.off { opacity: 0; transition: opacity .22s linear; }
-.mu-say { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; transition: transform .43s cubic-bezier(.3, .1, .2, 1), opacity .43s cubic-bezier(.3, .1, .2, 1); }
+.mu-say { contain: layout style; position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; transition: transform .43s cubic-bezier(.3, .1, .2, 1), opacity .43s cubic-bezier(.3, .1, .2, 1); }
 .mu-say span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 128px; overflow: hidden; font-size: 54px; line-height: 64px; font-weight: 800; letter-spacing: -1px; color: #fff; }
 .mu-say.now { transform: translateY(0) scale(1); opacity: 1; }
 .mu-say.next, .mu-say.wait { transform: translateY(72px) scale(.5556); opacity: .6; }
@@ -407,6 +409,12 @@ html .np-fly .np-art { z-index: 2; transition: transform .4s cubic-bezier(.3, .8
 .np-fly.np-far .np-under > * { transform: translateY(26px); }
 .np-fly.np-far .np-queue { transform: translateX(70px); }
 html .np-fly.np-far .np-art { transform: translate(var(--fx), var(--fy)) scale(var(--fs)); transition-duration: .34s; }
+/* out of the Music page's card, and back into it: cut as it is there, its soft end over it (--ft, --fl: what is cut off; --fr: the corners) */
+html .np-fly.np-card .np-art { clip-path: inset(-150px -150px round 26px); transition: transform .4s cubic-bezier(.3, .85, .25, 1), clip-path .4s cubic-bezier(.3, .85, .25, 1); }
+html .np-fly.np-card.np-far .np-art { clip-path: inset(var(--ft) var(--fl) round var(--fr)); transition-duration: .34s; }
+.np-melt { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 3; background: linear-gradient(90deg, rgba(var(--tone), 0) 42.55%, rgba(var(--tone), .1) 53.19%, rgba(var(--tone), .29) 63.83%, rgba(var(--tone), .54) 74.47%, rgba(var(--tone), .78) 85.11%, rgba(var(--tone), .94) 93.62%, rgb(var(--tone)) 100.00%); opacity: 0; pointer-events: none; }
+.np-card .np-melt { transition: opacity .3s linear; }
+.np-card.np-far .np-melt { opacity: 1; transition: opacity .24s linear; }
 .np-rise { transition: opacity .3s linear, transform .38s cubic-bezier(.2, .8, .2, 1); }
 .np-rise.np-far { opacity: 0; transform: translateY(22px); transition-duration: .22s, .3s; }
 .np-sheet { transition: transform .42s cubic-bezier(.2, .85, .25, 1); }

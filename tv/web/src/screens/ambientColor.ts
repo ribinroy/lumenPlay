@@ -6,7 +6,7 @@ import { blurHashPixels, colorsPixels } from "../ambientHints";
 import { PlexApi } from "../api/plex";
 import type { App } from "../app";
 import type { MediaItem } from "../model";
-import { cardColor } from "../music/contrast";
+import { coverTone, rgbOf } from "../music/contrast";
 import { DEFAULT_AMBIENT } from "../ui/chrome";
 
 const colorCache: Record<string, string> = {};
@@ -24,30 +24,30 @@ export function dominantColor(key: string, url: string | undefined, item?: Media
   return pixelColor(url).then((c) => (c ? (colorCache[key] = c) : fallback()));
 }
 
-/** The colour for a whole card, of [url]'s (music/contrast.ts). */
+/** The colour for a whole card of the cover at [url] (music/contrast.ts): from its points as they are, as on Android. */
 export function cardTone(url: string | undefined): Promise<string> {
-  const key = `card:${url}`, none = cardColor([[DEFAULT_AMBIENT, 1]]);
+  const key = `card:${url}`, none = coverTone(rgbOf(DEFAULT_AMBIENT), 1, 1);
   if (colorCache[key]) return Promise.resolve(colorCache[key]);
   if (!url) return Promise.resolve(none);
-  return pixelColor(url, (px) => cardColor(swatches(px).map((s) => [hexOf(s.rgb), s.n] as const))).then((c) => (c ? (colorCache[key] = c) : none));
+  return pixelColor(url, coverTone, 480 * 480).then((c) => (c ? (colorCache[key] = c) : none));
 }
 
 /** Palette pick of the image's pixels; null when they can't be read. */
-function pixelColor(url: string, pick: (px: Uint8ClampedArray) => string = pickColor): Promise<string | null> {
+function pixelColor(url: string, pick: (px: Uint8ClampedArray, w: number, h: number) => string = (px) => pickColor(px), area = 48 * 48): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new Image();
     if (url.indexOf("data:") !== 0) img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
-        // Palette.resizeBitmapArea(48 × 48), keeping the art's aspect
-        const k = Math.sqrt((48 * 48) / Math.max(1, img.width * img.height));
+        // (48 × 48: Palette.resizeBitmapArea) keeping the art's aspect
+        const k = Math.sqrt(area / Math.max(1, img.width * img.height));
         const w = Math.max(1, Math.round(img.width * Math.min(1, k))), hh = Math.max(1, Math.round(img.height * Math.min(1, k)));
         const cv = document.createElement("canvas");
         cv.width = w; cv.height = hh;
         const g = cv.getContext("2d");
         if (!g) throw new Error("no canvas");
         g.drawImage(img, 0, 0, w, hh);
-        resolve(pick(g.getImageData(0, 0, w, hh).data));
+        resolve(pick(g.getImageData(0, 0, w, hh).data, w, hh));
       } catch { resolve(null); } // tainted canvas: the server doesn't allow reading the pixels
     };
     img.onerror = () => resolve(null);

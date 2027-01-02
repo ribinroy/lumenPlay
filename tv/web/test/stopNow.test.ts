@@ -9,6 +9,7 @@ import { musicKey } from "../src/music/keys";
 import type { Track } from "../src/music/model";
 import { nowPlayingScreen } from "../src/music/nowPlaying";
 import { installMusic, music } from "../src/music/store";
+import { fakeClock, wait } from "./clock";
 
 class FakeAudio {
   src = ""; volume = 1; muted = false; preload = ""; currentTime = 0; duration = 100; ended = false;
@@ -16,7 +17,6 @@ class FakeAudio {
   play(): Promise<void> { this.onplaying?.(); return Promise.resolve(); }
   pause(): void { /* */ } load(): void { /* */ } removeAttribute(): void { /* */ } addEventListener(_: string, fn: () => void): void { fn(); }
 }
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const song = (i: number): Track => ({ type: "track", refs: [{ kind: "plex", serverId: "demo-plex", id: `harbour-songs/${i}` }], title: `T${i}`, artist: "A", album: "B", durationMs: 100_000 });
 const saved = (): string[] => Object.keys(localStorage).filter((k) => /music\.(queue|place)/.test(k));
 
@@ -24,6 +24,7 @@ describe("stop", () => {
   let app: App, bar: MusicBar, page: Screen, note: () => HTMLElement;
   const undo = (): HTMLElement => document.querySelector(".mu-undo") as HTMLElement;
   beforeEach(async () => {
+    fakeClock();
     useKids(memoryKids()); localStorage.clear(); vi.stubGlobal("Audio", FakeAudio); URL.createObjectURL = () => "blob:x";
     document.documentElement.className = "";
     document.body.innerHTML = "<div id=r></div>";
@@ -39,7 +40,7 @@ describe("stop", () => {
     await wait(10);
     p.seek(42_000);
   });
-  afterEach(() => { useKids(null); vi.unstubAllGlobals(); });
+  afterEach(() => { vi.useRealTimers(); useKids(null); vi.unstubAllGlobals(); });
 
   it("empties queue and saved queue and tells the server; Undo brings song and place back, paused", () => {
     const p = music(app).player, source = music(app).sources[0], told = source.report ? vi.spyOn(source, "report") : null;

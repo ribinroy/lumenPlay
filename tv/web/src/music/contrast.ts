@@ -40,22 +40,45 @@ export function tame(hex: string, g: Ground): string {
   return hexOf(rgbOf(hex).map((v) => v * lo) as Rgb);
 }
 
+/** Cells a side: 120, 240 and 480 px pictures divide evenly, so each size of a cover gives the same. */
+const CELLS = 40;
+/** How far apart two colours count as one (of 255 a part). */
+const NEAR = 60;
 /** Still a colour, if a quiet one (of 255 between its strongest and its weakest part). */
 const COLORED = 4;
 /**
- * The colour for a whole card, of a cover's main ones ([hex, how many points]): the one that is still a colour
- * once it is dark enough for text, and much of the cover. (Gold only darkens to brown: the teal beside it is it.)
+ * The colour for a whole card of the cover [px] (RGBA, [w] x [h]; its middle square): the one that is still a colour
+ * once it is dark enough for text, and much of the cover, above all of where the cover melts into the card. (Gold only
+ * darkens to brown: the teal beside it is it.) No boxes of colours: the same picture from another decoder gives the same.
  */
-export function cardColor(colors: ReadonlyArray<readonly [string, number]>): string {
-  const all = colors.reduce((a, c) => a + c[1], 0) || 1;
-  let best = "", most = COLORED, main = "", points = -1;
-  for (const [hex, n] of colors) {
-    if (n > points) { points = n; main = hex; }
-    if (n < all * 0.02) continue;
-    const dark = tame(hex, CARD), c = rgbOf(dark), top = Math.max(...c);
-    const score = (top - Math.min(...c)) * Math.sqrt(n / all) * (0.4 + 0.6 * top / Math.max(1, ...rgbOf(hex)));
-    if (score > most) { most = score; best = dark; }
+export function coverTone(px: ArrayLike<number>, w: number, h: number): string {
+  const side = Math.min(w, h), dx = (w - side) >> 1, dy = (h - side) >> 1, cut = (i: number): number => Math.floor(i * side / CELLS);
+  const cells: number[][] = []; // r, g, b, weight
+  for (let y = 0; y < CELLS; y++) for (let x = 0; x < CELLS; x++) {
+    const x0 = cut(x), x1 = Math.max(x0 + 1, cut(x + 1)), y0 = cut(y), y1 = Math.max(y0 + 1, cut(y + 1));
+    let r = 0, g = 0, b = 0;
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const k = ((j + dy) * w + i + dx) * 4; r += px[k]; g += px[k + 1]; b += px[k + 2]; }
+    const n = (x1 - x0) * (y1 - y0);
+    // (the card shows the middle of the cover's height; it melts from 40 % of its width on)
+    cells.push([r / n, g / n, b / n, (0.1 + 0.9 * Math.max(0, Math.min(1, (x - 15) / 12))) * (y < 8 || y > 31 ? 0.4 : 1)]);
   }
-  const c = rgbOf(best || tame(main || "#000000", CARD)), top = Math.max(...c);
+  const all = cells.reduce((a, c) => a + c[3], 0);
+  let best = "", most = COLORED, main = "", mass = 0;
+  for (let i = 0; i < cells.length; i += 2) {
+    if ((i / CELLS | 0) % 2) continue; // (a quarter of them is enough to find it)
+    const c = cells[i];
+    let n = 0, r = 0, g = 0, b = 0;
+    for (const o of cells) {
+      const k = o[3] * (1 - ((o[0] - c[0]) * (o[0] - c[0]) + (o[1] - c[1]) * (o[1] - c[1]) + (o[2] - c[2]) * (o[2] - c[2])) / (NEAR * NEAR));
+      if (k > 0) { n += k; r += k * o[0]; g += k * o[1]; b += k * o[2]; }
+    }
+    const mean: Rgb = [r / n, g / n, b / n], hex = hexOf(mean);
+    if (n > mass + 1e-6) { mass = n; main = hex; }
+    if (n < all * 0.02) continue;
+    const dark = tame(hex, CARD), d = rgbOf(dark), top = Math.max(...d);
+    const score = (top - Math.min(...d)) * Math.sqrt(n / all) * (0.4 + 0.6 * top / Math.max(1, ...mean));
+    if (score > most + 1e-6) { most = score; best = dark; }
+  }
+  const c = rgbOf(best || tame(main, CARD)), top = Math.max(...c);
   return top < 16 ? "#242830" : top < 64 ? hexOf(c.map((v) => v * 64 / top) as Rgb) : hexOf(c);
 }

@@ -373,7 +373,8 @@ html.lite .title-bd-layer.out { transition-duration: .16s; }
   background-size: 300% 100%; animation: pc-shimmer 1.4s linear infinite; }
 @keyframes pc-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .pcard.pc-fallback .pc-art, .mu-cover.pc-fallback > .pc-art { opacity: 1; transform: none; background: linear-gradient(135deg, var(--c-card-placeholder), rgba(var(--c-card-placeholder-rgb), .45), var(--c-card-base)); }
-html.lite .pcard.pc-loading::before, html.lite .mu-cover.pc-loading::before { animation: none; }
+/* (also a cover further down that isn't asked for yet: unseen, it would have the page painted in every frame) */
+.mu-cover[data-later].pc-loading::before, html.lite .pcard.pc-loading::before, html.lite .mu-cover.pc-loading::before { animation: none; }
 .pc-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 52%, var(--c-scrim-end) 100%); }
 .pc-new { position: absolute; left: var(--card-inset); top: var(--card-inset); height: 26px; padding: 0 8px; border-radius: var(--r-badge); background: var(--accent); color: var(--on-light); font-size: 13px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; }
 /* Settings → Display → Blur unwatched episode images: the still of an unseen episode, blurred past recognition */

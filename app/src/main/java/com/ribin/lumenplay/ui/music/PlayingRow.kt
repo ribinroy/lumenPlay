@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -86,7 +87,7 @@ import kotlinx.coroutines.launch
 
 /** The Music page's row with what plays, as the mini player, Back and Now playing see it. The rules: core's [NowRow]. */
 @Stable
-internal class RowState(private val page: PageFocus, private val list: LazyListState, private val scope: CoroutineScope) {
+internal class RowState(private val page: PageFocus, private val list: LazyListState, private val scope: CoroutineScope, large: MutableState<NowRow.Large>) {
     /** The page shows "For you". */
     var forYou by mutableStateOf(false)
     /** It has the focus. */
@@ -101,7 +102,7 @@ internal class RowState(private val page: PageFocus, private val list: LazyListS
     /** The song's words, asked for once it is on screen. */
     var words by mutableStateOf<Lyrics?>(null)
     /** What has the large place: the words, or the song's title. */
-    var large by mutableStateOf(NowRow.Large.WORDS)
+    var large by large
 
     /** Enough of its place is in view; before it is laid out: whether its place is. */
     val near by derivedStateOf {
@@ -150,8 +151,9 @@ internal fun AskWords(ui: MusicUi, row: RowState, now: NowSong) = LaunchedEffect
 }
 
 private const val WAIT_MS = 700L
-private val ART = 235.dp
-private val HIGH = 144.dp
+internal val ART = 235.dp
+internal val HIGH = 144.dp
+internal val CARD_RADIUS = 13.dp
 private val FAINT = Color(0xB8FFFFFF)
 
 /**
@@ -175,7 +177,7 @@ internal fun PlayingRow(ui: MusicUi, page: PageFocus, row: RowState, now: NowSon
     val worded = animateFloatAsState(if (row.large == NowRow.Large.WORDS) 1f else 0f, tween(300, easing = LinearEasing), label = "rowWords")
     val wide by remember { derivedStateOf { worded.value < 0.5f } }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(CARD_RADIUS)
     val byColor = if (failed) Color(0xFFFFB3AD) else FAINT
     Column(modifier.padding(start = ui.edge, end = ui.edge, bottom = 18.dp).onFocusChanged { row.held = it.hasFocus }) {
         Row(Modifier.padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +217,7 @@ internal fun PlayingRow(ui: MusicUi, page: PageFocus, row: RowState, now: NowSon
 private val TEXT = 260.dp
 
 /** From the cover at the left into [c]. */
-private fun melt(c: Color) = Brush.horizontalGradient(
+internal fun melt(c: Color) = Brush.horizontalGradient(
     0.426f to c.copy(alpha = 0f), 0.532f to c.copy(alpha = 0.1f), 0.638f to c.copy(alpha = 0.29f), 0.745f to c.copy(alpha = 0.54f), 0.851f to c.copy(alpha = 0.78f), 0.936f to c.copy(alpha = 0.94f), 1f to c,
 )
 
