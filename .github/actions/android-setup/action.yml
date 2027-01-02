@@ -1,0 +1,115 @@
+name: Android build setup
+description: JDK, Gradle (settings for the runner + caches) and the Android SDK, for the Android jobs of ci.yml
+
+# The jobs run side by side, so each has caches of its own (`job`): they would otherwise race for one key.
+#   * libraries — Gradle's home without the build cache: a new entry when a build file changes
+#   * outputs   — the local build cache (org.gradle.caching=true): a new entry for every push to main, so
+#                 a pull request finds what main last built and runs only the tasks its change touches
+# Both fall back to the newest older entry. Only main saves; everything else restores. (GitHub also keeps a
+# pull request's caches to itself.) setup-gradle's own 'basic' cache is off: its one key is made of the
+# build files alone, so it kept the outputs of the day a build file last changed, and a pull request
+# that changes a build file started from nothing.
+
+inputs:
+  job:
+    description: Whose caches (a short name, one per job)
+    required: true
+
+outputs:
+  libraries:
+    description: "'true' when the libraries cache was there for exactly these build files"
+    value: ${{ steps.libraries-main.outputs.cache-hit || steps.libraries.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK 17 (Temurin)
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: Set up Gradle
+      # checks the wrapper's jar; no caches (see above)
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        cache-disabled: true
+        add-job-summary: on-failure
+
+    - name: Gradle settings for the runner (4 cores, 16 GB)
+      # The user home's gradle.properties wins over the project's, which is for a developer's machine.
+      shell: bash
+      run: |
+        mkdir -p ~/.gradle/init.d
+        cat >> ~/.gradle/gradle.properties <<'EOF'
+        org.gradle.parallel=true
+        org.gradle.workers.max=4
+        org.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8
+        kotlin.daemon.jvmargs=-Xmx4g
+        EOF
+
+    - name: Keep only recent outputs (main)
+      # main's entry is the one that is saved: without this it would grow with every merge
+      if: github.ref == 'refs/heads/main'
+      shell: bash
+      run: |
+        cat > ~/.gradle/init.d/cleanup.gradle <<'EOF'
+        beforeSettings { settings ->
+            settings.caches {
+                cleanup = Cleanup.ALWAYS
+                buildCache.removeUnusedEntriesAfterDays = 1
+            }
+        }
+        EOF
+
+    # actions/cache restores now and saves after the job, if it passed; cache/restore only restores
+    - name: Libraries (main)
+      id: libraries-main
+      if: github.ref == 'refs/heads/main'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/wrapper
+          ~/.gradle/caches/*
+          !~/.gradle/caches/build-cache-1
+          !~/.gradle/caches/journal-1
+        key: gradle-libraries-${{ inputs.job }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties') }}
+        restore-keys: gradle-libraries-${{ inputs.job }}-
+
+    - name: Outputs (main)
+      if: github.ref == 'refs/heads/main'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/build-cache-1
+          ~/.gradle/caches/journal-1
+        key: gradle-outputs-${{ inputs.job }}-${{ github.sha }}
+        restore-keys: gradle-outputs-${{ inputs.job }}-
+
+    - name: Libraries
+      id: libraries
+      if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/wrapper
+          ~/.gradle/caches/*
+          !~/.gradle/caches/build-cache-1
+          !~/.gradle/caches/journal-1
+        key: gradle-libraries-${{ inputs.job }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties') }}
+        restore-keys: gradle-libraries-${{ inputs.job }}-
+
+    - name: Outputs
+      if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/build-cache-1
+          ~/.gradle/caches/journal-1
+        key: gradle-outputs-${{ inputs.job }}-${{ github.sha }}
+        restore-keys: gradle-outputs-${{ inputs.job }}-
+
+    - name: Set up Android SDK
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        packages: platform-tools

@@ -1,21 +1,29 @@
 name: CI
 
-# Checks every pull request into main (and every push to main). Both jobs are required
-# status checks on main: a PR can only be merged once they pass.
-#   * android — :core + :app unit tests, Android lint (new errors only: app/lint-baseline.xml)
-#               and a debug build of the Android app (no secrets needed); then LumenMusic, the
-#               same code with -PMUSIC_APP=true: its release build (R8) and the tests about the two apps
+# Checks every pull request into main (and every push to main). "Android tests" and "Web tests" are
+# required status checks on main: a PR can only be merged once they pass.
+#   * android — "Android tests": passes when its parts did, which run side by side (no secrets needed):
+#       android-unit  — :core + :player + :app unit tests, a debug build, and that the release
+#                       sources compile
+#       android-lint  — Android lint (new errors only: app/lint-baseline.xml)
+#       android-music — LumenMusic, the same code with -PMUSIC_APP=true: its release build (R8) and
+#                       the tests about the two apps
 #   * web     — the TV / browser web app (tv/web): unit tests, type check, and both builds
 #               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker), and that only the
 #               GitHub Pages one has the demo data (scripts/check-demo.mjs)
-#   * workflows — actionlint (pinned release, checksum-checked) over .github/workflows when
-#               anything under .github/ changes
+#   * workflows — actionlint (pinned release, checksum-checked) over .github/workflows and a test of
+#               the "Android tests" decision, when anything under .github/ changes
 #   * webos   — dry run of the LG webOS packaging the release does (web build + tv/scripts/ipk.mjs,
 #               no secrets) when tv/ or release.yml changes
 #   * changes — decides which of these a change needs (see the job). A job a change doesn't
-#               touch is skipped by its `if:`, and a skipped required check counts as passed.
+#               touch is skipped by its `if:`, and a skipped required check counts as passed
+#               (`android` itself is never skipped: see there).
 #               No `paths:` filter on the workflow: a run that never starts leaves the
 #               required checks pending forever.
+#
+# The push to main after a merge has, as a rule, exactly the files the pull request's run just passed
+# with (branches must be up to date). If that is proven (.github/scripts/passed-tree.sh), the run on main only
+# fills the caches pull requests read and keeps the debug APK (`passed` below); else it is a full run.
 #
 # Every action is pinned to a full commit SHA, its exact version in the trailing comment; one
 # action = one version across all workflows (ci.yml, pages.yml, release.yml).
@@ -41,7 +49,11 @@ jobs:
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # passed-tree.sh looks up runs and artifacts
     outputs:
+      passed: ${{ steps.passed.outputs.passed }}
       android: ${{ steps.detect.outputs.android }}
       web: ${{ steps.detect.outputs.web }}
       workflows: ${{ steps.detect.outputs.workflows }}
@@ -52,6 +64,39 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # What a pull request's jobs check out (github.sha: the PR merged into main), by its tree id
+      - name: Note the tested tree (pull requests)
+        id: tree
+        if: github.event_name == 'pull_request'
+        continue-on-error: true # without it, main runs in full
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "$tree" > "${RUNNER_TEMP}/tree"
+
+      - name: Keep it for the run on main
+        if: steps.tree.outputs.tree
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tree
+          overwrite: true # a re-run
+          retention-days: 14
+
+      - name: Did a pull request's run pass with these files? (main)
+        id: passed
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if run=$(.github/scripts/passed-tree.sh "$(git rev-parse 'HEAD^{tree}')"); then
+            echo "Run $run passed with exactly these files: only the caches and the debug APK"
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not proven: a full run"
+          fi
 
       # Files changed since the PR's base / the previous main, sorted into what each job reads.
       # Fails open: no base (workflow_dispatch, a new branch's all-zeros `before`) or a diff that
@@ -67,6 +112,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PASSED: ${{ steps.passed.outputs.passed }}
         run: |
           android=true; web=true; workflows=true; webos=true
           case "$EVENT_NAME" in
@@ -87,6 +133,8 @@ jobs:
               case "$f" in
                 .github/workflows/release.yml | scripts/check-music-apk.sh) # ReleaseAssetsTest reads it
                   android=true; why="android" ;;
+                .github/actions/*) # the Android jobs' setup
+                  android=true; why="android" ;;
                 .github/workflows/ci.yml | spec/* | scripts/check-demo.* | \
                 app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
                 app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt | \
@@ -106,6 +154,7 @@ jobs:
               echo "$f -> $why"
             done <<< "$files"
           fi
+          if [ "$PASSED" = true ]; then workflows=false; webos=false; fi # no caches of their own
           echo "android=$android web=$web workflows=$workflows webos=$webos"
           {
             echo "android=$android"
@@ -114,8 +163,10 @@ jobs:
             echo "webos=$webos"
           } >> "$GITHUB_OUTPUT"
 
-  android:
-    name: Android tests
+  # The Android checks, in parts that run side by side. What decides is `android` below, the required
+  # check: a new part must be added to its `needs`.
+  android-unit:
+    name: "Android: tests + builds"
     needs: changes
     # Also runs when `changes` itself failed (fail open); not after a cancel.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
@@ -126,46 +177,30 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - name: Set up JDK, Gradle (caches) and the Android SDK
+        id: setup
+        uses: ./.github/actions/android-setup
         with:
-          distribution: temurin
-          java-version: "17"
+          job: unit
 
-      - name: Set up Gradle (caches)
-        # Saves Gradle's home (dependencies + the local build cache, org.gradle.caching=true) on main
-        # and restores it everywhere else (PRs / tags read main's, never write), so unchanged modules'
-        # tasks come from the cache. 'basic' = the action's open-source GitHub-cache provider.
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-provider: basic
-          add-job-summary: on-failure
+      # Release sources: the demo mode lives in app/src/debug; app/src/release holds its empty
+      # counterparts. CI makes no release APK of LumenPlay (release.yml does, and looks inside it), so
+      # they must at least compile.
+      # Without lintVitalDebug, which assembleDebug brings along (this debug build is not debuggable): the
+      # lint job checks the same code for the same and more.
+      # `libraries` in the conditions here and below: while main has no libraries cache for these build
+      # files, the run is a full one, or the cache would lack what only the full run downloads.
+      - name: Unit tests + debug build + release sources compile without the demo
+        if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'
+        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug -x :app:lintVitalDebug :app:compileReleaseKotlin --no-daemon --configuration-cache
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          packages: platform-tools
+      - name: Caches + debug build only (main, already passed)
+        if: needs.changes.outputs.passed == 'true' && steps.setup.outputs.libraries == 'true'
+        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug -x :app:lintVitalDebug :core:compileReleaseKotlin :player:compileReleaseKotlin --no-daemon --configuration-cache
 
-      - name: Unit tests + lint + debug build
-        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --configuration-cache
-
-      # The demo mode lives in app/src/debug; app/src/release holds its empty counterparts. CI makes no
-      # release APK (release.yml does, and looks inside it), so: the release sources must compile, and
-      # the debug APK must have the demo, which also proves that the check can read a dex.
-      - name: Release sources compile without the demo; the debug APK has it
-        run: |
-          ./gradlew :app:compileReleaseKotlin --no-daemon --configuration-cache
-          node scripts/check-demo.mjs in app/build/outputs/apk/debug/app-debug.apk
-
-      # LumenMusic is this same code: what its build adds is which half of it is left in. So: the
-      # release build, where R8 fails if a screen it has still reaches what it hasn't (the Cast SDK), the
-      # finished APK, and the tests that depend on the switch. The rest was tested above.
-      - name: LumenMusic
-        run: |
-          ./gradlew -PMUSIC_APP=true :app:assembleRelease :app:testDebugUnitTest --tests '*EditionTest' --tests '*ReleaseAssetsTest' --tests '*MusicKidsTest' --no-daemon --configuration-cache
-          apk=app/build/music/outputs/apk/release/app-release.apk
-          scripts/check-music-apk.sh "$apk"
-          node scripts/check-demo.mjs out "$apk"
+      # this also proves that the check can read a dex
+      - name: The debug APK has the demo
+        run: node scripts/check-demo.mjs in app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload the debug APK (main only)
         # The build above already made it: on main it is kept as the "lumenplay-debug-apk" artifact
@@ -176,6 +211,92 @@ jobs:
           name: lumenplay-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  android-lint:
+    name: "Android: lint"
+    needs: changes
+    # Also runs when `changes` itself failed (fail open); not after a cancel.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK, Gradle (caches) and the Android SDK
+        id: setup
+        uses: ./.github/actions/android-setup
+        with:
+          job: lint
+
+      - name: Lint
+        if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'
+        run: ./gradlew :app:lintDebug --no-daemon --configuration-cache
+
+      - name: Caches only (main, already passed)
+        if: needs.changes.outputs.passed == 'true' && steps.setup.outputs.libraries == 'true'
+        run: ./gradlew :core:lintAnalyzeDebug :player:lintAnalyzeDebug --no-daemon --configuration-cache
+
+  # LumenMusic is this same code: what its build adds is which half of it is left in. So: the
+  # release build, where R8 fails if a screen it has still reaches what it hasn't (the Cast SDK), the
+  # finished APK, and the tests that depend on the switch. The rest is tested above.
+  android-music:
+    name: "Android: LumenMusic"
+    needs: changes
+    # Also runs when `changes` itself failed (fail open); not after a cancel.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK, Gradle (caches) and the Android SDK
+        id: setup
+        uses: ./.github/actions/android-setup
+        with:
+          job: music
+
+      - name: Release build + the tests that depend on the switch
+        if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'
+        # the tests against the release classes too, so that the app is compiled once
+        run: ./gradlew -PMUSIC_APP=true :app:assembleRelease :app:testReleaseUnitTest --tests '*EditionTest' --tests '*ReleaseAssetsTest' --tests '*MusicKidsTest' --no-daemon --configuration-cache
+
+      - name: Caches only (main, already passed)
+        if: needs.changes.outputs.passed == 'true' && steps.setup.outputs.libraries == 'true'
+        run: ./gradlew -PMUSIC_APP=true :core:lintVitalAnalyzeRelease :player:lintVitalAnalyzeRelease :app:processReleaseResources --no-daemon --configuration-cache
+
+      - name: It is the music app, without demo data
+        if: needs.changes.outputs.passed != 'true' || steps.setup.outputs.libraries != 'true'
+        run: |
+          apk=app/build/music/outputs/apk/release/app-release.apk
+          scripts/check-music-apk.sh "$apk"
+          node scripts/check-demo.mjs out "$apk"
+
+  # The required check. It always runs (always(): also after a failed or cancelled part), because a
+  # skipped required check counts as passed. Green only if every part passed, or if every part was
+  # skipped and `changes` says that nothing here concerns Android. Anything else is red.
+  # .github/scripts/test-android-gate.mjs tries every combination.
+  android:
+    name: Android tests
+    needs: [changes, android-unit, android-lint, android-music]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed, or none was needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          NEEDED: ${{ needs.changes.outputs.android }}
+          PARTS: ${{ needs.android-unit.result }} ${{ needs.android-lint.result }} ${{ needs.android-music.result }}
+        run: |
+          echo "changes: $CHANGES, Android needed: ${NEEDED:-unknown}; tests + builds, lint, LumenMusic: $PARTS"
+          if [ "$CHANGES" = success ] && [ "$NEEDED" = false ]; then want=skipped; else want=success; fi
+          if [ "$PARTS" != "$want $want $want" ]; then
+            echo "::error::Android checks: every part should be '$want', but they are: $PARTS"
+            exit 1
+          fi
 
   web:
     name: Web tests
@@ -198,33 +319,41 @@ jobs:
           cache: npm
           cache-dependency-path: tv/web/package-lock.json
 
+      # all that is left on main when a pull request's run passed with the same files: npm's cache
       - name: Install
         run: npm ci
 
       - name: Test
+        if: needs.changes.outputs.passed != 'true'
         run: npm test
 
       - name: Build the TV version (LG / Samsung)
+        if: needs.changes.outputs.passed != 'true'
         run: npm run build # tsc --noEmit && vite build
 
       - name: No demo data in the TV version
+        if: needs.changes.outputs.passed != 'true'
         run: node ../../scripts/check-demo.mjs out dist
 
       - name: Build the browser version (Docker image)
+        if: needs.changes.outputs.passed != 'true'
         env:
           VITE_TARGET: browser
         run: npm run build
 
       - name: No demo data in the Docker image's files
+        if: needs.changes.outputs.passed != 'true'
         run: node ../../scripts/check-demo.mjs out dist
 
       - name: Build the website (the only build with ?demo)
+        if: needs.changes.outputs.passed != 'true'
         env:
           VITE_TARGET: browser
           VITE_DEMO: "1"
         run: npm run build
 
       - name: The website has the demo
+        if: needs.changes.outputs.passed != 'true'
         run: node ../../scripts/check-demo.mjs in dist
 
   workflows:
@@ -253,6 +382,9 @@ jobs:
           tar -xzf "${RUNNER_TEMP}/${tarball}" -C "${RUNNER_TEMP}" actionlint
           "${RUNNER_TEMP}/actionlint" -version
           "${RUNNER_TEMP}/actionlint" -color
+
+      - name: The "Android tests" decision, every combination
+        run: node .github/scripts/test-android-gate.mjs
 
   webos:
     name: LG webOS package (dry run)
