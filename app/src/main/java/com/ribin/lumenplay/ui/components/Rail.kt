@@ -80,8 +80,6 @@ fun Rail(
     onClick: (MergedTitle) -> Unit,
     onLongPress: (MergedTitle) -> Unit,
 ) {
-    val sound = LocalNavSound.current
-    val armed = remember { booleanArrayOf(false) }
     // every per-card callback goes through updated-state holders, so the card lambdas only
     // capture (index, title) and stay equal across recompositions → untouched cards skip
     val onFocusIndexNow by rememberUpdatedState(onFocusIndex)
@@ -89,19 +87,7 @@ fun Rail(
     val onClickNow by rememberUpdatedState(onClick)
     val onLongPressNow by rememberUpdatedState(onLongPress)
     val enterAnimOnce = remember { enterAnim }
-    LaunchedEffect(focusedIndex) {
-        if (armed[0]) {
-            sound.play()
-            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIndex }
-            if (info != null) runCatching { state.animateScrollBy(info.offset.toFloat(), Motion.springRow()) }
-            else runCatching { state.animateScrollToItem(focusedIndex) }
-        } else {
-            armed[0] = true
-            if (state.firstVisibleItemIndex != focusedIndex || state.firstVisibleItemScrollOffset != 0) {
-                runCatching { state.scrollToItem(focusedIndex) }
-            }
-        }
-    }
+    FollowFocus(state, focusedIndex)
     // Items read the focused index / active flag through State, so their content lambdas
     // capture nothing that changes per move: a move re-runs only the two items whose
     // "current" flag flips (it re-ran every composed item before).
@@ -171,3 +157,25 @@ fun RowHeading(title: String, subtitle: String?, active: Boolean, modifier: Modi
     }
 }
 
+/**
+ * A rail's own scroll: the focused item comes to rest at the anchor (springRow), the chime
+ * before it. The first time it is placed there without either.
+ */
+@Composable
+internal fun FollowFocus(state: LazyListState, focusedIndex: Int) {
+    val sound = LocalNavSound.current
+    val armed = remember { booleanArrayOf(false) }
+    LaunchedEffect(focusedIndex) {
+        if (armed[0]) {
+            sound.play()
+            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIndex }
+            if (info != null) runCatching { state.animateScrollBy(info.offset.toFloat(), Motion.springRow()) }
+            else runCatching { state.animateScrollToItem(focusedIndex) }
+        } else {
+            armed[0] = true
+            if (state.firstVisibleItemIndex != focusedIndex || state.firstVisibleItemScrollOffset != 0) {
+                runCatching { state.scrollToItem(focusedIndex) }
+            }
+        }
+    }
+}
