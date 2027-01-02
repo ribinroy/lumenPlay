@@ -50,6 +50,22 @@ class CastProgressTest {
         assertEquals(listOf("started:1800000:DIRECT_STREAM", "progress:1811000"), sink.calls)
     }
 
+    /** The reporter's sender waits on the app's own scope: one left per title cast would stay there. */
+    @Test fun theSenderEndsWithTheTitleAfterTheLastReport() {
+        for (how in listOf("finished", "ended", "never started")) {
+            val job = SupervisorJob()
+            val sink = Sink()
+            val reporter = ProgressReporter(CoroutineScope(job + Dispatchers.Unconfined)) { now }
+            reporter.bind(sink)
+            val p = CastProgress(reporter, { pos, d, paused, b -> ReportState("42", "src1", "sess-1", pos, paused, PlayMethod.DIRECT_STREAM, 1, null, d, b) })
+            assertEquals(1, job.children.count())
+            if (how != "never started") p.onStatus(RemoteStatus(RemoteState.PLAYING, 1_000, 6_000_000L))
+            if (how == "finished") p.onStatus(RemoteStatus(RemoteState.IDLE, 0, 6_000_000L, RemoteIdle.FINISHED)) else p.end()
+            assertEquals(how, 0, job.children.count())
+            assertEquals(how, when (how) { "finished" -> "stopped:6000000"; "ended" -> "stopped:1000"; else -> null }, sink.calls.lastOrNull())
+        }
+    }
+
     @Test fun pauseAndResumeAreReportedAtOnce() {
         val (sink, rx) = setup()
         rx.pos = 1_000; rx.send(RemoteState.PLAYING)

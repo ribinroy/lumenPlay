@@ -67,6 +67,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ribin.lumenplay.core.music.PlayState
 import com.ribin.lumenplay.core.update.UpdateNotice
 import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.components.BannerBg
 import com.ribin.lumenplay.ui.components.BannerButton
 import com.ribin.lumenplay.ui.components.HeaderChrome
@@ -211,6 +212,7 @@ fun BoxScope.UpdateCard(card: UpdateCardState, graph: AppGraph, route: String?, 
                 focusedIn(view)?.let { again -> { if (!again()) { focus.clearFocus(); focus.moveFocus(FocusDirection.Next) } } }
             }
             delay(LOOK_EVERY_MS)
+            AppShown.await() // (no window focus there: nothing to offer)
         }
     }
     LaunchedEffect(words == null) { if (words == null) card.started = false }

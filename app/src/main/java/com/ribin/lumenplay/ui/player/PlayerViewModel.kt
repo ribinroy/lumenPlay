@@ -39,6 +39,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.HttpStatusException
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.components.SignedOutText
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.DeviceCaps
@@ -811,6 +812,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             var last = System.currentTimeMillis()
             while (isActive) {
                 delay(250)
+                if (!AppShown.now) { AppShown.await(); last = System.currentTimeMillis() } // (no player there; the time away isn't watching time)
                 val now = System.currentTimeMillis()
                 val dt = now - last
                 last = now

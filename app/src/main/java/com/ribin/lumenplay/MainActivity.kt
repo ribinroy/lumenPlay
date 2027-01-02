@@ -15,6 +15,7 @@ import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.link.DeepLinks
 import com.ribin.lumenplay.link.LinkCaller
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
 import com.ribin.lumenplay.ui.phone.FormFactor
@@ -86,12 +87,14 @@ class MainActivity : ComponentActivity() {
 
     /** Cast devices are looked for only while LumenPlay is on screen (phones; a no-op elsewhere). */
     override fun onStart() {
+        AppShown.started() // (first: what waited for it is up to date by the first frame)
         super.onStart()
         if (phone && !Edition.MUSIC_ONLY) CastHub.startDiscovery()
     }
 
     override fun onStop() {
         (application as LumenPlayApp).graph.musicIfMade?.leaving()
+        AppShown.stopped()
         if (phone && !Edition.MUSIC_ONLY) CastHub.stopDiscovery()
         super.onStop()
     }

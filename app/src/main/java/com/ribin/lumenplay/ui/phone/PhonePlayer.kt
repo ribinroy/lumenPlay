@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import androidx.activity.compose.LocalActivity
+import com.ribin.lumenplay.ui.AppShown
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.rememberDayClock
 import androidx.activity.compose.BackHandler
@@ -193,6 +194,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
                 position.longValue = vm.mediaPositionMs()
                 duration = vm.durationMs()
                 delay(if (osdShown.value) 250 else 1000)
+                AppShown.await()
             }
         } finally {
             p.removeListener(l)
@@ -655,7 +657,7 @@ private fun ScrubberAndTimes(shownMs: () -> Long, seekedAt: () -> Long, dragging
 @Composable
 private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifier, speed: Float?) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L); AppShown.await() } }
     val dayClock = rememberDayClock()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Txt(dayClock.time(now), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
