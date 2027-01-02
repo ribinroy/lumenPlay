@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound

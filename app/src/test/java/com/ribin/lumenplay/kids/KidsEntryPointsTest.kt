@@ -11,14 +11,19 @@ import java.io.File
  * wiring to it (no Android runtime in these tests, so it reads the sources).
  */
 class KidsEntryPointsTest {
-    private val root: File by lazy {
+    /** The sources of :app and of every module it was split into (:core and :player are tested there). */
+    private val modules: List<File> by lazy {
         var d: File? = File("").absoluteFile
         while (d != null && !File(d, "settings.gradle.kts").exists()) d = d.parentFile
-        File(d!!, "app/src/main/java/com/ribin/lumenplay")
+        val all = Regex("""^include\(":([\w-]+)"\)""", RegexOption.MULTILINE).findAll(File(d!!, "settings.gradle.kts").readText()).map { it.groupValues[1] }.toList()
+        assertTrue("$all", all.containsAll(listOf("app", "core", "player", "data")))
+        (all - setOf("core", "player")).map { File(d, it) }
     }
-    private fun src(path: String) = File(root, path).readText()
-    private fun debugSrc(path: String) = File(root, "../../../../../debug/java/com/ribin/lumenplay/$path").readText()
-    private fun filesWith(text: String) = root.walkTopDown().filter { it.isFile && text in it.readText() }.map { it.relativeTo(root).path }.sorted().toList()
+    private fun roots(set: String) = modules.map { File(it, "src/$set/java/com/ribin/lumenplay") }.filter { it.isDirectory }
+    private fun src(path: String, set: String = "main") = roots(set).map { File(it, path) }.single { it.isFile }.readText()
+    private fun debugSrc(path: String) = src(path, "debug")
+    private fun filesWith(text: String) =
+        roots("main").flatMap { root -> root.walkTopDown().filter { it.isFile && text in it.readText() }.map { it.relativeTo(root).path } }.sorted()
 
     /** Home, grids, search, voice, Details, person, collection, similar, trailers, favorites, links: all get their sources here. */
     @Test fun sourcesAreMadeInOnePlaceOnlyAndWrapped() {

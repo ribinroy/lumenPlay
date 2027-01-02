@@ -11,6 +11,8 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okio.Path.Companion.toOkioPath
 import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.data.AppHost
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.data.CrashGuard
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.trimTitleLogoCache
@@ -29,13 +31,16 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
  * their own dispatcher (posters never hold up a Home row's call). Image requests
  * must carry server tokens as headers (see core ArtworkUrls → ImageRequest.headers).
  */
-class LumenPlayApp : Application(), SingletonImageLoader.Factory {
+class LumenPlayApp : Application(), SingletonImageLoader.Factory, AppHost {
     /** Process-wide singletons (stores, clients, repository, Home cache). */
-    lateinit var graph: AppGraph
+    override lateinit var graph: AppGraph
         private set
 
     /** Completes once [graph] exists (a provider call can arrive during [onCreate]). */
-    val graphReady = CompletableDeferred<AppGraph>()
+    override val graphReady = CompletableDeferred<AppGraph>()
+
+    override val mainActivity = MainActivity::class.java
+    override fun noCoverBitmap(px: Int) = com.ribin.lumenplay.ui.music.noCoverBitmap(px)
 
     override fun onCreate() {
         super.onCreate()

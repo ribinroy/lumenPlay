@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ribin.lumenplay.cast.CastHub
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.link.DeepLinks
 import com.ribin.lumenplay.link.LinkCaller

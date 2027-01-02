@@ -37,7 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.VideoDecoder

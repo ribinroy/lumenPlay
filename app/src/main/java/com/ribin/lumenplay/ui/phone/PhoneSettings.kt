@@ -53,7 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.prefs.AppSettings

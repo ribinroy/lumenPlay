@@ -1,7 +1,6 @@
 package com.ribin.lumenplay.ui.music
 
 import android.app.Application
-import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -42,7 +41,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.LumenPlayApp
-import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.music.CoverContrast
 import com.ribin.lumenplay.core.music.Folder
 import com.ribin.lumenplay.core.music.Folders
@@ -103,15 +101,6 @@ internal suspend fun Music.openFolder(trail: List<Folder>, show: (FolderState) -
             else FolderState.Words(if (here == null) "No music library here." else "This folder is empty.", FolderState.Button.BACK.takeIf { trail.isNotEmpty() }),
         )
     }.onFailure { show(FolderState.Words(Folders.failWords(it), FolderState.Button.AGAIN)) }
-}
-
-/** A folder and those above it, as the page's route has them: id/title/id/title…, each encoded. */
-internal object FolderTrail {
-    fun write(trail: List<Folder>): String = trail.joinToString("/") { "${Uri.encode(it.ref.id)}/${Uri.encode(it.title)}" }
-    fun read(serverKey: String, text: String): List<Folder> {
-        val kind = ServerKind.entries.firstOrNull { it.name == serverKey.substringBefore(':') } ?: return emptyList()
-        return text.split('/').map(Uri::decode).chunked(2).filter { it.size == 2 }.map { (id, title) -> Folder(MusicRef(kind, serverKey.substringAfter(':'), id), title) }
-    }
 }
 
 class MusicFolderViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {

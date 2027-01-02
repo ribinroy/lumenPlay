@@ -7,7 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.BrowseQuery
 import com.ribin.lumenplay.core.library.BrowseSort

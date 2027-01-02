@@ -54,7 +54,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.SuccessResult
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.KenBurns
 import com.ribin.lumenplay.core.library.KenBurnsMove

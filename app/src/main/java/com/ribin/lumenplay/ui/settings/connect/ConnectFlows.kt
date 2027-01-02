@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /*
@@ -46,15 +45,6 @@ sealed interface CodeState {
     data class PickServer(val servers: List<ServerChoice>) : CodeState
     data class Success(val user: SignedInUser?, val server: Server, val detail: String) : CodeState
     data class Error(val message: String, val retry: Boolean = true) : CodeState
-}
-
-/**
- * A server the user can pick (Plex resource or discovered / manually entered Jellyfin).
- * [recent]: one of the last servers connected to (RecentServers), listed first and forgettable.
- */
-data class ServerChoice(val name: String, val url: String, val id: String?, val recent: Boolean = false) {
-    /** "192.168.0.20:8096" / "jellyfin.example.com" — host (+ port unless the scheme's default) shown next to the name. */
-    val address: String get() = url.toHttpUrlOrNull()?.let { if (it.port == HttpUrl.defaultPort(it.scheme)) it.host else "${it.host}:${it.port}" } ?: url
 }
 
 /** Plex PIN link: code at plex.tv/link → token → server (auto if one) → saved. */

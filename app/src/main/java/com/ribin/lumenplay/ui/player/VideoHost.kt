@@ -39,8 +39,9 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.R
+import com.ribin.lumenplay.data.R as DataR
 import com.ribin.lumenplay.core.prefs.SubtitleEdge
 import com.ribin.lumenplay.core.prefs.SubtitlePosition
 import com.ribin.lumenplay.core.prefs.SubtitleSettings
@@ -184,7 +185,7 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
             SubtitleEdge.DEPRESSED -> CaptionStyleCompat.EDGE_TYPE_DEPRESSED
         }
         val typeface = runCatching {
-            ResourcesCompat.getFont(context, if (s.bold) R.font.manrope_extrabold else R.font.manrope_semibold)
+            ResourcesCompat.getFont(context, if (s.bold) DataR.font.manrope_extrabold else DataR.font.manrope_semibold)
         }.getOrNull() ?: if (s.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         subtitleView.setStyle(CaptionStyleCompat(s.color.argb.toInt(), Color.argb(bgAlpha, 0, 0, 0), Color.TRANSPARENT, edge, Color.BLACK, typeface))
         subtitleView.setFractionalTextSize(BASE_TEXT_FRACTION * s.size.scale)

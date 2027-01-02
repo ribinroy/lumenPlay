@@ -84,6 +84,16 @@ subprojects {
             }
         }
         if (appPart) dependencies {
+            "implementation"(platform(libs.compose.bom))
+            // The libraries under everything, as :app lists them: so every module is compiled and tested against
+            // the versions the APK has. Without them it would get older ones that other libraries ask for and
+            // that gradle/verification-metadata.xml doesn't know.
+            for (lib in listOf(
+                libs.androidx.core.ktx, libs.androidx.activity.compose, libs.androidx.profileinstaller,
+                libs.compose.ui, libs.compose.ui.graphics, libs.compose.foundation,
+                libs.androidx.lifecycle.runtime.compose, libs.androidx.lifecycle.viewmodel.compose,
+                libs.coil.compose, libs.androidx.navigation.compose, libs.androidx.palette.ktx, libs.kotlinx.coroutines.android,
+            )) "implementation"(lib)
             "testImplementation"(libs.junit)
             "testImplementation"(libs.kotlinx.coroutines.test)
             "testImplementation"(libs.okhttp.mockwebserver)

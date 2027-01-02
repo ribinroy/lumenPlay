@@ -5,7 +5,7 @@ import com.ribin.lumenplay.ui.components.LocalServerMarks
 import android.util.Log
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.IntOffset
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.core.library.label
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween

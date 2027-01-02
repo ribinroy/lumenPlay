@@ -5,7 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.data.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeLoadGate
 import com.ribin.lumenplay.core.library.HomeLoadWindow

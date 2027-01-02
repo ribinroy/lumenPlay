@@ -45,22 +45,6 @@ val releaseKeystoreFile: File? = signingValue("LUMEN_KEYSTORE")?.let { path ->
 }
 val hasReleaseSigning: Boolean = releaseKeystoreFile?.exists() == true
 
-// ---------------------------------------------------------------------------
-// Dev seed (DEBUG builds only)
-// ---------------------------------------------------------------------------
-// The untracked, gitignored /dev.properties may hold PLEX_URL / PLEX_TOKEN for a test
-// server. They are NOT compiled into any APK: `scripts/push-dev-seed.sh` pushes them to the
-// device over adb, where the debug-only DevSeed (src/debug) reads and deletes the file. Only
-// SCREENSAVER_SECONDS (not a secret) is read here. Never commit dev.properties.
-val devProps = Properties().apply {
-    val f = rootProject.file("dev.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-
-/** Java string literal for a buildConfigField (escapes quotes/backslashes). */
-fun javaString(v: String?): String =
-    "\"" + (v ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
 android {
     namespace = "com.ribin.lumenplay"
     compileSdk = 37
@@ -72,20 +56,9 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
-        // Public repo the in-app updater checks for releases (owner/repo): this repo — CI
-        // publishes the signed APK to its GitHub Releases (see RELEASING.md).
-        // LumenMusic has releases of its own there, never the latest one (see Edition.kt).
-        // -PUPDATE_FEED=http://10.0.2.2:… : the updater asks a local pretend release (emulator tests only)
-        val releases = "https://api.github.com/repos/ribinroy/lumenPlay/releases"
-        buildConfigField("String", "UPDATE_FEED", "\"${project.findProperty("UPDATE_FEED") ?: if (musicApp) "$releases?per_page=20" else "$releases/latest"}\"")
-        buildConfigField("boolean", "MUSIC_APP", "$musicApp")
-        // -PTEXTURE_VIDEO=true (test builds): video in a TextureView so adb screenshots capture it
         // -PPROFILEABLE=true (test builds): adb / perfetto may trace this build
         manifestPlaceholders["devLaunch"] = "false"
         manifestPlaceholders["profileableShell"] = if (project.findProperty("PROFILEABLE") == "true") "true" else "false"
-        buildConfigField("boolean", "TEXTURE_VIDEO", if (project.findProperty("TEXTURE_VIDEO") == "true") "true" else "false")
-        buildConfigField("boolean", "DEV_LOGS", "false")
-        buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
     }
 
     signingConfigs {
@@ -108,11 +81,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            val devLogs = project.findProperty("DEV_LOGS") == "true"
-            buildConfigField("boolean", "DEV_LOGS", if (devLogs) "true" else "false") // -PDEV_LOGS=true: diagnostics in a release build
+            val devLogs = project.findProperty("DEV_LOGS") == "true" // (the switches in code: data/build.gradle.kts)
             // the shell-only DevLaunch entry (test extras): only in -PDEV_LOGS=true test builds
             manifestPlaceholders["devLaunch"] = if (devLogs) "true" else "false"
-            buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", (project.findProperty("SCREENSAVER_SECONDS") as String? ?: "0")) // -PSCREENSAVER_SECONDS=N: test builds start it after N idle s
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -129,16 +100,6 @@ android {
         getByName("debug") {
             isMinifyEnabled = false
             manifestPlaceholders["devLaunch"] = "true"
-            // isDebuggable is false (AOT speed), so BuildConfig.DEBUG is false too: dev logging
-            // keys off this flag instead. Never logs tokens.
-            buildConfigField("boolean", "DEV_LOGS", "true")
-            // `am start -S -n com.ribin.lumenplay/.DevLaunch --ez demo true`: fictional
-            // in-memory servers + generated artwork. Its code is in src/debug (data/demo), so no other
-            // build has it; src/release holds the empty counterparts.
-            // Testing aid: `-PscreensaverSeconds=20` (or SCREENSAVER_SECONDS in dev.properties)
-            // starts the screensaver after that many idle seconds instead of minutes. 0 = off.
-            buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS",
-                ((project.findProperty("screensaverSeconds") as String?) ?: devProps.getProperty("SCREENSAVER_SECONDS") ?: "0").trim().toIntOrNull()?.coerceAtLeast(0)?.toString() ?: "0")
             // Non-debuggable lets ART AOT-compile it (speed-profile + the bundled Compose
             // baseline profiles) instead of JIT-only interpreted debug mode — much faster
             // cold start on the stick. Flip to true temporarily to attach a debugger / run-as.
@@ -199,13 +160,12 @@ androidComponents {
     }
 }
 
-// Files the tests read that Gradle can't know of (DemoSpecExportTest, LicencesTest, ReleaseAssetsTest,
-// KidsEntryPointsTest). Undeclared, a change of them alone would take the last result from the build cache.
+// Files the tests read that Gradle can't know of (LicencesTest; KidsEntryPointsTest: the sources of every
+// part of the app). Undeclared, a change of them alone would take the last result from the build cache.
 tasks.withType<Test>().configureEach {
     inputs.files(
-        rootProject.file("spec/demo.json"), rootProject.file("gradle/libs.versions.toml"),
-        rootProject.file(".github/workflows/release.yml"),
-        fileTree("src/main/assets"), fileTree("src/main/java"), fileTree("src/debug/java"),
+        rootProject.file("gradle/libs.versions.toml"), rootProject.file("settings.gradle.kts"), fileTree("src/main/assets"),
+        fileTree(rootDir) { include("*/src/main/java/**", "*/src/debug/java/**"); exclude("core/**", "player/**") },
     ).withPropertyName("readFiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
@@ -217,6 +177,8 @@ if (musicApp) for (type in listOf("debug", "release")) configurations.named { it
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":player"))
+    implementation(project(":data"))
 
     implementation(platform(libs.compose.bom))
 
@@ -250,9 +212,6 @@ dependencies {
     implementation(libs.androidx.mediarouter)
     implementation(libs.androidx.fragment) // over the Cast SDK's Fragment 1.1.0 (see libs.versions.toml)
 
-    // Player: the Media3 engine + device probe live in the shared :player module, which
-    // also brings the Media3 libraries (exoplayer, hls, okhttp data source, session, ui).
-    implementation(project(":player"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
