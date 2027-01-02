@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.identify
 
+import com.ribin.lumenplay.ui.components.NoArtBrush
 import androidx.compose.foundation.background
 import coil3.request.crossfade
 import androidx.compose.foundation.border
@@ -167,7 +168,7 @@ private fun CandidateRow(c: MatchCandidate, modifier: Modifier, onClick: () -> U
 }
 
 /**
- * A candidate's poster on a placeholder tile. The URL is the metadata provider's own (TMDb,
+ * A candidate's poster, over the cards' gradient for none or one that fails. The URL is the metadata provider's own (TMDb,
  * Plex's metadata CDN — absolute http(s) only, see the core parsers): no server token is
  * involved, so it is loaded as is.
  */
@@ -176,7 +177,7 @@ internal fun Poster(url: String?, modifier: Modifier) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(6.dp)
     val request = remember(url) { url?.let { CoilRequest.Builder(ctx).data(it).size(180, 270).crossfade(false).build() } }
-    Box(modifier.clip(shape).background(Color(0x14FFFFFF), shape).border(1.dp, Color(0x14FFFFFF), shape)) {
+    Box(modifier.clip(shape).background(LumenColors.CardBase).background(NoArtBrush).border(1.dp, Color(0x14FFFFFF), shape)) {
         if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
     }
 }

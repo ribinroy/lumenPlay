@@ -17,7 +17,7 @@ import com.ribin.lumenplay.core.music.Repeat
 
 /**
  * What the system sees of the music (notification, lock screen, headset and media keys): the song that
- * plays, and the few things it may ask for. The queue stays LumenPlay's. [cover]: its picture as a JPEG.
+ * plays, and the few things it may ask for. The queue stays LumenPlay's. [cover]: its picture (the note without one) as a JPEG.
  */
 @OptIn(UnstableApi::class)
 class MusicSessionPlayer(private val music: Music) : SimpleBasePlayer(Looper.getMainLooper()) {

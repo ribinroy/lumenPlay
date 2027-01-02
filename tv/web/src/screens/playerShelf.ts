@@ -22,8 +22,8 @@ import { episodeCode, progress, type MediaItem } from "../model";
 import { navChime } from "../navSound";
 import type { Action } from "../platform";
 import { cardLook, spoilerArt } from "../prefs";
-import { h, icon, revealArt } from "../ui/dom";
-import { watchedBadge } from "./cards";
+import { h, icon } from "../ui/dom";
+import { cellArt, watchedBadge } from "./cards";
 import { runtime } from "./titleText";
 
 /** Card size (72 × 128 dp), the gap between cards (12 dp). */
@@ -94,6 +94,7 @@ export function episodeCard(e: MediaItem, playing: boolean, w = SHELF_CARD_W, ht
   if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images
   const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, ht * 1.1);
   if (src) c.setAttribute("data-art", src);
+  else cellArt(c, undefined);
   return c;
 }
 
@@ -193,7 +194,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
       c.classList.toggle("focused", open && i === index);
       if (i >= index - ART_BEHIND && i <= index + ART_AHEAD) {
         const src = c.getAttribute("data-art");
-        if (src) { c.removeAttribute("data-art"); revealArt(c.querySelector(".pc-art") as HTMLElement, src); }
+        if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
       }
     });
     // mobile mode: the row scrolls natively (a finger), so no transform
@@ -293,7 +294,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
       for (let i = Math.max(0, first - 1); i <= Math.min(cells.length - 1, first + ART_AHEAD); i++) {
         const c = cells[i].lastChild as HTMLElement;
         const src = c.getAttribute("data-art");
-        if (src) { c.removeAttribute("data-art"); revealArt(c.querySelector(".pc-art") as HTMLElement, src); }
+        if (src) { c.removeAttribute("data-art"); cellArt(c, src); }
       }
     }, { passive: true });
   }

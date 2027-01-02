@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.ui.components.NoArtBrush
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import android.util.Log
 import androidx.compose.runtime.rememberUpdatedState
@@ -340,7 +341,8 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
         if (thumbnails != null) {
             val shape = RoundedCornerShape(8.dp)
             Box(Modifier.size(150.dp, 84.dp).clip(shape).background(LumenColors.CardBase).border(1.5.dp, LumenColors.Rim, shape)) {
-                bmp?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                if (bmp == null) Box(Modifier.matchParentSize().background(NoArtBrush))
+                else Image(bmp, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             }
         }
         Txt(clockTime(pos), LumenType.style(13.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowSoft).copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))

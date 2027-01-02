@@ -107,3 +107,17 @@ export function revealArt(box: HTMLElement, src: string, done?: (img: HTMLImageE
   if (done) img.onerror = () => { if (!shown) { shown = true; done(null); } };
   img.src = src;
 }
+
+/**
+ * [src] as [box]'s background once it has loaded. Until then, without one or when it fails: what the
+ * stylesheet gives the box (`--g-no-art`), never the picture it showed before.
+ */
+const wantedArt = new WeakMap<HTMLElement, string>();
+export function backArt(box: HTMLElement, src: string | undefined): void {
+  wantedArt.set(box, src || "");
+  box.style.backgroundImage = "";
+  if (!src) return;
+  const img = new Image();
+  img.onload = () => { if (wantedArt.get(box) === src) box.style.backgroundImage = `url("${src}")`; };
+  img.src = src;
+}

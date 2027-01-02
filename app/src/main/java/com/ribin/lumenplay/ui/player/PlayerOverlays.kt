@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.ui.components.NoArtBrush
 import com.ribin.lumenplay.core.playback.SubtitleTiming
 import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.core.player.SubtitleSearchUi
@@ -203,7 +204,7 @@ fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean, osdVisible: Boolean, 
                 val resolver = LocalArtwork.current
                 val art = u.item.still ?: u.item.backdrop ?: u.item.poster
                 val req = remember(u.item.key) { resolver.coil(ctx, u.item.server, art, 164, 92) }
-                Box(Modifier.size(82.dp, 46.dp).clip(RoundedCornerShape(7.dp)).background(LumenColors.CardBase)) {
+                Box(Modifier.size(82.dp, 46.dp).clip(RoundedCornerShape(7.dp)).background(LumenColors.CardBase).background(NoArtBrush)) {
                     if (req != null) AsyncImage(req, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 }
                 Column(Modifier.padding(start = 10.dp)) {

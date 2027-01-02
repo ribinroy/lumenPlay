@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.ui.components.NoArtBrush
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -113,10 +114,12 @@ fun MissingArt(e: MissingEpisode, w: Dp, h: Dp) {
         with(density) { if (blur) resolver.coil(ctx, e.server, e.still ?: e.backdrop, 40, 22) else resolver.coil(ctx, e.server, e.still ?: e.backdrop, w.roundToPx(), h.roundToPx()) }
     }
     var loaded by remember(request) { mutableStateOf(false) }
+    var failed by remember(request) { mutableStateOf(request == null) }
     val reveal by animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "missingArt")
     Box(Modifier.fillMaxSize().background(LumenColors.CardBase)) {
+        if (failed) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ART_ALPHA }.background(NoArtBrush))
         if (request != null) AsyncImage(
-            request, null, contentScale = ContentScale.Crop, colorFilter = Grey, onSuccess = { loaded = true },
+            request, null, contentScale = ContentScale.Crop, colorFilter = Grey, onSuccess = { loaded = true }, onError = { failed = true },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = reveal * ART_ALPHA },
         )
         Box(Modifier.fillMaxSize().background(Scrim))
