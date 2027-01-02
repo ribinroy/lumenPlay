@@ -58,7 +58,7 @@ export function coverDeck(p: MusicPlayer, row: HTMLElement, first: HTMLElement, 
     if (!e) return;
     // (on its side the names stand beside the cover: a shorter way)
     const lie = disc(at / step), reach = framed ? step * 0.6 : step;
-    e.style.setProperty("--sx", `${(lie.x * reach).toFixed(1)}px`);
+    e.style.setProperty("--sx", `${Math.round(lie.x * reach * 10) / 10}px`);
     e.style.setProperty("--sy", `${(lie.y * reach).toFixed(1)}px`);
     e.style.setProperty("--sr", `${lie.turn.toFixed(2)}deg`);
     e.style.setProperty("--ss", lie.scale.toFixed(4));
