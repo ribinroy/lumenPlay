@@ -14,34 +14,53 @@ git tag -a v0.3.0 -m "LumenPlay 0.3.0"
 git push origin v0.3.0
 ```
 
-CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) derives the version
-from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`; minor/patch
-≤ 99; malformed tags fail), refuses a tag whose commit is not on `main`, runs the same
-unit tests + lint as CI (`:core` + `:app` unit tests, `:app:lintDebug`), builds the R8-minified release APK
-signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
-Release (with the workflow's own `GITHUB_TOKEN`; only the jobs that publish can write). The same APK is
-also attached as a fixed-name `lumenplay.apk`, so
-`https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk` always serves
-the newest build (the README's install link and the Downloader short code point there). The
-in-app updater prefers the versioned asset; both are identical.
-The keystore is decoded only for the Gradle step and deleted as soon as it exits.
-When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
-fresh runner that never sees the keystore, with a read-only token) then runs its tests and
-builds the LG webOS package with `tv/scripts/ipk.mjs` (our own packager, Node's standard library only);
-a small job that runs no npm code (`webos-ipk-attach`, with write access)
-attaches `lumenplay-<version>-lg-webos.ipk` to that release
-(install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
-LumenMusic (`music-app`, after the release job, same version and key) is built with
-`-PMUSIC_APP=true` and published as `lumenmusic-<version>.apk` in a **release of its own**, tagged
-`lumenmusic-v<version>` by the workflow and never marked as the latest. **Never attach an .apk to LumenPlay's release,
-and never mark a `lumenmusic-v` release as the latest:** LumenPlay up to 0.6.2 takes the first `.apk` of the latest
-release that isn't called `lumenplay.apk`, so with a second one there its update may fetch the wrong file and fail
-(`ReleaseAssetsTest` keeps release.yml to this). If the job fails, LumenPlay's release stands; re-run the job.
-A last job (`provenance`, the only one with `id-token: write` + `attestations: write`, read-only
-contents) downloads both releases' APKs and the `.ipk` and attests them with
-`actions/attest-build-provenance` (signed SLSA build provenance; see
+CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) first builds and checks everything
+side by side, then publishes. It derives the version from the tag (`vMAJOR.MINOR.PATCH` → code
+`MAJOR·10000 + MINOR·100 + PATCH`; minor/patch ≤ 99; malformed tags fail) and refuses a tag whose commit is
+not on `main`.
+
+**Gates.** Nothing at all is published unless all of these passed: the same unit tests + lint as CI
+(`:core` + `:player` + `:app`, `:app:lintDebug`), the web app's tests, LumenPlay's R8-minified release APK signed with the
+release key, and the LG webOS package (`tv/scripts/ipk.mjs`: our own packager, Node's standard library only).
+
+**LumenPlay's release** (`publish`) is then this repo's GitHub Release, with all its files at once:
+- `lumenplay-<version>.apk`, and the same file under the fixed name `lumenplay.apk`, so
+  `https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk` always serves the newest build (the
+  README's install link and the Downloader short code point there). The in-app updater prefers the versioned one.
+- `lumenplay-<version>-lg-webos.ipk` (install with Developer Mode:
+  `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
+
+**LumenMusic** (`music-apk`, same version and key, built with `-PMUSIC_APP=true`) follows as
+`lumenmusic-<version>.apk` in a **release of its own** (`publish-music`), tagged `lumenmusic-v<version>` by the
+workflow and never marked as the latest. Trouble with it never holds LumenPlay back. **Never attach an .apk to
+LumenPlay's release, and never mark a `lumenmusic-v` release as the latest:** LumenPlay up to 0.6.2 takes the first
+`.apk` of the latest release that isn't called `lumenplay.apk`, so with a second one there its update may fetch the wrong
+file and fail (`ReleaseAssetsTest` keeps release.yml to this).
+
+**The Docker image** is built alongside (`image`, pushed nowhere) and goes to ghcr.io (`publish-image`), `:latest`
+last, only after LumenPlay's release is out.
+
+**Who may do what.** The keystore is only in the two APK jobs, decoded for the Gradle step and deleted as soon as it
+exits; they run no npm packages. Only the publishing jobs have write tokens, and they run no code of this repo:
+they download the built files, compare their SHA-256 with what the build jobs reported, and upload. `provenance`
+(the only one with `id-token: write` + `attestations: write`) downloads both releases' APKs and the `.ipk` and
+attests them with `actions/attest-build-provenance` (signed SLSA build provenance; see
 [Verifying a download](#verifying-a-download)).
-The Docker image (`web-image`) is pushed only after the release job succeeded.
+
+### If the release run fails
+
+Open the run (Actions → Release) and see whether `publish` is green.
+- **`publish` did not run or failed:** nothing is out. For a hiccup (network, runner, a flaky test) press *Re-run
+  failed jobs*: what passed is kept (the built files for 7 days; after that *Re-run all jobs*). For a real
+  fault, fix it on `main` and push the next version's tag; leave the failed tag as it is. If `publish` itself failed,
+  first look under Releases for a draft it left: a re-run reuses it.
+- **`publish` is green, another job is red:** LumenPlay is out and fine. *Re-run failed jobs* brings the rest:
+  LumenMusic, the image, the attestations or the website. Never upload an APK by hand.
+
+To try a change of release.yml without a tag: Actions → Release → *Run workflow* on the branch. That dry run
+builds and checks everything, with the debug key instead of the release key, and can't publish.
+What is published when a job fails is tested by `.github/scripts/test-release.mjs` on every change under `.github/`.
+
 Every push to `main` that changes the Android app also keeps CI's debug APK as the
 `lumenplay-debug-apk` artifact of that CI run (a test copy, no secrets, kept 90 days).
 
@@ -139,8 +158,8 @@ Repository secrets on `ribinroy/lumenPlay` (Settings → Secrets and variables �
 | `KEY_ALIAS` | `LUMEN_KEY_ALIAS` |
 | `KEY_PASSWORD` | `LUMEN_KEY_PASS` |
 
-The workflow checks the four signing secrets up front and fails with a clear message if one
-is missing. Secrets are never available to pull requests from forks.
+The APK jobs fail with a clear message if one of the four signing secrets is missing, and then nothing is
+published. Secrets are never available to pull requests from forks.
 
 **The repo is public:** never commit `local.properties`, `dev.properties`, `app/keystore/`
 or tokens (all git-ignored). No build embeds an API key: subtitle search goes through the

@@ -1,21 +1,35 @@
 name: Release
 
-# Jobs:
-#   * release        — on a pushed "v*" tag: builds a SIGNED release APK and publishes
-#                      it as a GitHub Release of THIS (public) repo — the in-app updater
-#                      reads its latest release unauthenticated.
-#   * music-app      — after `release`: LumenMusic (the same code with -PMUSIC_APP=true), signed the
-#                      same way, as a release of its OWN (lumenmusic-v<version>, never the latest one): the
-#                      LumenPlay versions already installed take any .apk of the latest release.
-#   * webos-ipk      — after `release`: when the tagged commit has the TV web app (tv/web),
-#                      builds the LG webOS .ipk with a read-only token, on a fresh runner (npm
-#                      packages never run next to the keystore or a write token).
-#   * webos-ipk-attach — attaches that .ipk to the release (write token, no npm code).
-#   * provenance     — signed build-provenance attestations for the released APKs + .ipk.
-#   * web-image      — after `release`: the web app's Docker image (nginx + the browser build)
-#                      to ghcr.io/<owner>/lumenplay-web:<version> and :latest, for home servers.
-#   * site           — after `release`: redeploys the browser version (pages.yml) on main.
-# Tags only. The debug APK of every push to main comes from CI (ci.yml), which builds it anyway.
+# Runs on a pushed "v*" tag. First everything is built and checked, side by side, with a read-only token;
+# then it is published, by jobs that run no code of this repo and no packages.
+#
+#   Build + check (side by side after `version`)
+#   * version     — the tag must be on main; version name + code from the tag
+#   * tests, lint — the same Gradle gates as CI
+#   * web-tests   — the web app's tests, once for the .ipk and the Docker image
+#   * apk         — LumenPlay's SIGNED release APK
+#   * music-apk   — LumenMusic's (the same code with -PMUSIC_APP=true), signed the same way
+#   * webos-ipk   — the LG webOS package
+#   * image       — the Docker image (nginx + the browser build) as a file, pushed nowhere
+#   Publish
+#   * publish     — needs version, tests, lint, web-tests, apk and webos-ipk: if one of them fails, nothing
+#                   at all is published. LumenPlay's files as one GitHub Release of THIS (public) repo; the
+#                   in-app updater reads its latest release unauthenticated.
+#   * publish-music — after `publish`: LumenMusic in a release of its OWN (lumenmusic-v<version>, never the
+#                   latest one): the LumenPlay versions already installed take any .apk of the latest
+#                   release. Trouble with it, here or in music-apk, never holds LumenPlay back.
+#   * publish-image — after `publish`: the image to ghcr.io/<owner>/lumenplay-web:<version> and :latest
+#   * provenance  — after both releases: signed build-provenance attestations for the APKs + .ipk
+#   * site        — after `publish`: redeploys the browser version (pages.yml) on main
+#
+# Files go from job to job as artifacts, their SHA-256 as job outputs; what publishes compares the two.
+#
+# Dry run (Actions → Release → Run workflow): all of "Build + check", then `dry-run` instead of
+# publishing: the same comparison, and the image is unpacked. It can't publish: every job that could runs
+# for a pushed tag only, and no other job has a write token. It never gets the signing secrets either
+# (any branch can be picked): its APKs have the debug key.
+# What is published when: tested by .github/scripts/test-release.mjs (ci.yml, "Workflow checks").
+# The debug APK of every push to main comes from CI (ci.yml), which builds it anyway.
 #
 # Every action is pinned to a full commit SHA, its exact version in the trailing comment; one
 # action = one version across all workflows (ci.yml, pages.yml, release.yml).
@@ -24,22 +38,16 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
-# Least privilege: read-only by default; only `release`, `music-app` and `webos-ipk-attach` may write (to
-# create a GitHub Release + upload the APK / .ipk, with the workflow's own GITHUB_TOKEN). Checkouts
-# don't persist that token in .git/config, so build steps can't read it from there.
+# Least privilege: read-only by default; only the publishing jobs may write (with the workflow's own
+# GITHUB_TOKEN). Checkouts don't persist that token in .git/config, so build steps can't read it there.
 permissions:
   contents: read
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # Signed release on a version tag -> a GitHub Release of this repo
-  # ---------------------------------------------------------------------------
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
+  version:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     outputs:
       version_name: ${{ steps.version.outputs.version_name }}
       version_code: ${{ steps.version.outputs.version_code }}
@@ -51,52 +59,15 @@ jobs:
           fetch-depth: 0 # full history: the tag must be checked against main below
 
       - name: The tag must be on main
+        if: github.event_name == 'push'
         # Releases come only from reviewed code: a v* tag on a commit that main doesn't contain
-        # (a side branch, a fork's commit) fails here, before any secret is touched.
+        # (a side branch, a fork's commit) fails here, and with it all the rest.
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on main — release only from main"
             exit 1
           fi
-
-      - name: Check required secrets
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          missing=""
-          for s in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!s}" ]; then missing="$missing $s"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Missing repository secret(s):$missing — see RELEASING.md"
-            exit 1
-          fi
-
-      - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle (caches)
-        # Saves Gradle's home (dependencies + the local build cache, org.gradle.caching=true) on main
-        # and restores it everywhere else (PRs / tags read main's, never write), so unchanged modules'
-        # tasks come from the cache. 'basic' = the action's open-source GitHub-cache provider.
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-provider: basic
-          add-job-summary: on-failure
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          # default list includes the removed 'tools' package, which makes sdkmanager fail;
-          # Gradle fetches platforms/build-tools itself once licenses are accepted.
-          packages: platform-tools
 
       - name: Derive version from tag
         id: version
@@ -105,6 +76,9 @@ jobs:
           # Deriving the code from the tag means a forgotten version.properties bump can't
           # ship two releases with the same versionCode (Android + the updater need it to rise).
           TAG="${GITHUB_REF_NAME}"
+          if [ "$GITHUB_EVENT_NAME" != push ]; then # a dry run: as the latest tag
+            TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*')
+          fi
           VERSION_NAME="${TAG#v}"
           if ! [[ "$VERSION_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
             echo "::error::Tag '${TAG}' must look like vMAJOR.MINOR.PATCH (e.g. v0.4.2)"; exit 1
@@ -112,26 +86,106 @@ jobs:
           MAJ=${BASH_REMATCH[1]}; MIN=${BASH_REMATCH[2]}; PAT=${BASH_REMATCH[3]}
           if (( MIN > 99 || PAT > 99 )); then echo "::error::minor/patch must be <= 99"; exit 1; fi
           VERSION_CODE=$(( MAJ * 10000 + MIN * 100 + PAT ))
-          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
-          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "Building version ${VERSION_NAME} (code ${VERSION_CODE})"
 
-      - name: Unit tests + lint (the same gates as CI)
-        # Before the keystore exists on this runner. Same Gradle tasks as ci.yml, minus the debug build.
-        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug --no-daemon
+  tests:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Decode keystore from secret
+      - name: Set up JDK, Gradle (caches) and the Android SDK
+        # reads the caches main saved for this job of ci.yml; only main writes them
+        uses: ./.github/actions/android-setup
+        with:
+          job: unit
+
+      - name: Unit tests (as in CI)
+        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest --no-daemon --configuration-cache
+
+  lint:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK, Gradle (caches) and the Android SDK
+        # reads the caches main saved for this job of ci.yml; only main writes them
+        uses: ./.github/actions/android-setup
+        with:
+          job: lint
+
+      - name: Lint (as in CI)
+        run: ./gradlew :app:lintDebug --no-daemon --configuration-cache
+
+  web-tests:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tv/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # --ignore-scripts: no dependency's install script runs. None is needed: esbuild (vite) finds
+      # its platform binary through its optional @esbuild/* package.
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Test
+        run: npm test
+
+  # `apk` and `music-apk` are the only jobs that see the signing key. They run Gradle and this repo's
+  # checks, no npm packages.
+  apk:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.file.outputs.sha256 }}
+    env: # both win over version.properties and git's tags
+      VERSION_NAME: ${{ needs.version.outputs.version_name }}
+      VERSION_CODE: ${{ needs.version.outputs.version_code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK, Gradle (caches) and the Android SDK
+        # reads the caches main saved for this job of ci.yml; only main writes them
+        uses: ./.github/actions/android-setup
+        with:
+          job: music
+
+      - name: Decode keystore from secret (tags only)
+        if: github.event_name == 'push'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing repository secret KEYSTORE_BASE64 — see RELEASING.md"; exit 1
+          fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/lumenplay-release.jks"
 
       - name: Build signed release APK
+        if: github.event_name == 'push'
         env:
-          # VERSION_NAME and VERSION_CODE come from $GITHUB_ENV (derived from the tag above)
-          # and override version.properties.
           LUMEN_KEYSTORE: ${{ runner.temp }}/lumenplay-release.jks
           LUMEN_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
           LUMEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -140,51 +194,287 @@ jobs:
         # at the end of the job is only a backstop.
         run: |
           trap 'rm -f "$LUMEN_KEYSTORE"' EXIT
+          for s in LUMEN_KS_PASS LUMEN_KEY_ALIAS LUMEN_KEY_PASS; do
+            if [ -z "${!s}" ]; then echo "::error::The repository secret behind $s is missing — see RELEASING.md"; exit 1; fi
+          done
           ./gradlew :app:assembleRelease --no-daemon
 
+      - name: Build release APK with the debug key (dry run)
+        if: github.event_name != 'push'
+        run: ./gradlew :app:assembleRelease --no-daemon
+
       - name: No demo data in the APK
-        run: node scripts/check-demo.mjs out app/build/outputs/apk/release/app-release.apk
-
-      - name: Name the APK
-        # Two identical assets: lumenplay-<version>.apk, and a fixed-name lumenplay.apk so
-        # https://github.com/<repo>/releases/latest/download/lumenplay.apk always serves the
-        # newest build (the Downloader short code points there). The in-app updater prefers
-        # the versioned name (update/ReleaseAssets.kt); the TV web app only looks at .ipk/.wgt.
+        id: file
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "lumenplay-${VERSION_NAME}.apk"
-          cp app/build/outputs/apk/release/app-release.apk lumenplay.apk
+          apk=app/build/outputs/apk/release/app-release.apk
+          node scripts/check-demo.mjs out "$apk"
+          # never publish one that fell back to the debug key
+          signer=$("$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs "$apk")
+          if [ "$GITHUB_EVENT_NAME" = push ] && grep -q 'CN=Android Debug' <<< "$signer"; then
+            echo "::error::signed with the debug key"; exit 1
+          fi
+          named="lumenplay-${VERSION_NAME}.apk"
+          cp "$apk" "$named"
+          echo "sha256=$(sha256sum "$named" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Publish the GitHub Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - name: Hand it on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: LumenPlay ${{ steps.version.outputs.version_name }}
-          files: |
-            lumenplay-${{ steps.version.outputs.version_name }}.apk
-            lumenplay.apk
-          fail_on_unmatched_files: true
+          name: lumenplay-apk
+          path: lumenplay-${{ env.VERSION_NAME }}.apk
+          if-no-files-found: error
+          overwrite: true # a re-run
+          retention-days: 7
 
       - name: Remove decoded keystore (backstop)
         if: always()
         run: rm -f "${RUNNER_TEMP}/lumenplay-release.jks"
 
+  # Not in `publish`'s needs: it must never hold LumenPlay back.
+  music-apk:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.file.outputs.sha256 }}
+    env: # both win over version.properties and git's tags
+      VERSION_NAME: ${{ needs.version.outputs.version_name }}
+      VERSION_CODE: ${{ needs.version.outputs.version_code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK, Gradle (caches) and the Android SDK
+        # reads the caches main saved for this job of ci.yml; only main writes them
+        uses: ./.github/actions/android-setup
+        with:
+          job: music
+
+      - name: Decode keystore from secret (tags only)
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing repository secret KEYSTORE_BASE64 — see RELEASING.md"; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/lumenplay-release.jks"
+
+      - name: Build signed release APK
+        if: github.event_name == 'push'
+        env:
+          LUMEN_KEYSTORE: ${{ runner.temp }}/lumenplay-release.jks
+          LUMEN_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          LUMEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          LUMEN_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        # The keystore is deleted as soon as Gradle exits (pass or fail); the always() step
+        # at the end of the job is only a backstop.
+        run: |
+          trap 'rm -f "$LUMEN_KEYSTORE"' EXIT
+          for s in LUMEN_KS_PASS LUMEN_KEY_ALIAS LUMEN_KEY_PASS; do
+            if [ -z "${!s}" ]; then echo "::error::The repository secret behind $s is missing — see RELEASING.md"; exit 1; fi
+          done
+          ./gradlew -PMUSIC_APP=true :app:assembleRelease --no-daemon
+
+      - name: Build release APK with the debug key (dry run)
+        if: github.event_name != 'push'
+        run: ./gradlew -PMUSIC_APP=true :app:assembleRelease --no-daemon
+
+      - name: It is the music app, without demo data
+        id: file
+        run: |
+          apk=app/build/music/outputs/apk/release/app-release.apk
+          scripts/check-music-apk.sh "$apk"
+          node scripts/check-demo.mjs out "$apk"
+          # never publish one that fell back to the debug key
+          signer=$("$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs "$apk")
+          if [ "$GITHUB_EVENT_NAME" = push ] && grep -q 'CN=Android Debug' <<< "$signer"; then
+            echo "::error::signed with the debug key"; exit 1
+          fi
+          named="lumenmusic-${VERSION_NAME}.apk"
+          cp "$apk" "$named"
+          echo "sha256=$(sha256sum "$named" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hand it on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumenmusic-apk
+          path: lumenmusic-${{ env.VERSION_NAME }}.apk
+          if-no-files-found: error
+          overwrite: true # a re-run
+          retention-days: 7
+
+      - name: Remove decoded keystore (backstop)
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/lumenplay-release.jks"
+
+  webos-ipk:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.file.outputs.sha256 }}
+    env:
+      VERSION_NAME: ${{ needs.version.outputs.version_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Build the TV version
+        working-directory: tv/web
+        run: |
+          npm ci --ignore-scripts
+          # the TV app's version follows the tag: package.json is its one source (the app's
+          # VERSION via vite.config.ts, appinfo.json via scripts/package.mjs)
+          npm version "$VERSION_NAME" --no-git-tag-version --allow-same-version
+          npm run build
+
+      - name: Package the .ipk
+        id: file
+        # tv/scripts/ipk.mjs (Node's standard library only: no packager dependency to install)
+        run: |
+          node tv/scripts/package.mjs webos
+          node scripts/check-demo.mjs out tv/build/*.ipk
+          ipk="lumenplay-${VERSION_NAME}-lg-webos.ipk"
+          cp "tv/build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "$ipk"
+          echo "sha256=$(sha256sum "$ipk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hand it on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lg-webos-ipk
+          path: lumenplay-${{ env.VERSION_NAME }}-lg-webos.ipk
+          if-no-files-found: error
+          overwrite: true # a re-run
+          retention-days: 7
+
+  # The web app's Docker image for home servers, both platforms, with its attestations, as one OCI
+  # archive. No gate for the release, as ever: trouble with a base image must not hold the apps back.
+  image:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.file.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: lumenplay-web
+          tags: type=raw,value=${{ needs.version.outputs.version_name }}
+
+      - name: Set up QEMU (arm64 images for Raspberry Pi-class servers)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          cache-image: false # a cache saved under a tag is never read again
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        # no secrets go into the image (no build embeds any key)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: tv/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=v${{ needs.version.outputs.version_name }}
+            TESTS=0
+          outputs: type=oci,dest=image.tar
+          labels: ${{ steps.meta.outputs.labels }}
+          # full SLSA provenance + an SBOM as attestations in the image index
+          # (docker buildx imagetools inspect <image> --format '{{ json .Provenance }}' / '.SBOM')
+          provenance: mode=max
+          sbom: true
+
+      - name: Checksum
+        id: file
+        run: echo "sha256=$(sha256sum image.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hand it on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-image
+          path: image.tar
+          if-no-files-found: error
+          overwrite: true # a re-run
+          retention-days: 7
+
   # ---------------------------------------------------------------------------
-  # LumenMusic, the music player alone (Android phones): the same code, built with -PMUSIC_APP=true
+  # Publishing: for a pushed tag only. No checkout, no Gradle, no npm in any of these jobs.
   # ---------------------------------------------------------------------------
+  publish:
+    needs: [version, tests, lint, web-tests, apk, webos-ipk]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION_NAME: ${{ needs.version.outputs.version_name }}
+    steps:
+      - name: LumenPlay's APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumenplay-apk
+
+      - name: The .ipk
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lg-webos-ipk
+
+      - name: They are the files that were built
+        # Two identical APKs: lumenplay-<version>.apk, and a fixed-name lumenplay.apk so
+        # https://github.com/<repo>/releases/latest/download/lumenplay.apk always serves the
+        # newest build (the Downloader short code points there). The in-app updater prefers
+        # the versioned name (update/ReleaseAssets.kt); the TV web app only looks at .ipk/.wgt.
+        env:
+          APK_SHA256: ${{ needs.apk.outputs.sha256 }}
+          IPK_SHA256: ${{ needs.webos-ipk.outputs.sha256 }}
+        run: |
+          sha256sum --check --strict <<EOF
+          ${APK_SHA256}  lumenplay-${VERSION_NAME}.apk
+          ${IPK_SHA256}  lumenplay-${VERSION_NAME}-lg-webos.ipk
+          EOF
+          cp "lumenplay-${VERSION_NAME}.apk" lumenplay.apk
+
+      - name: Publish the GitHub Release
+        # the action keeps it a draft until every file is up
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: LumenPlay ${{ needs.version.outputs.version_name }}
+          files: |
+            lumenplay-${{ needs.version.outputs.version_name }}.apk
+            lumenplay.apk
+            lumenplay-${{ needs.version.outputs.version_name }}-lg-webos.ipk
+          fail_on_unmatched_files: true
+
   # A release of its own, and never the latest: LumenPlay up to 0.6.2 takes the first .apk of the latest
-  # release whatever it is called (update/ReleaseAssets.kt, ReleaseAssetsTest). Nor may this APK be attached to
-  # LumenPlay's release later. After `release`, so it never holds LumenPlay back.
-  music-app:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
+  # release whatever it is called (update/ReleaseAssets.kt, ReleaseAssetsTest). Nor may this APK be
+  # attached to LumenPlay's release later.
+  publish-music:
+    needs: [version, publish, music-apk]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
       tag: ${{ steps.names.outputs.tag }} # the one place its release's tag comes from
     env:
-      VERSION_NAME: ${{ needs.release.outputs.version_name }}
-      VERSION_CODE: ${{ needs.release.outputs.version_code }}
+      VERSION_NAME: ${{ needs.version.outputs.version_name }}
     steps:
       - name: Its own release and file
         id: names
@@ -192,182 +482,68 @@ jobs:
           echo "tag=lumenmusic-v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk=lumenmusic-${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: LumenMusic's APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
+          name: lumenmusic-apk
 
-      - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle (caches)
-        # Saves Gradle's home (dependencies + the local build cache, org.gradle.caching=true) on main
-        # and restores it everywhere else (PRs / tags read main's, never write), so unchanged modules'
-        # tasks come from the cache. 'basic' = the action's open-source GitHub-cache provider.
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-provider: basic
-          add-job-summary: on-failure
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          # default list includes the removed 'tools' package, which makes sdkmanager fail;
-          # Gradle fetches platforms/build-tools itself once licenses are accepted.
-          packages: platform-tools
-
-      - name: Decode keystore from secret
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/lumenplay-release.jks"
-
-      - name: Build signed release APK
-        env:
-          LUMEN_KEYSTORE: ${{ runner.temp }}/lumenplay-release.jks
-          LUMEN_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          LUMEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          LUMEN_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
-        # as in `release`: the keystore is gone as soon as Gradle exits
-        run: |
-          trap 'rm -f "$LUMEN_KEYSTORE"' EXIT
-          ./gradlew -PMUSIC_APP=true :app:assembleRelease --no-daemon
-
-      - name: It is the music app, without demo data
+      - name: It is the file that was built
         env:
           NAMED: ${{ steps.names.outputs.apk }}
-        run: |
-          apk=app/build/music/outputs/apk/release/app-release.apk
-          scripts/check-music-apk.sh "$apk"
-          node scripts/check-demo.mjs out "$apk"
-          cp "$apk" "$NAMED"
+          APK_SHA256: ${{ needs.music-apk.outputs.sha256 }}
+        run: echo "${APK_SHA256}  ${NAMED}" | sha256sum --check --strict
 
       - name: Publish its own GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.names.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: LumenMusic ${{ needs.release.outputs.version_name }}
+          name: LumenMusic ${{ needs.version.outputs.version_name }}
           body: The music player of LumenPlay as an app of its own, for Android phones.
           make_latest: false
           files: |
             ${{ steps.names.outputs.apk }}
           fail_on_unmatched_files: true
 
-      - name: Remove decoded keystore (backstop)
-        if: always()
-        run: rm -f "${RUNNER_TEMP}/lumenplay-release.jks"
-
-  # ---------------------------------------------------------------------------
-  # LG webOS app (.ipk) for the same release, when the tagged commit has the TV app
-  # ---------------------------------------------------------------------------
-  # After the APK release, so a TV packaging problem never holds back the Android app.
-  # Two jobs, so npm code never runs with a write token:
-  #   * webos-ipk        — read-only token: tests + builds the web app and packs the .ipk with
-  #                        tv/scripts/ipk.mjs (Node's standard library only), then hands it on
-  #                        as a workflow artifact. No keystore or signing secret here.
-  #   * webos-ipk-attach — the only one with contents: write; runs no npm code, just downloads
-  #                        the artifact and attaches it to the release.
-  webos-ipk:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
+  # Only after the release went out: a failed release must not move :latest.
+  publish-image:
+    needs: [version, publish, image]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-    outputs:
-      present: ${{ steps.web.outputs.present }}
+      packages: write
     env:
-      VERSION_NAME: ${{ needs.release.outputs.version_name }}
+      VERSION_NAME: ${{ needs.version.outputs.version_name }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Does the tagged commit have the TV app?
-        id: web
-        run: |
-          if [ -f tv/web/package-lock.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"
-          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No tv/web in this commit — no .ipk"; fi
-
-      - name: Set up Node.js
-        if: steps.web.outputs.present == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-
-      # --ignore-scripts: no dependency's install script runs. None is needed: esbuild (vite) finds
-      # its platform binary through its optional @esbuild/* package.
-      - name: Install the web app
-        if: steps.web.outputs.present == 'true'
-        working-directory: tv/web
-        run: |
-          npm ci --ignore-scripts
-          # the TV app's version follows the tag: package.json is its one source (the app's
-          # VERSION via vite.config.ts, appinfo.json via scripts/package.mjs)
-          npm version "$VERSION_NAME" --no-git-tag-version --allow-same-version
-
-      - name: Test the web app
-        if: steps.web.outputs.present == 'true'
-        working-directory: tv/web
-        run: npm test
-
-      - name: Build the TV version
-        if: steps.web.outputs.present == 'true'
-        working-directory: tv/web
-        run: npm run build
-
-      - name: Package the .ipk
-        if: steps.web.outputs.present == 'true'
-        # tv/scripts/ipk.mjs (Node's standard library only: no packager dependency to install)
-        run: |
-          node tv/scripts/package.mjs webos
-          node scripts/check-demo.mjs out tv/build/*.ipk
-          cp "tv/build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "lumenplay-${VERSION_NAME}-lg-webos.ipk"
-
-      - name: Hand the .ipk to the attach job
-        if: steps.web.outputs.present == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lg-webos-ipk
-          path: lumenplay-${{ env.VERSION_NAME }}-lg-webos.ipk
-          if-no-files-found: error
-          retention-days: 7
-
-  webos-ipk-attach:
-    if: startsWith(github.ref, 'refs/tags/v') && needs.webos-ipk.outputs.present == 'true'
-    needs: [release, webos-ipk]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # gh release upload
-    env:
-      VERSION_NAME: ${{ needs.release.outputs.version_name }}
-    steps:
-      - name: Download the .ipk
+      - name: The image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: lg-webos-ipk
+          name: web-image
 
-      - name: Attach the .ipk to the release
-        # Asset name: lumenplay-<version>-lg-webos.ipk (not *.apk: the updater ignores it).
+      - name: Push it
+        # skopeo (on the runner) copies the archive as it is: both platforms + attestations, same
+        # digests. :latest moves last.
         env:
+          IMAGE_SHA256: ${{ needs.image.outputs.sha256 }}
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "lumenplay-${VERSION_NAME}-lg-webos.ipk" --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          echo "${IMAGE_SHA256}  image.tar" | sha256sum --check --strict
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lumenplay-web"
+          echo "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for tag in "$VERSION_NAME" latest; do
+            skopeo copy --all --preserve-digests --retry-times 3 oci-archive:image.tar "docker://$image:$tag"
+          done
+          skopeo logout ghcr.io
 
-  # ---------------------------------------------------------------------------
-  # Build provenance (SLSA, Sigstore-signed) for the published APKs and the .ipk
-  # ---------------------------------------------------------------------------
-  # Downloads exactly the files users download (the release's assets) and attests them, so anyone
-  # can check that a file came from this workflow at this tag:
+  # Build provenance (SLSA, Sigstore-signed) for the published APKs and the .ipk: downloads exactly the
+  # files users download (the releases' assets) and attests them, so anyone can check that a file came
+  # from this workflow at this tag:
   #   gh attestation verify lumenplay-<version>.apk -R ribinroy/lumenPlay
-  # Its own job: the only one with id-token / attestations write; read-only contents, runs no
-  # repo or npm code. Also runs when the .ipk or the music app's job was skipped or failed (then: what there is).
+  # Its own job: the only one with id-token / attestations write; read-only contents. Also runs when
+  # LumenMusic failed (then: what there is).
   provenance:
-    needs: [release, music-app, webos-ipk, webos-ipk-attach]
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success' }}
+    needs: [publish, publish-music]
+    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read # gh release download
@@ -377,8 +553,8 @@ jobs:
       - name: Download the release's APKs and .ipk
         env:
           GH_TOKEN: ${{ github.token }}
-          MUSIC_RESULT: ${{ needs.music-app.result }}
-          MUSIC_TAG: ${{ needs.music-app.outputs.tag }}
+          MUSIC_RESULT: ${{ needs.publish-music.result }}
+          MUSIC_TAG: ${{ needs.publish-music.outputs.tag }}
         run: |
           mkdir release-assets
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release-assets \
@@ -404,8 +580,8 @@ jobs:
   # main (the github-pages environment only deploys main).
   # ---------------------------------------------------------------------------
   site:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       actions: write # gh workflow run
@@ -416,60 +592,34 @@ jobs:
         run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
 
   # ---------------------------------------------------------------------------
-  # Web app Docker image on a version tag -> GitHub Container Registry (home servers)
+  # The dry run's end: the files' way to the publishing jobs, without publishing (read-only token)
   # ---------------------------------------------------------------------------
-  web-image:
-    if: startsWith(github.ref, 'refs/tags/v')
-    # only after the release went out: a failed release must not move :latest
-    needs: release
+  dry-run:
+    needs: [version, tests, lint, web-tests, apk, music-apk, webos-ipk, image]
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Everything that was built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
+          merge-multiple: true
 
-      - name: Image name (lower-case owner)
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lumenplay-web" >> "$GITHUB_ENV"
-
-      - name: Tags
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=raw,value=latest
-
-      - name: Set up QEMU (arm64 images for Raspberry Pi-class servers)
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      - name: Build and push
-        # no secrets go into the image (no build embeds any key)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: tv/docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          build-args: |
-            VERSION=${{ github.ref_name }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # full SLSA provenance + an SBOM as attestations in the pushed image index
-          # (docker buildx imagetools inspect <image> --format '{{ json .Provenance }}' / '.SBOM')
-          provenance: mode=max
-          sbom: true
+      - name: They are the files that were built, and the image can be copied
+        env:
+          VERSION_NAME: ${{ needs.version.outputs.version_name }}
+          APK_SHA256: ${{ needs.apk.outputs.sha256 }}
+          MUSIC_SHA256: ${{ needs.music-apk.outputs.sha256 }}
+          IPK_SHA256: ${{ needs.webos-ipk.outputs.sha256 }}
+          IMAGE_SHA256: ${{ needs.image.outputs.sha256 }}
+        run: |
+          ls -l
+          sha256sum --check --strict <<EOF
+          ${APK_SHA256}  lumenplay-${VERSION_NAME}.apk
+          ${MUSIC_SHA256}  lumenmusic-${VERSION_NAME}.apk
+          ${IPK_SHA256}  lumenplay-${VERSION_NAME}-lg-webos.ipk
+          ${IMAGE_SHA256}  image.tar
+          EOF
+          skopeo copy --all --preserve-digests oci-archive:image.tar dir:image
+          jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.digest)"' image/manifest.json
+          jq -e '[.manifests[].platform | "\(.os)/\(.architecture)"] | contains(["linux/amd64", "linux/arm64"])' image/manifest.json
+          echo "Nothing was published: this was a dry run." >> "$GITHUB_STEP_SUMMARY"
