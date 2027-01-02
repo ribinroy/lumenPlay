@@ -25,10 +25,11 @@ object KidsRating {
     private val TV = Regex("^TV-(Y7|Y|G|PG|14|MA)(?:-(?:FV|[DLSV]+))?$")
     private val FSK = Regex("^FSK[- ]?(\\d{1,2})$")
     private val UA_AGE = Regex("^U/?A[- ]?(\\d{1,2})\\+?$")
+    private val SPACE = Regex("\\s+")
     private val NUMBER = Regex("^(\\d{1,2})\\+?$")
 
     fun minAge(raw: String?): Int? {
-        val s = raw?.trim()?.uppercase(java.util.Locale.ROOT)?.replace(Regex("\\s+"), " ")?.removePrefix("RATED ") ?: return null
+        val s = raw?.trim()?.uppercase(java.util.Locale.ROOT)?.replace(SPACE, " ")?.removePrefix("RATED ") ?: return null
         KNOWN_COUNTRY.find(s)?.let { m ->
             val label = m.groupValues[2]
             return when (m.groupValues[1]) {

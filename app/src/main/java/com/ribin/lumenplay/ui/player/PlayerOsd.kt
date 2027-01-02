@@ -361,10 +361,13 @@ private fun Thumbnail(f: OsdFrame, barMs: () -> Double, scrubFocused: Boolean, t
     }
 }
 
+/** "Chapter 7": says nothing the number doesn't. */
+private val PLAIN_CHAPTER = Regex("(?i)chapter\\s*\\d+")
+
 private fun chapterLabel(chapters: List<Chapter>, pos: Long): String? {
     if (chapters.size < 2) return null
     val i = chapters.indexOfLast { it.startMs <= pos }.takeIf { it >= 0 } ?: return null
-    val name = chapters[i].title?.trim()?.takeIf { it.isNotEmpty() && !it.matches(Regex("(?i)chapter\\s*\\d+")) }
+    val name = chapters[i].title?.trim()?.takeIf { it.isNotEmpty() && !it.matches(PLAIN_CHAPTER) }
     return listOfNotNull("Chapter ${i + 1}", name).joinToString(" · ")
 }
 
