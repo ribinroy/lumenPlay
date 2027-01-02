@@ -56,7 +56,7 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
 /* the film cards' corner line (browse.css .pc-top); on a round picture its edge at 45°, 14.64 % in from both sides */
 .mu-top { z-index: 2; pointer-events: none; }
 .mu-face > .mu-fav { position: absolute; z-index: 2; right: calc(14.64% - 13px); top: calc(14.64% - 13px); }
-.mu-fav[data-heart="0"], .mu-fav.off, .mu-heart.off, .lumen-btn.off:not(.why) { display: none; }
+.mu-fav[data-heart="0"], .mu-fav.off, .lumen-btn.off:not(.why) { display: none; }
 /* the player's and a page's button: faint where there can be none (the label says why); its place stays */
 .mu-love { position: relative; }
 .mu-btn.why, .mu-love.why { cursor: default; }
@@ -64,6 +64,8 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
 .mu-love.why:active { transform: none !important; }
 .mu-btn.why > svg, .mu-love.why > svg, .mu-love.why > span { opacity: .32; }
 .mu-heart { flex: none; width: 48px; height: 48px; margin: 0 -12px 0 16px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 26px; color: var(--text2); opacity: 0; transition: transform .26s var(--spring-press-e); }
+/* a song that can't have one keeps its place: what is beside it stays one column */
+.mu-heart.off { visibility: hidden; }
 .mu-song.hover .mu-heart { opacity: .7; }
 .mu-heart[data-heart="1"] { opacity: 1 !important; }
 .mu-heart:hover { opacity: 1 !important; background: rgba(255, 255, 255, .12); }
