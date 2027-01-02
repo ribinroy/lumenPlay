@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.ui.music.LocalMusicUi
 import com.ribin.lumenplay.core.library.SeasonTabs
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.SelectKeyState
@@ -58,6 +59,7 @@ const val SEASON_SWITCH_DELAY_MS = 200L
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun SeasonTabsRow(tabs: List<SeasonTabs.Tab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val music = LocalMusicUi.current?.bar
     val requesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
     val select by rememberUpdatedState(onSelect)
     var pending by remember { mutableStateOf<Int?>(null) }
@@ -68,7 +70,7 @@ internal fun SeasonTabsRow(tabs: List<SeasonTabs.Tab>, selected: Int, onSelect: 
     }
     Row(
         modifier
-            .focusProperties { enter = { requesters.getOrNull(selected) ?: FocusRequester.Default } }
+            .focusProperties { enter = { requesters.getOrNull(selected)?.takeIf { music?.returning != true } ?: FocusRequester.Default } }
             .focusGroup()
             .horizontalScroll(rememberScrollState())
             // room for the selected tab's dot under its pill

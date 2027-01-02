@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.music
 
+import com.ribin.lumenplay.ui.components.NavInput
+import androidx.compose.runtime.withFrameNanos
+import android.os.SystemClock
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.dp
@@ -16,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -317,6 +321,49 @@ class BarState {
     internal var offerUndo by mutableStateOf(false)
     internal fun leave() { if (!held) return; held = false; val b = back; back = {}; runCatching { b() } }
     internal fun drop() { held = false; back = {} }
+    /** Now playing opens from it: the page has its focus back before it is left, so Back finds it there (web: open in bar.ts). */
+    internal fun open(now: () -> Unit) {
+        leave()
+        left = focused()?.let { Place(said(it), it.boundsInRoot.center) }
+        leftOn = page
+        now()
+    }
+
+    /** What had the focus on a page that is made anew when it comes back: its words, and where it was. */
+    internal class Place(val words: String, val at: Offset)
+    /** The page on screen (its entry's id), as the host sees it. */
+    internal var page: Any? = null
+    private var left: Place? = null
+    private var leftOn: Any? = null
+    private fun focused() = find { it.config.getOrNull(SemanticsProperties.Focused) == true }
+    private fun said(n: SemanticsNode): String {
+        val own = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        return (own + n.children.map(::said)).filter { it.isNotEmpty() }.joinToString("|")
+    }
+
+    /**
+     * [page] is back from Now playing: the focus goes to where it was, also where a page would start at its first button.
+     * It is held there until the page has settled; an arrow pressed meanwhile counts more.
+     */
+    internal suspend fun comeBack(page: Any?) {
+        val place = left?.takeIf { page != null && page == leftOn } ?: return
+        left = null
+        val since = SystemClock.uptimeMillis()
+        var still = 0
+        repeat(40) {
+            withFrameNanos { }
+            if (NavInput.lastUserMoveAt > since || held) return
+            if (focused()?.let(::said) == place.words) { if (++still == 12) return } else {
+                still = 0
+                val all = ArrayList<Pair<Place, SemanticsNode>>()
+                find { n -> if (n.config.contains(SemanticsActions.RequestFocus)) said(n).let { if (it == place.words) all += Place(it, n.boundsInRoot.center) to n }; false }
+                val to = nearest(all.map { it.first }, place) ?: return@repeat
+                returning = true
+                runCatching { all[to].second.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() }
+                returning = false
+            }
+        }
+    }
     /** Nothing takes the focus from it, but the update card when that appears ([held] stays: it gets it back). */
     internal fun keeps(card: UpdateCardState?): Boolean = held && card?.held != true
 
@@ -340,6 +387,10 @@ class BarState {
     /** Its cover is away with Now playing. */
     internal var lent by mutableStateOf(false)
 }
+
+/** Which of [all] is [was]: the same words, and of several the one closest to where it was. Null: it is gone. */
+internal fun nearest(all: List<BarState.Place>, was: BarState.Place): Int? =
+    all.indices.filter { was.words.isNotEmpty() && all[it].words == was.words }.minByOrNull { (all[it].at - was.at).getDistanceSquared() }
 
 /** How far down the bar slides away. */
 internal val SLIDE = 75.dp

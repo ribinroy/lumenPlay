@@ -115,7 +115,7 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
     // the Music page's row says it all while it is on screen
     val rowHere = barOk && rowPage && NowRow.shows(!ui.phone, ui.bar.row?.forYou ?: true, now != null) && (ui.bar.row?.near ?: ui.bar.rowLeft)
     val on = NowRow.mini(now != null, barOk || ui.bar.hand != null, rowHere)
-    SideEffect { ui.bar.shown = on; ui.bar.rowHere = rowHere; ui.bar.undo = stopped != null && barOk && !on }
+    SideEffect { ui.bar.page = page; ui.bar.shown = on; ui.bar.rowHere = rowHere; ui.bar.undo = stopped != null && barOk && !on }
     // another page came: the focus is its own
     LaunchedEffect(page) {
         val had = ui.bar.held
@@ -126,7 +126,7 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
             while (frames-- > 0 && !ui.bar.inPage && !ui.bar.held) withFrameNanos { }
             if (!ui.bar.inPage && !ui.bar.held) runCatching { ui.bar.pages.requestFocus() }
         }
-        if (!ui.bar.offerUndo) return@LaunchedEffect
+        if (!ui.bar.offerUndo) { ui.bar.comeBack(page); return@LaunchedEffect }
         // (the page has to have its focus first, to get it back)
         repeat(40) { withFrameNanos { }; if (ui.bar.inPage && ui.bar.undo) { ui.bar.takeFromPage(); ui.bar.offerUndo = false; return@LaunchedEffect } }
         ui.bar.offerUndo = false
@@ -230,7 +230,7 @@ private fun BoxScope.MiniPlayer(ui: MusicUi, song: NowSong, there: Float, tab: B
                 val length = ui.player.durationMs
                 progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) (at.ms.toFloat() / length).coerceIn(0f, 1f) else 0f, 0f..1f)
             }
-                .then(stop).musicSpot(ui, spots, "info", onPlay = ui.player::toggle, onFocus = { onInfo = it }) { ui.openPlaying() }
+                .then(stop).musicSpot(ui, spots, "info", onPlay = ui.player::toggle, onFocus = { onInfo = it }) { bar.open(ui::openPlaying) }
                 .height(37.dp).then(if (onInfo) Modifier.background(Color(0x24FFFFFF), CircleShape).border(1.5.dp, Color(0xF2FFFFFF), CircleShape) else Modifier)
                 .padding(start = 7.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

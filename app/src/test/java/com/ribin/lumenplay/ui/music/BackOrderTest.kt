@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.music
 
+import androidx.compose.ui.geometry.Offset
 import com.ribin.lumenplay.core.music.MiniPlayerBack
 import com.ribin.lumenplay.ui.nav.BACK_TO_MUSIC
 import com.ribin.lumenplay.ui.nav.Routes
@@ -42,6 +43,21 @@ class BackOrderTest {
         bar.leave()
         assertEquals(listOf("player", "place on the page"), got)
         assertEquals(listOf(true, false, false), listOf(card.shown, card.held, bar.held))
+    }
+
+    @Test fun `Now playing opened from the mini player leaves the focus where it was on the page`() {
+        bar.take { got += "place on the page" }
+        bar.open { got += "Now playing, mini player " + if (bar.held) "focused" else "left" }
+        bar.leave()
+        assertEquals(listOf("place on the page", "Now playing, mini player left"), got)
+    }
+
+    @Test fun `a page made anew gives the focus to what had it, of two alike to the closer one`() {
+        fun place(words: String, x: Float, y: Float) = BarState.Place(words, Offset(x, y))
+        val all = listOf(place("Resume", 200f, 540f), place("Overture", 700f, 1400f), place("Overture", 740f, 860f), place("", 740f, 850f))
+        assertEquals(2, nearest(all, place("Overture", 730f, 850f)))
+        assertEquals(null, nearest(all, place("Deleted", 730f, 850f)))
+        assertEquals(null, nearest(all, place("", 740f, 850f)))
     }
 
     @Test fun `in a folder, an album or on a title Back is the page's`() {
