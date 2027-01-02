@@ -28,6 +28,12 @@ object AppShown {
         shown.value = activities > 0
     }
 
+    /** As before the first activity (tests: they share this object). */
+    internal fun reset() {
+        activities = 0
+        shown.value = true
+    }
+
     /** Returns at once while the app is on the screen, else when it is back. */
     suspend fun await() {
         shown.first { it }
