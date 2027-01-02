@@ -10,6 +10,7 @@ import { PlexApi } from "../api/plex";
 import { BROWSER_BUILD } from "../buildTarget";
 import { cleartextAllowed } from "../http";
 import { forgetHearts, redraw } from "./heartBook";
+import { SongFeed } from "./feed";
 import { Keeper, type Memory } from "./keeper";
 import type { Owner } from "./saved";
 import { kidsActive } from "../kidsState";
@@ -36,6 +37,8 @@ const RETRY_MAX_MS = 10 * 60_000;
 export class Music {
   readonly player: MusicPlayer;
   keeper: Keeper | null = null;
+  /** The long list of songs, and Shuffle all. */
+  readonly feed: SongFeed;
   /** The same songs on the other servers. */
   readonly twins = new Twins({ sources: () => this.sources, joined: (l) => { redraw(); if (this.keeper && this.player.queue.entries.some((e) => l.indexOf(e.track) >= 0)) this.keeper.learnt(); } });
   private users = "";
@@ -64,6 +67,7 @@ export class Music {
       memory,
     });
     this.player.listen((e) => { if (e === "track") this.twins.want(this.player.track, true); });
+    this.feed = new SongFeed({ player: this.player, sources: () => this.sources, first: () => { const w = preferredSource(this.app.store.settings()); return w === "best" ? null : w; }, memory });
     if (memory) this.keeper = new Keeper({ player: this.player, memory, owners: () => this.owners(), art: (t) => { const p = t.pic, s = p && this.offering.filter((x) => `${x.kind}:${x.serverId}` === p.from)[0]; return p && s ? s.picture(p.path) : undefined; } });
   }
 

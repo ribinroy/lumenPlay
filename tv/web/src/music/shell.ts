@@ -148,6 +148,8 @@ export class Windowed {
   key?: (i: number) => string | number;
   /** The view came near the end of what there is. */
   onEnd?: () => void;
+  /** The rows from … to (without it) are there now. */
+  onDraw?: (from: number, to: number) => void;
   constructor(private shell: Shell, cls: string, private measure: (width: number) => Box, private make: (i: number, row: string) => HTMLElement, private row: string) {
     this.el = h("div", { class: `mu-window ${cls}` });
     shell.lists.push(this);
@@ -204,7 +206,32 @@ export class Windowed {
     const held = this.shell.focus.element;
     for (const k of Object.keys(this.made)) { const i = Number(k); if ((i < a || i >= b) && this.made[i] !== held) this.drop(i); }
     if (fresh) this.shell.mark();
+    if (this.onDraw) this.onDraw(a, b);
     if (this.onEnd && b >= this.count - this.box.cols * 2) this.onEnd();
+  }
+  /** The [i]-th became something else: made again in its place, with the focus if it had it. */
+  again(i: number): void {
+    const old = this.made[i];
+    if (!old) return;
+    const held = this.shell.focus.element === old;
+    delete this.made[i];
+    const e = this.put(i);
+    if (held) this.shell.focus.set(e, true);
+    if (old.parentNode) old.parentNode.removeChild(old);
+  }
+  /** The first and the last one (without it) in view. */
+  view(): [number, number] {
+    const s = this.shell.scroller, pitch = this.pitch;
+    let y = 0;
+    for (let n: HTMLElement | null = this.el; n && n !== s; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+    return [Math.max(0, Math.floor((s.scrollTop - y) / pitch)) * this.box.cols, Math.min(this.count, Math.ceil((s.scrollTop - y + (s.clientHeight || 1080)) / pitch) * this.box.cols)];
+  }
+  /** Scroll so that the [i]-th is the first in view, [above] px below the top. */
+  jump(i: number, above: number): void {
+    let y = 0;
+    for (let n: HTMLElement | null = this.el; n && n !== this.shell.scroller; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+    this.shell.scroller.scrollTop = i ? y + Math.floor(i / this.box.cols) * this.pitch - above : 0;
+    this.draw();
   }
   private put(i: number): HTMLElement {
     const r = `${this.row}~${Math.floor(i / this.box.cols)}`;

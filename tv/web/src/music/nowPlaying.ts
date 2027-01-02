@@ -170,7 +170,7 @@ export function nowPlayingScreen(app: App, hand?: Hand): Screen {
   let drawn: QueueEntry[] | null = null;
   function counted(): void {
     const q = p.queue;
-    count.textContent = sort.carrying ? "▲ ▼ move · OK drop · Back cancel" : q.entries.length ? `${q.at + 1} of ${q.entries.length}` : "";
+    count.textContent = sort.carrying ? "▲ ▼ move · OK drop · Back cancel" : q.feed ? (q.feed.mix ? "Shuffling all songs" : "All songs") : q.entries.length ? `${q.at + 1} of ${q.entries.length}` : "";
   }
   function rows(): void {
     const q = p.queue;

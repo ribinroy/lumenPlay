@@ -15,6 +15,7 @@ import com.ribin.lumenplay.core.music.MusicHearts
 import com.ribin.lumenplay.core.music.MusicHits
 import com.ribin.lumenplay.core.music.MusicItem
 import com.ribin.lumenplay.core.music.MusicMerge.plainName
+import com.ribin.lumenplay.core.music.MusicMerge.sortName
 import com.ribin.lumenplay.core.music.MusicPage
 import com.ribin.lumenplay.core.music.MusicPic
 import com.ribin.lumenplay.core.music.MusicRef
@@ -23,6 +24,11 @@ import com.ribin.lumenplay.core.music.MusicSource
 import com.ribin.lumenplay.core.music.MusicStream
 import com.ribin.lumenplay.core.music.MusicType
 import com.ribin.lumenplay.core.music.Playlist
+import com.ribin.lumenplay.core.music.Shelf
+import com.ribin.lumenplay.core.music.SongLibrary
+import com.ribin.lumenplay.core.music.SongOrder
+import com.ribin.lumenplay.core.music.SongPage
+import com.ribin.lumenplay.core.music.TitleSort
 import com.ribin.lumenplay.core.music.Track
 import java.text.Normalizer
 
@@ -97,6 +103,23 @@ internal class DemoMusic(override val server: Server, private val book: HeartBoo
                 ?: TAPES[ref.id].orEmpty().mapIndexedNotNull { i, x -> at(x)?.let { FolderPart.Song(it, "/${i + 1}.mp3") } }
             val p = page(dirs + songs, start, size)
             return FolderPart(p.items.filterIsInstance<Folder>(), p.items.filterIsInstance<FolderPart.Song>(), p.next, p.total)
+        }
+    }
+
+    override val library = object : SongLibrary {
+        override suspend fun shelves() = listOf(Shelf(ref("songs"), ""))
+        override suspend fun sorts() = TitleSort.BARE
+        override suspend fun songs(shelf: MusicRef, order: SongOrder?, start: Int, size: Int): SongPage {
+            val inAlbum = compareBy<Track>({ it.album }, { it.index })
+            val all = rows.flatMap { r -> r.songs.indices.map { song(r, it) } }
+            val by = when (order) {
+                SongOrder.TITLE -> all.sortedWith(compareBy<Track> { sortName(it.title) }.then(inAlbum))
+                SongOrder.ARTIST -> all.sortedWith(compareBy<Track> { sortName(it.artist) }.then(inAlbum))
+                SongOrder.ALBUM -> all.sortedWith(inAlbum)
+                SongOrder.ADDED -> all.sortedWith(compareBy<Track> { t -> ADDED.indexOf(t.albumRef?.id).let { if (it < 0) ADDED.size else it } }.then(inAlbum))
+                null -> all.shuffled()
+            }
+            return SongPage(by.drop(start).take(size), all.size)
         }
     }
 

@@ -9,14 +9,15 @@ import { longTime, songs as songWord, type Album, type Artist, type MusicItem, t
 import { gridBox, songRow } from "../music/page";
 import { entry, glyph, loadNear } from "../music/parts";
 import { makeShell, Windowed } from "../music/shell";
+import { showSongs } from "../music/songList";
 import type { MusicPage, MusicSource, Section } from "../music/source";
 import { music, musicBlocked } from "../music/store";
 import { isMobile } from "../mobile/kit";
 import { clear, h } from "../ui/dom";
 import { kidsBlockedScreen } from "./kids";
 
-export type MusicView = "start" | "favorites" | "folders" | Section;
-const VIEWS: Array<[MusicView, string]> = [["start", "For you"], ["favorites", "Favorites"], ["albums", "Albums"], ["artists", "Artists"], ["playlists", "Playlists"], ["folders", "Folders"]];
+export type MusicView = "start" | "favorites" | "songs" | "folders" | Section;
+const VIEWS: Array<[MusicView, string]> = [["start", "For you"], ["favorites", "Favorites"], ["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ["playlists", "Playlists"], ["folders", "Folders"]];
 const WORD: Record<Section, [string, string]> = { albums: ["album", "albums"], artists: ["artist", "artists"], playlists: ["playlist", "playlists"] };
 
 const MAX_HEARTS = 3000;
@@ -31,6 +32,7 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
   let view = first, gen = 0;
   const chips = VIEWS.map(([v, label]) => h("div", { class: "fchip", "data-row": "chips", "data-view": v, role: "button" }, h("span", { text: label })));
   const count = h("div", { class: "mu-count" });
+  const mix = h("div", { class: "fchip mu-mix", "data-row": "chips", role: "button" }, glyph("shuffle"), h("span", { text: "Shuffle all" }));
   const body = h("div", { class: "mu-body" });
   const s = makeShell(app, "mu-tab", true, {
     enter(fresh) { if (fresh) { show(view); if (stayOnNav) { const n = s.el.querySelector('.nav-pill[data-tab="music"]') as HTMLElement; s.focus.set(n); } else s.focus.set(chipOf(view)); } else if (view === "favorites" && stale) show(view, true); },
@@ -38,8 +40,15 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     start: () => chipOf(view),
   });
   const chipOf = (v: MusicView): HTMLElement => chips[VIEWS.map((x) => x[0]).indexOf(v)];
-  s.scroller.appendChild(h("div", { class: "mu-in" }, h("div", { class: "mu-bar-top" }, h("h1", { text: "Music" }), h("div", { class: "mu-chips" }, ...chips), count), body));
+  s.scroller.appendChild(h("div", { class: "mu-in" }, h("div", { class: "mu-bar-top" }, h("h1", { text: "Music" }), mix, h("div", { class: "mu-chips" }, ...chips), count), body));
   VIEWS.forEach(([v]) => s.act(chipOf(v), { ok: () => { if (v !== view) show(v); } }));
+  let mixing = false;
+  s.act(mix, { ok: () => {
+    if (mixing) return;
+    mixing = true;
+    mix.classList.add("busy");
+    void m.feed.shuffleAll().then((r) => { mixing = false; mix.classList.remove("busy"); if (r === "none" || r === "failed") s.note(r === "none" ? "No songs found" : "The server didn't answer. Try again"); });
+  } });
   // a server came or went while the page is open
   const unlisten = m.listen(() => { if (s.alive() && s.el.isConnected) show(view); });
 
@@ -59,7 +68,9 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     s.screen.route = BROWSER_OR_TEST ? (v === "start" ? "music" : `music/${v}`) : undefined;
     if (app.top === s.screen && app.changed) app.changed(app.stackView());
     for (const [x] of VIEWS) chipOf(x).classList.toggle("selected", x === v);
-    s.focus.remember("chips", VIEWS.map((x) => x[0]).indexOf(v));
+    const strip = chips[0].parentElement as HTMLElement, c = chipOf(v); // (phones: the chips scroll)
+    if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = c.offsetLeft - (strip.clientWidth - c.offsetWidth) / 2;
+    s.focus.remember("chips", VIEWS.map((x) => x[0]).indexOf(v) + 1); // (the first is Shuffle all)
     s.lists.length = 0;
     clear(body);
     count.textContent = "";
@@ -67,7 +78,7 @@ export function musicScreen(app: App, stayOnNav = false, first: MusicView = "sta
     if (back) s.focus.set(chipOf(v), true);
     const late = setTimeout(() => { if (mine === gen && !body.firstChild) body.appendChild(h("div", { class: "spinner mu-wait" })); }, 400);
     const ready = (): boolean => { clearTimeout(late); if (mine !== gen || !s.alive()) return false; return true; };
-    if (v === "start") void home(ready); else if (v === "favorites") void favorites(ready); else if (v === "folders") folders(ready); else grid(v, ready);
+    if (v === "start") void home(ready); else if (v === "favorites") void favorites(ready); else if (v === "folders") folders(ready); else if (v === "songs") void showSongs(app, s, body, ready, () => show("songs", true)); else grid(v, ready);
     const now = m.player.track;
     if (now) s.glow(now.art);
   }

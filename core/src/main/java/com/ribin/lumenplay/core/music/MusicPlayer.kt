@@ -198,6 +198,19 @@ class MusicPlayer(
         begin(0, 1)
     }
 
+    /** An endless queue ([Feed]) from its playing song on. */
+    fun playFed(q: PlayQueue) {
+        if (q.isEmpty || blocked()) return
+        end()
+        broken.clear()
+        fails = 0
+        setQueue(q)
+        begin(0, 1)
+    }
+
+    /** Other songs around the playing one, which isn't touched. */
+    fun refill(q: PlayQueue) { if (!q.isEmpty && q.current?.id == _queue.value.current?.id) change(q) }
+
     fun jump(i: Int, way: Int = if (i < _queue.value.at) -1 else 1) {
         val e = _queue.value.entries.getOrNull(i) ?: return
         if (blocked()) return

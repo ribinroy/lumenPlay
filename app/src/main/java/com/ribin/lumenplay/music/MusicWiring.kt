@@ -74,9 +74,9 @@ internal fun musicAllowed(scope: CoroutineScope, kids: StateFlow<Boolean>, ready
 internal fun streamClient(sessions: List<ServerSession>, id: ClientIdentity): OkHttpClient =
     sessions.fold(Http.client) { c, s -> StreamHttp.client(s, id, base = c) }
 
-/** The saved queue: two small files, whole or not at all. No addresses, no sign-ins ([com.ribin.lumenplay.core.music.SavedQueue]). */
+/** The saved queue: small files, whole or not at all. No addresses, no sign-ins ([com.ribin.lumenplay.core.music.SavedQueue]). */
 internal class QueueFiles(private val dir: File, private val enabled: () -> Boolean = { true }) : QueueMemory {
-    private fun file(p: QueueMemory.Part) = AtomicFile(File(dir, if (p == QueueMemory.Part.QUEUE) "music_queue.json" else "music_place.json"))
+    private fun file(p: QueueMemory.Part) = AtomicFile(File(dir, when (p) { QueueMemory.Part.QUEUE -> "music_queue.json"; QueueMemory.Part.PLACE -> "music_place.json"; QueueMemory.Part.MIX -> "music_mix.json" }))
 
     override suspend fun read(part: QueueMemory.Part): String? =
         if (!enabled()) null else file(part).run { if (baseFile.exists() || File(baseFile.path + ".new").exists() || File(baseFile.path + ".bak").exists()) readFully().decodeToString() else null }

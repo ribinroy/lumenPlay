@@ -78,10 +78,14 @@ import com.ribin.lumenplay.core.music.MusicText
 import com.ribin.lumenplay.core.music.NowSong
 import com.ribin.lumenplay.core.music.PhoneSwipes
 import com.ribin.lumenplay.core.music.PlayState
+import com.ribin.lumenplay.ui.browse.ChipSheet
+import com.ribin.lumenplay.ui.browse.OptionSheet
+import com.ribin.lumenplay.ui.browse.letterSections
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.SelectKeyState
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.phone.ChipOptions
 import com.ribin.lumenplay.ui.phone.PhoneSheet
 import com.ribin.lumenplay.ui.phone.SheetOption
 import com.ribin.lumenplay.ui.phone.press
@@ -104,7 +108,7 @@ import kotlin.math.roundToInt
 @Composable
 fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.dp, away: Float = 0f, tab: Boolean = false) {
     val allowed by ui.music.allowed.collectAsState()
-    if (!allowed) { SideEffect { ui.bar.shown = false; ui.bar.drop(); if (ui.menu != null) ui.closeMenu() }; return }
+    if (!allowed) { SideEffect { ui.bar.shown = false; ui.bar.drop(); if (ui.menu != null) ui.closeMenu(); if (ui.question != null) ui.closeQuestion() }; return }
     val now by ui.player.now.collectAsState()
     val stopped by ui.music.stopped.collectAsState()
     val on = now != null && (barOk || ui.bar.hand != null)
@@ -147,6 +151,15 @@ fun BoxScope.MusicHost(ui: MusicUi, barOk: Boolean, page: Any?, bottom: Dp = 0.d
         val m = ui.lastMenu ?: return@PhoneSheet
         m.sub?.let { Txt(it, LumenType.style(14.sp, FontWeight.Medium, LumenColors.Muted)) }
         m.options.forEach { o -> SheetOption(o.label, null, false, o.action) } // (the sheet scrolls by itself: a second scroll in it crashes)
+    }
+    val asked = ui.question
+    if (!ui.phone) asked?.let { q ->
+        if (q.options.isEmpty()) ChipSheet(q.title, letterSections(q.letter), onPick = { ui.closeQuestion(); q.pickLetter(it.ifEmpty { null }) }, onDismiss = ui::closeQuestion)
+        else OptionSheet(q.title, q.options, q.selected, onPick = { ui.closeQuestion(); q.pick(it) }, onDismiss = ui::closeQuestion)
+    } else PhoneSheet(asked != null, ui.lastQuestion?.title.orEmpty(), ui::closeQuestion) {
+        val q = ui.lastQuestion ?: return@PhoneSheet
+        if (q.options.isEmpty()) letterSections(q.letter).forEach { s -> ChipOptions(s) { ui.closeQuestion(); q.pickLetter(it.ifEmpty { null }) } }
+        q.options.forEachIndexed { i, o -> SheetOption(o, null, i == q.selected) { ui.closeQuestion(); q.pick(i) } }
     }
 }
 

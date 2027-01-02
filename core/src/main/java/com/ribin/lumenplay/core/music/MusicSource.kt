@@ -52,6 +52,9 @@ interface MusicSource {
     /** The music as it lies on the server, where it can say so. */
     val folders: MusicFolders? get() = null
 
+    /** Every song, as the server sorts it. */
+    val library: SongLibrary? get() = null
+
     /** Null = it has none. */
     suspend fun lyrics(track: Track): Lyrics?
 
@@ -59,6 +62,20 @@ interface MusicSource {
     fun stream(track: Track, converted: Boolean, fromMs: Long, session: String): MusicStream?
 
     suspend fun report(r: MusicReport)
+}
+
+/** One server-sorted list of songs: a Jellyfin server's, or one Plex library's. [title]: its name among the server's; empty = the only one. */
+data class Shelf(val ref: MusicRef, val title: String)
+
+/** Songs [start]… of [total]: as many as were asked for, in the server's order; nothing is merged or left out, so places stay true. */
+data class SongPage(val items: List<Track>, val total: Int)
+
+interface SongLibrary {
+    suspend fun shelves(): List<Shelf>
+    /** [order] null: random songs. Throws when it didn't answer. */
+    suspend fun songs(shelf: MusicRef, order: SongOrder?, start: Int, size: Int): SongPage
+    /** How it sorts titles. */
+    suspend fun sorts(): TitleSort
 }
 
 /** A server's own favorites for songs, albums and artists. */

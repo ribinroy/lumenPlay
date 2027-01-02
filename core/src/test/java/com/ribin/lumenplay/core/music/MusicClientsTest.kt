@@ -170,6 +170,39 @@ class MusicClientsTest {
         assertEquals("SECRET", asked.last().getHeader("X-Plex-Token"))
     }
 
+    @Test fun everySongIsReadPageByPageAsTheServerSorts() = runBlocking {
+        fun query(i: Int = asked.size - 1) = asked[i].requestUrl!!.run { queryParameterNames.associateWith { queryParameter(it) } }
+        val jf = jellyfin()
+        answers = listOf(
+            "/System/Info/Public" to """{"Version":"10.10.7"}""",
+            "SortBy=" to """{"Items":[{"Id":"t","Type":"Audio","Name":"One"}],"TotalRecordCount":6811}""",
+        )
+        val shelf = jf.library.shelves().single()
+        assertEquals(0, asked.size)
+        val p = jf.library.songs(shelf.ref, SongOrder.TITLE, 6810, 1)
+        assertEquals(listOf("One") to 6811, p.items.map { it.title } to p.total)
+        query().let { q -> assertEquals(listOf("Name,Album,SortName", "6810", "1", "Audio", "true"), listOf("SortBy", "StartIndex", "Limit", "IncludeItemTypes", "Recursive").map { q.entries.first { e -> e.key.equals(it, true) }.value }) }
+        jf.library.songs(shelf.ref, SongOrder.ADDED, 0, 100)
+        assertEquals("Descending,Ascending", query()["SortOrder"])
+        jf.library.songs(shelf.ref, null, 0, 50)
+        assertEquals("Random", query()["SortBy"])
+        assertEquals(TitleSort.RAW, jf.library.sorts())
+        assertEquals(TitleSort.BARE, jellyfin(ServerKind.EMBY).library.sorts())
+        answers = listOf("/System/Info/Public" to """{"Version":"10.11.1"}""")
+        assertEquals(TitleSort.PLAIN, jellyfin().library.sorts())
+
+        val px = plex()
+        answers = listOf(
+            "/library/sections/7/all" to """{"MediaContainer":{"totalSize":300,"Metadata":[{"type":"track","ratingKey":"3","title":"One"}]}}""",
+            "/library/sections" to """{"MediaContainer":{"Directory":[{"type":"artist","key":"7","title":"Rock"},{"type":"movie","key":"1"},{"type":"artist","key":"8","title":"Jazz"}]}}""",
+        )
+        val shelves = px.library.shelves()
+        assertEquals(listOf("Rock", "Jazz"), shelves.map { it.title })
+        assertEquals(300, px.library.songs(shelves[0].ref, null, 100, 50).total)
+        assertEquals(listOf("random", "10"), listOf(query()["sort"], query()["type"]))
+        assertTrue("only reads", asked.all { it.method == "GET" })
+    }
+
     @Test fun plexSearchAndLyrics() = runBlocking {
         val s = plex()
         answers = listOf(

@@ -5,9 +5,11 @@ import { demoWords } from "./demoWords";
 import type { Lyrics } from "./lyrics";
 import type { Folder, FolderPart } from "./folders";
 import { readStarts, saw } from "./heartBook";
-import { mergeInto, plainName } from "./merge";
+import { mergeInto, plainName, sortName } from "./merge";
 import type { Album, Artist, MusicItem, MusicRef, Playlist, Track } from "./model";
-import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Stream } from "./source";
+import { shuffled, type SongOrder } from "./queue";
+import type { TitleSort } from "./songs";
+import type { AlbumOrder, MusicHits, MusicPage, MusicSource, Shelf, Stream } from "./source";
 
 /** artist | album | year | where (p = Home Server, j = Media Room, b = both) | songs */
 const SHELF = `
@@ -89,6 +91,17 @@ export class DemoMusic implements MusicSource {
     return Promise.resolve({ items: all.slice(start, start + size), total: all.length, next: start + size < all.length ? start + size : null });
   }
 
+  readonly library = {
+    shelves: (): Promise<Shelf[]> => Promise.resolve([{ ref: this.ref("songs"), title: "" }]),
+    songs: (_: MusicRef, order: SongOrder | "random", start: number, size: number): Promise<{ items: Track[]; total: number }> => {
+      const all = ([] as Track[]).concat(...this.rows().map((r) => r.songs.map((_t, i) => this.song(r, i)))), slug = (t: Track): string => (t.albumRef as MusicRef).id;
+      const text = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0), inAlbum = (x: Track, y: Track): number => text(x.album, y.album) || (x.index || 0) - (y.index || 0);
+      const late = (t: Track): number => { const i = ADDED.indexOf(slug(t)); return i < 0 ? 99 : i; };
+      const by = { title: (x: Track, y: Track) => text(sortName(x.title), sortName(y.title)) || inAlbum(x, y), artist: (x: Track, y: Track) => text(sortName(x.artist), sortName(y.artist)) || inAlbum(x, y), album: inAlbum, added: (x: Track, y: Track) => late(x) - late(y) || inAlbum(x, y) };
+      return this.page(order === "random" ? shuffled(all) : all.sort(by[order]), start, size).then((p) => ({ items: p.items, total: all.length }));
+    },
+    sorts: (): Promise<TitleSort> => Promise.resolve("bare"),
+  };
   available(): Promise<boolean> { return Promise.resolve(true); }
   albums(order: AlbumOrder, start: number, size: number): Promise<MusicPage<Album>> {
     const all = this.rows().map((r) => this.album(r));

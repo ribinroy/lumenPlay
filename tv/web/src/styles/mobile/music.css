@@ -50,6 +50,14 @@ html.m .mu-chips::-webkit-scrollbar { display: none; }
 html.m .mu-chips > * + * { margin-left: 8px; }
 html.m .mu-chips .fchip { height: 38px; padding: 0 15px; font-size: 14.5px; }
 html.m .mu-count { display: none; }
+html.m .mu-bar-top { position: relative; }
+html.m .fchip.mu-mix { position: absolute; top: 0; right: 0; height: 36px; margin: 0; padding: 0 15px; font-size: 14px; background: rgba(var(--c-accent-rgb, 143, 185, 255), .2); color: #fff; }
+html.m .mu-mix .mu-i { font-size: 19px; }
+html.m .mu-songs-head { display: block; margin-bottom: 10px; }
+html.m .mu-songs-head .mu-h2 { margin: 0 0 10px; }
+html.m .mu-songs-chips { margin: 0 calc(-1 * var(--m-gutter)); padding: 0 var(--m-gutter); overflow-x: auto; scrollbar-width: none; }
+html.m .mu-songs-chips > * + * { margin-left: 8px; }
+html.m .mu-songs-chips .fchip { flex: none; height: 36px; padding: 0 13px; font-size: 14px; }
 html.m .mu-body { margin-top: 20px; }
 html.m .mu-h2 { margin: 28px 0 12px; font-size: 19px; line-height: 26px; }
 html.m .mu-name { margin-top: 9px; font-size: 14.5px; line-height: 19px; }

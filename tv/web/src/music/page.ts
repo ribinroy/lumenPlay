@@ -18,7 +18,7 @@ const KIND = { album: "Album", artist: "Artist", playlist: "Playlist" };
 const TOP_SONGS = 10;
 
 /** One song as a row: number (the play glyph under the pointer, the equaliser while it plays), names, length. */
-export function songRow(s: Acts, app: App, t: Track, o: { row: string; n: string; art?: boolean; album?: boolean; artist?: string; play(): void }): HTMLElement {
+export function songRow(s: Acts, app: App, t: Track, o: { row: string; n: string; art?: boolean; album?: boolean; artist?: string; rest?: boolean; play(): void }): HTMLElement {
   const p = music(app).player;
   const by = byline(t), showArtist = !!by && by !== o.artist;
   const el = h("div", { class: `mu-song${o.art ? " art" : ""}${o.album ? " wide" : ""}`, "data-row": o.row, "aria-label": by ? `${t.title}, ${by}` : t.title },
@@ -32,7 +32,7 @@ export function songRow(s: Acts, app: App, t: Track, o: { row: string; n: string
   const same = (): boolean => el.classList.contains("now");
   const go = (): void => { if (same()) p.toggle(); else o.play(); };
   s.act(el, { title: t.title, ok: go, play: go, heart: () => s.heart(t), menu: () => [[same() && p.on ? "Pause" : "Play", go] as MenuRow].concat(s.menuFor(t)) });
-  s.onTrackRow(el, t);
+  s.onTrackRow(el, t, o.rest);
   return el;
 }
 

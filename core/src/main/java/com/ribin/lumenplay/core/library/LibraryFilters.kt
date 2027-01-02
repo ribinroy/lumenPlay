@@ -197,21 +197,25 @@ object LetterJump {
      * pages (the servers' "name starts with" filters disagree about articles and, on Jellyfin
      * 10.11, skip the letter itself). A handful of requests, three at a time.
      */
-    suspend fun start(letter: String, page: suspend (start: Int, size: Int) -> Page<MediaItem>): Int {
-        val first = page(0, 1)
+    suspend fun start(letter: String, page: suspend (start: Int, size: Int) -> Page<MediaItem>): Int =
+        startOf({ s, n -> page(s, n).let { it.items to it.total } }) { before(it, letter) }
+
+    /** The first row of a sorted listing that isn't [before]. [page]: its rows, and how many there are in all. */
+    suspend fun <T : Any> startOf(page: suspend (start: Int, size: Int) -> Pair<List<T>, Int>, before: (T) -> Boolean): Int {
+        val (head, total) = page(0, 1)
         var lo = 0
-        var hi = first.total
-        if (hi <= 0 || first.items.firstOrNull()?.let { !before(it, letter) } == true) return 0
+        var hi = total
+        if (hi <= 0 || head.firstOrNull()?.let { !before(it) } == true) return 0
         while (hi - lo > WINDOW) {
             val at = (1..3).map { lo + (hi - lo) * it / 4 }
             val isBefore = coroutineScope {
-                at.map { p -> async { page(p, 1).items.firstOrNull()?.let { before(it, letter) } ?: false } }.awaitAll()
+                at.map { p -> async { page(p, 1).first.firstOrNull()?.let(before) ?: false } }.awaitAll()
             }
             val n = isBefore.indexOf(false).let { if (it < 0) at.size else it }
             if (n > 0) lo = at[n - 1]
             if (n < at.size) hi = at[n]
         }
-        return lo + page(lo, (hi - lo).coerceAtLeast(1)).items.count { before(it, letter) }
+        return lo + page(lo, (hi - lo).coerceAtLeast(1)).first.count(before)
     }
 }
 
