@@ -5,7 +5,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.ribin.lumenplay.ui.components.LogoPrefetch
 import com.ribin.lumenplay.ui.components.versionChoices
 import com.ribin.lumenplay.ui.components.LocalArtwork
-import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -72,7 +71,6 @@ import com.ribin.lumenplay.core.library.LibraryFilters
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
@@ -648,7 +646,7 @@ private fun GridRow(
                     height = g.cellH,
                     initiallyFocused = restoreKey != null && restoreKey == t.key,
                     enterDelayMs = if (enterOnce) (minOf(c + r, 6) * 30) else -1,
-                    subLabel = subLabel(t.primary, sort),
+                    subLabel = gridSubLabel(t.primary, sort, ::ago),
                     loadArt = loadArt,
                     onFocused = { onFocus(index, t) },
                     onColor = { col -> onColor(t.key, col) },
@@ -707,20 +705,6 @@ private fun Summary(ui: BrowseUiState) {
         }
         Txt(hint, LumenType.Meta, Modifier.padding(top = 8.dp))
     }
-}
-
-/** Card second line, chosen to explain the current sort. */
-private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
-    BrowseSort.RATING -> Format.score(item) ?: baseSub(item)
-    BrowseSort.LAST_PLAYED -> item.lastPlayedAtMs?.let { "Played " + ago(System.currentTimeMillis() - it) } ?: baseSub(item)
-    else -> baseSub(item)
-}
-
-private fun baseSub(item: MediaItem): String? = when {
-    item.type == MediaType.SERIES && (item.unwatchedCount ?: 0) > 0 -> "${item.unwatchedCount} unwatched"
-    item.year != null -> item.year.toString()
-    item.type == MediaType.SERIES -> "Series"
-    else -> "Movie"
 }
 
 private fun ago(ms: Long): String {

@@ -1,6 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
-import com.ribin.lumenplay.ui.components.Format
+import com.ribin.lumenplay.ui.browse.gridSubLabel
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,7 +57,6 @@ import com.ribin.lumenplay.core.library.LibraryFilters
 import androidx.compose.foundation.layout.FlowRow
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.browse.BrowseUiState
 import com.ribin.lumenplay.ui.browse.BrowseViewModel
@@ -127,7 +126,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                                 t, CardStyle.PORTRAIT, cellW, cellW * 1.5f, onClick = { onOpen(t.primary) },
                                 // on-screen cards marquee long titles; paused while the grid is scrolling
                                 marquee = !scrolling,
-                                subLabel = subLabel(t.primary, ui.sort),
+                                subLabel = gridSubLabel(t.primary, ui.sort, ::ago),
                                 onLongPress = { menu.open(t) },
                             )
                         }
@@ -272,20 +271,6 @@ fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = nul
             GlyphIcon(Glyph.CHEVRON_DOWN, fg, size = 12.dp, stroke = 2.dp)
         }
     }
-}
-
-/** Card second line, explaining the current sort (the TV's). */
-private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
-    BrowseSort.RATING -> Format.score(item) ?: baseSub(item)
-    BrowseSort.LAST_PLAYED -> item.lastPlayedAtMs?.let { "Played " + ago(System.currentTimeMillis() - it) } ?: baseSub(item)
-    else -> baseSub(item)
-}
-
-private fun baseSub(item: MediaItem): String? = when {
-    item.type == MediaType.SERIES && (item.unwatchedCount ?: 0) > 0 -> "${item.unwatchedCount} unwatched"
-    item.year != null -> item.year.toString()
-    item.type == MediaType.SERIES -> "Series"
-    else -> "Movie"
 }
 
 private fun ago(ms: Long): String {
