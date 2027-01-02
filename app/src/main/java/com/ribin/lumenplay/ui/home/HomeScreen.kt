@@ -73,7 +73,6 @@ import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LogoPrefetch
 import com.ribin.lumenplay.ui.components.CardColors
-import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.BACKDROP_H
@@ -84,8 +83,8 @@ import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.CardMenuRules
 import com.ribin.lumenplay.ui.nav.Routes
-import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.TitleCardMenu
 import com.ribin.lumenplay.ui.components.Notice
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.SignedOutBanner
@@ -95,7 +94,6 @@ import com.ribin.lumenplay.ui.together.TogetherSheet
 import com.ribin.lumenplay.ui.together.bannerAction
 import com.ribin.lumenplay.ui.together.joinRows
 import com.ribin.lumenplay.ui.together.rememberTogether
-import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.TopNav
@@ -595,24 +593,15 @@ fun HomeScreen(
 
         val choices = versionChoices()
         menuFor?.let { t ->
-            val item = t.primary
-            val canWrite = HomeViewModel.key(item.server) in ui.writable
-            val entries = CardMenuRules.entries(item, MenuPlace.HOME, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))
-            val options = menuOptions(entries) { id ->
-                menuFor = null
-                when (id) {
-                    MenuId.RESUME -> onPlay(item, item.resumePositionMs)
-                    MenuId.PLAY, MenuId.START -> onPlay(choices.cardCopy(t), 0L)
-                    MenuId.VERSION -> Unit // (Details' episode cards only)
-                    MenuId.DETAILS, MenuId.OPEN -> onOpenDetails(t)
-                    MenuId.WATCHED, MenuId.UNWATCHED ->
-                        vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
-                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
-                    MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
-                }
-            }
-            CardMenu(t, options, onDismiss = { menuFor = null })
+            TitleCardMenu(
+                t, MenuPlace.HOME, canWrite = HomeViewModel.key(t.primary.server) in ui.writable, fix, del, favs,
+                onPlay = onPlay,
+                playCopy = { choices.cardCopy(t) },
+                onOpen = { onOpenDetails(t) },
+                onWatched = { item, on -> vm.setWatched(item, on) { notice = CardMenuRules.WRITE_FAILED } },
+                onNotice = { notice = it },
+                onDismiss = { menuFor = null },
+            )
         }
         FixMatchSheets(fix)
         DeleteSheets(del)

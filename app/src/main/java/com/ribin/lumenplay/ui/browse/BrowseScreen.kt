@@ -80,15 +80,13 @@ import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
-import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.CardMenuRules
-import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.TitleCardMenu
 import com.ribin.lumenplay.ui.components.Notice
-import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.NavTab
@@ -544,23 +542,15 @@ fun BrowseScreen(
 
         val choices = versionChoices()
         menuFor?.let { t ->
-            val item = t.primary
-            val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))) { id ->
-                menuFor = null
-                when (id) {
-                    MenuId.RESUME -> onPlay(item, item.resumePositionMs)
-                    MenuId.PLAY, MenuId.START -> onPlay(choices.cardCopy(t), 0L)
-                    MenuId.VERSION -> Unit // (Details' episode cards only)
-                    MenuId.DETAILS, MenuId.OPEN -> { TitleIndex.put(t); onOpenDetails(t) }
-                    MenuId.WATCHED, MenuId.UNWATCHED ->
-                        vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
-                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
-                    MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
-                }
-            }
-            CardMenu(t, options, onDismiss = { menuFor = null })
+            TitleCardMenu(
+                t, MenuPlace.GRID, canWrite = Routes.serverKey(t.primary.server) in ui.writable, fix, del, favs,
+                onPlay = onPlay,
+                playCopy = { choices.cardCopy(t) },
+                onOpen = { TitleIndex.put(t); onOpenDetails(t) },
+                onWatched = { item, on -> vm.setWatched(item, on) { notice = CardMenuRules.WRITE_FAILED } },
+                onNotice = { notice = it },
+                onDismiss = { menuFor = null },
+            )
         }
         FixMatchSheets(fix)
         DeleteSheets(del)
