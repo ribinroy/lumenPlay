@@ -54,6 +54,6 @@ it("lightweight: a fade only", () => {
 });
 it("a phone's swipe turns the cover away, small and gone at its neighbour's place", () => {
   const r = (at: number): number[] => { const d = disc(at); return [d.x, d.y, d.turn, d.scale, d.alpha].map((n) => Math.round(n * 100) / 100 + 0); };
-  expect([r(0), r(1), r(-1), r(-3)]).toEqual([[0, 0, 0, 1, 1], [1, 0.38, 42, 0.6, 0], [-1, 0.38, -42, 0.6, 0], [-1, 0.38, -42, 0.6, 0]]);
+  expect([r(0), r(1), r(-1), r(-3)]).toEqual([[0, 0, 0, 1, 1], [1, 0.18, 20, 0.6, 0], [-1, 0.18, -20, 0.6, 0], [-1, 0.18, -20, 0.6, 0]]);
   expect(disc(0.5).alpha).toBeCloseTo(0.5, 2);
 });

@@ -63,5 +63,5 @@ object PhoneSwipes {
         val t = ((off - 0.1f) / 0.8f).coerceIn(0f, 1f)
         return Lie((r * kotlin.math.sin(a)).toFloat(), (r * (1 - kotlin.math.cos(a))).toFloat(), p * DISC, 1f - 0.4f * off, 1f - t * t * (3 - 2 * t))
     }
-    private const val DISC = 42f
+    private const val DISC = 20f
 }

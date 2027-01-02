@@ -55,7 +55,7 @@ export class Speed {
   }
 }
 
-const DISC = 42;
+const DISC = 20;
 /**
  * How a cover lies on its way, in parts of the way to the next one's place: [x] aside, [y] down, [turn] in degrees.
  * The covers lie round a large disc that the finger turns, one at its top: [at] = how far this one is from there
