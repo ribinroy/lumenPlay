@@ -1,10 +1,14 @@
 package com.ribin.lumenplay.core.security
 
+import com.ribin.lumenplay.core.kv.InMemoryKeyValueStore
 import com.ribin.lumenplay.core.kv.mutableKvOf
 import com.ribin.lumenplay.core.kv.stringKey
+import com.ribin.lumenplay.core.store.ProfileSecrets
 import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.ServerPrefs
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,6 +42,23 @@ class LegacySecretsTest {
 
     @Test fun serverTokenKeysAreEveryKindsToken() {
         assertEquals(listOf("plex_token", "jellyfin_token", "emby_token"), ServerPrefs.tokenKeys.map { it.name })
+    }
+
+    @Test fun clearingProfileSecretsLeavesTheRest() = runTest {
+        val kv = InMemoryKeyValueStore()
+        val box = object : Secrets {
+            override fun isEncrypted(value: String) = isEnc(value)
+            override fun encrypt(plain: String) = enc(plain)
+            override fun decrypt(stored: String) = stored.removePrefix("enc1:").reversed()
+        }
+        val profiles = ProfileStore(kv, box)
+        profiles.saveSecrets("j:anna", ProfileSecrets(jellyfinToken = "ANNA", jellyfinUserId = "anna"))
+        profiles.saveSecrets("p:sam", ProfileSecrets(plexServerToken = "SAM"))
+        profiles.setActive("p:sam")
+        profiles.clearSecrets()
+        assertNull(profiles.secrets("j:anna"))
+        assertNull(profiles.secrets("p:sam"))
+        assertEquals("p:sam", profiles.activeId())
     }
 
     @Test fun profileSecretKeysFindEveryProfile() {

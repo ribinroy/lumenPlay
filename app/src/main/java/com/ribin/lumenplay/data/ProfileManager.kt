@@ -275,6 +275,7 @@ class ProfileManager(context: Context, val graph: AppGraph, private val scope: C
     private suspend fun signOutKids() {
         // the sign-ins first: stopped half-way, Kids is still on
         graph.serverStore.readSignedInOwner().configs.forEach { graph.serverStore.clear(it.kind) }
+        if (!DemoMode.active) store.clearSecrets() // the other people's: picking one must ask them again
         graph.requests.forgetAll(people.map { it.id } + Profile.OWNER) // the request servers' sign-ins too
         graph.plexClient().clearCache()
         graph.homeCache.clear()
