@@ -10,6 +10,8 @@ services:
     ports:
       - "8095:80"   # change the left side if 8095 is taken
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true # nothing in the container can gain more rights than it starts with
     environment:
       # Which sign-ins the app offers: any of plex,jellyfin,emby (empty = all three).
       LUMENPLAY_SERVERS: ""
