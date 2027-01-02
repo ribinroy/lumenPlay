@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.person
 
+import com.ribin.lumenplay.ui.home.Deferred
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -89,7 +91,7 @@ fun PersonScreen(vm: PersonViewModel, onOpenDetails: (MergedTitle) -> Unit) {
     val focusers = remember { List(2) { FocusRequester() } }
     val lists = remember { List(2) { LazyListState() } }
     val focusedIndex = remember { mutableStateListOf(0, 0) }
-    val shift by animateDpAsState(if (activeRow > 0) -pitch else 0.dp, tween(Motion.T_UI, easing = Motion.EaseOut), label = "personShift")
+    val shift = animateDpAsState(if (activeRow > 0) -pitch else 0.dp, tween(Motion.T_UI, easing = Motion.EaseOut), label = "personShift")
     val headAlpha by animateFloatAsState(if (activeRow > 0) 0f else 1f, tween(Motion.T_UI), label = "personHead")
 
     // focus the first row once the titles are there
@@ -99,13 +101,13 @@ fun PersonScreen(vm: PersonViewModel, onOpenDetails: (MergedTitle) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        AmbientGlow(ambient, Modifier.fillMaxSize())
+        Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
         HeaderLogo()
         // search · settings, left of the status cluster: Up from the first rail; Down returns to it
         HeaderTabs(downTo = focusers[activeRow.coerceIn(0, 1)].takeIf { rows.isNotEmpty() })
         // unbounded height: the rails keep their full pitch below the block (bounded to the
         // screen, the second rail — Shows — was squashed to what was left, its cards ~67 dp tall)
-        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).offset(y = shift)) {
+        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).offset { IntOffset(0, shift.value.roundToPx()) }) {
             PersonBlock(ui, Modifier.padding(start = Grid.EdgeX, top = 68.dp).graphicsLayer { alpha = headAlpha })
             Column(Modifier.padding(top = 14.dp).fillMaxWidth()) {
                 if (rows.isEmpty()) {
