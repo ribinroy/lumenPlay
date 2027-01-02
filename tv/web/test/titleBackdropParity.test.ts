@@ -6,7 +6,7 @@ import { BD_H, BD_W, DEBOUNCE_MS, SHIFT, STALE_MS } from "../src/ui/titleBackdro
 
 // Android draws the same backdrop (components/TitleBackdrop.kt): the mask stops, opacity, box and timings
 // must stay in step. Skipped where the repo root isn't there (tv/docker copies only tv/web).
-const KT = fileURLToPath(new URL("../../../app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt", import.meta.url));
+const KT = fileURLToPath(new URL("../../../ui/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt", import.meta.url));
 describe.skipIf(!existsSync(KT))("parity with Android's TitleBackdrop.kt", () => {
   const kt = existsSync(KT) ? readFileSync(KT, "utf8") : "";
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");

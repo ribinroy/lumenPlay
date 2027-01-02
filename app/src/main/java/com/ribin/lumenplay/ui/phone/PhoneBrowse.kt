@@ -9,7 +9,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -48,16 +47,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.core.library.BrowseSort
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.LibraryFilters
-import androidx.compose.foundation.layout.FlowRow
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.browse.BrowseUiState
 import com.ribin.lumenplay.ui.browse.BrowseViewModel
 import com.ribin.lumenplay.ui.browse.BrowseKind
@@ -65,13 +61,11 @@ import com.ribin.lumenplay.ui.browse.countLabel
 import com.ribin.lumenplay.ui.browse.emptyText
 import com.ribin.lumenplay.ui.browse.letterSections
 import com.ribin.lumenplay.ui.browse.thisYear
-import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
-import com.ribin.lumenplay.ui.theme.LumenType
 
 /**
  * Movies / Shows on phones: the TV's BrowseViewModel (every library of the kind on every
@@ -199,14 +193,6 @@ private fun Head(ui: BrowseUiState) {
     }
 }
 
-/** One group of a chip sheet, wrapping. */
-@Composable
-internal fun ChipOptions(s: LibraryFilters.Companion.Section, onPick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        s.options.forEach { o -> FilterPill(o.label, selected = o.on) { onPick(o.id) } }
-    }
-}
-
 /** The TV filter bar as a swipeable row: All · each library (with its mark) | Sort ▾ · Genre ▾ · Filter ▾ (· From ▾ · Clear). */
 @Composable
 private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, gutter: Dp, onSheet: (String) -> Unit) {
@@ -241,34 +227,6 @@ private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, gutter: Dp, onSheet: (
             FilterPill("Filter", value = LibraryFilters.chipValue(ui.filters), selected = !ui.filters.isEmpty) { onSheet("filter") }
             if (ui.sort == BrowseSort.TITLE) FilterPill("From", value = ui.letter ?: "A–Z", selected = ui.letter != null) { onSheet("letter") }
             if (ui.narrowed) FilterPill("Clear") { vm.clearFilters() }
-        }
-    }
-}
-
-/**
- * The TV FilterChip for touch: a glass pill, accent-tinted when [selected]; [mark] prefixes a
- * server mark (library chips); [value] renders "Label  Value ▾" (pickers).
- */
-@Composable
-fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = null, value: String? = null, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(99.dp)
-    Row(
-        Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f))
-            .backdropBlur(shape)
-            .background(if (selected) Color(0x268FB9FF) else LumenColors.Fill, shape)
-            .border(1.dp, if (selected) Color(0x8C8FB9FF) else LumenColors.Border, shape)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        if (mark != null && LocalServerMarks.current) ServerMark(mark, size = 12.dp)
-        val fg = if (selected) Color.White else Color(0xC7EEF1F6)
-        val base = LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, fg, letterSpacing = TvScale.sp(0.1f))
-        if (value == null) Txt(label, base)
-        else {
-            Txt(label, base.copy(color = fg.copy(alpha = fg.alpha * 0.62f)))
-            Txt(value, base.copy(fontWeight = FontWeight.Bold))
-            GlyphIcon(Glyph.CHEVRON_DOWN, fg, size = 12.dp, stroke = 2.dp)
         }
     }
 }

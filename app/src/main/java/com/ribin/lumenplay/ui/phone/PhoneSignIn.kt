@@ -67,7 +67,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ribin.lumenplay.R
+import com.ribin.lumenplay.ui.R
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.Txt

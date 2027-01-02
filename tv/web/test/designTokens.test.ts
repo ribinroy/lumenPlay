@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const GENERATOR = join(ROOT, "design/generate.mjs");
 const OUTPUTS = [
-  "app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt",
+  "ui/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt",
   "tv/web/src/styles/tokens.css",
 ];
 

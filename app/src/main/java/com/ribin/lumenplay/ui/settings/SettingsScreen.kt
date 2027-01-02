@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -382,9 +381,6 @@ private fun ContentPane(
         }
     }
 }
-
-/** Whether the pane a composable lives in is the visible one (inactive panes can't take focus). */
-val LocalPaneActive = compositionLocalOf { true }
 
 @Composable
 private fun Pane(active: Boolean, dir: Int, lightweight: Boolean, content: @Composable () -> Unit) {

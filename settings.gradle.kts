@@ -12,3 +12,4 @@ include(":player")
 
 // The app in parts, each on those above it (see "Modules" in CLAUDE.md)
 include(":data")
+include(":ui")

@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ribin.lumenplay.R
+import com.ribin.lumenplay.ui.R
 import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.ui.components.Txt
@@ -199,13 +199,6 @@ internal fun PhoneUpdateRow() {
     ) {
         if (busy) Spinner(Modifier.padding(end = 10.dp), size = 18.dp)
         if (available) StatusBadge("Install", LumenColors.Accent) else ValuePill("v${Updater.currentVersion}", chevron = false)
-    }
-}
-
-@Composable
-internal fun DownloadBar(progress: Float) {
-    Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).background(Color(0x26FFFFFF), RoundedCornerShape(2.dp))) {
-        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(LumenColors.Accent, RoundedCornerShape(2.dp)))
     }
 }
 

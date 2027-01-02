@@ -27,7 +27,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import com.ribin.lumenplay.R
+import com.ribin.lumenplay.ui.R
 import com.ribin.lumenplay.core.prefs.SettingsSection
 
 /** Who built LumenPlay (Settings → About), as in LumenTV. TVs rarely have a browser, so the site gets a QR code. */

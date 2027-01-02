@@ -4,7 +4,7 @@
 
 | Surface | Generated file | Units |
 |---|---|---|
-| Android TV + phone/tablet (Compose) | `app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt` | dp / sp as written |
+| Android TV + phone/tablet (Compose) | `ui/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt` | dp / sp as written |
 | Web TV (`tv/web`, 1920×1080 stage) | `tv/web/src/styles/tokens.css` `:root` | **dp × 2** px |
 | Web mobile (`tv/web`, `html.m`) | `tv/web/src/styles/tokens.css` `html.m*` | **dp × 1** px |
 

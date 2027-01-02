@@ -136,8 +136,8 @@ jobs:
                 .github/actions/*) # the Android jobs' setup
                   android=true; why="android" ;;
                 .github/workflows/ci.yml | spec/* | scripts/check-demo.* | \
-                app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
-                app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt | \
+                ui/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
+                ui/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt | \
                 app/src/main/java/com/ribin/lumenplay/ui/settings/SettingsSections.kt | \
                 app/src/main/assets/licenses/*)
                   android=true; web=true; why="both" ;;

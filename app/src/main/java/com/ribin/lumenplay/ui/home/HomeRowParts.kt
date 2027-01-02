@@ -62,10 +62,6 @@ internal fun displayRows(rows: List<HomeRow>, art: CardArt, hideWatched: Boolean
         }
     }
 
-/** A child recomposition scope: state read inside [content] recomposes only this. */
-@Composable
-internal fun Deferred(content: @Composable () -> Unit) = content()
-
 /** Details block before any card is focused: greeting + status (LumenTV `Feature` empty state). */
 @Composable
 internal fun EmptyDetails(loading: Boolean, offline: Boolean) {

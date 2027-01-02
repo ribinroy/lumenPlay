@@ -1,10 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.ui.components.LocalFavorites
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -36,9 +32,7 @@ import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import com.ribin.lumenplay.ui.nav.Routes
-import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.core.requests.fromRequests
-import com.ribin.lumenplay.ui.theme.Motion
 
 /*
  * The card menu on phones: a long-press on a card (haptic tick) opens a phone bottom sheet with
@@ -155,20 +149,4 @@ fun BoxScope.PhoneCardMenu(
 
     // a write the server refused (Home's notice, above the tab bar)
     PhoneNotice(notice)
-}
-
-/** A short notice (a write a server refused), bottom centre above the tab bar. */
-@Composable
-fun BoxScope.PhoneNotice(notice: String?) {
-    AnimatedVisibility(
-        notice != null,
-        Modifier.align(Alignment.BottomCenter).padding(bottom = LocalTabBarSpace.current + 18.dp),
-        enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FADE)),
-    ) {
-        val last = remember { arrayOf("") }
-        notice?.let { last[0] = it }
-        Box(Modifier.glass(16.dp, base = LumenColors.Glass).padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Txt(last[0], PT.Body.copy(color = LumenColors.Text))
-        }
-    }
 }

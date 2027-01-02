@@ -179,6 +179,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":player"))
     implementation(project(":data"))
+    implementation(project(":ui"))
 
     implementation(platform(libs.compose.bom))
 
