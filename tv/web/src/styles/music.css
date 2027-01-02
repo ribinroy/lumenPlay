@@ -166,7 +166,8 @@ html.mu-on .mu-now:not(.off) ~ .mu-body { padding-bottom: 0; } /* (the same foot
 .mu-says.go > .mu-say { will-change: transform, opacity; }
 .mu-says.off { opacity: 0; transition: opacity .22s linear; }
 .mu-say { contain: layout style; position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; transition: transform .43s cubic-bezier(.3, .1, .2, 1), opacity .43s cubic-bezier(.3, .1, .2, 1); }
-.mu-say span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 128px; overflow: hidden; font-size: 54px; line-height: 64px; font-weight: 800; letter-spacing: -1px; color: #fff; }
+/* (what hangs below the last line, a "g", is within the box; its height stays that of the lines) */
+.mu-say span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 136px; padding-bottom: 8px; margin-bottom: -8px; overflow: hidden; font-size: 54px; line-height: 64px; font-weight: 800; letter-spacing: -1px; color: #fff; }
 .mu-say.now { transform: translateY(0) scale(1); opacity: 1; }
 .mu-say.next, .mu-say.wait { transform: translateY(72px) scale(.5556); opacity: .6; }
 .mu-say.soon { transform: translateY(112px) scale(.5556); opacity: 0; }
