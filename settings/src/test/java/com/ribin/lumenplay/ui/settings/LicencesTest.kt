@@ -19,8 +19,11 @@ class LicencesTest {
         val libs = Regex("""^([\w-]+)\s*=\s*\{\s*module\s*=\s*"([^":]+):[^"]+"""", RegexOption.MULTILINE)
             .findAll(section).map { it.groupValues[1] to it.groupValues[2] }.toList()
         assertTrue("parsed the catalogue", libs.size > 20)
+        // what only the build tools use (the root build file raises their versions)
+        val buildTools = Regex(""""([\w-]+)"""").findAll(toml.substringAfter("\nbuild-tools = [").substringBefore("]")).map { it.groupValues[1] }.toSet()
+        assertTrue("$buildTools", buildTools.isNotEmpty() && buildTools.all { it.startsWith("build-") })
         for ((alias, group) in libs) {
-            if (alias in notShipped) continue
+            if (alias in notShipped || alias in buildTools) continue
             val covered = Licences.COMPONENTS.any { c -> c.groups.any { group == it || group.startsWith("$it.") } }
             assertTrue("$alias ($group) is shipped but not in Licences.COMPONENTS", covered)
         }
